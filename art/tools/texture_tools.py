@@ -51,7 +51,8 @@ class Material:
     flatten: float = 0.9      # how much low-frequency light/colour variation to remove (0..1)
     flatten_sigma: float = 0.06  # size of "low frequency", as a fraction of the tile
     # Height = weighted luminance band-passes (sigmas in px): bright is high, unless a band's optional 4th
-    # entry says "inv" (dark is high) or "abs" (anything paler or darker than its surroundings is low, e.g. cracks).
+    # entry says "inv" (dark is high), "abs" (anything paler or darker than its surroundings is low, e.g. cracks) or
+    # "smooth" (smooth surfaces such as polished pebbles are high, gritty ones low, whatever their colour).
     bands: tuple = ((0.7, 3.0, 1.0), (3.0, 12.0, 0.7), (12.0, 48.0, 0.4))
     height_gamma: float = 1.0
     normal: float = 1.0       # baked normal strength
@@ -86,14 +87,15 @@ MATERIALS = [
              bands=((0.7, 3.0, 0.7), (3.0, 14.0, 1.0), (14.0, 60.0, 0.6)), normal=0.8,
              rough=0.9, rough_var=-0.04,
              notes="Warm beach sand with faint ripples, for shores."),
-    Material("riverbed", "riverbed_a.png", 4.0, albedo=0.075, sat=0.9, contrast=0.9,
-             bands=((0.7, 3.0, 0.6), (3.0, 14.0, 1.0), (14.0, 48.0, 0.8)), normal=1.2,
+    Material("riverbed", "riverbed_c.png", 3.0, albedo=0.08, sat=0.95, contrast=0.9,
+             bands=((0.7, 3.0, 0.4), (1.0, 4.0, 1.0, "smooth"), (3.0, 16.0, 0.6)), normal=1.2,
              rough=0.38, rough_var=0.18, rough_noise=0.05,
-             notes="Wet mud with pebbles. Glossy (roughness ~0.3 in the mud, drier pebble tops ~0.5): use under "
-                   "and along running water."),
-    Material("moss", "moss_a.png", 4.0, albedo=0.085, sat=0.9, contrast=0.9, normal=1.0,
+             notes="Rounded wet river pebbles in dark silt. Glossy (roughness ~0.3 in the mud, drier pebble tops "
+                   "~0.5): use under and along running water."),
+    Material("moss", "moss_c.png", 3.0, albedo=0.09, sat=0.9, contrast=0.9, normal=1.0,
+             bands=((0.7, 3.0, 0.8), (3.0, 12.0, 0.8), (12.0, 48.0, 0.8)),
              rough=0.85, rough_var=-0.06,
-             notes="Forest floor: cushion moss and leaf litter, for under trees and damp shade."),
+             notes="Velvety cushion moss with a little leaf litter, for forest floors, under trees and damp shade."),
     Material("ash_crust", "ash_crust_b.png", 5.0, albedo=0.24, sat=0.3, tint=(0.97, 0.99, 1.03), contrast=0.9,
              bands=((0.7, 3.0, 0.5), (2.0, 10.0, 1.0, "abs"), (10.0, 40.0, 0.6, "inv")), normal=1.2,
              rough=0.86, rough_var=-0.05, glints=0.6,
@@ -259,6 +261,8 @@ def build_height(m, lin):
             band = -band
         elif mode == ["abs"]:
             band = -blur(np.abs(band), lo)
+        elif mode == ["smooth"]:
+            band = -blur(np.abs(band), hi)
         h += wgt * (band - band.mean()) / (band.std() + 1e-6)
     lo, hi = np.percentile(h, [0.5, 99.5])
     h = np.clip((h - lo) / (hi - lo), 0.0, 1.0)

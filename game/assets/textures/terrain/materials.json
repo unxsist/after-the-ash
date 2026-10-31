@@ -46,21 +46,21 @@
   },
   {
     "name": "riverbed",
-    "tile_m": 4.0,
+    "tile_m": 3.0,
     "normal_strength": 1.0,
     "roughness": 0.38,
     "albedo": "riverbed_albedo.png",
     "normal": "riverbed_nrm.png",
-    "notes": "Wet mud with pebbles. Glossy (roughness ~0.3 in the mud, drier pebble tops ~0.5): use under and along running water."
+    "notes": "Rounded wet river pebbles in dark silt. Glossy (roughness ~0.3 in the mud, drier pebble tops ~0.5): use under and along running water."
   },
   {
     "name": "moss",
-    "tile_m": 4.0,
+    "tile_m": 3.0,
     "normal_strength": 1.0,
     "roughness": 0.85,
     "albedo": "moss_albedo.png",
     "normal": "moss_nrm.png",
-    "notes": "Forest floor: cushion moss and leaf litter, for under trees and damp shade."
+    "notes": "Velvety cushion moss with a little leaf litter, for forest floors, under trees and damp shade."
   },
   {
     "name": "ash_crust",
