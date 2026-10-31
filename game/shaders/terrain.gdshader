@@ -307,12 +307,12 @@ void fragment() {
 			float cells = fbm3(p * 1.3 + flow_n * 2.0);
 			float crack = 1.0 - smoothstep(0.0, 0.06 + heat * 0.25, abs(cells - 0.5));
 			// Even fresh lava carries dark crust plates; only cracks and the hottest channels glow.
-			float crust = smoothstep(1.15, 0.45, heat + (flow_n - 0.5) * 0.45);
+			float crust = smoothstep(0.97, 0.55, heat + (flow_n - 0.5) * 0.5);
 			vec3 hot = mix(vec3(0.9, 0.12, 0.02), vec3(1.0, 0.62, 0.18), smoothstep(0.4, 1.0, heat));
 			float glow = mix(1.0, crack, crust) * smoothstep(0.08, 0.5, heat);
 			albedo = mix(albedo, vec3(0.035, 0.03, 0.03), max(cover, smoothstep(0.0, 0.3, heat)) * 0.9);
 			rough = mix(rough, mix(0.35, 0.8, crust), cover);
-			lava_glow = hot * glow * (1.2 + 3.8 * heat * heat);
+			lava_glow = hot * glow * (0.7 + 2.0 * heat * heat);
 		}
 	}
 	if (debug_view == 1) albedo = surf.rgb;

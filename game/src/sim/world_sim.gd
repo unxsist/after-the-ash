@@ -187,7 +187,7 @@ func _step_rt(steps: int, brushes: PackedFloat32Array, do_readback: bool) -> voi
 		if count > 0:
 			_run(cl, "brush", PackedFloat32Array([_size, STEP_DT, count, 0]))
 		_water.step_into(cl)
-		var lava_params := [_size, STEP_DT, cell, 0.004, 6.0, 0.9, 0.12]
+		var lava_params := [_size, STEP_DT, cell, 0.007, 6.0, 0.9, 0.12]
 		for pass_id in 3:
 			_run(cl, "lava", PackedFloat32Array([pass_id] + lava_params))
 		var eco_params := [_size, STEP_DT, 0.06, 0.05, 0.0015, 0.01, 0.002]

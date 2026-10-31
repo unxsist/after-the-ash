@@ -206,7 +206,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			if (along < fd) {
 				float off_axis = length((pos - ro) - to_focus * (along / fd));
 				float hole = 1.0 - smoothstep(0.12, 0.38, off_axis / max(along, 1.0));
-				dens *= 1.0 - hole * P.focus.w * smoothstep(fd, fd * 0.6, along) * (1.0 - storm * 0.35);
+				dens *= 1.0 - hole * P.focus.w * smoothstep(fd, fd * 0.6, along) * (1.0 - storm * 0.3);
 			}
 		}
 		if (dens > 0.001) {
@@ -233,6 +233,8 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			vec3 ambient = mix(vec3(0.16, 0.20, 0.28), vec3(0.50, 0.60, 0.78), hf) * day * 0.38 + vec3(0.006, 0.009, 0.016);
 			// Storm clouds are heavy and grey-blue inside.
 			vec3 S = (sun_light * (1.0 - storm * 0.8) + ambient * mix(vec3(1.0), vec3(0.42, 0.46, 0.55), storm)) * dens * sigma;
+			// Storm banks are slate grey even from above.
+			S *= 1.0 - storm * 0.55;
 			float sample_t = exp(-dens * sigma * dt);
 			// Energy-conserving integration (Hillaire).
 			lum += trans * (S - S * sample_t) / max(dens * sigma, 1e-5);
