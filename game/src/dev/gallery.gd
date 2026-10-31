@@ -3,6 +3,7 @@ extends Node3D
 ## on (0, 400, 0) so "up" is +Y and the planet lighting include works.
 ## User args (after `--`): --gallery=bloom|ash|rocks|all   --time=day|dusk|night
 ##   --fast   cheaper shadows and no SSAO, for quick iteration on the software-rendered dev VM
+##   --focus=ID   frame one asset up close
 ## Works with the Shot autoload, e.g.
 ##   godot --rendering-driver vulkan res://scenes/gallery.tscn -- --gallery=all --shot=x.png
 
@@ -40,6 +41,7 @@ var _rng := RandomNumberGenerator.new()
 var _focus := Vector3.ZERO
 var _ash_from := 1e5
 var _clearings: Array[Vector3] = []  # (x, z, radius) kept free of ground cover
+var _placed := {}  # id -> Transform3D
 
 
 func _ready() -> void:
@@ -48,21 +50,24 @@ func _ready() -> void:
 	_rng.seed = 7
 	_load_catalog()
 	_sky_and_lights()
-	var groups: Array = ["bloom", "rocks", "ash"] if group == "all" else [group]
-	var x := 0.0
 	var bounds := Rect2()
 	var ash_from := 1e5 if group != "ash" else -1e5
-	for i in groups.size():
-		var g: String = groups[i]
-		if g == "ash" and group == "all":
-			ash_from = x - 4.0
-		var r := _place_group(g, x)
-		bounds = r if i == 0 else bounds.merge(r)
-		x = r.end.x + 6.0
+	if group == "all":
+		# The three groups on an arc around the camera: bloom left, rocks ahead, ash right, with
+		# the ground turning from green to ash between rocks and ash.
+		var arc := [["bloom", -0.55], ["rocks", 0.0], ["ash", 0.55]]
+		for i in arc.size():
+			var ang: float = arc[i][1]
+			var r := _place_group(arc[i][0], Vector2(sin(ang), -cos(ang)) * 33.0, ang)
+			bounds = r if i == 0 else bounds.merge(r)
+			if arc[i][0] == "rocks":
+				ash_from = r.end.x + 2.0
+	else:
+		bounds = _place_group(group, Vector2.ZERO, 0.0)
 	_ash_from = ash_from
 	_ground(ash_from)
 	if group in ["bloom", "all"]:
-		_ground_cover_field(bounds)
+		_ground_cover_field(bounds.expand(Vector2(bounds.position.x, 12.0)) if group == "all" else bounds)
 	_camera(bounds)
 
 
@@ -86,10 +91,12 @@ func upright(pos: Vector3, yaw: float, s: float) -> Transform3D:
 	return Transform3D(b, pos - up * 0.05)
 
 
-func _place_group(g: String, x0: float) -> Rect2:
+## Places a group's rows (back to front) centred on `origin`, rotated by `angle` so the rows face a
+## camera on the +z side. Returns the tangent-plane bounds.
+func _place_group(g: String, origin: Vector2, angle: float) -> Rect2:
 	var rows: Array = LAYOUT[g]
-	var z := -6.0 - (rows.size() - 1) * 2.0
-	var rect := Rect2(x0, z, 0, 0)
+	var z := 0.0
+	var rect := Rect2(origin, Vector2.ZERO)
 	var row_widths := []
 	for row in rows:
 		var w := 0.0
@@ -104,20 +111,22 @@ func _place_group(g: String, x0: float) -> Rect2:
 		for id in row:
 			if catalog.has(id):
 				depth = maxf(depth, float(catalog[id].radius_m))
-		var x: float = x0 + (width - float(row_widths[ri])) * 0.5
-		var zr := z - depth * (1.6 if ri == 0 else 0.6)
+		var x: float = -float(row_widths[ri]) * 0.5
+		var zr := z + depth * (0.0 if ri == 0 else 0.6)
 		for id in row:
 			if not catalog.has(id):
 				continue
 			var a: Dictionary = catalog[id]
 			var r := float(a.radius_m) * 0.95
 			x += r
+			var p := origin + Vector2(x, zr - 4.0 * (rows.size() - 1)).rotated(angle)
 			var inst: Node3D = load(a.scene).instantiate()
 			add_child(inst)
 			if float(a.height_m) < 2.5 and not GROUND_COVER.has(id):
-				_clearings.append(Vector3(x, zr, r * 1.1))
-			inst.global_transform = upright(surface(x, zr), _rng.randf() * TAU, 1.0)
-			rect = rect.expand(Vector2(x - r, zr - r)).expand(Vector2(x + r, zr + r))
+				_clearings.append(Vector3(p.x, p.y, r * 1.1))
+			inst.global_transform = upright(surface(p.x, p.y), _rng.randf() * TAU, 1.0)
+			_placed[id] = inst.global_transform
+			rect = rect.expand(p - Vector2(r, r)).expand(p + Vector2(r, r))
 			x += r
 		z = zr + depth + 1.5
 	return rect
@@ -290,6 +299,25 @@ func _camera(bounds: Rect2) -> void:
 	cam.fov = 45.0
 	cam.near = 0.1
 	cam.far = 3000.0
+	var focus := String(Shot.arg("focus", ""))
+	if _placed.has(focus):
+		var a: Dictionary = catalog[focus]
+		var h := float(a.height_m)
+		var size := maxf(h, float(a.radius_m) * 2.0)
+		var base: Vector3 = _placed[focus].origin
+		var d := size * 1.25 + 1.0
+		add_child(cam)
+		cam.look_at_from_position(base + Vector3(d * 0.35, h * 0.55 + d * 0.22, d),
+				base + Vector3(0, h * 0.45, 0), Vector3.UP)
+		cam.current = true
+		return
+	if group == "all":
+		cam.fov = 62.0
+		add_child(cam)
+		cam.look_at_from_position(surface(0.0, 13.0) + Vector3.UP * 8.5,
+				surface(0.0, -26.0) + Vector3.UP * 3.0, Vector3.UP)
+		cam.current = true
+		return
 	var c := bounds.get_center()
 	var w := maxf(bounds.size.x, bounds.size.y * 1.4)
 	var dist := w * 0.5 / tan(deg_to_rad(cam.fov * 0.5)) * 0.62 + 6.0

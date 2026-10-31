@@ -186,7 +186,7 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
     for i in range(n + 1):
         t = i / n
         trunk.append(Vector((d.x * t * t + 0.15 * math.sin(t * 5 + seed), d.y * t * t, vc.lerp(-0.4, top, t))))
-    nodes = vt.grow(trunk, attractors, step, influence, kill, tropism=Vector((0, 0, tropism)), rng=rng)
+    nodes = vt.grow(trunk, attractors, step, influence, kill, tropism=Vector((0, 0, tropism)))
     vt.wiggle(nodes, wiggle_amp, 0.5, seed=seed, keep=2)
     vt.finish(nodes, base_radius, 0.02, exponent=2.1)
     root = nodes[0]

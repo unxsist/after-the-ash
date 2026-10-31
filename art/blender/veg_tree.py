@@ -78,7 +78,7 @@ def clumped(env, rng, n, r_range, depth=(0.3, 0.88), min_gap=0.85):
 
 
 class Node:
-    __slots__ = ("p", "parent", "children", "r", "tips", "dist", "phase", "w")
+    __slots__ = ("p", "parent", "children", "r", "tips")
 
     def __init__(self, p, parent):
         self.p = p
@@ -86,13 +86,10 @@ class Node:
         self.children = []
         self.r = 0.0
         self.tips = 0
-        self.dist = 0.0
-        self.phase = 0.0
-        self.w = 0.0
 
 
-def grow(trunk_pts, attractors, step, influence, kill, tropism=Vector((0, 0, 0)), max_iter=200,
-         rng=None):
+def grow(trunk_pts, attractors, step, influence, kill, tropism=Vector((0, 0, 0)), max_iter=200):
+    """Space colonization from an explicit trunk polyline toward the attraction points."""
     nodes = []
     prev = None
     for p in trunk_pts:
@@ -137,8 +134,9 @@ def grow(trunk_pts, attractors, step, influence, kill, tropism=Vector((0, 0, 0))
     return nodes
 
 
-def finish(nodes, base_radius, tip_radius, exponent=2.3, rng=None):
-    """Pipe-model radii, path distances and per-branch phases."""
+def finish(nodes, base_radius, tip_radius, exponent=2.3):
+    """Pipe-model radii (scaled so the trunk base gets base_radius) and tip counts. Returns the
+    nodes in depth-first order."""
     root = nodes[0]
     order = []
     stack = [root]
@@ -156,9 +154,6 @@ def finish(nodes, base_radius, tip_radius, exponent=2.3, rng=None):
     scale = base_radius / root.r
     for n in order:
         n.r = max(n.r * scale, tip_radius)
-    for n in order:
-        if n.parent:
-            n.dist = n.parent.dist + (n.p - n.parent.p).length
     return order
 
 
@@ -326,8 +321,6 @@ def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng
         center = n.p + out * size * 0.15
         phase = rng.random()
         w0 = bend_weight(n, height, reach)
-        d = crown.depth(center)
-        cd = (center - cc).length
 
         def col(p, edge, w0=w0, phase=phase, cc=cc):
             dd = crown.depth(p)

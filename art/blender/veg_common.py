@@ -16,7 +16,10 @@ import random
 
 import bpy
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
+
+# mathutils.noise is seeded from the clock otherwise; a fixed seed keeps every build identical.
+noise.seed_set(1)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MODELS = os.path.join(ROOT, "game", "assets", "models")

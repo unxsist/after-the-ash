@@ -29,7 +29,7 @@ def bush(asset_id, seed, lobes, n_cards, card_size, leaf_mats, mat_weights=None,
     attractors = crown.sample(rng, 500, shell=0.4)
     # a few stems fanning out from the ground
     trunk = [Vector((0, 0, -0.15)), Vector((0, 0, 0.05))]
-    nodes = vt.grow(trunk, attractors, 0.12, 0.9, 0.2, tropism=Vector((0, 0, 0.1)), rng=rng)
+    nodes = vt.grow(trunk, attractors, 0.12, 0.9, 0.2, tropism=Vector((0, 0, 0.1)))
     vt.wiggle(nodes, 0.05, 1.2, seed=seed, keep=2)
     order = vt.finish(nodes, 0.06, 0.008)
     reach = max(Vector((n.p.x, n.p.y)).length for n in nodes)

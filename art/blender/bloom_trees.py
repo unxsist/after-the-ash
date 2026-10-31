@@ -29,7 +29,7 @@ def trunk_line(rng, top, lean=0.25, base=-0.4, step=0.35, bend=0.25):
 
 def broadleaf(asset_id, seed, height, crown_base, lobes, base_radius, n_attr, n_cards, card_size,
               leaf_mats, mat_weights=None, step=0.32, influence=2.6, kill=0.55, tropism=0.18,
-              flare=0.6, min_radius=0.04, twig_tips=3, leaders=None, wiggle_amp=0.18, ao_floor=0.25,
+              flare=0.6, min_radius=0.04, twig_tips=3, wiggle_amp=0.18, ao_floor=0.25,
               clumps=14, crown_normal_mix=0.38, clump_r=None):
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
@@ -41,7 +41,7 @@ def broadleaf(asset_id, seed, height, crown_base, lobes, base_radius, n_attr, n_
         attractors = crown.sample(rng, n_attr, shell=0.5)
     trunk = trunk_line(rng, crown_base, lean=0.2)
     nodes = vt.grow(trunk, attractors, step, influence, kill,
-                    tropism=Vector((0, 0, tropism)), rng=rng)
+                    tropism=Vector((0, 0, tropism)))
     vt.wiggle(nodes, wiggle_amp, 0.35, seed=seed, keep=len(trunk))
     order = vt.finish(nodes, base_radius, 0.012)
     reach = max(Vector((n.p.x, n.p.y)).length for n in nodes)
@@ -182,7 +182,6 @@ def conifer(asset_id, seed, height, profile, n_cards, card_size, base_radius, br
             def nrm_fn(q, cn):
                 return (axis_normal(q) * 0.8 + cn * 0.2).normalized()
             vt.card(geo, p, nrm, size, 1, rng, col, bulge=0.15, nrm_fn=nrm_fn)
-    # fill the core so the column never reads as hollow
     print(f"{asset_id}: wood {wood} tris, total {geo.tri_count()} tris")
     ob = vc.to_object(geo, "mesh")
     vc.export(ob, "bloom", asset_id)
