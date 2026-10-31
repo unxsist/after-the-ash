@@ -9,6 +9,8 @@ extends Node3D
 ##   --invalid       show the marker as an invalid target
 ##   --dist=M        camera distance to the marker (default 120)
 ##   --time=day|dusk|night
+##   --planet        over the real planet instead: instances main.tscn (pass its flags too, e.g.
+##                   --view=mid) and lays the marker on the terrain at --at=X,Y (screen fraction)
 ## Screenshots: godot --rendering-driver vulkan res://scenes/dev/spell_bar_test.tscn -- --shot=x.png --ui
 
 const R := 400.0
@@ -21,19 +23,25 @@ var _cam: Camera3D
 var _mana := 100.0
 var _ground: MeshInstance3D
 var _noise := FastNoiseLite.new()
+var _main: Node  # main.tscn in --planet mode
+var _planet: PlanetData
 
 
 func _ready() -> void:
-	_noise.seed = 3
-	_noise.frequency = 0.012
-	_noise.fractal_octaves = 4
-	_lights(String(Shot.arg("time", "day")))
-	_build_ground()
-	_camera(float(Shot.arg("dist", "120")))
-
 	marker = TargetMarker.new()
 	add_child(marker)
-	_place_marker(Vector2(0, -8))
+	if Shot.args.has("planet"):
+		_main = load("res://scenes/main.tscn").instantiate()
+		add_child(_main)
+		Shot.hold()
+	else:
+		_noise.seed = 3
+		_noise.frequency = 0.012
+		_noise.fractal_octaves = 4
+		_lights(String(Shot.arg("time", "day")))
+		_build_ground()
+		_camera(float(Shot.arg("dist", "120")))
+		_place_marker(Vector2(0, -8))
 
 	var layer := CanvasLayer.new()
 	layer.layer = 10
@@ -69,22 +77,48 @@ func _set_mana(m: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _main and _planet == null:
+		_wait_for_planet()
+		return
 	if Shot.active():
 		return
 	_set_mana(_mana + delta * 6.0)
-	var mp := get_viewport().get_mouse_position()
-	var from := _cam.project_ray_origin(mp)
-	var dir := _cam.project_ray_normal(mp)
-	# March the ray to the ground patch (heights come from the same noise as the mesh).
+	_aim(get_viewport().get_mouse_position())
+
+
+## Lays the marker where the screen point `mp` meets the ground (marching along the view ray).
+func _aim(mp: Vector2, cam: Camera3D = null) -> void:
+	if cam == null:
+		cam = get_viewport().get_camera_3d()
+	var from := cam.project_ray_origin(mp)
+	var dir := cam.project_ray_normal(mp)
 	var t := 0.0
-	for i in 400:
+	var step := 1.0 if _planet == null else 2.0
+	for i in 3000:
 		var p := from + dir * t
-		var g := _surface(p.x, p.z)
+		var g := _planet.surface_point(p.normalized()) if _planet else _surface(p.x, p.z)
 		if p.length() <= g.length():
 			marker.place(g, g.normalized())
-			marker.set_valid(_slope_ok(p.x, p.z))
-			break
-		t += 1.0
+			if _planet:
+				marker.set_valid(_planet.height_at(g.normalized()) > 0.0 and not Shot.args.has("invalid"))
+			else:
+				marker.set_valid(_slope_ok(p.x, p.z) and not Shot.args.has("invalid"))
+			return
+		t += step
+
+
+## --planet: once Main has generated the world and posed its camera, aim the marker for the shot.
+func _wait_for_planet() -> void:
+	var data: PlanetData = _main.get("data")
+	if data == null or not data.is_ready() or _main.get("terrain") == null:
+		return
+	_planet = data
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var at := String(Shot.arg("at", "0.42,0.42")).split(",")
+	var cam := Shot.view_camera()
+	_aim(Vector2(float(at[0]), float(at[1])) * cam.get_viewport().get_visible_rect().size, cam)
+	Shot.release()
 
 
 func _unhandled_input(event: InputEvent) -> void:

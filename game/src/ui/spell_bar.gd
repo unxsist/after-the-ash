@@ -50,7 +50,6 @@ var _tooltip: _Tooltip
 var _tip_slot: Control
 var _tip_timer := 0.0
 var _hover_sfx: AudioStreamPlayer
-var _time := 0.0
 
 
 func _init() -> void:
@@ -176,7 +175,6 @@ func _on_hover(c: Control, inside: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
 	if _tip_slot and not _tooltip.visible:
 		_tip_timer += delta
 		if _tip_timer >= TOOLTIP_DELAY:
@@ -311,6 +309,7 @@ class _Slot extends Control:
 	var _base := Vector2.ZERO
 	var _bud_y := 0.0
 	var _lift := 0.0
+	var _pop := 0.0
 
 	func setup(spell: StringName, center: Vector2, d: float) -> void:
 		id = spell
@@ -321,7 +320,6 @@ class _Slot extends Control:
 		pivot_offset = size * 0.5
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		focus_mode = Control.FOCUS_NONE
-		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var c := size * 0.5
 
 		_halo = SpellBar.sprite(SpellBar.DIR + "slot_halo.png", c, size * 1.6)
@@ -391,6 +389,8 @@ void fragment() {
 
 	func set_selected(on: bool) -> void:
 		_selected = on
+		if on:
+			_pop = 1.0
 
 	func set_hover(on: bool) -> void:
 		_hover = on
@@ -446,7 +446,9 @@ void fragment() {
 		_bud.modulate.a = lerpf(_bud.modulate.a, 1.0 if _selected else 0.0, k)
 		_bud.position.y = _bud_y - 2.5 * pulse
 
-		scale = scale.lerp(Vector2.ONE * (1.06 if _hover else 1.0), k)
+		_pop = maxf(_pop - delta * 4.0, 0.0)
+		var pop := sin(_pop * PI) * 0.07
+		scale = scale.lerp(Vector2.ONE * ((1.06 if _hover else 1.0) + pop), k)
 		_lift = lerpf(_lift, 6.0 if _selected else 0.0, k)
 		_shake = maxf(_shake - delta * 2.0, 0.0)
 		position = _base + Vector2(sin(_t * 47.0) * 6.0 * _shake * _shake, -_lift)
@@ -589,6 +591,7 @@ class _Tooltip extends Control:
 		_box.add_child(_title)
 		_elements = HBoxContainer.new()
 		_elements.add_theme_constant_override("separation", 6)
+		_elements.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_box.add_child(_elements)
 		var div := TextureRect.new()
 		div.texture = SpellBar.tex(SpellBar.TITLE + "divider.png")
@@ -596,6 +599,7 @@ class _Tooltip extends Control:
 		div.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		div.custom_minimum_size = Vector2(0, 22)
 		div.modulate = Color(1, 1, 1, 0.8)
+		div.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_box.add_child(div)
 		_text = SpellBar.caption("", SpellBar.SERIF, 22, SpellBar.STONE)
 		_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -624,6 +628,7 @@ class _Tooltip extends Control:
 			g.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			g.custom_minimum_size = Vector2(20, 20)
 			g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_elements.add_child(g)
 			var l := SpellBar.caption(String(SpellDefs.ELEMENT_NAMES[els[i]]), SpellBar.SERIF_ITALIC, 24,
 					SpellDefs.ELEMENT_COLORS[els[i]].lerp(SpellBar.STONE, 0.45))
