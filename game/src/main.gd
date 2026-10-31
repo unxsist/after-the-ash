@@ -245,6 +245,11 @@ func _demo() -> void:
 	for id in String(Shot.arg("demo")).split(","):
 		var spot := _demo_spot(StringName(id))
 		caster.try_cast(StringName(id), spot, true)
+		# --demo-look=ID frames the camera on that spell's spot.
+		if Shot.arg("demo-look", "") == id:
+			var preset: Array = VIEWS.get(String(Shot.arg("view", "mid")), [170.0, 0.0])
+			camera.look_from(spot.normalized(), preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
+			camera.snap()
 
 
 ## Dev: cast every spell (or --sim-test=rain,seed) without rendering 3D, run the simulation for
@@ -335,8 +340,10 @@ func _demo_spot(id: StringName) -> Vector3:
 		var life := data.surface_at(d).g
 		var score := -INF
 		match id:
-			&"rain", &"spring":
+			&"rain":
 				score = -absf(h - 18.0) - life * 10.0 if h > 6.0 else -INF
+			&"spring":
+				score = -absf(h - 24.0) - life * 10.0 - absf(r - 0.2) * 40.0 if h > 8.0 else -INF
 			&"seed":
 				score = -absf(life - 0.25) * 20.0 - absf(r - 0.12) * 20.0 if h > 1.0 else -INF
 			&"volcano":

@@ -63,7 +63,7 @@ void main() {
 		} else if (type == CONE) {
 			// A volcano's flanks rise steeply toward a rim, with a shallow crater inside.
 			float rim = 0.22;
-			float f = t < rim ? mix(0.55, 1.0, t / rim) : pow(1.0 - (t - rim) / (1.0 - rim), 1.6);
+			float f = t < rim ? mix(0.85, 1.0, t / rim) : pow(1.0 - (t - rim) / (1.0 - rim), 1.6);
 			h += amt * f;
 		}
 	}

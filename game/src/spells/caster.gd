@@ -21,9 +21,11 @@ var fx_parent: Node3D
 var enabled := false:
 	set(v):
 		enabled = v
+		if v and _bar == null and _bar_script:
+			_make_bar()
 		if _bar:
 			_bar.visible = v
-		if not v:
+		if not v and is_inside_tree():
 			select(&"")
 
 var mana := SpellDefs.MANA_MAX
@@ -40,6 +42,7 @@ var _springs: Array[Dictionary] = []  # {effect, node}
 var _volcanoes: Array[Dictionary] = []  # {up, until (msec)}
 var _fx_script: Script
 var _sfx_script: Script
+var _bar_script: Script
 var _fx_methods := {}
 
 
@@ -49,22 +52,26 @@ func _ready() -> void:
 		for m in _fx_script.get_script_method_list():
 			_fx_methods[m.name] = true
 	_sfx_script = _script("res://src/audio/sfx.gd")
-	var bar_script := _script("res://src/ui/spell_bar.gd")
-	if bar_script:
-		var layer := CanvasLayer.new()
-		layer.layer = 8
-		Shot.ui_parent().add_child.call_deferred(layer)
-		_bar = bar_script.new()
-		_bar.visible = enabled
-		layer.add_child(_bar)
-		_bar.spell_selected.connect(select)
-		_bar.spell_cleared.connect(select.bind(&""))
+	_bar_script = _script("res://src/ui/spell_bar.gd")
+	if enabled and _bar_script:
+		_make_bar()
 	data.refreshed.connect(_on_world_refreshed)
 	var marker_script := _script("res://src/ui/target_marker.gd")
 	if marker_script:
 		_marker = marker_script.new()
 		_marker.visible = false
 		add_child(_marker)
+
+
+## The spell bar appears (and fades itself in) the first time casting is enabled.
+func _make_bar() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	Shot.ui_parent().add_child.call_deferred(layer)
+	_bar = _bar_script.new()
+	layer.add_child(_bar)
+	_bar.spell_selected.connect(select)
+	_bar.spell_cleared.connect(select.bind(&""))
 
 
 static func _script(path: String) -> Script:
@@ -78,10 +85,7 @@ func select(id: StringName) -> void:
 	if _bar:
 		_bar.set_selected(id)
 	if _marker:
-		_marker.visible = id != &""
-		if id != &"":
-			_marker.set_spell(id)
-			_marker.set_radius(SpellDefs.SPELLS[id].radius_m)
+		_marker.set_spell(id)
 	if id != &"":
 		_sfx(&"spell_select")
 
@@ -126,6 +130,13 @@ func _process(delta: float) -> void:
 			if _marker:
 				_marker.place(hit.pos, hit.pos.normalized())
 				_marker.set_valid(_target_ok)
+		if _marker:
+			# No ring while pointing at space or at the spell bar.
+			var over_bar := false
+			var hov := get_viewport().gui_get_hovered_control()
+			if _bar and hov and (hov == _bar or _bar.is_ancestor_of(hov)):
+				over_bar = true
+			_marker.visible = not hit.is_empty() and not over_bar
 	_update_storms(delta)
 
 
@@ -148,7 +159,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 	match id:
 		&"rain":
 			var dur: float = def.duration_s
-			world.add_effect(WorldSim.Brush.WATER, up, r, 0.007, dur)
+			world.add_effect(WorldSim.Brush.WATER, up, r, 0.005, dur)
 			_add_storm(up, r * 1.6, dur)
 			_fx("rain", [fx_parent, pos, up, r, dur])
 			_later(2.5, func() -> void: _sfx(&"thunder", pos + up * 60.0))
@@ -168,7 +179,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 			_sfx(&"sprout", pos)
 		&"uplift":
 			var dur: float = def.duration_s
-			world.add_effect(WorldSim.Brush.UPLIFT, up, r, 0.11, dur)
+			world.add_effect(WorldSim.Brush.UPLIFT, up, r, 0.08, dur)
 			_fx("uplift", [fx_parent, pos, up, r, dur])
 			_sfx(&"uplift_rumble", pos)
 		&"volcano":
@@ -178,7 +189,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 			_sfx(&"uplift_rumble", pos)
 			world.after(4.0, func() -> void:
 				var vent := up * (data.radius + data.height_at(up) + 14.0)
-				world.add_effect(WorldSim.Brush.LAVA, up, 6.0, 0.15, dur)
+				world.add_effect(WorldSim.Brush.LAVA, up, 7.0, 0.3, dur)
 				_volcanoes.append({up = up, until = Time.get_ticks_msec() + int((dur + 90.0) * 1000.0)})
 				var v: Node = _fx("volcano", [fx_parent, vent, up, dur])
 				if v and v.has_signal("shake"):
