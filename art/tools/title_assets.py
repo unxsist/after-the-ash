@@ -27,7 +27,7 @@ PIECES = {
     UI / "slider_track.png": ("title_settings_kit/slider_track.png", (512, 48), False),
     UI / "slider_fill.png": ("title_settings_kit/slider_fill.png", (512, 48), False),
     UI / "slider_knob.png": ("title_settings_kit/slider_knob.png", 56, True),
-    UI / "hint_ribbon.png": ("title_settings_kit/hint_ribbon.png", (1024, 170), False),
+    UI / "hint_ribbon.png": ("title_settings_kit/hint_ribbon.png", 1024, True),
     FX / "sun_flare.png": ("title_fx_kit/sun_flare.png", (1024, 1024), False),
     FX / "embers.png": ("title_fx_kit/embers.png", (512, 512), False),
     FX / "ash_flakes.png": ("title_fx_kit/ash_flakes.png", (512, 512), False),

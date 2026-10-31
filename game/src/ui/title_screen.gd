@@ -32,7 +32,10 @@ var _glow: TextureRect
 var _settings: Control
 var _fade: ColorRect
 var _hint: Control
+var _version: Label
 var _active := true
+var _sfx := {}
+var _last_highlight := -1
 
 
 func _ready() -> void:
@@ -47,6 +50,7 @@ func _ready() -> void:
 	_build_fx()
 	_build_ui()
 	_set_cursor()
+	_load_sfx()
 	_intro()
 
 
@@ -104,11 +108,12 @@ void fragment() {
 	root.add_child(_flare)
 
 	# Embers rising from the logo's flame, and ash drifting across the screen.
-	var embers := _particles(FX + "embers.png", 26, 9.0, true)
-	embers.position = Vector2(560, 300)
+	var embers := _particles(FX + "embers.png", 18, 7.0, true)
+	# The ember on the logo's "A" (logo at x 110, y 250, 720 wide).
+	embers.position = Vector2(110 + 720 * 0.81, 250 + 40)
 	var em := embers.process_material as ParticleProcessMaterial
 	em.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	em.emission_sphere_radius = 40.0
+	em.emission_sphere_radius = 14.0
 	em.direction = Vector3(0.3, -1, 0)
 	em.spread = 35.0
 	em.initial_velocity_min = 12.0
@@ -266,6 +271,7 @@ func _build_ui() -> void:
 	version.offset_bottom = -26
 	version.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(version)
+	_version = version
 
 	_settings = _build_settings()
 	_settings.visible = false
@@ -431,6 +437,26 @@ func _slider_box(path: String) -> StyleBox:
 	return sb
 
 
+func _load_sfx() -> void:
+	if Shot.active() or OS.get_cmdline_user_args().has("--mute"):
+		return
+	for id in ["ui_hover", "ui_select", "begin"]:
+		var path := "res://assets/audio/sfx/%s.ogg" % id
+		if not ResourceLoader.exists(path):
+			continue
+		var p := AudioStreamPlayer.new()
+		p.stream = load(path)
+		p.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+		p.volume_db = -8.0 if id == "ui_hover" else -3.0
+		add_child(p)
+		_sfx[id] = p
+
+
+func _play(id: String) -> void:
+	if _sfx.has(id):
+		(_sfx[id] as AudioStreamPlayer).play()
+
+
 func _set_cursor() -> void:
 	var c := _tex(UI + "cursor.png")
 	if c and not Shot.active():
@@ -458,6 +484,8 @@ func _intro() -> void:
 			_on_settings.call_deferred()
 		if Shot.args.has("title-begin"):
 			_on_begin.call_deferred()
+		if Shot.args.has("title-hint"):
+			_show_hint.call_deferred()
 	else:
 		get_tree().create_timer(3.2).timeout.connect(func() -> void:
 			if _active and _menu_items[0]:
@@ -465,6 +493,9 @@ func _intro() -> void:
 
 
 func _highlight(i: int) -> void:
+	if i != _last_highlight and _last_highlight >= 0:
+		_play("ui_hover")
+	_last_highlight = i
 	var b := _menu_items[i]
 	var center_y := b.position.y + b.size.y * 0.5
 	var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -478,14 +509,18 @@ func _on_begin() -> void:
 	if not _active:
 		return
 	_active = false
+	_play("ui_select")
+	_play("begin")
 	var t := create_tween().set_parallel(true)
 	t.tween_property(_left, "modulate:a", 0.0, 1.6).set_trans(Tween.TRANS_SINE)
+	t.tween_property(_version, "modulate:a", 0.0, 1.6)
 	t.tween_property(_fx.get_child(0), "modulate:a", 0.0, 3.0).set_trans(Tween.TRANS_SINE)
 	begin_requested.emit()
 	get_tree().create_timer(7.0).timeout.connect(_show_hint)
 
 
 func _on_settings() -> void:
+	_play("ui_select")
 	_settings.visible = true
 	_settings.modulate.a = 0.0
 	create_tween().tween_property(_settings, "modulate:a", 1.0, 0.3)
@@ -531,21 +566,22 @@ func _show_hint() -> void:
 func _build_hint() -> Control:
 	var ribbon := NinePatchRect.new()
 	ribbon.texture = _tex(UI + "hint_ribbon.png")
-	ribbon.patch_margin_left = 100
-	ribbon.patch_margin_right = 100
-	ribbon.patch_margin_top = 20
-	ribbon.patch_margin_bottom = 20
+	var th: int = ribbon.texture.get_height() if ribbon.texture else 40
+	ribbon.patch_margin_left = 120
+	ribbon.patch_margin_right = 120
+	ribbon.patch_margin_top = th / 3
+	ribbon.patch_margin_bottom = th / 3
 	ribbon.anchor_left = 0.5
 	ribbon.anchor_right = 0.5
 	ribbon.anchor_top = 1.0
 	ribbon.anchor_bottom = 1.0
-	ribbon.offset_left = -640
-	ribbon.offset_right = 640
-	ribbon.offset_top = -150
-	ribbon.offset_bottom = -64
+	ribbon.offset_left = -740
+	ribbon.offset_right = 740
+	ribbon.offset_top = -140
+	ribbon.offset_bottom = -56
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := _caption("Drag to turn the world   ·   Scroll to descend   ·   Q / E to turn   ·   [ ] time   ·   F12 picture   ·   H help",
-		SERIF, 28, STONE)
+		SERIF, 27, STONE)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
