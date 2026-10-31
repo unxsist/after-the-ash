@@ -30,6 +30,9 @@ layout(set = 0, binding = 2, std140) uniform Params {
 layout(set = 0, binding = 3) uniform sampler3D shape_tex;
 layout(set = 0, binding = 4) uniform sampler3D detail_tex;
 layout(set = 0, binding = 5) uniform samplerCube weather_tex;
+// Where sunlight shines through (clear sky near the sun, seen past clouds and terrain), for the light
+// shafts pass (light_shafts.glsl).
+layout(r16f, set = 0, binding = 6) uniform restrict writeonly image2D shaft_img;
 
 const float PI = 3.14159265;
 
@@ -345,4 +348,12 @@ void main() {
 	}
 	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
 	imageStore(color_image, px, vec4(col, scene.a));
+	float shaft = 0.0;
+	if (sky) {
+		float mu = dot(rd, P.sun.xyz);
+		// A wide glow around the sun, dimmed by the clouds and air in front of it.
+		shaft = (exp(-pow(acos(clamp(mu, -1.0, 1.0)) / 0.22, 2.0)) * 0.8 + exp(-pow(acos(clamp(mu, -1.0, 1.0)) / 0.06, 2.0)))
+			* tc * dot(T, vec3(0.33));
+	}
+	imageStore(shaft_img, px, vec4(shaft));
 }

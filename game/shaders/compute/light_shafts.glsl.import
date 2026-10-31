@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cjtcf407ugtb7"
+path="res://.godot/imported/light_shafts.glsl-d1c5f1df05c21340de9d3a4530235ccb.res"
+
+[deps]
+
+source_file="res://shaders/compute/light_shafts.glsl"
+dest_files=["res://.godot/imported/light_shafts.glsl-d1c5f1df05c21340de9d3a4530235ccb.res"]
+
+[params]
+

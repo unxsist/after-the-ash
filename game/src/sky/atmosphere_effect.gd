@@ -34,6 +34,9 @@ var focus_point := Vector3.ZERO
 var focus_clear := 0.0
 ## Up to 4 storm clouds: {dir: Vector3, radius: float (rad), intensity: float}.
 var storms: Array = []
+## Light shafts (crepuscular rays) toward the sun.
+var shafts_enabled := true
+var shaft_intensity := 0.9
 
 ## Weather cubemap (R = cloud coverage, G = cloud height) for other shaders, e.g. terrain cloud shadows.
 var weather_texture := TextureCubemapRD.new()
@@ -50,6 +53,10 @@ var _weather: RID
 var _linear: RID
 var _nearest: RID
 var _frame := 0
+var _shaft_shader: RID
+var _shaft_pipeline: RID
+var _shaft_tex: RID
+var _shaft_size := Vector2i.ZERO
 
 
 func _init() -> void:
@@ -59,7 +66,7 @@ func _init() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd:
-		for rid in [_pipeline, _shader, _ubo, _shape, _detail, _weather, _linear, _nearest]:
+		for rid in [_pipeline, _shader, _ubo, _shape, _detail, _weather, _linear, _nearest, _shaft_pipeline, _shaft_shader, _shaft_tex]:
 			if rid.is_valid():
 				_rd.free_rid(rid)
 
@@ -89,6 +96,9 @@ func _initialize() -> void:
 
 	_shape = _make_noise(128, 4.0, false)
 	_detail = _make_noise(32, 2.0, true)
+	var sfile: RDShaderFile = load("res://shaders/compute/light_shafts.glsl")
+	_shaft_shader = _rd.shader_create_from_spirv(sfile.get_spirv(), "light_shafts")
+	_shaft_pipeline = _rd.compute_pipeline_create(_shaft_shader)
 	_weather = _make_weather(256)
 	weather_texture.set_deferred("texture_rd_rid", _weather)
 	shape_texture.set_deferred("texture_rd_rid", _shape)
@@ -166,6 +176,16 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 	if size.x == 0 or size.y == 0:
 		return
 	_frame += 1
+	if _shaft_size != size:
+		if _shaft_tex.is_valid():
+			_rd.free_rid(_shaft_tex)
+		var fmt := RDTextureFormat.new()
+		fmt.width = size.x
+		fmt.height = size.y
+		fmt.format = RenderingDevice.DATA_FORMAT_R16_SFLOAT
+		fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+		_shaft_tex = _rd.texture_create(fmt, RDTextureView.new())
+		_shaft_size = size
 	for view in buffers.get_view_count():
 		var proj := scene.get_view_projection(view)
 		var bytes := _params(proj, scene.get_cam_transform(), size)
@@ -198,12 +218,63 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 		weather.binding = 5
 		weather.add_id(_linear)
 		weather.add_id(_weather)
-		var uset := UniformSetCacheRD.get_cache(_shader, 0, [color, depth, ubo, shape, detail, weather])
+		var shaft_out := RDUniform.new()
+		shaft_out.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+		shaft_out.binding = 6
+		shaft_out.add_id(_shaft_tex)
+		var uset := UniformSetCacheRD.get_cache(_shader, 0, [color, depth, ubo, shape, detail, weather, shaft_out])
 		var cl := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(cl, _pipeline)
 		_rd.compute_list_bind_uniform_set(cl, uset, 0)
 		_rd.compute_list_dispatch(cl, (size.x + 7) / 8, (size.y + 7) / 8, 1)
 		_rd.compute_list_end()
+		_light_shafts(buffers, scene, view, size)
+
+
+func _light_shafts(buffers: RenderSceneBuffersRD, scene: RenderSceneDataRD, view: int, size: Vector2i) -> void:
+	if not shafts_enabled:
+		return
+	var cam := scene.get_cam_transform()
+	var fwd := -cam.basis.z
+	var facing := fwd.dot(sun_direction)
+	if facing < 0.05:
+		return
+	# Where the sun sits on screen (clip space of a far point in its direction).
+	var proj := scene.get_view_projection(view)
+	var far_point := cam.origin + sun_direction * 5000.0
+	var vp := cam.affine_inverse() * far_point
+	var clip := proj * Vector4(vp.x, vp.y, vp.z, 1.0)
+	if clip.w <= 0.0:
+		return
+	var ndc := Vector2(clip.x, clip.y) / clip.w
+	var sun_uv := ndc * 0.5 + Vector2(0.5, 0.5)
+	# Strongest when the sun is low over the camera's horizon and in front of it.
+	var up := cam.origin.normalized()
+	var low := 1.0 - smoothstep(0.05, 0.6, up.dot(sun_direction))
+	var vis := smoothstep(0.05, 0.5, facing) * (1.0 - smoothstep(0.9, 1.6, sun_uv.distance_to(Vector2(0.5, 0.5))))
+	var strength := shaft_intensity * vis * (0.35 + 0.65 * low)
+	if strength <= 0.01:
+		return
+	var warm := Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.32), low)
+	var push := PackedFloat32Array([sun_uv.x, sun_uv.y, size.x, size.y,
+		warm.r * strength, warm.g * strength, warm.b * strength, 0.965,
+		48.0, 0.9, fmod(_frame * 0.618, 1.0), 0.0]).to_byte_array()
+	var color := RDUniform.new()
+	color.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	color.binding = 0
+	color.add_id(buffers.get_color_layer(view))
+	var src := RDUniform.new()
+	src.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+	src.binding = 1
+	src.add_id(_linear)
+	src.add_id(_shaft_tex)
+	var uset := UniformSetCacheRD.get_cache(_shaft_shader, 0, [color, src])
+	var cl := _rd.compute_list_begin()
+	_rd.compute_list_bind_compute_pipeline(cl, _shaft_pipeline)
+	_rd.compute_list_bind_uniform_set(cl, uset, 0)
+	_rd.compute_list_set_push_constant(cl, push, push.size())
+	_rd.compute_list_dispatch(cl, (size.x + 7) / 8, (size.y + 7) / 8, 1)
+	_rd.compute_list_end()
 
 
 func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteArray:
