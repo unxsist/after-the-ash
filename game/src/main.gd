@@ -48,6 +48,7 @@ func _ready() -> void:
 	sky = TimeOfDay.new()
 	sky.atmosphere = atmosphere
 	sky.speed = float(Shot.arg("timescale", "1"))
+	sky.season = float(Shot.arg("season", "0.3"))
 	add_child(sky)
 	camera = PlanetCamera.new()
 	camera.data = data
@@ -572,6 +573,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			sky.paused = not sky.paused
 		KEY_C:
 			atmosphere.clouds_enabled = not atmosphere.clouds_enabled
+		KEY_F3:
+			sky.season = fposmod(sky.season + 0.125, 1.0)
 		KEY_F2:
 			GameSettings.cloud_quality = (GameSettings.cloud_quality + 1) % 3
 			print("cloud steps: ", GameSettings.cloud_steps())

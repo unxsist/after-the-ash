@@ -31,6 +31,10 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+season={
+"type": "float",
+"value": 0.3
+}
 world_time={
 "type": "float",
 "value": 1.0

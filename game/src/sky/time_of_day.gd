@@ -10,8 +10,12 @@ extends Node3D
 var time := 0.0
 var speed := 1.0
 var paused := false
-## Sun declination (constant for now; seasons will move it).
+## Sun declination; follows the seasons (higher sun in summer).
 var declination := deg_to_rad(14.0)
+## Real seconds per year at speed 1 (a season lasts a quarter of it), and the year's phase:
+## 0 = early spring, 0.25 summer, 0.5 autumn, 0.75 winter.
+@export var year_length := 2400.0
+var season := 0.3
 ## Where the camera looks; light color warms when the sun is low there.
 var focus := Vector3.UP
 var focus_altitude := 100.0
@@ -80,10 +84,13 @@ func local_hour(dir: Vector3) -> float:
 func _process(delta: float) -> void:
 	if not paused:
 		time = fposmod(time + delta * speed / day_length, 1.0)
+		season = fposmod(season + delta * speed / year_length, 1.0)
 	_apply(delta)
 
 
 func _apply(delta: float) -> void:
+	declination = deg_to_rad(4.0 + 16.0 * sin((season - 0.0625) * TAU))
+	RenderingServer.global_shader_parameter_set("season", season)
 	var a := time * TAU
 	sun_dir = Vector3(cos(declination) * cos(a), sin(declination), cos(declination) * sin(a)).normalized()
 	# The moon trails the sun by ~150 degrees on a slightly different plane.

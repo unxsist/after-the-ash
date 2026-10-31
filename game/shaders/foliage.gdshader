@@ -39,6 +39,10 @@ uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
 // global uniform that Scatter advances every frame (shader TIME can't be set and wraps). All zeros
 // (gallery, plain MeshInstance3D) = fully grown and alive.
 global uniform float world_time;
+// Season (0 = early spring, 0.25 summer, 0.5 autumn, 0.75 winter), set by TimeOfDay.
+global uniform float season;
+// How much this plant follows the seasons (1 = broadleaf: autumn colour and winter leaf drop).
+uniform float deciduous : hint_range(0.0, 1.0) = 0.0;
 const float WITHER_SECONDS = 8.0;
 
 // x = growth 0..1 (1 = grown), y = withering 0..1 (1 = gone), z = growth seconds, w = age in seconds.
@@ -125,7 +129,21 @@ void fragment() {
 	float f0 = lead * (0.3 + 0.7 * card);
 	ALPHA *= smoothstep(f0, f0 + 0.3, v_growth.x) * (1.0 - smoothstep(0.35 + 0.45 * card, 0.55 + 0.45 * card, v_growth.y));
 
+	// Seasons: autumn colour from early to late, and leaves dropping card by card in winter.
+	float s_aut = smoothstep(0.42, 0.56, season) * (1.0 - smoothstep(0.86, 0.97, season));
+	float s_win = smoothstep(0.66, 0.78, season) * (1.0 - smoothstep(0.9, 0.99, season));
+	float s_spr = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
+	ALPHA *= 1.0 - deciduous * smoothstep(0.15 + card * 0.7, 0.3 + card * 0.7, s_win * (0.8 + v_seed * 0.35));
+
 	vec3 col = tex.rgb * tint.rgb;
+	float tex_l = dot(col, vec3(0.3, 0.59, 0.11));
+	// Each tree picks its own autumn: deep red, burnt orange or gold (and leaves vary a little).
+	float pick = fract(v_seed * 3.7 + card * 0.15);
+	vec3 autumn = pick < 0.3 ? vec3(0.62, 0.11, 0.05) : (pick < 0.68 ? vec3(0.86, 0.38, 0.07) : vec3(0.88, 0.66, 0.13));
+	autumn *= 0.35 + tex_l * 1.25;
+	float turn = clamp(s_aut * 1.6 - 0.25 + (v_seed - 0.5) * 0.5 + (card - 0.5) * 0.3, 0.0, 1.0) * deciduous;
+	col = mix(col, autumn, turn);
+	col = mix(col, col * vec3(1.05, 1.12, 0.8), s_spr * 0.5 * deciduous);  // fresh spring green
 	// Variation: per card (vertex G) and per instance (seed) toward dry yellow-green or deeper green.
 	float v = (COLOR.g - 0.5) * card_variation + (v_seed - 0.5) * hue_variation * 2.0;
 	col = mix(col, col * dry_color.rgb * 1.6, clamp(v, 0.0, 1.0));
@@ -149,7 +167,7 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * ao * ambient_strength;
-	BACKLIGHT = mix(translucency_color.rgb, vec3(0.75, 0.45, 0.12), dry) * translucency * (1.0 - ash * 0.8)
+	BACKLIGHT = mix(mix(translucency_color.rgb, vec3(0.9, 0.5, 0.12), turn), vec3(0.75, 0.45, 0.12), dry) * translucency * (1.0 - ash * 0.8)
 			* (1.0 - dry * 0.5);
 }
 

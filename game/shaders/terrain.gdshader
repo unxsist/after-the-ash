@@ -5,6 +5,8 @@ render_mode cull_back, depth_draw_opaque;
 
 #include "res://shaders/include/planet_light.gdshaderinc"
 
+global uniform float season;
+
 uniform samplerCube height_map : filter_linear, repeat_disable;
 uniform samplerCube surface_map : filter_linear, repeat_disable;
 // Live simulation (Milestone 2): lava (depth, temperature) and surface2 (basalt, wet, heat, lava).
@@ -278,6 +280,21 @@ void fragment() {
 		tone *= 1.0 + max(lee, 0.0) * 0.12 - max(-lee, 0.0) * 0.05;
 		albedo = mix(albedo, albedo * tone, ash_area);
 	}
+
+	// Winter: snow settles on the high ground (the snowline sinks through the season) and frost on the
+	// living land; autumn browns the grass a little.
+	float winter = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));
+	if (winter > 0.01) {
+		float snowline = mix(70.0, 18.0, winter) + (fbm3(p * 0.05) - 0.5) * 10.0;
+		float snow = smoothstep(snowline, snowline + 6.0, h) * smoothstep(0.55, 0.2, slope) * winter;
+		snow = max(snow, winter * 0.35 * lush * smoothstep(0.45, 0.7, fbm3(p * 0.4)));  // frost
+		vec3 snow_col = mix(vec3(0.82, 0.86, 0.92), vec3(0.95, 0.96, 0.98), fbm3(p * 1.7));
+		albedo = mix(albedo, snow_col, snow);
+		rough = mix(rough, 0.55, snow);
+		nrm = normalize(mix(nrm, up, snow * 0.5));
+	}
+	float autumn_g = smoothstep(0.45, 0.6, season) * (1.0 - smoothstep(0.85, 0.95, season));
+	albedo = mix(albedo, albedo * vec3(1.15, 0.95, 0.6), autumn_g * lush * 0.35);
 
 	// Dead shores are ash-grey sand, not golden beaches.
 	albedo = mix(albedo, albedo * vec3(0.55, 0.56, 0.6), w[4] * ash);
