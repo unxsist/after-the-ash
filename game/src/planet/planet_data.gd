@@ -364,3 +364,43 @@ func _pick_oases() -> Array[Vector4]:
 			if picked.size() == radii.size():
 				break
 	return picked
+
+
+# --- Test helpers (living vegetation, src/dev/growth_test.gd) ------------------------------------
+# These edit the CPU copy only: the live simulation never sees them. debug_upload_surface() pushes the
+# CPU surface to the GPU so the terrain shows an edit in screenshots.
+
+## Moves surface `channel` (0 = ash, 1 = life, 2 = moisture, 3 = crystals) toward `value` within
+## `radius_m` meters of `dir`, with a soft edge (full strength inside 60 % of the radius). Stays on the
+## cube face that contains `dir`. Returns the touched regions (Vector3i(face, rx, ry)).
+func debug_set_surface(dir: Vector3, radius_m: float, channel: int, value: float) -> Array:
+	var f := face_st(dir)
+	var face := int(f.x)
+	var n := FACE_SIZE
+	var reach := int(ceil(radius_m / (PI * 0.5 * radius / n))) + 2
+	var cx := int(f.y * n)
+	var cy := int(f.z * n)
+	var center := dir.normalized()
+	var target := clampi(int(round(value * 255.0)), 0, 255)
+	var touched := {}
+	var s := _surface[face]
+	for y in range(maxi(cy - reach, 0), mini(cy + reach + 1, n)):
+		for x in range(maxi(cx - reach, 0), mini(cx + reach + 1, n)):
+			var d := cube_dir(face, (x + 0.5) / n, (y + 0.5) / n).normalized()
+			var dist := center.angle_to(d) * radius
+			if dist >= radius_m:
+				continue
+			var k := 1.0 - smoothstep(radius_m * 0.6, radius_m, dist)
+			var i := (y * n + x) * 4 + channel
+			s[i] = int(round(lerpf(s[i], target, k)))
+			touched[region_of(d)] = true
+	_surface[face] = s
+	return touched.keys()
+
+
+## Uploads the CPU surface copy to the GPU texture (render thread).
+func debug_upload_surface() -> void:
+	RenderingServer.call_on_render_thread(func() -> void:
+		var rd := RenderingServer.get_rendering_device()
+		for face in 6:
+			rd.texture_update(_surface_rd, face, _surface[face]))

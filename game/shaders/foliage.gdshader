@@ -4,7 +4,8 @@
 // G = flutter phase, B = ambient occlusion, A = card flutter weight (0 at the attachment).
 // The mesh normals are bent outward from the crown / clump, so lighting uses them instead of the
 // flat card normal and ignores back-face flipping.
-// INSTANCE_CUSTOM.x = variation seed 0..1, INSTANCE_CUSTOM.y = ash dusting 0..1 (zeros are fine).
+// INSTANCE_CUSTOM.x = growth seconds + variation seed (fraction), .y = ash dusting 0..1, .z = birth time,
+// .w = withering start (see "Growth and withering"; zeros are fine).
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, specular_disabled;
 
@@ -32,9 +33,53 @@ uniform float flutter = 0.06;
 uniform vec4 ash_color : source_color = vec4(0.5, 0.5, 0.49, 1.0);
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
 
+// --- Growth and withering (identical in foliage, bark, crystal and rock.gdshader) ---------------------
+// INSTANCE_CUSTOM.x = growth seconds (integer part) + variation seed (fraction); .z = birth time and
+// .w = time withering started, both in world_time seconds (0 = always grown / alive). world_time is a
+// global uniform that Scatter advances every frame (shader TIME can't be set and wraps). All zeros
+// (gallery, plain MeshInstance3D) = fully grown and alive.
+global uniform float world_time;
+const float WITHER_SECONDS = 8.0;
+
+// x = growth 0..1 (1 = grown), y = withering 0..1 (1 = gone), z = growth seconds, w = age in seconds.
+vec4 growth_state(vec4 c) {
+	float dur = floor(max(c.x, 0.0));
+	float age = world_time - c.z;
+	float p = (c.z > 0.0 && dur > 0.0) ? clamp(age / dur, 0.0, 1.0) : 1.0;
+	float w = c.w > 0.0 ? clamp((world_time - c.w) / WITHER_SECONDS, 0.0, 1.0) : 0.0;
+	return vec4(p, w, dur, age);
+}
+
+// Height scale of a growing / withering instance (also scales its wind sway).
+float growth_scale(vec4 g) {
+	float p = g.x;
+	float s = 1.0 - pow(1.0 - p, 2.5) + 0.15 * p * pow(sin(3.14159 * p), 2.0);  // ~2.5% overshoot
+	return s * (1.0 - 0.35 * smoothstep(0.0, 0.6, g.y)) * (1.0 - smoothstep(0.3, 1.0, g.y));
+}
+
+// Object-space vertex (origin at the base, +Y up). It grows from the base, height a little ahead of
+// width, with a slight overshoot and a sway that settles as it reaches full size; it withers by
+// slumping (lower, a touch wider, leaning over), then shrinks away.
+vec3 growth_vertex(vec3 v, vec4 g, float seed) {
+	if (g.x >= 1.0 && g.y <= 0.0) {
+		return v;
+	}
+	float pw = clamp(g.x * 1.1 - 0.1, 0.0, 1.0);
+	float sw = 1.0 - pow(1.0 - pw, 2.5) + 0.15 * pw * pow(sin(3.14159 * pw), 2.0);
+	float slump = smoothstep(0.0, 0.6, g.y);
+	sw *= (1.0 + 0.12 * slump) * (1.0 - smoothstep(0.3, 1.0, g.y));
+	vec3 o = vec3(v.x * sw, v.y * growth_scale(g), v.z * sw);
+	float a = seed * 6.2832;
+	float lean = 0.05 * sin(g.w * 1.9 + seed * 9.0) * sin(3.14159 * g.x) + 0.12 * slump;
+	o.xz += vec2(cos(a), sin(a)) * lean * o.y;
+	return o;
+}
+// --- end growth ---
+
 varying vec3 v_world_normal;
 varying float v_seed;
 varying float v_ash;
+varying flat vec4 v_growth;
 
 vec3 wind_offset(vec4 col, mat4 model, float seed, float time) {
 	// Object-space wind direction at world magnitude, so big instances bend further.
@@ -52,14 +97,16 @@ vec3 wind_offset(vec4 col, mat4 model, float seed, float time) {
 }
 
 void vertex() {
-	v_seed = INSTANCE_CUSTOM.x;
+	v_seed = fract(INSTANCE_CUSTOM.x);
 	v_ash = clamp(INSTANCE_CUSTOM.y + ash_base, 0.0, 1.0);
+	v_growth = growth_state(INSTANCE_CUSTOM);
+	VERTEX = growth_vertex(VERTEX, v_growth, v_seed);
 	vec3 off = wind_offset(COLOR, MODEL_MATRIX, v_seed, TIME);
 	float strength = length(wind);
 	float t = TIME * wind_speed;
 	float fl = sin(t * 6.3 + COLOR.g * 6.2832 + v_seed * 11.0) + 0.5 * sin(t * 10.1 + COLOR.g * 19.0);
 	off += NORMAL * fl * flutter * COLOR.a * (0.25 + strength);
-	VERTEX += off;
+	VERTEX += off * growth_scale(v_growth);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -71,12 +118,23 @@ void fragment() {
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	ALPHA = tex.a * (1.0 + mip * alpha_mip_boost);
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	// Growing, the cards fill in from their opaque cores (on trees after the wood, in a varied order);
+	// withering, they drop one by one.
+	float card = COLOR.g;
+	float lead = 0.45 * smoothstep(6.0, 16.0, v_growth.z);
+	float f0 = lead * (0.3 + 0.7 * card);
+	ALPHA *= smoothstep(f0, f0 + 0.3, v_growth.x) * (1.0 - smoothstep(0.35 + 0.45 * card, 0.55 + 0.45 * card, v_growth.y));
 
 	vec3 col = tex.rgb * tint.rgb;
 	// Variation: per card (vertex G) and per instance (seed) toward dry yellow-green or deeper green.
 	float v = (COLOR.g - 0.5) * card_variation + (v_seed - 0.5) * hue_variation * 2.0;
 	col = mix(col, col * dry_color.rgb * 1.6, clamp(v, 0.0, 1.0));
 	col *= 1.0 + min(v, 0.0) * 1.2;
+	// Fresh growth is lighter and yellower; withering leaves dry to brown, then grey.
+	col = mix(col, col * vec3(1.06, 1.14, 0.72), (1.0 - v_growth.x) * 0.6);
+	float dry = smoothstep(0.0, 0.45, v_growth.y * (0.8 + 0.4 * card));
+	float dl = dot(col, vec3(0.3, 0.59, 0.11));
+	col = mix(col, mix(vec3(dl), vec3(0.46, 0.32, 0.16) * (0.55 + dl * 1.6), 0.75), dry);
 	// Ash settles on the upward-facing leaves first.
 	vec3 wn = normalize(v_world_normal);
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -91,7 +149,8 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * ao * ambient_strength;
-	BACKLIGHT = translucency_color.rgb * translucency * (1.0 - ash * 0.8);
+	BACKLIGHT = mix(translucency_color.rgb, vec3(0.75, 0.45, 0.12), dry) * translucency * (1.0 - ash * 0.8)
+			* (1.0 - dry * 0.5);
 }
 
 void light() {
