@@ -10,6 +10,8 @@ const CATALOG := "res://assets/models/catalog.json"
 ## Regions: the sphere is split along cube faces into REGIONS x REGIONS tiles per face, so distant
 ## tiles can be culled and faded with visibility ranges.
 const REGIONS := 4
+## Catalog entries left out of the world (the stacked-slab cliff read as a pile of books).
+const SKIP: Array[String] = ["rock_cliff"]
 
 var data: PlanetData
 ## Multiplies every kind's density_hint (instances per square meter in catalog.json).
@@ -27,6 +29,8 @@ func setup(planet_data: PlanetData) -> void:
 		push_warning("scatter: catalog.json is not an array")
 		return
 	for entry in parsed:
+		if String(entry.get("id", "")) in SKIP:
+			continue
 		var kind := _load_kind(entry)
 		if not kind.is_empty():
 			_kinds.append(kind)
@@ -230,6 +234,6 @@ func _accept(kind: Dictionary, dir: Vector3, rng: RandomNumberGenerator) -> Dict
 	# Assets extend ~0.4 m below their origin, so the origin goes at ground height (a touch lower on slopes).
 	var radius: float = kind.radius
 	var local: Transform3D = kind.local
-	var sink := 0.05 + (0.0 if kind.follow_slope else radius * sin(slope) * 0.25)
+	var sink := 0.05 + radius * sin(slope) * (0.35 if kind.category == "rock" else 0.0 if kind.follow_slope else 0.25)
 	var pos: Vector3 = dir * (data.radius + h - sink)
 	return {xform = Transform3D(basis, pos) * local, dust = dust}

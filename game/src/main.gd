@@ -139,6 +139,9 @@ func _on_generated() -> void:
 		var o := data.oases[oi]
 		focus = Vector3(o.x, o.y, o.z)
 	oasis_dir = focus
+	if Shot.args.has("camera-test"):
+		_camera_test()
+		return
 	var view := String(Shot.arg("view", ""))
 	if view == "" or Shot.args.has("title"):
 		_start_title()
@@ -162,6 +165,34 @@ func _on_generated() -> void:
 		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
 		camera.snap()
 	Shot.release()
+
+
+## Dev: fly the camera low across the mountains at 60 fps and report how smooth its height is.
+func _camera_test() -> void:
+	var alt := float(Shot.arg("camera-test", "55"))
+	var start := Vector3(0.3, 0.5, 0.8).normalized()
+	var axis := start.cross(Vector3.UP).normalized()
+	camera.look_from(start, alt)
+	camera.snap()
+	var dt := 1.0 / 60.0
+	var radii: Array[float] = []
+	var clear_min := INF
+	for i in 1200:
+		# Hold W: the focus slides along a great circle at the speed WASD would give.
+		camera._focus_goal = camera._focus_goal.rotated(axis, (alt * 0.9 + 12.0) / data.radius * dt)
+		camera._process(dt)
+		var pos := camera.global_position
+		radii.append(pos.length())
+		clear_min = minf(clear_min, pos.length() - data.radius - maxf(data.height_at(pos.normalized()), 0.0))
+	var jerk_max := 0.0
+	var jerk_sum := 0.0
+	for i in range(1, radii.size() - 1):
+		var a := absf(radii[i + 1] - 2.0 * radii[i] + radii[i - 1]) / (dt * dt)
+		jerk_max = maxf(jerk_max, a)
+		jerk_sum += a
+	print("camera test alt=%d: vertical accel max %.1f m/s2, mean %.2f m/s2, min clearance %.1f m" % [
+		alt, jerk_max, jerk_sum / (radii.size() - 2), clear_min])
+	get_tree().quit()
 
 
 func _start_title() -> void:
@@ -302,6 +333,9 @@ func _process(_delta: float) -> void:
 	if camera:
 		# Full cumulus seen from below; from orbit they thin to veils so the world shows through.
 		atmosphere.cloud_density = lerpf(0.3, 0.05, smoothstep(0.45, 0.9, camera.zoom_t()))
+		# Part the clouds over what the player is looking at (not in orbit, where they are veils).
+		atmosphere.focus_point = camera.focus * (data.radius + maxf(data.height_at(camera.focus), 0.0)) if data.is_ready() else Vector3.ZERO
+		atmosphere.focus_clear = 0.85 * (1.0 - smoothstep(0.55, 0.85, camera.zoom_t())) if not title_mode else 0.0
 	if camera and sky:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude

@@ -23,6 +23,7 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 cloud_wind; // xyz = offset in shape-noise space, w = weather rotation (radians)
 	vec4 screen;     // width, height, frame, cloud steps
 	vec4 extra;      // x = clouds on, y = star veil, z = debug view, w = atmosphere steps
+	vec4 focus;      // xyz = the point the camera looks at, w = how strongly clouds clear in front of it
 } P;
 layout(set = 0, binding = 3) uniform sampler3D shape_tex;
 layout(set = 0, binding = 4) uniform sampler3D detail_tex;
@@ -175,6 +176,19 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			continue;
 		}
 		float dens = cloud_density(pos, true);
+		// Clouds never press against the lens, and they part between the camera and what it looks
+		// at, so the player can always see the ground they are working on.
+		dens *= smoothstep(18.0, 80.0, t);
+		if (P.focus.w > 0.0) {
+			vec3 to_focus = P.focus.xyz - ro;
+			float fd = length(to_focus);
+			float along = dot(pos - ro, to_focus) / fd;
+			if (along < fd) {
+				float off_axis = length((pos - ro) - to_focus * (along / fd));
+				float hole = 1.0 - smoothstep(0.12, 0.38, off_axis / max(along, 1.0));
+				dens *= 1.0 - hole * P.focus.w * smoothstep(fd, fd * 0.6, along);
+			}
+		}
 		if (dens > 0.001) {
 			vec3 up = normalize(pos);
 			// Light: march toward the sun through the cloud, then through the air.

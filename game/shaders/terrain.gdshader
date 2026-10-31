@@ -24,6 +24,10 @@ const float albedo_scale[9] = {0.4, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0};
 
 instance uniform float face_index;
 instance uniform vec4 face_rect; // s0, t0, size (all in face st), skirt depth (m)
+// Level of detail: x = quads per chunk side, y/z = distance where vertices start/finish morphing
+// into the next coarser grid (z = 0: no morph). Fully morphed, a chunk matches its coarser
+// neighbour exactly, so switching levels never moves the ground (CDLOD, Strugar 2010).
+instance uniform vec4 lod_info;
 
 varying vec3 v_dir;
 varying vec3 v_world;
@@ -45,8 +49,18 @@ float ground_h(vec3 d) {
 }
 
 void vertex() {
-	vec2 st = face_rect.xy + UV * face_rect.z;
-	vec3 d = normalize(cube_dir(int(face_index + 0.5), st));
+	int face = int(face_index + 0.5);
+	vec2 uv = UV;
+	if (lod_info.z > 0.0) {
+		vec3 d0 = normalize(cube_dir(face, face_rect.xy + uv * face_rect.z));
+		vec3 p0 = d0 * (planet_radius + ground_h(d0));
+		float k = clamp((distance(p0, CAMERA_POSITION_WORLD) - lod_info.y) / (lod_info.z - lod_info.y), 0.0, 1.0);
+		// Odd grid vertices slide onto their even neighbour: the grid becomes the coarser one.
+		vec2 g = round(uv * lod_info.x);
+		uv = (g - fract(g * 0.5) * 2.0 * k) / lod_info.x;
+	}
+	vec2 st = face_rect.xy + uv * face_rect.z;
+	vec3 d = normalize(cube_dir(face, st));
 	float h = ground_h(d) - COLOR.r * face_rect.w;
 	VERTEX = d * (planet_radius + h);
 	NORMAL = d;

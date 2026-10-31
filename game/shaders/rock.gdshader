@@ -56,7 +56,16 @@ vec3 tri_normal(sampler2D t, vec3 p, vec3 n, vec3 w, float strength) {
 	return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
 }
 
+// The instance's orientation. MODEL_MATRIX in fragment() lacks the MultiMesh instance transform,
+// so it is taken here, in vertex(), where it is complete.
+varying vec3 v_basis_x;
+varying vec3 v_basis_y;
+varying vec3 v_basis_z;
+
 void vertex() {
+	v_basis_x = normalize(MODEL_MATRIX[0].xyz);
+	v_basis_y = normalize(MODEL_MATRIX[1].xyz);
+	v_basis_z = normalize(MODEL_MATRIX[2].xyz);
 	v_obj_pos = VERTEX;
 	v_obj_nrm = NORMAL;
 	v_seed = INSTANCE_CUSTOM.x;
@@ -64,7 +73,7 @@ void vertex() {
 }
 
 void fragment() {
-	mat3 m = mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
+	mat3 m = mat3(normalize(v_basis_x), normalize(v_basis_y), normalize(v_basis_z));
 	vec3 ng = normalize(v_obj_nrm);
 	vec3 w = pow(abs(ng), vec3(4.0));
 	w /= w.x + w.y + w.z;

@@ -33,6 +33,11 @@ var _altitude_goal := 140.0
 var _tilt_goal := 0.0
 var _dragging := false
 var _turning := false
+## Smoothed ground height under the focus (meters) and the extra lift that keeps the camera above
+## hills between it and the focus. Both ease, so the camera glides instead of bumping over terrain.
+var _ground := 0.0
+var _lift := 0.0
+var _snap_next := true
 
 
 func _ready() -> void:
@@ -48,6 +53,7 @@ func snap() -> void:
 	heading = _heading_goal
 	altitude = _altitude_goal
 	tilt = _tilt_goal
+	_snap_next = true
 	_place()
 
 
@@ -126,7 +132,7 @@ func _process(delta: float) -> void:
 	heading = lerp_angle(heading, _heading_goal, k)
 	altitude = exp(lerpf(log(altitude), log(_altitude_goal), k))
 	tilt = lerpf(tilt, _tilt_goal, k)
-	_place()
+	_place(delta)
 
 
 ## Pitch below the horizon in degrees: shallow near the ground, straight down from orbit.
@@ -141,27 +147,60 @@ func _view_distance() -> float:
 	return altitude / maxf(sin(deg_to_rad(-_pitch_deg())), 0.05)
 
 
-func _place() -> void:
+func _place(delta := 0.0) -> void:
 	if data == null or not data.is_ready():
 		return
-	var ground := maxf(data.height_at(focus), 0.0)
-	var target := focus * (data.radius + ground)
+	var snap_now := _snap_next or delta <= 0.0
+	_snap_next = false
+	# Follow the lay of the land around the focus, not every bump under it.
+	# Higher up, average over more land and follow it more lazily.
+	var ground_goal := _area_height(focus, clampf(altitude * 0.5, 6.0, 140.0))
+	var follow := lerpf(3.0, 1.0, zoom_t())
+	_ground = ground_goal if snap_now else lerpf(_ground, ground_goal, 1.0 - exp(-delta * follow))
+	var target := focus * (data.radius + _ground)
 	var basis := _tangent_basis(focus, heading)
 	var up := basis.y
 	var forward := -basis.z
 	var p := deg_to_rad(_pitch_deg())
 	var view_dir := (forward * cos(p) + up * sin(p)).normalized()
 	var pos := target - view_dir * _view_distance()
-	# Never dip below the ground (or the sea) under the camera.
+	# Keep clear of the ground (or sea) under the camera: lift smoothly, rising faster than falling.
 	var cam_up := pos.normalized()
-	var floor_r := data.radius + maxf(data.height_at(cam_up), 0.0) + 2.5
-	if pos.length() < floor_r:
-		pos = cam_up * floor_r
+	var clearance := 4.0 + altitude * 0.04
+	var floor_r := data.radius + _area_height(cam_up, 12.0, true) + clearance
+	var need := maxf(floor_r - pos.length(), 0.0)
+	if snap_now:
+		_lift = need
+	else:
+		var rate := 6.0 if need > _lift else 1.2
+		_lift = lerpf(_lift, need, 1.0 - exp(-delta * rate))
+	pos += cam_up * _lift
+	# Hard stop, only for the rare case the smoothing falls behind on a steep climb.
+	var hard := data.radius + maxf(data.height_at(cam_up), 0.0) + 1.0
+	if pos.length() < hard:
+		pos = pos.normalized() * hard
 	var look_up := up if absf(view_dir.dot(up)) < 0.995 else forward
 	var b := Basis.looking_at(target - pos, look_up)
 	if absf(frame_yaw) > 0.01:
 		b = b.rotated(b.y, deg_to_rad(frame_yaw))
 	global_transform = Transform3D(b, pos)
+
+
+## Ground height around a direction: the mean of a small ring of samples (or their maximum, for
+## clearance checks), never below sea level.
+func _area_height(dir: Vector3, radius_m: float, use_max := false) -> float:
+	var t := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := dir.cross(t)
+	var r := radius_m / data.radius
+	var center := maxf(data.height_at(dir), 0.0)
+	var acc := center * 2.0
+	var hi := center
+	for k in 6:
+		var a := k * TAU / 6.0
+		var h := maxf(data.height_at((dir + (t * cos(a) + b * sin(a)) * r).normalized()), 0.0)
+		acc += h
+		hi = maxf(hi, h)
+	return hi if use_max else acc / 8.0
 
 
 ## Tangent frame at a point: x = right, y = up (away from the center), z = backward.

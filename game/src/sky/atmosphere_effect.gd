@@ -29,6 +29,9 @@ var cloud_steps := 96
 var atmosphere_steps := 14
 var star_veil := 25.0
 var debug_view := 0
+## The point the camera looks at, and how much clouds clear in front of it (0..1).
+var focus_point := Vector3.ZERO
+var focus_clear := 0.0
 
 ## Weather cubemap (R = cloud coverage, G = cloud height) for other shaders, e.g. terrain cloud shadows.
 var weather_texture := TextureCubemapRD.new()
@@ -220,4 +223,5 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteAr
 	f.append_array([cloud_wind.x, cloud_wind.y, cloud_wind.z, weather_rotation])
 	f.append_array([size.x, size.y, _frame, cloud_steps])
 	f.append_array([1.0 if clouds_enabled else 0.0, star_veil, debug_view, atmosphere_steps])
+	f.append_array([focus_point.x, focus_point.y, focus_point.z, focus_clear])
 	return f.to_byte_array()

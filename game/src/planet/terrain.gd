@@ -8,7 +8,7 @@ extends Node3D
 const CHUNKS_PER_FACE := 8
 const LOD_QUADS: Array[int] = [64, 32, 16, 8]
 ## A chunk switches to the next coarser level beyond this many chunk sizes of distance.
-const LOD_DISTANCE := 1.6
+const LOD_DISTANCE := 2.2
 
 var data: PlanetData
 var material: ShaderMaterial
@@ -88,6 +88,12 @@ func _update(force: bool) -> void:
 			node.mesh = _meshes[lod]
 			var skirt := 1.5 * pow(2.0, lod)
 			node.set_instance_shader_parameter("face_rect", Vector4(c.s0, c.t0, 1.0 / CHUNKS_PER_FACE, skirt))
+			# Morph toward the next level over the last part of this level's range.
+			var size_m: float = c.size_m
+			var switch_at := size_m * LOD_DISTANCE * pow(2.0, lod)
+			var last := lod == LOD_QUADS.size() - 1
+			node.set_instance_shader_parameter("lod_info", Vector4(LOD_QUADS[lod], switch_at * 0.55,
+				0.0 if last else switch_at, 0.0))
 
 
 ## Bounding box, center direction, angular radius and peak height of a chunk.
