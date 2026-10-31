@@ -253,27 +253,40 @@ func _sim_test() -> void:
 	get_viewport().disable_3d = true
 	if terrain:
 		terrain.process_mode = Node.PROCESS_MODE_DISABLED
-	var ids := String(Shot.arg("sim-test", "rain,spring,seed,uplift,volcano"))
+	var ids := String(Shot.arg("sim-test", ""))
+	if ids == "":
+		ids = "rain,spring,seed,uplift,volcano"
 	var spots := {}
+	var h0 := {}
 	for id in ids.split(","):
 		spots[id] = _demo_spot(StringName(id))
 		var d: Vector3 = spots[id].normalized()
 		print("cast %-8s at h=%.1f life=%.2f ash=%.2f" % [id, data.height_at(d), data.surface_at(d).g, data.surface_at(d).r])
+		h0[id] = data.height_at(d)
 		caster.try_cast(StringName(id), spots[id], true)
 	var sim_seconds := float(Shot.arg("sim-seconds", "60"))
-	var steps := int(sim_seconds / WorldSim.STEP_DT)
+	var steps := int(sim_seconds * world.steps_per_second)
 	world.fixed_steps_per_frame = 20
 	var t0 := Time.get_ticks_msec()
 	var frames := steps / 20
 	for i in frames:
 		await get_tree().process_frame
 	var ms := Time.get_ticks_msec() - t0
-	print("sim: %d steps (%.0f simulated s) in %d ms = %.2f ms/step on this GPU" % [frames * 20, frames * 20 * WorldSim.STEP_DT, ms, float(ms) / (frames * 20)])
+	print("sim: %d steps (%.0f game seconds) in %d ms = %.2f ms/step on this GPU" % [frames * 20, frames * 20 / world.steps_per_second, ms, float(ms) / (frames * 20)])
 	world.fixed_steps_per_frame = 0
 	world._readback_timer = 99.0
 	await data.refreshed
 	var wl: Array = await world.debug_read_water()
 	var n := PlanetData.FACE_SIZE
+	var lava_max := 0.0
+	var lava_cells := 0
+	for f in 6:
+		var lf: PackedFloat32Array = wl[6][f]
+		for i in range(0, lf.size(), 2):
+			if lf[i] > 0.01:
+				lava_cells += 1
+				lava_max = maxf(lava_max, lf[i])
+	print("lava on the planet: %d texels, max depth %.2f m" % [lava_cells, lava_max])
 	for id in spots:
 		var c: Vector3 = spots[id].normalized()
 		var r_m: float = SpellDefs.SPELLS[StringName(id)].radius_m
@@ -297,9 +310,12 @@ func _sim_test() -> void:
 			stats.ash += su.r
 			stats.basalt += 1 if s2.r > 0.3 else 0
 			stats.n += 1
-		print("%-8s within %.0f m: water max %.2f m, wet %d%%, lava %d%%, basalt %d%%, life %.2f, ash %.2f" % [
+		var cf := PlanetData.face_st(c)
+		var cidx := clampi(int(cf.z * n), 0, n - 1) * n + clampi(int(cf.y * n), 0, n - 1)
+		var dh: float = wl[7][int(cf.x)][cidx] - h0[id]
+		print("%-8s within %.0f m: water max %.2f m, wet %d%%, lava %d%%, basalt %d%%, life %.2f, ash %.2f, height change at centre %+.1f m" % [
 			id, r_m * 2.5, stats.water_max, stats.wet * 100 / stats.n, stats.lava * 100 / stats.n,
-			stats.basalt * 100 / stats.n, stats.life / stats.n, stats.ash / stats.n])
+			stats.basalt * 100 / stats.n, stats.life / stats.n, stats.ash / stats.n, dh])
 	print("life fraction of land: %.3f" % data.life_fraction)
 	get_tree().quit()
 

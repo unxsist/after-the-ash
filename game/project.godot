@@ -31,6 +31,10 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+world_time={
+"type": "float",
+"value": 1.0
+}
 sun_direction={
 "type": "vec3",
 "value": Vector3(0, 0.5, 1)

@@ -176,7 +176,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 			world.add_effect(WorldSim.Brush.CONE, up, r, 0.5, 5.0)
 			_fx("uplift", [fx_parent, pos, up, r, 5.0])
 			_sfx(&"uplift_rumble", pos)
-			_later(4.0, func() -> void:
+			world.after(4.0, func() -> void:
 				var vent := up * (data.radius + data.height_at(up) + 14.0)
 				world.add_effect(WorldSim.Brush.LAVA, up, 6.0, 0.15, dur)
 				_volcanoes.append({up = up, until = Time.get_ticks_msec() + int((dur + 90.0) * 1000.0)})

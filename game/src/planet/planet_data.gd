@@ -148,6 +148,11 @@ func surface2_at(dir: Vector3) -> Color:
 	return Color(s[i] / 255.0, s[i + 1] / 255.0, s[i + 2] / 255.0, s[i + 3] / 255.0)
 
 
+## Raw surface2 bytes of a face (RGBA8, FACE_SIZE^2), or empty before the live sim's first readback.
+func surface2_bytes(face: int) -> PackedByteArray:
+	return _surface2[face] if _surface2.size() == 6 else PackedByteArray()
+
+
 func height_rid() -> RID:
 	return _height_rd
 

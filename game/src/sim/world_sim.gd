@@ -23,6 +23,9 @@ const STEP_DT := 0.12
 
 var data: PlanetData
 var paused := false
+## Nominal seconds of simulation run so far (steps / steps_per_second): use for gameplay timers that
+## must stay in step with the simulation (e.g. a volcano erupting after its cone has risen).
+var sim_clock := 0.0
 
 ## Textures for renderers (valid after setup).
 var water_texture := TextureCubemapRD.new()
@@ -32,6 +35,7 @@ var surface2_texture := TextureCubemapRD.new()
 
 ## Active effects: {type, dir, radius (rad), amount (per sim-second), time_left (s, <0 = forever)}.
 var _effects: Array[Dictionary] = []
+var _timers: Array[Dictionary] = []
 var _accum := 0.0
 var _readback_timer := 0.0
 var _readback_pending := 0
@@ -69,6 +73,11 @@ func add_effect(type: Brush, dir: Vector3, radius_m: float, amount: float, durat
 	return id
 
 
+## Calls `fn` once the simulation has run `seconds` more nominal seconds.
+func after(seconds: float, fn: Callable) -> void:
+	_timers.append({at = sim_clock + seconds, fn = fn})
+
+
 func stop_effect(id: int) -> void:
 	_effects = _effects.filter(func(e: Dictionary) -> bool: return e.id != id)
 
@@ -92,10 +101,18 @@ func _process(delta: float) -> void:
 		brushes.append_array([d.x, d.y, d.z, e.radius, float(e.type), e.amount, 0.0, 0.0])
 		if brushes.size() >= MAX_BRUSHES * 8:
 			break
+	# Effects last a number of simulation steps (duration x steps_per_second), so they do the same work
+	# however fast or slow the simulation runs on this machine.
 	for e in _effects:
 		if not e.forever:
-			e.time_left -= delta
+			e.time_left -= steps / steps_per_second
 	_effects = _effects.filter(func(e: Dictionary) -> bool: return e.forever or e.time_left > 0.0)
+	sim_clock += steps / steps_per_second
+	if not _timers.is_empty():
+		var due := _timers.filter(func(t: Dictionary) -> bool: return t.at <= sim_clock)
+		_timers = _timers.filter(func(t: Dictionary) -> bool: return t.at > sim_clock)
+		for t in due:
+			(t.fn as Callable).call()
 	_readback_timer += delta
 	var do_readback := _readback_timer >= READBACK_INTERVAL and _readback_pending == 0
 	if do_readback:
@@ -238,6 +255,10 @@ func debug_read_water() -> Array:
 		for f in 6:
 			lv.append(_rd.texture_get_data(_lava, f).to_float32_array())
 		out.append(lv)
+		var hv := []
+		for f in 6:
+			hv.append(_rd.texture_get_data(data.height_rid(), f).to_float32_array())
+		out.append(hv)
 		done[0] = true)
 	while not done[0]:
 		await get_tree().process_frame
