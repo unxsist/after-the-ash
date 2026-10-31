@@ -153,7 +153,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 	var up := pos.normalized()
 	var r: float = def.radius_m
 	var color := SpellDefs.color_of(id)
-	_fx("cast", [fx_parent, pos, up, color])
+	_fx("cast", [fx_parent, pos, up, color, minf(r, 24.0)])
 	var els: Array = def.elements
 	_sfx(StringName("cast_" + String(SpellDefs.ELEMENT_NAMES[els[0]]).to_lower()), pos)
 	match id:
@@ -171,16 +171,21 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 				var old: Dictionary = _springs.pop_front()
 				world.stop_effect(old.effect)
 				if old.node is Node and is_instance_valid(old.node):
-					(old.node as Node).queue_free()
+					if (old.node as Node).has_method("stop"):
+						old.node.call("stop")
+					else:
+						(old.node as Node).queue_free()
 			_sfx(&"spring_open", pos)
 		&"seed":
 			world.add_effect(WorldSim.Brush.LIFE, up, r, 0.7, 0.4)
-			_fx("sprout", [fx_parent, pos, up])
+			_fx("sprout", [fx_parent, pos, up, r * 0.5])
 			_sfx(&"sprout", pos)
 		&"uplift":
 			var dur: float = def.duration_s
 			world.add_effect(WorldSim.Brush.UPLIFT, up, r, 0.08, dur)
-			_fx("uplift", [fx_parent, pos, up, r, dur])
+			var u: Node = _fx("uplift", [fx_parent, pos, up, r, dur])
+			if u and u.has_signal("shake"):
+				u.connect("shake", _on_shake)
 			_sfx(&"uplift_rumble", pos)
 		&"volcano":
 			var dur: float = def.duration_s
@@ -188,7 +193,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 			_fx("uplift", [fx_parent, pos, up, r, 5.0])
 			_sfx(&"uplift_rumble", pos)
 			world.after(4.0, func() -> void:
-				var vent := up * (data.radius + data.height_at(up) + 14.0)
+				var vent := up * (data.radius + maxf(data.height_at(up), 0.0) + 1.0)
 				world.add_effect(WorldSim.Brush.LAVA, up, 7.0, 0.3, dur)
 				_volcanoes.append({up = up, until = Time.get_ticks_msec() + int((dur + 90.0) * 1000.0)})
 				var v: Node = _fx("volcano", [fx_parent, vent, up, dur])
@@ -300,8 +305,8 @@ func _update_storms(delta: float) -> void:
 
 
 func _on_shake(strength: float) -> void:
-	if camera.has_method("shake"):
-		camera.shake(strength)
+	# Scale by distance: a far-off eruption is a tremor, not an earthquake.
+	camera.shake(strength * 1.5 * (1.0 - smoothstep(60.0, 400.0, camera.altitude)))
 
 
 func _later(seconds: float, fn: Callable) -> void:

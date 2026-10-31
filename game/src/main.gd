@@ -499,6 +499,8 @@ func _process(_delta: float) -> void:
 		# Part the clouds over what the player is looking at (not in orbit, where they are veils).
 		atmosphere.focus_point = camera.focus * (data.radius + maxf(data.height_at(camera.focus), 0.0)) if data.is_ready() else Vector3.ZERO
 		atmosphere.focus_clear = 0.85 * (1.0 - smoothstep(0.55, 0.85, camera.zoom_t())) if not title_mode else 0.0
+	if sky:
+		SpellFx.wind = sky.wind * 2.0
 	if camera and sky:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude
