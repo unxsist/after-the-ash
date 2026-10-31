@@ -11,8 +11,8 @@ them up for the game; it never paints anything itself.
   terrain [names]   art/inbox/terrain_<name>/<source> -> game/assets/textures/terrain/<name>_{albedo,nrm}.png,
                     materials.json, and previews in build/terrain/
   variants [names]  every raw take of a material, made seamless and tiled 3x3, in art/work/terrain_variants/
-  logo <file>       art/inbox/logo/<file> -> game/assets/ui/logo.png (trimmed, clean alpha, >= 2048 px wide)
-  keyart            art/inbox/key_<name>/<pick> -> docs/art/key_<name>.jpg (1600 px wide)
+  logo [file]       art/inbox/logo/<file> (default LOGO) -> game/assets/ui/logo.png (trimmed, clean alpha, >= 2048 wide)
+  keyart [name=file]  the chosen takes in KEYART -> docs/art/key_<name>.jpg (1600 px wide)
 
 Run with: uv run art/tools/texture_tools.py terrain
 
@@ -447,7 +447,7 @@ def cmd_variants(names):
 
 
 def cmd_logo(args):
-    src = INBOX / "logo" / args[0]
+    src = INBOX / "logo" / (args[0] if args else LOGO)
     im = np.asarray(Image.open(src).convert("RGBA"), np.float32) / 255.0
     rgb, a = im[..., :3], im[..., 3]
     # Clean alpha: drop faint haze, keep only components that are part of the wordmark (not stray specks).
@@ -488,15 +488,16 @@ def cmd_logo(args):
     print(f"{dst}: {pil.width}x{pil.height}")
 
 
-KEYART = {"orbit": "key_orbit", "ground": "key_ground"}
+KEYART = {"orbit": ("key_orbit", "key_orbit_c.png"), "ground": ("key_ground", "key_ground_a.png")}  # chosen takes
+LOGO = "logo_a.png"
 
 
 def cmd_keyart(args):
-    picks = dict(a.split("=", 1) for a in args)  # e.g. orbit=key_orbit_b.png
+    picks = dict(a.split("=", 1) for a in args)  # override a pick, e.g. orbit=key_orbit_b.png
     dst = ROOT / "docs/art"
     dst.mkdir(parents=True, exist_ok=True)
-    for name, job in KEYART.items():
-        pick = picks.get(name, f"{job}_a.png")
+    for name, (job, default) in KEYART.items():
+        pick = picks.get(name, default)
         src = INBOX / job / pick
         if not src.exists():
             print(f"skip {name}: no {src}")
