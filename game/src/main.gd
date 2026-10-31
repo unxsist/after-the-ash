@@ -253,7 +253,14 @@ func _demo() -> void:
 		# --demo-look=ID frames the camera on that spell's spot.
 		if Shot.arg("demo-look", "") == id:
 			var preset: Array = VIEWS.get(String(Shot.arg("view", "mid")), [170.0, 0.0])
-			camera.look_from(spot.normalized(), preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
+			var f := spot.normalized()
+			var head := deg_to_rad(float(Shot.arg("heading", "25")))
+			if Shot.args.has("face-sun"):
+				var north := (Vector3.UP - f * f.y).normalized()
+				var to_sun := (sky.sun_dir - f * f.dot(sky.sun_dir)).normalized()
+				head = north.signed_angle_to(to_sun, f) + deg_to_rad(float(Shot.arg("face-sun", "0")))
+			# Step back from the spot so it sits in the middle of the view, not under the camera.
+			camera.look_from(f, preset[0], head, preset[1])
 			camera.snap()
 
 

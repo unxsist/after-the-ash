@@ -250,6 +250,46 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 	if (wsum > 1e-4) mean_t = tsum / wsum;
 }
 
+vec3 hue_rgb(float h) {
+	return clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+}
+
+// Rainbows in the rain of a storm, with the sun behind the viewer: the primary bow at about 42 degrees
+// from the antisolar point (red outside), a faint reversed secondary at about 51 degrees, and the
+// brighter sky inside the bow.
+vec3 rainbow(vec3 ro, vec3 rd, float scene_t) {
+	float sun_up = dot(normalize(ro), P.sun.xyz);
+	if (sun_up < -0.02) return vec3(0.0);
+	float mask = 0.0;
+	for (int i = 0; i < 4; i++) {
+		if (P.storm[i].w <= 0.0) continue;
+		// Where the view ray passes the storm's rain column (below the cloud base).
+		vec3 c = P.storm[i].xyz * (P.radii.x + 30.0);
+		float t = max(dot(c - ro, rd), 0.0);
+		if (t > scene_t) continue;
+		vec3 q = ro + rd * t;
+		float ang = acos(clamp(dot(normalize(q), P.storm[i].xyz), -1.0, 1.0));
+		float in_rain = 1.0 - smoothstep(P.storm_radius[i] * 0.5, P.storm_radius[i] * 1.2, ang);
+		float below_cloud = 1.0 - smoothstep(P.radii.z - 10.0, P.radii.z + 10.0, length(q));
+		mask = max(mask, P.storm[i].w * in_rain * below_cloud);
+	}
+	if (mask <= 0.0) return vec3(0.0);
+	float a = degrees(acos(clamp(dot(rd, -P.sun.xyz), -1.0, 1.0)));
+	vec3 bow = vec3(0.0);
+	float x = (a - 40.2) / 2.3;               // 0 = violet (inside) .. 1 = red (outside)
+	if (x > -0.2 && x < 1.2) {
+		float band = smoothstep(-0.2, 0.15, x) * (1.0 - smoothstep(0.85, 1.2, x));
+		bow += hue_rgb(mix(0.78, 0.0, clamp(x, 0.0, 1.0))) * band;
+	}
+	float x2 = (a - 50.2) / 3.2;              // secondary, reversed and fainter
+	if (x2 > -0.2 && x2 < 1.2) {
+		float band2 = smoothstep(-0.2, 0.15, x2) * (1.0 - smoothstep(0.85, 1.2, x2));
+		bow += hue_rgb(mix(0.0, 0.78, clamp(x2, 0.0, 1.0))) * band2 * 0.35;
+	}
+	bow += vec3(0.5) * (1.0 - smoothstep(30.0, 40.5, a)) * smoothstep(5.0, 25.0, a) * 0.15; // bright inside
+	return bow * mask * P.sun.w * 0.018 * smoothstep(-0.02, 0.15, sun_up);
+}
+
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = ivec2(P.screen.xy);
@@ -347,6 +387,7 @@ void main() {
 		bg /= 1.0 + veil * P.extra.y;
 	}
 	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
+	col += rainbow(ro, rd, scene_t) * tc;
 	imageStore(color_image, px, vec4(col, scene.a));
 	float shaft = 0.0;
 	if (sky) {
