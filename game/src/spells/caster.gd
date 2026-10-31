@@ -164,7 +164,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 			_fx("rain", [fx_parent, pos, up, r, dur])
 			_later(2.5, func() -> void: _sfx(&"thunder", pos + up * 60.0))
 		&"spring":
-			var eff := world.add_effect(WorldSim.Brush.WATER, up, r, 0.09, -1.0)
+			var eff := world.add_effect(WorldSim.Brush.WATER, up, maxf(r, 5.0), 0.22, -1.0)
 			var node: Node = _fx("spring", [fx_parent, pos, up])
 			_springs.append({effect = eff, node = node})
 			if _springs.size() > MAX_SPRINGS:
@@ -253,6 +253,9 @@ func _valid_target(id: StringName, pos: Vector3) -> bool:
 func _ground_under_mouse() -> Dictionary:
 	var cam := camera
 	var mp := cam.get_viewport().get_mouse_position()
+	if Shot.active():
+		# No mouse in screenshots: aim at a point a little below the centre of the view.
+		mp = cam.get_viewport().get_visible_rect().size * Vector2(0.5, 0.56)
 	var o := cam.project_ray_origin(mp)
 	var d := cam.project_ray_normal(mp)
 	var r0 := data.radius

@@ -224,6 +224,7 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	fn.fractal_octaves = 4
 	foam.noise = fn
 	water_mat.set_shader_parameter("foam_noise", foam)
+	water_mat.set_shader_parameter("debug_view", Shot.args.has("water-debug"))
 	caster = Caster.new()
 	caster.data = data
 	caster.world = world
@@ -232,6 +233,8 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	caster.fx_parent = self
 	add_child(caster)
 	caster.enabled = not title_mode
+	if Shot.args.has("select"):
+		caster.select.call_deferred(StringName(Shot.arg("select")))
 	if Shot.args.has("sim-test"):
 		_sim_test.call_deferred()
 	elif Shot.args.has("demo"):
