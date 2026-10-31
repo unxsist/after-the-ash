@@ -1,0 +1,191 @@
+class_name Scatter
+extends Node3D
+## Places vegetation, rocks and ash crystals over the planet with one MultiMesh per kind per region,
+## driven by the surface state (life, ash, crystals, slope, height). Assets come from
+## assets/models/catalog.json: each entry's scene holds a MeshInstance3D with final materials.
+##
+## Per-instance custom data (INSTANCE_CUSTOM): x = variation seed, y = ash dusting (0 = clean).
+
+const CATALOG := "res://assets/models/catalog.json"
+## Regions: the sphere is split along cube faces into REGIONS x REGIONS tiles per face, so distant
+## tiles can be culled and faded with visibility ranges.
+const REGIONS := 4
+
+var data: PlanetData
+## Instances per square kilometer at density_hint = 1 (scaled per kind).
+var density_scale := 1.0
+
+var _kinds: Array[Dictionary] = []
+
+
+func setup(planet_data: PlanetData) -> void:
+	data = planet_data
+	if not FileAccess.file_exists(CATALOG):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CATALOG))
+	if typeof(parsed) != TYPE_ARRAY:
+		push_warning("scatter: catalog.json is not an array")
+		return
+	for entry in parsed:
+		var kind := _load_kind(entry)
+		if not kind.is_empty():
+			_kinds.append(kind)
+	var t := Time.get_ticks_msec()
+	var total := 0
+	for face in 6:
+		for ry in REGIONS:
+			for rx in REGIONS:
+				total += _populate_region(face, rx, ry)
+	print("scatter: %d instances of %d kinds in %d ms" % [total, _kinds.size(), Time.get_ticks_msec() - t])
+
+
+func _load_kind(entry: Dictionary) -> Dictionary:
+	var scene_path := String(entry.get("scene", ""))
+	if not ResourceLoader.exists(scene_path):
+		push_warning("scatter: missing scene " + scene_path)
+		return {}
+	var root := (load(scene_path) as PackedScene).instantiate()
+	var mi := _find_mesh(root)
+	if mi == null:
+		root.free()
+		return {}
+	var mats: Array[Material] = []
+	for i in mi.mesh.get_surface_count():
+		mats.append(mi.get_active_material(i))
+	# Bake the node's local transform (scale, offset) so instances can use plain transforms.
+	var local := Transform3D.IDENTITY
+	var n: Node = mi
+	while n != root and n is Node3D:
+		local = (n as Node3D).transform * local
+		n = n.get_parent()
+	if root is Node3D and mi != root:
+		local = (root as Node3D).transform * local
+	var mesh: Mesh = mi.mesh
+	var shadow := mi.cast_shadow
+	root.free()
+	var category := String(entry.get("category", "bloom"))
+	var height := float(entry.get("height_m", 2.0))
+	return {
+		id = String(entry.get("id", scene_path.get_file())),
+		mesh = mesh, materials = mats, local = local, shadow = shadow,
+		category = category,
+		height = height,
+		radius = float(entry.get("radius_m", 1.0)),
+		density = float(entry.get("density_hint", 1.0)),
+		slope_max = deg_to_rad(float(entry.get("slope_max_deg", 30.0))),
+		# Small things fade out sooner than big ones.
+		view_range = clampf(height * 45.0, 90.0, 650.0),
+	}
+
+
+static func _find_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		return n
+	for c in n.get_children():
+		var found := _find_mesh(c)
+		if found:
+			return found
+	return null
+
+
+func _populate_region(face: int, rx: int, ry: int) -> int:
+	var size := 1.0 / REGIONS
+	var s0 := rx * size
+	var t0 := ry * size
+	var center := PlanetData.cube_dir(face, s0 + size * 0.5, t0 + size * 0.5).normalized()
+	# Approximate area of this tile on the sphere (m^2).
+	var c00 := PlanetData.cube_dir(face, s0, t0).normalized()
+	var c11 := PlanetData.cube_dir(face, s0 + size, t0 + size).normalized()
+	var diag := c00.angle_to(c11) * data.radius
+	var area := diag * diag * 0.5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([face, rx, ry, int(data.seed)])
+	var count := 0
+	for kind in _kinds:
+		var tries := int(area / 1.0e6 * 9000.0 * kind.density * density_scale)
+		var xforms: Array[Transform3D] = []
+		var customs: Array[Color] = []
+		for i in tries:
+			var s := s0 + rng.randf() * size
+			var t := t0 + rng.randf() * size
+			var dir := PlanetData.cube_dir(face, s, t).normalized()
+			var placed := _accept(kind, dir, rng)
+			if placed.is_empty():
+				continue
+			xforms.append(placed.xform)
+			customs.append(Color(rng.randf(), placed.dust, 0.0, 0.0))
+		if xforms.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = kind.mesh
+		mm.instance_count = xforms.size()
+		for i in xforms.size():
+			mm.set_instance_transform(i, xforms[i])
+			mm.set_instance_custom_data(i, customs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "%s_%d_%d_%d" % [kind.id, face, rx, ry]
+		mmi.multimesh = mm
+		for i in kind.materials.size():
+			if kind.materials[i]:
+				mmi.set_surface_override_material(i, kind.materials[i])
+		mmi.cast_shadow = kind.shadow
+		mmi.visibility_range_end = kind.view_range
+		mmi.visibility_range_end_margin = kind.view_range * 0.15
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		add_child(mmi)
+		count += xforms.size()
+	return count
+
+
+## Decides whether a kind grows at a spot; returns {xform, dust} or {}.
+func _accept(kind: Dictionary, dir: Vector3, rng: RandomNumberGenerator) -> Dictionary:
+	var h := data.height_at(dir)
+	if h < 0.6:
+		return {}
+	var surf := data.surface_at(dir)
+	var ash := surf.r
+	var life := surf.g
+	var crystal := surf.a
+	var chance := 0.0
+	var dust := 0.0
+	match kind.category:
+		"bloom":
+			chance = smoothstep(0.3, 0.8, life)
+			dust = clampf(ash * 1.3 - life * 0.4, 0.0, 1.0)
+		"ash":
+			if kind.id.contains("crystal"):
+				chance = smoothstep(0.2, 0.7, crystal) * 0.9
+			else:
+				chance = smoothstep(0.75, 0.95, ash) * 0.35
+		"rock":
+			chance = 0.6
+			dust = ash
+	if rng.randf() >= chance:
+		return {}
+	# Slope from neighbouring heights.
+	var e := 1.2 / data.radius
+	var t := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := dir.cross(t)
+	var dx := data.height_at((dir + t * e).normalized()) - data.height_at((dir - t * e).normalized())
+	var dy := data.height_at((dir + b * e).normalized()) - data.height_at((dir - b * e).normalized())
+	var slope := atan(Vector2(dx, dy).length() / 2.4)
+	if slope > kind.slope_max:
+		return {}
+	if kind.category == "rock" and rng.randf() > 0.35 + smoothstep(0.2, 0.6, slope) * 0.65:
+		return {}
+	var up := dir
+	if kind.category == "rock":
+		# Rocks settle into the slope a little.
+		var n := (up - (t * dx + b * dy) / 2.4 * 0.5).normalized()
+		up = up.slerp(n, 0.6)
+	var fwd := up.cross(t.rotated(up, rng.randf() * TAU)).normalized()
+	var basis := Basis(fwd.cross(up).normalized(), up, fwd)
+	var sc := rng.randf_range(0.75, 1.3)
+	basis = basis.scaled(Vector3.ONE * sc)
+	# Sink slightly so nothing floats on slopes.
+	var radius: float = kind.radius
+	var local: Transform3D = kind.local
+	var pos: Vector3 = dir * (data.radius + h - 0.15 - radius * sin(slope) * 0.6)
+	return {xform = Transform3D(basis, pos) * local, dust = dust}

@@ -21,6 +21,8 @@ func _ready() -> void:
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	set_process(active())
+	if active():
+		_make_viewport()
 
 
 func active() -> bool:
@@ -29,6 +31,11 @@ func active() -> bool:
 
 func arg(key: String, default: Variant = null) -> Variant:
 	return args.get(key, default)
+
+
+## Where UI should live so screenshots include it: the shot viewport while shooting, else the root.
+func ui_parent() -> Node:
+	return _vp if _vp else get_tree().root
 
 
 func hold() -> void:
@@ -43,7 +50,7 @@ func _process(_delta: float) -> void:
 	var src := get_viewport().get_camera_3d()
 	if src == null:
 		return
-	if _vp == null:
+	if _cam == null:
 		_setup(src)
 	_cam.global_transform = src.global_transform
 	_cam.fov = src.fov
@@ -66,15 +73,18 @@ func _process(_delta: float) -> void:
 	set_process(false)
 
 
-func _setup(src: Camera3D) -> void:
+func _make_viewport() -> void:
 	var size := String(arg("shot-size", "1920x1080")).split("x")
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(int(size[0]), int(size[1]))
-	_vp.world_3d = get_viewport().world_3d
+	_vp.world_3d = get_tree().root.world_3d
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_vp.use_taa = ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa")
 	_vp.positional_shadow_atlas_size = 4096
 	add_child(_vp)
+
+
+func _setup(src: Camera3D) -> void:
 	_cam = Camera3D.new()
 	_cam.attributes = src.attributes
 	_cam.compositor = src.compositor

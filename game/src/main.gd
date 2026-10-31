@@ -41,6 +41,8 @@ func _ready() -> void:
 	camera.make_current()
 	data.generated.connect(_on_generated)
 	data.generate()
+	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
+		Shot.ui_parent().add_child.call_deferred(TitleOverlay.new())
 
 
 func _build_environment() -> void:
@@ -91,6 +93,8 @@ func _build_environment() -> void:
 
 
 func _on_generated() -> void:
+	RenderingServer.global_shader_parameter_set("weather_map", atmosphere.weather_texture)
+	RenderingServer.global_shader_parameter_set("cloud_shape", atmosphere.shape_texture)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("debug_view", int(Shot.arg("debug", "0")))
@@ -98,6 +102,10 @@ func _on_generated() -> void:
 	add_child(terrain)
 	terrain.setup(data, mat)
 	_build_ocean()
+	var scatter := Scatter.new()
+	scatter.name = "Scatter"
+	add_child(scatter)
+	scatter.setup(data)
 
 	var focus := Vector3(0.3, 0.5, 0.8).normalized()
 	var oasis_arg := String(Shot.arg("focus", "oasis"))
@@ -170,7 +178,20 @@ static func _noise_normal(size: int, freq: float, s: int) -> NoiseTexture2D:
 	return t
 
 
+## Keep the 3D render near 1440p on big (Retina) windows; the UI stays sharp at full resolution.
+func _fit_render_scale() -> void:
+	var vp := get_viewport()
+	var w := float(vp.get_visible_rect().size.x) * float(vp.get_final_transform().get_scale().x)
+	var target := 2560.0
+	var scale := clampf(target / maxf(w, 1.0), 0.5, 1.0)
+	if absf(vp.scaling_3d_scale - scale) > 0.02:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = scale
+
+
 func _process(_delta: float) -> void:
+	if Engine.get_process_frames() % 30 == 0 and not Shot.active():
+		_fit_render_scale()
 	if camera and sky:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude

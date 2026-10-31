@@ -73,6 +73,15 @@ vec3 transmittance_of(vec2 od) {
 	return exp(-(P.rayleigh.rgb * od.x + P.mie.x * P.mie.w * od.y));
 }
 
+// Physical scattering on a planet this small barely reddens the light, so warm it by hand as the
+// local sun nears the horizon (and a touch of rose just before it sets).
+vec3 golden_hour(vec3 pos) {
+	float e = dot(normalize(pos), P.sun.xyz);
+	vec3 gold = mix(vec3(0.95, 0.45, 0.42), vec3(1.0, 0.72, 0.48), smoothstep(-0.04, 0.1, e));
+	gold *= smoothstep(-0.22, -0.02, e); // after sunset the glow fades out
+	return mix(gold, vec3(1.0), smoothstep(0.1, 0.42, e));
+}
+
 // --- Clouds ------------------------------------------------------------------------------------
 
 float remap(float v, float a, float b, float c, float d) {
@@ -144,8 +153,9 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 	if (P.extra.x < 0.5) return;
 	vec2 seg = cloud_segment(ro, rd, scene_t);
 	if (seg.x < 0.0) return;
-	int steps = int(P.screen.w);
 	float len = seg.y - seg.x;
+	// About one step per 3.5 m, between a floor and the quality cap.
+	int steps = int(clamp(len / 3.5, 16.0, P.screen.w));
 	float dt = len / float(steps);
 	float mu = dot(rd, P.sun.xyz);
 	float ph = mix(phase_hg(mu, 0.75), phase_hg(mu, -0.25), 0.35);
@@ -180,7 +190,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 				float tau = ld * sigma;
 				float beer = max(exp(-tau), exp(-tau * 0.25) * 0.5);
 				float powder = 1.0 - exp(-dens * sigma * 12.0);
-				sun_light = P.sun.w * transmittance_of(od) * beer * mix(1.0, powder, 0.5) * ph * 1.7;
+				sun_light = P.sun.w * transmittance_of(od) * golden_hour(pos) * beer * mix(1.0, powder, 0.5) * ph * 1.7;
 			}
 			float hf = cloud_height_frac(pos);
 			float day = smoothstep(-0.15, 0.3, dot(up, P.sun.xyz));
@@ -265,7 +275,7 @@ void main() {
 			od += d;
 			vec2 sod = sun_optical_depth(pos, P.sun.xyz);
 			if (sod.x >= 0.0) {
-				vec3 a = transmittance_of(od + sod);
+				vec3 a = transmittance_of(od + sod) * golden_hour(pos);
 				sum_r += d.x * a;
 				sum_m += d.y * a;
 			}
@@ -278,6 +288,15 @@ void main() {
 		}
 	}
 
+	// Air dense enough to give a 400 m planet a blue sky would fog everything 100 m away, so nearby
+	// ground only gets part of the haze; from orbit it gets all of it.
+	if (!sky) {
+		float k = mix(P.radii.x > 0.0 ? 0.3 : 1.0, 1.0, smoothstep(250.0, 1100.0, scene_t));
+		S *= k;
+		T = mix(vec3(1.0), T, k);
+		S_front *= k;
+		T_front = mix(vec3(1.0), T_front, k);
+	}
 	vec3 bg = scene.rgb;
 	if (sky) {
 		// Bright sky hides the stars (the sun is bright enough to stay).

@@ -19,19 +19,20 @@ var sun_direction := Vector3(0, 0.5, 1).normalized()
 var moon_direction := Vector3(0, -0.5, -1).normalized()
 ## Clouds.
 var clouds_enabled := true
-var cloud_coverage := 0.45
+var cloud_coverage := 0.36
 var cloud_density := 0.5
 var cloud_shape_scale := 1.0 / 130.0
 var cloud_detail_scale := 1.0 / 22.0
 var cloud_wind := Vector3.ZERO
 var weather_rotation := 0.0
-var cloud_steps := 48
+var cloud_steps := 96
 var atmosphere_steps := 14
 var star_veil := 25.0
 var debug_view := 0
 
 ## Weather cubemap (R = cloud coverage, G = cloud height) for other shaders, e.g. terrain cloud shadows.
 var weather_texture := TextureCubemapRD.new()
+var shape_texture := Texture3DRD.new()
 var weather_seed := 3.0
 
 var _rd: RenderingDevice
@@ -85,6 +86,7 @@ func _initialize() -> void:
 	_detail = _make_noise(32, 2.0, true)
 	_weather = _make_weather(256)
 	weather_texture.set_deferred("texture_rd_rid", _weather)
+	shape_texture.set_deferred("texture_rd_rid", _shape)
 
 
 func _make_noise(size: int, freq: float, detail: bool) -> RID:

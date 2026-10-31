@@ -18,6 +18,52 @@ global uniform vec3 cloud_offset;    // drift of the cloud field (shared with th
 global uniform float cloud_coverage;
 global uniform vec3 wind;            // world-space wind; length = strength (0..~3)
 
+global uniform vec4 cloud_params;    // cloud bottom, cloud top (m above sea), shape scale (1/m), coverage
+global uniform float cloud_rotation;  // weather drift around the planet's axis (radians)
+global uniform samplerCube weather_map : filter_linear;
+global uniform sampler3D cloud_shape : filter_linear, repeat_enable;
+
+// How much sunlight reaches a point through the clouds (1 = clear). Mirrors the atmosphere pass's
+// cloud density at the middle of the cloud layer, softened.
+float cloud_shadow(vec3 world_pos) {
+	float rc = planet_radius + mix(cloud_params.x, cloud_params.y, 0.3);
+	float b = dot(world_pos, sun_direction);
+	float c = dot(world_pos, world_pos) - rc * rc;
+	float t = -b + sqrt(max(b * b - c, 0.0));
+	vec3 cp = world_pos + sun_direction * t;
+	vec3 d = normalize(cp);
+	float a = cloud_rotation;
+	vec3 wd = vec3(d.x * cos(a) - d.z * sin(a), d.y, d.x * sin(a) + d.z * cos(a));
+	float cov = clamp(texture(weather_map, wd).r + (cloud_params.w - 0.5) * 0.8, 0.0, 1.0);
+	vec4 s = texture(cloud_shape, cp * cloud_params.z + cloud_offset);
+	float fbm_w = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
+	float base = (s.r - (fbm_w - 1.0)) / (2.0 - fbm_w);
+	float dens = clamp((base * 0.85 - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0);
+	return 1.0 - smoothstep(0.0, 0.35, dens) * 0.72;
+}
+
+// Standard Lambert + GGX for a custom light(), with `shade` (shadows times cloud_shadow) applied.
+// Usage inside light():
+//     planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_cloud : 1.0),
+//                  ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
+void planet_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float shade, float roughness,
+		inout vec3 diffuse, inout vec3 specular) {
+	float ndl = clamp(dot(n, l), 0.0, 1.0);
+	if (ndl <= 0.0) return;
+	diffuse += light_color * ndl * shade / PI;
+	vec3 h = normalize(v + l);
+	float ndh = clamp(dot(n, h), 0.0, 1.0);
+	float ndv = max(dot(n, v), 1e-4);
+	float a = max(roughness * roughness, 0.002);
+	float a2 = a * a;
+	float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+	float D = a2 / (PI * dd * dd);
+	float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+	float G = (ndl / (ndl * (1.0 - k) + k)) * (ndv / (ndv * (1.0 - k) + k));
+	float F = 0.04 + 0.96 * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
+	specular += light_color * (D * G * F / (4.0 * ndv)) * shade;
+}
+
 // >0 where the sun is above the horizon, <0 at night.
 float sun_elevation(vec3 world_pos) {
 	return dot(normalize(world_pos), sun_direction);

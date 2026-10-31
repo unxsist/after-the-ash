@@ -53,6 +53,18 @@ cloud_offset={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+cloud_params={
+"type": "vec4",
+"value": Vector4(82, 124, 0.0076923, 0.45)
+}
+weather_map={
+"type": "samplerCube",
+"value": ""
+}
+cloud_shape={
+"type": "sampler3D",
+"value": ""
+}
 cloud_rotation={
 "type": "float",
 "value": 0.0

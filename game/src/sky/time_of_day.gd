@@ -36,7 +36,7 @@ func _ready() -> void:
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_blur = 1.5
 	sun.light_angular_distance = 0.6
-	sun.light_energy = 1.6
+	sun.light_energy = 1.3
 	add_child(sun)
 	moon = DirectionalLight3D.new()
 	moon.name = "Moon"
@@ -95,7 +95,7 @@ func _apply(delta: float) -> void:
 	var low := clampf(1.0 - focus_altitude / 900.0, 0.0, 1.0)
 	var warm := (1.0 - smoothstep(0.02, 0.45, e)) * low
 	sun.light_color = Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
-	sun.light_energy = 1.6 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
+	sun.light_energy = 1.3 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
 	sun.shadow_enabled = focus_altitude < 700.0
 	sun.directional_shadow_max_distance = clampf(focus_altitude * 4.0, 150.0, 900.0)
 	moon.light_energy = 0.07 * (1.0 - smoothstep(-0.05, 0.2, e))
@@ -110,6 +110,8 @@ func _apply(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("cloud_offset", _cloud_drift)
 	RenderingServer.global_shader_parameter_set("wind", wind * 2.0)
 	if atmosphere:
+		RenderingServer.global_shader_parameter_set("cloud_params", Vector4(atmosphere.cloud_bottom,
+			atmosphere.cloud_top, atmosphere.cloud_shape_scale, atmosphere.cloud_coverage))
 		atmosphere.sun_direction = sun_dir
 		atmosphere.moon_direction = moon_dir
 		atmosphere.cloud_wind = _cloud_drift

@@ -25,6 +25,7 @@ instance uniform vec4 face_rect; // s0, t0, size (all in face st), skirt depth (
 
 varying vec3 v_dir;
 varying vec3 v_world;
+varying float v_cloud;
 
 vec3 cube_dir(int face, vec2 st) {
 	float a = st.x * 2.0 - 1.0;
@@ -124,14 +125,14 @@ void layer_sample(int layer, vec3 p, vec3 n, vec3 w, out vec4 alb, out vec3 nrm,
 vec4 fallback_albedo(int layer, vec3 p) {
 	float v = fbm3(p * 0.35) * 0.6 + fbm3(p * 2.1) * 0.4;
 	vec3 c;
-	if (layer == 0) c = mix(vec3(0.24, 0.24, 0.25), vec3(0.36, 0.355, 0.35), v);
-	else if (layer == 1) c = mix(vec3(0.30, 0.27, 0.24), vec3(0.50, 0.46, 0.41), v);
+	if (layer == 0) c = mix(vec3(0.13, 0.13, 0.14), vec3(0.21, 0.205, 0.205), v);
+	else if (layer == 1) c = mix(vec3(0.17, 0.15, 0.13), vec3(0.30, 0.27, 0.24), v);
 	else if (layer == 2) c = mix(vec3(0.05, 0.11, 0.025), vec3(0.13, 0.22, 0.05), v);
 	else if (layer == 3) c = mix(vec3(0.15, 0.10, 0.07), vec3(0.26, 0.18, 0.12), v);
 	else if (layer == 4) c = mix(vec3(0.62, 0.53, 0.40), vec3(0.76, 0.67, 0.52), v);
 	else if (layer == 5) c = mix(vec3(0.18, 0.15, 0.12), vec3(0.32, 0.28, 0.23), v);
 	else if (layer == 6) c = mix(vec3(0.06, 0.10, 0.03), vec3(0.12, 0.16, 0.06), v);
-	else if (layer == 7) c = mix(vec3(0.16, 0.16, 0.17), vec3(0.24, 0.235, 0.235), v);
+	else if (layer == 7) c = mix(vec3(0.09, 0.09, 0.095), vec3(0.14, 0.135, 0.135), v);
 	else c = mix(vec3(0.07, 0.07, 0.08), vec3(0.16, 0.15, 0.15), v);
 	return vec4(c, v);
 }
@@ -214,9 +215,12 @@ void fragment() {
 	nrm = normalize(nrm / max(wsum, 1e-4));
 	rough /= max(wsum, 1e-4);
 
+	// Dead shores are ash-grey sand, not golden beaches.
+	albedo = mix(albedo, albedo * vec3(0.55, 0.56, 0.6), w[4] * ash);
+
 	// Ash settles on the upward faces of rock.
 	float dust = ash * smoothstep(0.55, 0.9, dot(nrm, up)) * rock * 0.6;
-	albedo = mix(albedo, vec3(0.33, 0.33, 0.335), dust);
+	albedo = mix(albedo, vec3(0.19, 0.19, 0.195), dust);
 
 	// Wet band along the shore and in damp, living soil.
 	float wet = (1.0 - smoothstep(0.0, 0.9, h)) * (1.0 - under * 0.0) + moist * life * 0.25;
@@ -227,6 +231,7 @@ void fragment() {
 	// Life tints the ground subtly even where the grass layer is thin.
 	albedo = mix(albedo, albedo * vec3(0.85, 1.05, 0.8), life * 0.3);
 
+	v_cloud = cloud_shadow(p);
 	if (debug_view == 1) albedo = surf.rgb;
 	if (debug_view == 2) albedo = vec3(w[0] + w[7], w[1], w[4]);
 	ALBEDO = albedo;
@@ -244,4 +249,9 @@ void fragment() {
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
 	EMISSION += vec3(0.9, 0.95, 1.0) * glints * facing * daylight(p) * 6.0;
 	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
+}
+
+void light() {
+	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_cloud : 1.0),
+		ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 }
