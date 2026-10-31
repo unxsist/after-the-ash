@@ -25,6 +25,7 @@ var camera: PlanetCamera
 var sky: TimeOfDay
 var atmosphere := AtmosphereEffect.new()
 var environment: Environment
+var soundscape := Soundscape.new()
 
 
 func _ready() -> void:
@@ -39,6 +40,7 @@ func _ready() -> void:
 	camera.data = data
 	add_child(camera)
 	camera.make_current()
+	add_child(soundscape)
 	data.generated.connect(_on_generated)
 	data.generate()
 	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
@@ -197,6 +199,8 @@ func _fit_render_scale() -> void:
 func _process(_delta: float) -> void:
 	if Engine.get_process_frames() % 30 == 0 and not Shot.active():
 		_fit_render_scale()
+	if camera and data.is_ready() and Engine.get_process_frames() % 6 == 0:
+		_feed_soundscape()
 	if camera and sky:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude
@@ -205,6 +209,26 @@ func _process(_delta: float) -> void:
 		var low := 1.0 - camera.zoom_t()
 		var goal := lerpf(0.78, 2.1, night * low)
 		environment.tonemap_exposure = lerpf(environment.tonemap_exposure, goal, 0.05 if not Shot.active() else 1.0)
+
+
+func _feed_soundscape() -> void:
+	var f := camera.focus
+	soundscape.set_altitude(camera.zoom_t())
+	soundscape.set_night(1.0 - smoothstep(-0.15, 0.1, f.dot(sky.sun_dir)))
+	# Sample a ring around the focus: how much sea and how much life is near.
+	var t := f.cross(Vector3.UP if absf(f.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := f.cross(t)
+	var sea := 0.0
+	var life := data.surface_at(f).g
+	var r := 45.0 / data.radius
+	for k in 8:
+		var a := k * TAU / 8.0
+		var d := (f + (t * cos(a) + b * sin(a)) * r).normalized()
+		if data.height_at(d) < 0.0:
+			sea += 1.0 / 8.0
+		life += data.surface_at(d).g / 8.0
+	soundscape.set_coast(clampf(sea * 1.6, 0.0, 1.0))
+	soundscape.set_life(clampf(life * 0.6, 0.0, 1.0))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
