@@ -49,9 +49,12 @@ func _load_kind(entry: Dictionary) -> Dictionary:
 	if mi == null:
 		root.free()
 		return {}
-	var mats: Array[Material] = []
-	for i in mi.mesh.get_surface_count():
-		mats.append(mi.get_active_material(i))
+	# MultiMeshInstance3D has no per-surface overrides: bake the active materials into a mesh copy.
+	var baked: Mesh = mi.mesh.duplicate()
+	for i in baked.get_surface_count():
+		var mat := mi.get_active_material(i)
+		if mat:
+			baked.surface_set_material(i, mat)
 	# Bake the node's local transform (scale, offset) so instances can use plain transforms.
 	var local := Transform3D.IDENTITY
 	var n: Node = mi
@@ -60,23 +63,35 @@ func _load_kind(entry: Dictionary) -> Dictionary:
 		n = n.get_parent()
 	if root is Node3D and mi != root:
 		local = (root as Node3D).transform * local
-	var mesh: Mesh = mi.mesh
+	var mesh: Mesh = baked
 	var shadow := mi.cast_shadow
 	root.free()
 	var category := String(entry.get("category", "bloom"))
 	var height := float(entry.get("height_m", 2.0))
+	# Scale range from the notes ("Scale 0.75-1.0"), else a default.
+	var scale_min := 0.8
+	var scale_max := 1.15
+	var re := RegEx.create_from_string("Scale ([0-9.]+)\\s*-\\s*([0-9.]+)")
+	var m := re.search(String(entry.get("notes", "")))
+	if m:
+		scale_min = float(m.get_string(1))
+		scale_max = float(m.get_string(2))
+	if height < 1.0:
+		shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return {
 		id = String(entry.get("id", scene_path.get_file())),
-		mesh = mesh, materials = mats, local = local, shadow = shadow,
+		mesh = mesh, local = local, shadow = shadow,
 		category = category,
 		height = height,
 		radius = float(entry.get("radius_m", 1.0)),
 		density = float(entry.get("density_hint", 1.0)),
 		slope_max = deg_to_rad(float(entry.get("slope_max_deg", 30.0))),
 		# Small things fade out sooner than big ones.
-		view_range = clampf(height * 45.0, 70.0, 650.0),
-		scale_min = 0.75,
-		scale_max = 1.15,
+		view_range = clampf(height * 45.0, 80.0, 650.0),
+		scale_min = scale_min,
+		scale_max = scale_max,
+		# Trees and crystals stand upright; rocks, bushes and ground cover follow the slope.
+		follow_slope = category == "rock" or height < 2.5,
 	}
 
 
@@ -155,9 +170,6 @@ func _populate_region(face: int, rx: int, ry: int) -> int:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "%s_%d_%d_%d" % [kind.id, face, rx, ry]
 		mmi.multimesh = mm
-		for i in kind.materials.size():
-			if kind.materials[i]:
-				mmi.set_surface_override_material(i, kind.materials[i])
 		mmi.cast_shadow = kind.shadow
 		mmi.visibility_range_end = kind.view_range
 		mmi.visibility_range_end_margin = kind.view_range * 0.15
@@ -201,19 +213,23 @@ func _accept(kind: Dictionary, dir: Vector3, rng: RandomNumberGenerator) -> Dict
 	var slope := atan(Vector2(dx, dy).length() / 2.4)
 	if slope > kind.slope_max:
 		return {}
-	if kind.category == "rock" and rng.randf() > 0.35 + smoothstep(0.2, 0.6, slope) * 0.65:
-		return {}
-	var up := dir
 	if kind.category == "rock":
-		# Rocks settle into the slope a little.
-		var n := (up - (t * dx + b * dy) / 2.4 * 0.5).normalized()
-		up = up.slerp(n, 0.6)
+		# Big rocks belong on steep ground; on flats only the small ones lie about.
+		var big: bool = kind.height > 2.5
+		var steep := smoothstep(0.35, 0.7, slope)
+		if rng.randf() > (steep * 0.8 if big else 0.25 + steep * 0.6):
+			return {}
+	var up := dir
+	if kind.follow_slope:
+		var n := (up - (t * dx + b * dy) / 2.4).normalized()
+		up = up.slerp(n, 0.8)
 	var fwd := up.cross(t.rotated(up, rng.randf() * TAU)).normalized()
 	var basis := Basis(fwd.cross(up).normalized(), up, fwd)
 	var sc := rng.randf_range(kind.scale_min, kind.scale_max)
 	basis = basis.scaled(Vector3.ONE * sc)
-	# Sink slightly so nothing floats on slopes.
+	# Assets extend ~0.4 m below their origin, so the origin goes at ground height (a touch lower on slopes).
 	var radius: float = kind.radius
 	var local: Transform3D = kind.local
-	var pos: Vector3 = dir * (data.radius + h - 0.15 - radius * sin(slope) * 0.6)
+	var sink := 0.05 + (0.0 if kind.follow_slope else radius * sin(slope) * 0.25)
+	var pos: Vector3 = dir * (data.radius + h - sink)
 	return {xform = Transform3D(basis, pos) * local, dust = dust}
