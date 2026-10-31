@@ -99,7 +99,7 @@ func _aim(mp: Vector2, cam: Camera3D = null) -> void:
 	var step := 1.0 if _planet == null else 2.0
 	for i in 3000:
 		var p := from + dir * t
-		var g := _planet.surface_point(p.normalized()) if _planet else _surface(p.x, p.z)
+		var g := _planet.surface_point(p.normalized(), true) if _planet else _surface(p.x, p.z)
 		if p.length() <= g.length():
 			marker.place(g, g.normalized())
 			if _planet:
@@ -118,7 +118,7 @@ func _wait_for_planet() -> void:
 	_planet = data
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var at := String(Shot.arg("at", "0.42,0.42")).split(",")
+	var at := String(Shot.arg("at", "0.66,0.66")).split(",")
 	var cam := Shot.view_camera()
 	_aim(Vector2(float(at[0]), float(at[1])) * cam.get_viewport().get_visible_rect().size, cam)
 	print("spell_bar_test: planet ready, marker at ", marker.global_position)
