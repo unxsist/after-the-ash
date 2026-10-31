@@ -2,7 +2,9 @@
 // upward faces, ash settling on top, baked AO and edge wear.
 //
 // Vertex colours: B = ambient occlusion, A = convexity (edge wear).
-// INSTANCE_CUSTOM.x = variation seed, INSTANCE_CUSTOM.y = ash dusting (zeros are fine).
+// INSTANCE_CUSTOM.x = growth seconds + variation seed (fraction), .y = ash dusting, .z = birth time,
+// .w = withering start (see "Growth and withering"; zeros are fine). Ash mounds grow with their
+// crystals (crystal.gdshader has the same growth).
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
 
@@ -29,6 +31,49 @@ uniform vec4 ash_color : source_color = vec4(1.0);  // multiplies the ash textur
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
 uniform float ash_cover : hint_range(0.0, 1.0) = 0.0;  // ash everywhere (mounds)
 uniform float ash_scale = 0.25;
+
+// --- Growth and withering (identical in foliage, bark, crystal and rock.gdshader) ---------------------
+// INSTANCE_CUSTOM.x = growth seconds (integer part) + variation seed (fraction); .z = birth time and
+// .w = time withering started, both in world_time seconds (0 = always grown / alive). world_time is a
+// global uniform that Scatter advances every frame (shader TIME can't be set and wraps). All zeros
+// (gallery, plain MeshInstance3D) = fully grown and alive.
+global uniform float world_time;
+const float WITHER_SECONDS = 8.0;
+
+// x = growth 0..1 (1 = grown), y = withering 0..1 (1 = gone), z = growth seconds, w = age in seconds.
+vec4 growth_state(vec4 c) {
+	float dur = floor(max(c.x, 0.0));
+	float age = world_time - c.z;
+	float p = (c.z > 0.0 && dur > 0.0) ? clamp(age / dur, 0.0, 1.0) : 1.0;
+	float w = c.w > 0.0 ? clamp((world_time - c.w) / WITHER_SECONDS, 0.0, 1.0) : 0.0;
+	return vec4(p, w, dur, age);
+}
+
+// Height scale of a growing / withering instance (also scales its wind sway).
+float growth_scale(vec4 g) {
+	float p = g.x;
+	float s = 1.0 - pow(1.0 - p, 2.5) + 0.15 * p * pow(sin(3.14159 * p), 2.0);  // ~2.5% overshoot
+	return s * (1.0 - 0.35 * smoothstep(0.0, 0.6, g.y)) * (1.0 - smoothstep(0.3, 1.0, g.y));
+}
+
+// Object-space vertex (origin at the base, +Y up). It grows from the base, height a little ahead of
+// width, with a slight overshoot and a sway that settles as it reaches full size; it withers by
+// slumping (lower, a touch wider, leaning over), then shrinks away.
+vec3 growth_vertex(vec3 v, vec4 g, float seed) {
+	if (g.x >= 1.0 && g.y <= 0.0) {
+		return v;
+	}
+	float pw = clamp(g.x * 1.1 - 0.1, 0.0, 1.0);
+	float sw = 1.0 - pow(1.0 - pw, 2.5) + 0.15 * pw * pow(sin(3.14159 * pw), 2.0);
+	float slump = smoothstep(0.0, 0.6, g.y);
+	sw *= (1.0 + 0.12 * slump) * (1.0 - smoothstep(0.3, 1.0, g.y));
+	vec3 o = vec3(v.x * sw, v.y * growth_scale(g), v.z * sw);
+	float a = seed * 6.2832;
+	float lean = 0.05 * sin(g.w * 1.9 + seed * 9.0) * sin(3.14159 * g.x) + 0.12 * slump;
+	o.xz += vec2(cos(a), sin(a)) * lean * o.y;
+	return o;
+}
+// --- end growth ---
 
 varying vec3 v_obj_pos;
 varying vec3 v_obj_nrm;
@@ -68,8 +113,9 @@ void vertex() {
 	v_basis_z = normalize(MODEL_MATRIX[2].xyz);
 	v_obj_pos = VERTEX;
 	v_obj_nrm = NORMAL;
-	v_seed = INSTANCE_CUSTOM.x;
+	v_seed = fract(INSTANCE_CUSTOM.x);
 	v_ash = clamp(INSTANCE_CUSTOM.y + ash_base, 0.0, 1.0);
+	VERTEX = growth_vertex(VERTEX, growth_state(INSTANCE_CUSTOM), v_seed);
 }
 
 void fragment() {
