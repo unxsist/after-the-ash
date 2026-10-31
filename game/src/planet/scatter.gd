@@ -12,7 +12,7 @@ const CATALOG := "res://assets/models/catalog.json"
 const REGIONS := 4
 
 var data: PlanetData
-## Instances per square kilometer at density_hint = 1 (scaled per kind).
+## Multiplies every kind's density_hint (instances per square meter in catalog.json).
 var density_scale := 1.0
 
 var _kinds: Array[Dictionary] = []
@@ -74,7 +74,9 @@ func _load_kind(entry: Dictionary) -> Dictionary:
 		density = float(entry.get("density_hint", 1.0)),
 		slope_max = deg_to_rad(float(entry.get("slope_max_deg", 30.0))),
 		# Small things fade out sooner than big ones.
-		view_range = clampf(height * 45.0, 90.0, 650.0),
+		view_range = clampf(height * 45.0, 70.0, 650.0),
+		scale_min = 0.75,
+		scale_max = 1.15,
 	}
 
 
@@ -100,9 +102,35 @@ func _populate_region(face: int, rx: int, ry: int) -> int:
 	var area := diag * diag * 0.5
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([face, rx, ry, int(data.seed)])
+	# What grows here at all? Probe a grid so whole kinds can be skipped (most tiles have no life).
+	var max_life := 0.0
+	var max_crystal := 0.0
+	var max_ash := 0.0
+	var land := 0.0
+	var probes := 12
+	for j in probes:
+		for i in probes:
+			var d := PlanetData.cube_dir(face, s0 + size * (i + 0.5) / probes, t0 + size * (j + 0.5) / probes).normalized()
+			var su := data.surface_at(d)
+			max_life = maxf(max_life, su.g)
+			max_crystal = maxf(max_crystal, su.a)
+			max_ash = maxf(max_ash, su.r)
+			if data.height_at(d) > 0.6:
+				land += 1.0 / (probes * probes)
+	if land <= 0.0:
+		return 0
 	var count := 0
 	for kind in _kinds:
-		var tries := int(area / 1.0e6 * 9000.0 * kind.density * density_scale)
+		var cat: String = kind.category
+		var id: String = kind.id
+		if cat == "bloom" and max_life < 0.3:
+			continue
+		if cat == "ash" and id.contains("crystal") and max_crystal < 0.2:
+			continue
+		if cat == "ash" and not id.contains("crystal") and max_ash < 0.75:
+			continue
+		var kd: float = kind.density
+		var tries := int(area * land * kd * density_scale)
 		var xforms: Array[Transform3D] = []
 		var customs: Array[Color] = []
 		for i in tries:
@@ -160,7 +188,7 @@ func _accept(kind: Dictionary, dir: Vector3, rng: RandomNumberGenerator) -> Dict
 			else:
 				chance = smoothstep(0.75, 0.95, ash) * 0.35
 		"rock":
-			chance = 0.6
+			chance = 0.5
 			dust = ash
 	if rng.randf() >= chance:
 		return {}
@@ -182,7 +210,7 @@ func _accept(kind: Dictionary, dir: Vector3, rng: RandomNumberGenerator) -> Dict
 		up = up.slerp(n, 0.6)
 	var fwd := up.cross(t.rotated(up, rng.randf() * TAU)).normalized()
 	var basis := Basis(fwd.cross(up).normalized(), up, fwd)
-	var sc := rng.randf_range(0.75, 1.3)
+	var sc := rng.randf_range(kind.scale_min, kind.scale_max)
 	basis = basis.scaled(Vector3.ONE * sc)
 	# Sink slightly so nothing floats on slopes.
 	var radius: float = kind.radius
