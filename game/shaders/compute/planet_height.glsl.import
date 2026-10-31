@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://d0aixoolymyww"
+path="res://.godot/imported/planet_height.glsl-a34b82771cf014e94af3ed1a8d2332bb.res"
+
+[deps]
+
+source_file="res://shaders/compute/planet_height.glsl"
+dest_files=["res://.godot/imported/planet_height.glsl-a34b82771cf014e94af3ed1a8d2332bb.res"]
+
+[params]
+

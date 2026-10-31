@@ -1,0 +1,247 @@
+// Planet terrain. Chunks are flat grids placed on a cube face and displaced from the height cubemap
+// (see Terrain.gd). Ground materials blend from the surface cubemap: ash, life, moisture, crystals.
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+
+#include "res://shaders/include/planet_light.gdshaderinc"
+
+uniform samplerCube height_map : filter_linear, repeat_disable;
+uniform samplerCube surface_map : filter_linear, repeat_disable;
+uniform float texel_angle = 0.003068;
+// 0 = normal, 1 = surface data (ash, life, moisture), 2 = layer weights (ash, rock, sand)
+uniform int debug_view = 0;
+
+// Ground material layers (see game/assets/textures/terrain/materials.json for the order):
+// 0 ash, 1 rock, 2 grass, 3 soil, 4 sand, 5 riverbed, 6 moss, 7 ash_crust, 8 basalt
+uniform bool use_textures = false;
+uniform sampler2DArray albedo_array : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray normal_array : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+// Meters of ground per texture tile, and normal-map strength, per layer.
+const float tile_m[9] = {5.0, 7.0, 4.0, 4.5, 4.0, 4.0, 4.5, 6.0, 7.0};
+const float normal_strength[9] = {0.8, 1.2, 0.7, 0.8, 0.6, 0.9, 0.8, 1.0, 1.1};
+
+instance uniform float face_index;
+instance uniform vec4 face_rect; // s0, t0, size (all in face st), skirt depth (m)
+
+varying vec3 v_dir;
+varying vec3 v_world;
+
+vec3 cube_dir(int face, vec2 st) {
+	float a = st.x * 2.0 - 1.0;
+	float b = st.y * 2.0 - 1.0;
+	if (face == 0) return vec3(1.0, -b, -a);
+	if (face == 1) return vec3(-1.0, -b, a);
+	if (face == 2) return vec3(a, 1.0, b);
+	if (face == 3) return vec3(a, -1.0, -b);
+	if (face == 4) return vec3(a, -b, 1.0);
+	return vec3(-a, -b, -1.0);
+}
+
+float ground_h(vec3 d) {
+	return textureLod(height_map, d, 0.0).r;
+}
+
+void vertex() {
+	vec2 st = face_rect.xy + UV * face_rect.z;
+	vec3 d = normalize(cube_dir(int(face_index + 0.5), st));
+	float h = ground_h(d) - COLOR.r * face_rect.w;
+	VERTEX = d * (planet_radius + h);
+	NORMAL = d;
+	v_dir = d;
+	v_world = VERTEX;
+}
+
+vec3 ground_normal(vec3 d) {
+	vec3 t = normalize(cross(d, abs(d.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+	vec3 b = cross(d, t);
+	float e = texel_angle;
+	vec3 dl = normalize(d - t * e);
+	vec3 dr = normalize(d + t * e);
+	vec3 dd = normalize(d - b * e);
+	vec3 du = normalize(d + b * e);
+	vec3 pl = dl * (planet_radius + ground_h(dl));
+	vec3 pr = dr * (planet_radius + ground_h(dr));
+	vec3 pd = dd * (planet_radius + ground_h(dd));
+	vec3 pu = du * (planet_radius + ground_h(du));
+	vec3 n = normalize(cross(pr - pl, pu - pd));
+	return dot(n, d) < 0.0 ? -n : n;
+}
+
+// Value noise for fallback color variation and to break up blend boundaries.
+float hash3(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vnoise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm3(vec3 p) {
+	return vnoise(p) * 0.5 + vnoise(p * 2.03) * 0.25 + vnoise(p * 4.07) * 0.125 + vnoise(p * 8.1) * 0.0625;
+}
+
+// Triplanar sample of one layer: albedo (rgb) + height (a), and a world-space normal.
+void layer_sample(int layer, vec3 p, vec3 n, vec3 w, out vec4 alb, out vec3 nrm, out float rough) {
+	float scale = 1.0 / tile_m[layer];
+	vec4 a = vec4(0.0);
+	vec4 nr = vec4(0.0);
+	vec3 nx = vec3(0.0);
+	if (w.x > 0.01) {
+		vec2 uv = p.zy * scale;
+		a += texture(albedo_array, vec3(uv, float(layer))) * w.x;
+		vec4 t = texture(normal_array, vec3(uv, float(layer)));
+		vec2 tn = (t.xy * 2.0 - 1.0) * normal_strength[layer];
+		nx += vec3(0.0, tn.y, tn.x) * w.x;
+		nr.a += t.a * w.x;
+	}
+	if (w.y > 0.01) {
+		vec2 uv = p.xz * scale;
+		a += texture(albedo_array, vec3(uv, float(layer))) * w.y;
+		vec4 t = texture(normal_array, vec3(uv, float(layer)));
+		vec2 tn = (t.xy * 2.0 - 1.0) * normal_strength[layer];
+		nx += vec3(tn.x, 0.0, tn.y) * w.y;
+		nr.a += t.a * w.y;
+	}
+	if (w.z > 0.01) {
+		vec2 uv = p.xy * scale;
+		a += texture(albedo_array, vec3(uv, float(layer))) * w.z;
+		vec4 t = texture(normal_array, vec3(uv, float(layer)));
+		vec2 tn = (t.xy * 2.0 - 1.0) * normal_strength[layer];
+		nx += vec3(tn.x, tn.y, 0.0) * w.z;
+		nr.a += t.a * w.z;
+	}
+	alb = a;
+	// Whiteout-style: perturb the base normal by the blended tangent offsets.
+	nrm = normalize(n + nx);
+	rough = nr.a;
+}
+
+// Fallback looks for each layer while the texture set is missing.
+vec4 fallback_albedo(int layer, vec3 p) {
+	float v = fbm3(p * 0.35) * 0.6 + fbm3(p * 2.1) * 0.4;
+	vec3 c;
+	if (layer == 0) c = mix(vec3(0.24, 0.24, 0.25), vec3(0.36, 0.355, 0.35), v);
+	else if (layer == 1) c = mix(vec3(0.30, 0.27, 0.24), vec3(0.50, 0.46, 0.41), v);
+	else if (layer == 2) c = mix(vec3(0.05, 0.11, 0.025), vec3(0.13, 0.22, 0.05), v);
+	else if (layer == 3) c = mix(vec3(0.15, 0.10, 0.07), vec3(0.26, 0.18, 0.12), v);
+	else if (layer == 4) c = mix(vec3(0.62, 0.53, 0.40), vec3(0.76, 0.67, 0.52), v);
+	else if (layer == 5) c = mix(vec3(0.18, 0.15, 0.12), vec3(0.32, 0.28, 0.23), v);
+	else if (layer == 6) c = mix(vec3(0.06, 0.10, 0.03), vec3(0.12, 0.16, 0.06), v);
+	else if (layer == 7) c = mix(vec3(0.16, 0.16, 0.17), vec3(0.24, 0.235, 0.235), v);
+	else c = mix(vec3(0.07, 0.07, 0.08), vec3(0.16, 0.15, 0.15), v);
+	return vec4(c, v);
+}
+
+const float FALLBACK_ROUGH[9] = {0.95, 0.85, 0.8, 0.9, 0.85, 0.45, 0.85, 0.9, 0.75};
+
+void fragment() {
+	vec3 d = normalize(v_dir);
+	vec3 up = d;
+	vec3 p = v_world;
+	float h = ground_h(d);
+	vec4 surf = texture(surface_map, d);
+	float ash = surf.r;
+	float life = surf.g;
+	float moist = surf.b;
+	float crystal = surf.a;
+
+	vec3 n = ground_normal(d);
+	float slope = 1.0 - dot(n, up);
+
+	// Break up every boundary with noise so blends never look like smooth gradients.
+	float bn = fbm3(p * 0.12);
+	float bn2 = fbm3(p * 0.9 + 7.0);
+
+	float w[9];
+	float rock = smoothstep(0.16, 0.3, slope + (bn - 0.5) * 0.12);
+	float beach = (1.0 - smoothstep(0.4, 1.8 + bn * 1.5, h)) * (1.0 - rock);
+	float under = 1.0 - smoothstep(-1.5, 0.2, h);
+	float flat_ground = (1.0 - rock) * (1.0 - beach);
+	float lush = smoothstep(0.25, 0.75, life + (bn2 - 0.5) * 0.35);
+	float edge = smoothstep(0.05, 0.3, life) * (1.0 - lush);
+	float ash_w = clamp(ash * 1.25 - 0.1 + (bn - 0.5) * 0.4, 0.0, 1.0);
+
+	w[0] = flat_ground * ash_w * (1.0 - smoothstep(0.55, 0.8, bn2) * 0.6);
+	w[7] = flat_ground * ash_w * smoothstep(0.55, 0.8, bn2) * 0.6;
+	w[1] = rock * (1.0 - ash_w * 0.35);
+	w[8] = 0.0;
+	w[2] = flat_ground * lush * (1.0 - smoothstep(0.6, 0.95, moist) * 0.4) * (1.0 - ash_w);
+	w[6] = flat_ground * lush * smoothstep(0.6, 0.95, moist) * 0.4 * (1.0 - ash_w);
+	w[3] = flat_ground * edge * (1.0 - ash_w * 0.5) + flat_ground * (1.0 - ash_w) * (1.0 - lush) * (1.0 - edge) * 0.6;
+	w[4] = beach * (1.0 - under) * (1.0 - lush * 0.7) + under * (1.0 - smoothstep(-6.0, -1.0, h)) * 0.6;
+	w[5] = beach * lush * 0.7 + under * smoothstep(-6.0, -1.0, h);
+
+	// Normalize and sharpen with per-layer height (classic height blending).
+	vec3 tw = pow(abs(n), vec3(6.0));
+	tw /= (tw.x + tw.y + tw.z);
+	float total = 0.0;
+	for (int i = 0; i < 9; i++) total += w[i];
+	vec3 albedo = vec3(0.0);
+	vec3 nrm = vec3(0.0);
+	float rough = 0.0;
+	float best = 0.0;
+	vec4 sa[9];
+	vec3 sn[9];
+	float sr[9];
+	for (int i = 0; i < 9; i++) {
+		w[i] /= max(total, 1e-4);
+		if (w[i] > 0.01) {
+			if (use_textures) {
+				layer_sample(i, p, n, tw, sa[i], sn[i], sr[i]);
+			} else {
+				sa[i] = fallback_albedo(i, p);
+				sn[i] = n;
+				sr[i] = FALLBACK_ROUGH[i];
+			}
+			best = max(best, w[i] + sa[i].a);
+		}
+	}
+	float wsum = 0.0;
+	for (int i = 0; i < 9; i++) {
+		if (w[i] > 0.01) {
+			float hw = max(w[i] + sa[i].a - best + 0.25, 0.0) * w[i];
+			albedo += sa[i].rgb * hw;
+			nrm += sn[i] * hw;
+			rough += sr[i] * hw;
+			wsum += hw;
+		}
+	}
+	albedo /= max(wsum, 1e-4);
+	nrm = normalize(nrm / max(wsum, 1e-4));
+	rough /= max(wsum, 1e-4);
+
+	// Ash settles on the upward faces of rock.
+	float dust = ash * smoothstep(0.55, 0.9, dot(nrm, up)) * rock * 0.6;
+	albedo = mix(albedo, vec3(0.33, 0.33, 0.335), dust);
+
+	// Wet band along the shore and in damp, living soil.
+	float wet = (1.0 - smoothstep(0.0, 0.9, h)) * (1.0 - under * 0.0) + moist * life * 0.25;
+	wet = clamp(wet, 0.0, 1.0);
+	albedo *= 1.0 - 0.35 * wet;
+	rough = mix(rough, 0.25, wet * 0.8);
+
+	// Life tints the ground subtly even where the grass layer is thin.
+	albedo = mix(albedo, albedo * vec3(0.85, 1.05, 0.8), life * 0.3);
+
+	if (debug_view == 1) albedo = surf.rgb;
+	if (debug_view == 2) albedo = vec3(w[0] + w[7], w[1], w[4]);
+	ALBEDO = albedo;
+	ROUGHNESS = rough;
+	SPECULAR = 0.4;
+	NORMAL = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
+	float cavity = mix(0.75, 1.0, smoothstep(0.0, 0.6, dot(nrm, up)));
+	AO = cavity;
+	EMISSION = albedo * sky_ambient(p, nrm) * cavity;
+
+	// Ash crystals: cold glints by day, a faint pale glow at night.
+	float glint_cell = hash3(floor(p * 3.0));
+	float glints = step(0.985, glint_cell) * crystal;
+	vec3 V = normalize(CAMERA_POSITION_WORLD - p);
+	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
+	EMISSION += vec3(0.9, 0.95, 1.0) * glints * facing * daylight(p) * 6.0;
+	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
+}

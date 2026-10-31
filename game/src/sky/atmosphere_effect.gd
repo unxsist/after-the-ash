@@ -1,0 +1,221 @@
+class_name AtmosphereEffect
+extends CompositorEffect
+## Atmospheric scattering and volumetric clouds as one compute pass over the rendered frame
+## (shaders/compute/atmosphere.glsl). It needs the depth buffer, so it runs after transparent geometry.
+
+## Planet geometry (meters).
+var planet_radius := 400.0
+var atmosphere_height := 150.0
+var cloud_bottom := 82.0
+var cloud_top := 124.0
+## Scattering. A small planet needs much denser "air" than Earth to look like it has a sky.
+var rayleigh := Vector3(0.0046, 0.0108, 0.0265) * 0.26
+var rayleigh_height := 42.0
+var mie := 0.0022
+var mie_height := 9.0
+var mie_g := 0.78
+var sun_intensity := 14.0
+var sun_direction := Vector3(0, 0.5, 1).normalized()
+var moon_direction := Vector3(0, -0.5, -1).normalized()
+## Clouds.
+var clouds_enabled := true
+var cloud_coverage := 0.45
+var cloud_density := 0.5
+var cloud_shape_scale := 1.0 / 130.0
+var cloud_detail_scale := 1.0 / 22.0
+var cloud_wind := Vector3.ZERO
+var weather_rotation := 0.0
+var cloud_steps := 48
+var atmosphere_steps := 14
+var star_veil := 25.0
+var debug_view := 0
+
+## Weather cubemap (R = cloud coverage, G = cloud height) for other shaders, e.g. terrain cloud shadows.
+var weather_texture := TextureCubemapRD.new()
+var weather_seed := 3.0
+
+var _rd: RenderingDevice
+var _shader: RID
+var _pipeline: RID
+var _ubo: RID
+var _shape: RID
+var _detail: RID
+var _weather: RID
+var _linear: RID
+var _nearest: RID
+var _frame := 0
+
+
+func _init() -> void:
+	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
+	RenderingServer.call_on_render_thread(_initialize)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _rd:
+		for rid in [_pipeline, _shader, _ubo, _shape, _detail, _weather, _linear, _nearest]:
+			if rid.is_valid():
+				_rd.free_rid(rid)
+
+
+func _initialize() -> void:
+	_rd = RenderingServer.get_rendering_device()
+	if _rd == null:
+		return
+	var file: RDShaderFile = load("res://shaders/compute/atmosphere.glsl")
+	var spirv := file.get_spirv()
+	if spirv.compile_error_compute != "":
+		push_error("atmosphere.glsl: " + spirv.compile_error_compute)
+		return
+	_shader = _rd.shader_create_from_spirv(spirv, "atmosphere")
+	_pipeline = _rd.compute_pipeline_create(_shader)
+	_ubo = _rd.uniform_buffer_create(_params(Projection(), Transform3D(), Vector2i.ONE).size())
+
+	var ss := RDSamplerState.new()
+	ss.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+	ss.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+	ss.repeat_u = RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT
+	ss.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT
+	ss.repeat_w = RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT
+	_linear = _rd.sampler_create(ss)
+	var sn := RDSamplerState.new()
+	_nearest = _rd.sampler_create(sn)
+
+	_shape = _make_noise(128, 4.0, false)
+	_detail = _make_noise(32, 2.0, true)
+	_weather = _make_weather(256)
+	weather_texture.set_deferred("texture_rd_rid", _weather)
+
+
+func _make_noise(size: int, freq: float, detail: bool) -> RID:
+	var fmt := RDTextureFormat.new()
+	fmt.texture_type = RenderingDevice.TEXTURE_TYPE_3D
+	fmt.width = size
+	fmt.height = size
+	fmt.depth = size
+	fmt.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
+	fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+	var tex := _rd.texture_create(fmt, RDTextureView.new())
+	var file: RDShaderFile = load("res://shaders/compute/cloud_noise.glsl")
+	var shader := _rd.shader_create_from_spirv(file.get_spirv(), "cloud_noise")
+	var pipeline := _rd.compute_pipeline_create(shader)
+	var u := RDUniform.new()
+	u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	u.binding = 0
+	u.add_id(tex)
+	var uset := _rd.uniform_set_create([u], shader, 0)
+	var push := PackedFloat32Array([size, freq, 1.0 if detail else 0.0, 0.0]).to_byte_array()
+	var cl := _rd.compute_list_begin()
+	_rd.compute_list_bind_compute_pipeline(cl, pipeline)
+	_rd.compute_list_bind_uniform_set(cl, uset, 0)
+	_rd.compute_list_set_push_constant(cl, push, push.size())
+	var g := size / 8
+	_rd.compute_list_dispatch(cl, g, g, g)
+	_rd.compute_list_end()
+	_rd.free_rid(uset)
+	_rd.free_rid(pipeline)
+	_rd.free_rid(shader)
+	return tex
+
+
+func _make_weather(size: int) -> RID:
+	var fmt := RDTextureFormat.new()
+	fmt.texture_type = RenderingDevice.TEXTURE_TYPE_CUBE
+	fmt.width = size
+	fmt.height = size
+	fmt.array_layers = 6
+	fmt.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
+	fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+	var tex := _rd.texture_create(fmt, RDTextureView.new())
+	var file: RDShaderFile = load("res://shaders/compute/weather_gen.glsl")
+	var shader := _rd.shader_create_from_spirv(file.get_spirv(), "weather_gen")
+	var pipeline := _rd.compute_pipeline_create(shader)
+	var u := RDUniform.new()
+	u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	u.binding = 0
+	u.add_id(tex)
+	var uset := _rd.uniform_set_create([u], shader, 0)
+	var push := PackedFloat32Array([size, weather_seed, 0.0, 0.0]).to_byte_array()
+	var cl := _rd.compute_list_begin()
+	_rd.compute_list_bind_compute_pipeline(cl, pipeline)
+	_rd.compute_list_bind_uniform_set(cl, uset, 0)
+	_rd.compute_list_set_push_constant(cl, push, push.size())
+	_rd.compute_list_dispatch(cl, size / 8, size / 8, 6)
+	_rd.compute_list_end()
+	_rd.free_rid(uset)
+	_rd.free_rid(pipeline)
+	_rd.free_rid(shader)
+	return tex
+
+
+func _render_callback(_type: int, render_data: RenderData) -> void:
+	if not _pipeline.is_valid():
+		return
+	var buffers := render_data.get_render_scene_buffers() as RenderSceneBuffersRD
+	var scene := render_data.get_render_scene_data() as RenderSceneDataRD
+	if buffers == null or scene == null:
+		return
+	var size := buffers.get_internal_size()
+	if size.x == 0 or size.y == 0:
+		return
+	_frame += 1
+	for view in buffers.get_view_count():
+		var proj := scene.get_view_projection(view)
+		var bytes := _params(proj, scene.get_cam_transform(), size)
+		_rd.buffer_update(_ubo, 0, bytes.size(), bytes)
+		var color := RDUniform.new()
+		color.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+		color.binding = 0
+		color.add_id(buffers.get_color_layer(view))
+		var depth := RDUniform.new()
+		depth.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		depth.binding = 1
+		depth.add_id(_nearest)
+		depth.add_id(buffers.get_depth_layer(view))
+		var ubo := RDUniform.new()
+		ubo.uniform_type = RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER
+		ubo.binding = 2
+		ubo.add_id(_ubo)
+		var shape := RDUniform.new()
+		shape.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		shape.binding = 3
+		shape.add_id(_linear)
+		shape.add_id(_shape)
+		var detail := RDUniform.new()
+		detail.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		detail.binding = 4
+		detail.add_id(_linear)
+		detail.add_id(_detail)
+		var weather := RDUniform.new()
+		weather.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		weather.binding = 5
+		weather.add_id(_linear)
+		weather.add_id(_weather)
+		var uset := UniformSetCacheRD.get_cache(_shader, 0, [color, depth, ubo, shape, detail, weather])
+		var cl := _rd.compute_list_begin()
+		_rd.compute_list_bind_compute_pipeline(cl, _pipeline)
+		_rd.compute_list_bind_uniform_set(cl, uset, 0)
+		_rd.compute_list_dispatch(cl, (size.x + 7) / 8, (size.y + 7) / 8, 1)
+		_rd.compute_list_end()
+
+
+func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteArray:
+	# The scene data's projection is already the renderer's (flipped Y, reversed Z in [0, 1]).
+	var inv := proj.inverse()
+	var f := PackedFloat32Array()
+	for c in [inv.x, inv.y, inv.z, inv.w]:
+		f.append_array([c.x, c.y, c.z, c.w])
+	var b := cam.basis
+	f.append_array([b.x.x, b.x.y, b.x.z, 0.0, b.y.x, b.y.y, b.y.z, 0.0, b.z.x, b.z.y, b.z.z, 0.0,
+		cam.origin.x, cam.origin.y, cam.origin.z, 1.0])
+	f.append_array([cam.origin.x, cam.origin.y, cam.origin.z, Time.get_ticks_msec() / 1000.0])
+	f.append_array([sun_direction.x, sun_direction.y, sun_direction.z, sun_intensity])
+	f.append_array([moon_direction.x, moon_direction.y, moon_direction.z, 0.0])
+	f.append_array([planet_radius, planet_radius + atmosphere_height, planet_radius + cloud_bottom, planet_radius + cloud_top])
+	f.append_array([rayleigh.x, rayleigh.y, rayleigh.z, rayleigh_height])
+	f.append_array([mie, mie_height, mie_g, 1.1])
+	f.append_array([cloud_coverage, cloud_density, cloud_shape_scale, cloud_detail_scale])
+	f.append_array([cloud_wind.x, cloud_wind.y, cloud_wind.z, weather_rotation])
+	f.append_array([size.x, size.y, _frame, cloud_steps])
+	f.append_array([1.0 if clouds_enabled else 0.0, star_veil, debug_view, atmosphere_steps])
+	return f.to_byte_array()

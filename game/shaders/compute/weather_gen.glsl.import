@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://ud311mdemp4x"
+path="res://.godot/imported/weather_gen.glsl-d6822a218661a0aae0363865234fe757.res"
+
+[deps]
+
+source_file="res://shaders/compute/weather_gen.glsl"
+dest_files=["res://.godot/imported/weather_gen.glsl-d6822a218661a0aae0363865234fe757.res"]
+
+[params]
+

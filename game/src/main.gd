@@ -1,17 +1,196 @@
 extends Node3D
-## Entry point: builds the world (planet, sky, sun and moon, camera). Placeholder until the planet lands.
+## Entry point: builds the world (planet, sea, sky, sun and moon, camera) for a living tiny planet.
+##
+## Dev flags (user args after `--`):
+##   --view=orbit|high|mid|low|ground   camera preset (default: a slow drift from high above)
+##   --hour=H          local hour at the camera's focus (default 8.5)
+##   --focus=oasis|N   look at the first oasis (default) or oasis N
+##   --heading=DEG     camera heading
+##   --seed=S          world seed
+##   --clouds=0        disable clouds; --coverage=0.4 cloud coverage
+##   --timescale=X     day speed multiplier
+
+const VIEWS := {
+	"orbit": [1900.0, 0.0],
+	"high": [520.0, 0.0],
+	"mid": [170.0, 0.0],
+	"low": [55.0, 6.0],
+	"ground": [14.0, 10.0],
+}
+
+var data := PlanetData.new()
+var terrain: Terrain
+var ocean: MeshInstance3D
+var camera: PlanetCamera
+var sky: TimeOfDay
+var atmosphere := AtmosphereEffect.new()
+var environment: Environment
 
 
 func _ready() -> void:
-	var cam := Camera3D.new()
-	cam.position = Vector3(0, 0, 1200)
-	add_child(cam)
-	var m := MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 400
-	s.height = 800
-	m.mesh = s
-	add_child(m)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-30, 40, 0)
-	add_child(sun)
+	Shot.hold()
+	data.seed = float(Shot.arg("seed", "7"))
+	_build_environment()
+	sky = TimeOfDay.new()
+	sky.atmosphere = atmosphere
+	sky.speed = float(Shot.arg("timescale", "1"))
+	add_child(sky)
+	camera = PlanetCamera.new()
+	camera.data = data
+	add_child(camera)
+	camera.make_current()
+	data.generated.connect(_on_generated)
+	data.generate()
+
+
+func _build_environment() -> void:
+	environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky_res := Sky.new()
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = preload("res://shaders/space_sky.gdshader")
+	sky_res.sky_material = sky_mat
+	sky_res.radiance_size = Sky.RADIANCE_SIZE_64
+	environment.sky = sky_res
+	# Space is black: ambient light comes from the planet shaders (planet_light.gdshaderinc).
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.02, 0.025, 0.035)
+	environment.ambient_light_energy = 0.15
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.tonemap_exposure = 0.78
+	environment.tonemap_white = 6.0
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.6
+	environment.glow_bloom = 0.04
+	environment.glow_hdr_threshold = 1.2
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	environment.set_glow_level(1, 0.0)
+	environment.set_glow_level(3, 1.0)
+	environment.set_glow_level(5, 1.0)
+	environment.ssao_enabled = true
+	environment.ssao_radius = 2.0
+	environment.ssao_intensity = 1.6
+	environment.adjustment_enabled = true
+	environment.adjustment_saturation = 1.08
+	environment.adjustment_contrast = 1.1
+	var we := WorldEnvironment.new()
+	we.environment = environment
+	var comp := Compositor.new()
+	comp.compositor_effects = [atmosphere]
+	we.compositor = comp
+	add_child(we)
+
+	atmosphere.debug_view = int(Shot.arg("atmo-debug", "0"))
+	if Shot.arg("atmo", "1") == "0":
+		atmosphere.enabled = false
+	if Shot.arg("clouds", "1") == "0":
+		atmosphere.clouds_enabled = false
+	atmosphere.cloud_coverage = float(Shot.arg("coverage", str(atmosphere.cloud_coverage)))
+	atmosphere.planet_radius = data.radius
+
+
+func _on_generated() -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/terrain.gdshader")
+	mat.set_shader_parameter("debug_view", int(Shot.arg("debug", "0")))
+	terrain = Terrain.new()
+	add_child(terrain)
+	terrain.setup(data, mat)
+	_build_ocean()
+
+	var focus := Vector3(0.3, 0.5, 0.8).normalized()
+	var oasis_arg := String(Shot.arg("focus", "oasis"))
+	var oi := 0 if oasis_arg == "oasis" else int(oasis_arg)
+	if oi < data.oases.size():
+		var o := data.oases[oi]
+		focus = Vector3(o.x, o.y, o.z)
+	var view := String(Shot.arg("view", ""))
+	var preset: Array = VIEWS.get(view, [700.0, 0.0])
+	# Look at the oasis from a little to the side, so the view isn't dead center.
+	var heading := deg_to_rad(float(Shot.arg("heading", "25")))
+	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 else 0.0)
+	camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
+	camera.snap()
+	camera.auto_orbit = view == "" and not Shot.active()
+	sky.set_local_hour(focus, float(Shot.arg("hour", "8.5")))
+	if Shot.args.has("sun-elev"):
+		sky.set_sun_elevation(focus, float(Shot.arg("sun-elev")))
+	if Shot.args.has("face-sun"):
+		# Turn the camera toward the sun (its direction projected onto the ground plane).
+		var north := (Vector3.UP - focus * focus.y).normalized()
+		var to_sun := (sky.sun_dir - focus * focus.dot(sky.sun_dir)).normalized()
+		heading = north.signed_angle_to(to_sun, focus) + deg_to_rad(float(Shot.arg("face-sun", "0")))
+		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
+		camera.snap()
+	Shot.release()
+
+
+func _build_ocean() -> void:
+	ocean = MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = data.radius
+	sphere.height = data.radius * 2.0
+	sphere.radial_segments = 384
+	sphere.rings = 192
+	ocean.mesh = sphere
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/ocean.gdshader")
+	mat.set_shader_parameter("height_map", data.height_texture)
+	mat.set_shader_parameter("surface_map", data.surface_texture)
+	mat.set_shader_parameter("wave_a", _noise_normal(512, 0.012, 7))
+	mat.set_shader_parameter("wave_b", _noise_normal(512, 0.03, 11))
+	var foam := NoiseTexture2D.new()
+	foam.width = 256
+	foam.height = 256
+	foam.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.03
+	fn.fractal_octaves = 4
+	foam.noise = fn
+	mat.set_shader_parameter("foam_noise", foam)
+	ocean.material_override = mat
+	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ocean)
+
+
+static func _noise_normal(size: int, freq: float, s: int) -> NoiseTexture2D:
+	var t := NoiseTexture2D.new()
+	t.width = size
+	t.height = size
+	t.seamless = true
+	t.as_normal_map = true
+	t.bump_strength = 6.0
+	var n := FastNoiseLite.new()
+	n.seed = s
+	n.frequency = freq
+	n.fractal_octaves = 5
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	t.noise = n
+	return t
+
+
+func _process(_delta: float) -> void:
+	if camera and sky:
+		sky.focus = camera.focus
+		sky.focus_altitude = camera.altitude
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if not k.pressed:
+		return
+	match k.physical_keycode:
+		KEY_BRACKETRIGHT:
+			sky.speed = minf(sky.speed * 2.0, 256.0)
+		KEY_BRACKETLEFT:
+			sky.speed = maxf(sky.speed * 0.5, 0.125)
+		KEY_P:
+			sky.paused = not sky.paused
+		KEY_C:
+			atmosphere.clouds_enabled = not atmosphere.clouds_enabled
+		KEY_F11:
+			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		KEY_ESCAPE:
+			get_tree().quit()

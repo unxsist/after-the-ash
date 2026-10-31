@@ -1,0 +1,289 @@
+#[compute]
+#version 450
+// Atmosphere + volumetric clouds, applied to the rendered frame (AtmosphereEffect, post-transparent).
+// For every pixel: march the cloud shell, then single-scatter Rayleigh/Mie light along the view ray up
+// to the scene depth, and composite:
+//   out = (scene * T + S) * Tc + clouds * T_front + S_front * (1 - Tc)
+// Works the same from the ground and from orbit, and the planet's shadow makes the night side dark.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(rgba16f, set = 0, binding = 0) uniform image2D color_image;
+layout(set = 0, binding = 1) uniform sampler2D depth_tex;
+layout(set = 0, binding = 2, std140) uniform Params {
+	mat4 inv_proj;
+	mat4 cam_xform;
+	vec4 cam_pos;    // xyz, w = time
+	vec4 sun;        // xyz = direction to the sun, w = intensity
+	vec4 moon;       // xyz = direction to the moon, w = intensity
+	vec4 radii;      // planet, atmosphere top, cloud bottom, cloud top
+	vec4 rayleigh;   // rgb = scattering per meter, w = scale height
+	vec4 mie;        // x = scattering per meter, y = scale height, z = g, w = extinction/scattering
+	vec4 cloud;      // x = coverage, y = density, z = shape scale (1/m), w = detail scale (1/m)
+	vec4 cloud_wind; // xyz = offset in shape-noise space, w = weather rotation (radians)
+	vec4 screen;     // width, height, frame, cloud steps
+	vec4 extra;      // x = clouds on, y = star veil, z = debug view, w = atmosphere steps
+} P;
+layout(set = 0, binding = 3) uniform sampler3D shape_tex;
+layout(set = 0, binding = 4) uniform sampler3D detail_tex;
+layout(set = 0, binding = 5) uniform samplerCube weather_tex;
+
+const float PI = 3.14159265;
+
+vec2 sphere_hit(vec3 ro, vec3 rd, float r) {
+	float b = dot(ro, rd);
+	float c = dot(ro, ro) - r * r;
+	float h = b * b - c;
+	if (h < 0.0) return vec2(1e9, -1e9);
+	h = sqrt(h);
+	return vec2(-b - h, -b + h);
+}
+
+float phase_rayleigh(float mu) {
+	return 3.0 / (16.0 * PI) * (1.0 + mu * mu);
+}
+float phase_hg(float mu, float g) {
+	float g2 = g * g;
+	return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * mu, 1e-4), 1.5));
+}
+
+// Interleaved gradient noise, varied per frame so TAA averages the banding away.
+float ign(vec2 px, float frame) {
+	px += 5.588238 * mod(frame, 64.0);
+	return fract(52.9829189 * fract(0.06711056 * px.x + 0.00583715 * px.y));
+}
+
+// Optical depth (Rayleigh, Mie) from a point toward the sun, or -1 if the planet blocks the sun.
+vec2 sun_optical_depth(vec3 pos, vec3 sd) {
+	float R = P.radii.x;
+	vec2 ph = sphere_hit(pos, sd, R);
+	if (ph.x > 0.0 && ph.x < 1e8) return vec2(-1.0);
+	float t1 = sphere_hit(pos, sd, P.radii.y).y;
+	const int N = 4;
+	float dt = t1 / float(N);
+	vec2 od = vec2(0.0);
+	for (int i = 0; i < N; i++) {
+		float h = length(pos + sd * dt * (float(i) + 0.5)) - R;
+		od += exp(-max(h, 0.0) / vec2(P.rayleigh.w, P.mie.y)) * dt;
+	}
+	return od;
+}
+
+vec3 transmittance_of(vec2 od) {
+	return exp(-(P.rayleigh.rgb * od.x + P.mie.x * P.mie.w * od.y));
+}
+
+// --- Clouds ------------------------------------------------------------------------------------
+
+float remap(float v, float a, float b, float c, float d) {
+	return c + (v - a) / (b - a) * (d - c);
+}
+
+float cloud_height_frac(vec3 p) {
+	return (length(p) - P.radii.z) / (P.radii.w - P.radii.z);
+}
+
+// The weather map drifts around the planet's axis.
+vec3 weather_dir(vec3 p) {
+	float a = P.cloud_wind.w;
+	vec3 d = normalize(p);
+	return vec3(d.x * cos(a) - d.z * sin(a), d.y, d.x * sin(a) + d.z * cos(a));
+}
+
+float cloud_density(vec3 p, bool detail) {
+	float hf = cloud_height_frac(p);
+	if (hf < 0.0 || hf > 1.0) return 0.0;
+	vec4 wm = textureLod(weather_tex, weather_dir(p), 0.0);
+	// Coverage slider: 0.5 keeps the map as is, higher grows every cloud system.
+	float cov = clamp(wm.r + (P.cloud.x - 0.5) * 0.8, 0.0, 1.0);
+	if (cov <= 0.02) return 0.0;
+	// Cumulus profile: flat bottoms, rounded tops, taller where the weather says so.
+	float top = mix(0.35, 1.0, wm.g);
+	float profile = smoothstep(0.0, 0.08, hf) * (1.0 - smoothstep(top * 0.4, top, hf));
+	vec3 q = p * P.cloud.z + P.cloud_wind.xyz;
+	vec4 s = textureLod(shape_tex, q, 0.0);
+	float fbm_w = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
+	float base = remap(s.r, fbm_w - 1.0, 1.0, 0.0, 1.0);
+	base = clamp(remap(base * profile, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0);
+	if (base <= 0.0 || !detail) return base;
+	vec3 dq = p * P.cloud.w + P.cloud_wind.xyz * 3.0;
+	vec3 dn = textureLod(detail_tex, dq, 0.0).rgb;
+	float dfbm = dn.r * 0.625 + dn.g * 0.25 + dn.b * 0.125;
+	float dmod = mix(dfbm, 1.0 - dfbm, clamp(hf * 5.0, 0.0, 1.0));
+	return clamp(remap(base, dmod * 0.6, 1.0, 0.0, 1.0), 0.0, 1.0);
+}
+
+// Cloud shell segment along a ray, clipped to the scene.
+vec2 cloud_segment(vec3 ro, vec3 rd, float scene_t) {
+	float rc = length(ro);
+	vec2 inner = sphere_hit(ro, rd, P.radii.z);
+	vec2 outer = sphere_hit(ro, rd, P.radii.w);
+	float t0, t1;
+	if (outer.y < 0.0 || outer.x > 1e8) return vec2(-1.0);
+	if (rc < P.radii.z) {
+		t0 = inner.y;
+		t1 = outer.y;
+	} else if (rc < P.radii.w) {
+		t0 = 0.0;
+		t1 = (inner.x > 0.0 && inner.x < 1e8) ? inner.x : outer.y;
+	} else {
+		t0 = outer.x;
+		t1 = (inner.x > 0.0 && inner.x < 1e8) ? inner.x : outer.y;
+	}
+	// The ocean/planet body blocks clouds behind it even where depth says sky.
+	vec2 pl = sphere_hit(ro, rd, P.radii.x);
+	if (pl.x > 0.0 && pl.x < 1e8) t1 = min(t1, pl.x);
+	t1 = min(t1, scene_t);
+	return t0 < t1 ? vec2(t0, t1) : vec2(-1.0);
+}
+
+void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, out float trans, out float mean_t) {
+	lum = vec3(0.0);
+	trans = 1.0;
+	mean_t = scene_t;
+	if (P.extra.x < 0.5) return;
+	vec2 seg = cloud_segment(ro, rd, scene_t);
+	if (seg.x < 0.0) return;
+	int steps = int(P.screen.w);
+	float len = seg.y - seg.x;
+	float dt = len / float(steps);
+	float mu = dot(rd, P.sun.xyz);
+	float ph = mix(phase_hg(mu, 0.75), phase_hg(mu, -0.25), 0.35);
+	float sigma = P.cloud.y;
+	float t = seg.x + dt * jitter;
+	float wsum = 0.0;
+	float tsum = 0.0;
+	int empty = 0;
+	for (int i = 0; i < steps; i++) {
+		if (t > seg.y || trans < 0.01) break;
+		vec3 pos = ro + rd * t;
+		float cheap = cloud_density(pos, false);
+		if (cheap <= 0.0) {
+			t += dt;
+			continue;
+		}
+		float dens = cloud_density(pos, true);
+		if (dens > 0.001) {
+			vec3 up = normalize(pos);
+			// Light: march toward the sun through the cloud, then through the air.
+			vec2 od = sun_optical_depth(pos, P.sun.xyz);
+			vec3 sun_light = vec3(0.0);
+			if (od.x >= 0.0) {
+				float ld = 0.0;
+				float ls = (P.radii.w - P.radii.z) * 0.12;
+				vec3 lp = pos;
+				for (int j = 0; j < 5; j++) {
+					lp += P.sun.xyz * ls;
+					ld += cloud_density(lp, j < 2) * ls;
+					ls *= 1.6;
+				}
+				float tau = ld * sigma;
+				float beer = max(exp(-tau), exp(-tau * 0.25) * 0.5);
+				float powder = 1.0 - exp(-dens * sigma * 12.0);
+				sun_light = P.sun.w * transmittance_of(od) * beer * mix(1.0, powder, 0.5) * ph * 1.7;
+			}
+			float hf = cloud_height_frac(pos);
+			float day = smoothstep(-0.15, 0.3, dot(up, P.sun.xyz));
+			vec3 ambient = mix(vec3(0.16, 0.20, 0.28), vec3(0.50, 0.60, 0.78), hf) * day * 0.38 + vec3(0.006, 0.009, 0.016);
+			vec3 S = (sun_light + ambient) * dens * sigma;
+			float sample_t = exp(-dens * sigma * dt);
+			// Energy-conserving integration (Hillaire).
+			lum += trans * (S - S * sample_t) / max(dens * sigma, 1e-5);
+			wsum += trans * (1.0 - sample_t);
+			tsum += trans * (1.0 - sample_t) * t;
+			trans *= sample_t;
+		}
+		t += dt;
+	}
+	if (wsum > 1e-4) mean_t = tsum / wsum;
+}
+
+void main() {
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = ivec2(P.screen.xy);
+	if (px.x >= size.x || px.y >= size.y) return;
+	vec2 uv = (vec2(px) + 0.5) / vec2(size);
+
+	float depth = texture(depth_tex, uv).r;
+	vec4 vp = P.inv_proj * vec4(uv * 2.0 - 1.0, depth, 1.0);
+	vec3 view_pos = vp.xyz / vp.w;
+	vec4 far = P.inv_proj * vec4(uv * 2.0 - 1.0, 0.5, 1.0);
+	vec3 view_dir = normalize(far.xyz / far.w);
+	vec3 rd = normalize((P.cam_xform * vec4(view_dir, 0.0)).xyz);
+	vec3 ro = P.cam_pos.xyz;
+	bool sky = depth <= 0.0;
+	float scene_t = sky ? 1e9 : length(view_pos);
+
+	vec4 scene = imageLoad(color_image, px);
+	if (P.extra.z > 1.5) {
+		imageStore(color_image, px, vec4(fract(scene_t / 100.0), scene_t / 1000.0, depth * 50.0, 1.0));
+		return;
+	}
+	if (P.extra.z > 0.5) {
+		imageStore(color_image, px, vec4(textureLod(shape_tex, vec3(uv * vec2(1.0, 1.0), 0.37), 0.0).rgb, 1.0));
+		return;
+	}
+	float jitter = ign(vec2(px), P.screen.z);
+
+	vec3 cl;
+	float tc;
+	float tmean;
+	march_clouds(ro, rd, scene_t, jitter, cl, tc, tmean);
+
+	// Atmosphere along [0, scene_t], recording the part in front of the clouds.
+	float R = P.radii.x;
+	vec2 ah = sphere_hit(ro, rd, P.radii.y);
+	vec3 S = vec3(0.0);
+	vec3 T = vec3(1.0);
+	vec3 S_front = vec3(0.0);
+	vec3 T_front = vec3(1.0);
+	if (ah.y > 0.0 && ah.x < 1e8) {
+		float t0 = max(ah.x, 0.0);
+		float t1 = ah.y;
+		vec2 pl = sphere_hit(ro, rd, R);
+		if (sky && pl.x > 0.0 && pl.x < 1e8) t1 = min(t1, pl.x);
+		t1 = min(t1, scene_t);
+		int steps = int(P.extra.w);
+		float dt = (t1 - t0) / float(steps);
+		float mu = dot(rd, P.sun.xyz);
+		float pr = phase_rayleigh(mu);
+		float pm = phase_hg(mu, P.mie.z);
+		vec2 od = vec2(0.0);
+		vec3 sum_r = vec3(0.0);
+		vec3 sum_m = vec3(0.0);
+		bool front_done = false;
+		for (int i = 0; i < steps; i++) {
+			float t = t0 + dt * (float(i) + jitter);
+			if (!front_done && t > tmean) {
+				front_done = true;
+				S_front = P.sun.w * (sum_r * P.rayleigh.rgb * pr + sum_m * P.mie.x * pm);
+				T_front = transmittance_of(od);
+			}
+			vec3 pos = ro + rd * t;
+			float h = max(length(pos) - R, 0.0);
+			vec2 d = exp(-h / vec2(P.rayleigh.w, P.mie.y)) * dt;
+			od += d;
+			vec2 sod = sun_optical_depth(pos, P.sun.xyz);
+			if (sod.x >= 0.0) {
+				vec3 a = transmittance_of(od + sod);
+				sum_r += d.x * a;
+				sum_m += d.y * a;
+			}
+		}
+		S = P.sun.w * (sum_r * P.rayleigh.rgb * pr + sum_m * P.mie.x * pm);
+		T = transmittance_of(od);
+		if (!front_done) {
+			S_front = S;
+			T_front = T;
+		}
+	}
+
+	vec3 bg = scene.rgb;
+	if (sky) {
+		// Bright sky hides the stars (the sun is bright enough to stay).
+		float veil = dot(S, vec3(0.3, 0.5, 0.2));
+		bg /= 1.0 + veil * P.extra.y;
+	}
+	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
+	imageStore(color_image, px, vec4(col, scene.a));
+}

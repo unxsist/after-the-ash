@@ -47,11 +47,15 @@ planet_radius={
 }
 atmosphere_height={
 "type": "float",
-"value": 120.0
+"value": 150.0
 }
 cloud_offset={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
+}
+cloud_rotation={
+"type": "float",
+"value": 0.0
 }
 cloud_coverage={
 "type": "float",

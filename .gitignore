@@ -11,3 +11,4 @@ art/inbox/**/_raw/
 .DS_Store
 __pycache__/
 *.blend1
+.venv/

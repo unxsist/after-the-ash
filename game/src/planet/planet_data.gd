@@ -1,0 +1,241 @@
+class_name PlanetData
+extends RefCounted
+## The state of a world, stored as cubemaps on the GPU so the simulation and the renderers share it:
+##   height:  R32F, elevation in meters relative to sea level
+##   surface: RGBA8, R = ash cover, G = life, B = moisture, A = ash crystals
+## A CPU copy (refreshed with `read_back()`) serves gameplay queries: ground height, placement, the camera.
+
+signal generated
+
+const FACE_SIZE := 512
+
+var radius := 400.0
+var seed := 7.0
+var land_bias := 0.04
+var mountain_height := 46.0
+var ocean_depth := 24.0
+var hill_height := 11.0
+
+## Wrap the RD textures; assign to shader uniforms of type samplerCube.
+var height_texture := TextureCubemapRD.new()
+var surface_texture := TextureCubemapRD.new()
+## Oasis centers (Vector4: direction xyz, radius in radians) picked at generation time.
+var oases: Array[Vector4] = []
+
+var _height_rd: RID
+var _surface_rd: RID
+var _heights: Array[PackedFloat32Array] = []
+var _surface: Array[PackedByteArray] = []
+
+
+func generate() -> void:
+	RenderingServer.call_on_render_thread(_generate_rt)
+
+
+func is_ready() -> bool:
+	return _heights.size() == 6
+
+
+## Elevation (meters above sea level) under a direction from the planet center.
+func height_at(dir: Vector3) -> float:
+	var f := face_st(dir)
+	return _bilinear(_heights[int(f.x)], f.y, f.z)
+
+
+## Surface sample (r = ash, g = life, b = moisture, a = crystals) under a direction.
+func surface_at(dir: Vector3) -> Color:
+	var f := face_st(dir)
+	var n := FACE_SIZE
+	var x := clampi(int(f.y * n), 0, n - 1)
+	var y := clampi(int(f.z * n), 0, n - 1)
+	var i := (y * n + x) * 4
+	var s := _surface[int(f.x)]
+	return Color(s[i] / 255.0, s[i + 1] / 255.0, s[i + 2] / 255.0, s[i + 3] / 255.0)
+
+
+## World position of the ground (or the sea surface when `clamp_to_sea`) under a direction.
+func surface_point(dir: Vector3, clamp_to_sea := false) -> Vector3:
+	var h := height_at(dir)
+	if clamp_to_sea:
+		h = maxf(h, 0.0)
+	return dir.normalized() * (radius + h)
+
+
+## Unit direction for texel center (x, y) of a cube face, matching the GPU convention.
+static func cube_dir(face: int, s: float, t: float) -> Vector3:
+	var a := s * 2.0 - 1.0
+	var b := t * 2.0 - 1.0
+	match face:
+		0: return Vector3(1.0, -b, -a)
+		1: return Vector3(-1.0, -b, a)
+		2: return Vector3(a, 1.0, b)
+		3: return Vector3(a, -1.0, -b)
+		4: return Vector3(a, -b, 1.0)
+		_: return Vector3(-a, -b, -1.0)
+
+
+## Face index and (s, t) in [0, 1] for a direction (Vector3(face, s, t)).
+static func face_st(dir: Vector3) -> Vector3:
+	var ax := absf(dir.x)
+	var ay := absf(dir.y)
+	var az := absf(dir.z)
+	var face: int
+	var sc: float
+	var tc: float
+	var ma: float
+	if ax >= ay and ax >= az:
+		ma = ax
+		if dir.x > 0.0:
+			face = 0; sc = -dir.z; tc = -dir.y
+		else:
+			face = 1; sc = dir.z; tc = -dir.y
+	elif ay >= az:
+		ma = ay
+		if dir.y > 0.0:
+			face = 2; sc = dir.x; tc = dir.z
+		else:
+			face = 3; sc = dir.x; tc = -dir.z
+	else:
+		ma = az
+		if dir.z > 0.0:
+			face = 4; sc = dir.x; tc = -dir.y
+		else:
+			face = 5; sc = -dir.x; tc = -dir.y
+	return Vector3(face, 0.5 * (sc / ma + 1.0), 0.5 * (tc / ma + 1.0))
+
+
+func _bilinear(arr: PackedFloat32Array, s: float, t: float) -> float:
+	var n := FACE_SIZE
+	var fx := s * n - 0.5
+	var fy := t * n - 0.5
+	var x0 := clampi(int(floor(fx)), 0, n - 1)
+	var y0 := clampi(int(floor(fy)), 0, n - 1)
+	var x1 := mini(x0 + 1, n - 1)
+	var y1 := mini(y0 + 1, n - 1)
+	var tx := clampf(fx - x0, 0.0, 1.0)
+	var ty := clampf(fy - y0, 0.0, 1.0)
+	var a := lerpf(arr[y0 * n + x0], arr[y0 * n + x1], tx)
+	var b := lerpf(arr[y1 * n + x0], arr[y1 * n + x1], tx)
+	return lerpf(a, b, ty)
+
+
+# --- GPU side (render thread) -------------------------------------------------------------------
+
+func _generate_rt() -> void:
+	var rd := RenderingServer.get_rendering_device()
+	_height_rd = _make_cube(rd, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
+	_surface_rd = _make_cube(rd, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM)
+
+	var groups := FACE_SIZE / 8
+	var height_shader := _load_shader(rd, "res://shaders/compute/planet_height.glsl")
+	var params := PackedFloat32Array([FACE_SIZE, seed, land_bias, mountain_height, ocean_depth, hill_height, 0, 0])
+	_dispatch(rd, height_shader, [_image_uniform(0, _height_rd)], params.to_byte_array(), Vector3i(groups, groups, 6))
+
+	_heights.clear()
+	for face in 6:
+		_heights.append(rd.texture_get_data(_height_rd, face).to_float32_array())
+
+	oases = _pick_oases()
+	var buf := PackedFloat32Array()
+	for o in oases:
+		buf.append_array([o.x, o.y, o.z, o.w])
+	var oasis_buffer := rd.storage_buffer_create(buf.size() * 4, buf.to_byte_array())
+	var surface_shader := _load_shader(rd, "res://shaders/compute/planet_surface.glsl")
+	var sb := RDUniform.new()
+	sb.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
+	sb.binding = 2
+	sb.add_id(oasis_buffer)
+	params = PackedFloat32Array([FACE_SIZE, seed, oases.size(), 0])
+	_dispatch(rd, surface_shader, [_image_uniform(0, _height_rd), _image_uniform(1, _surface_rd), sb],
+		params.to_byte_array(), Vector3i(groups, groups, 6))
+
+	_surface.clear()
+	for face in 6:
+		_surface.append(rd.texture_get_data(_surface_rd, face))
+	rd.free_rid(oasis_buffer)
+	rd.free_rid(height_shader)
+	rd.free_rid(surface_shader)
+	_finish.call_deferred()
+
+
+func _finish() -> void:
+	height_texture.texture_rd_rid = _height_rd
+	surface_texture.texture_rd_rid = _surface_rd
+	generated.emit()
+
+
+func _make_cube(rd: RenderingDevice, format: int) -> RID:
+	var fmt := RDTextureFormat.new()
+	fmt.width = FACE_SIZE
+	fmt.height = FACE_SIZE
+	fmt.array_layers = 6
+	fmt.texture_type = RenderingDevice.TEXTURE_TYPE_CUBE
+	fmt.format = format
+	fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
+		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+	return rd.texture_create(fmt, RDTextureView.new())
+
+
+static func _load_shader(rd: RenderingDevice, path: String) -> RID:
+	var file: RDShaderFile = load(path)
+	var spirv := file.get_spirv()
+	if spirv.compile_error_compute != "":
+		push_error("%s: %s" % [path, spirv.compile_error_compute])
+	return rd.shader_create_from_spirv(spirv, path.get_file())
+
+
+static func _image_uniform(binding: int, tex: RID) -> RDUniform:
+	var u := RDUniform.new()
+	u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	u.binding = binding
+	u.add_id(tex)
+	return u
+
+
+static func _dispatch(rd: RenderingDevice, shader: RID, uniforms: Array, push: PackedByteArray, groups: Vector3i) -> void:
+	var pipeline := rd.compute_pipeline_create(shader)
+	var uset := rd.uniform_set_create(uniforms, shader, 0)
+	var cl := rd.compute_list_begin()
+	rd.compute_list_bind_compute_pipeline(cl, pipeline)
+	rd.compute_list_bind_uniform_set(cl, uset, 0)
+	rd.compute_list_set_push_constant(cl, push, push.size())
+	rd.compute_list_dispatch(cl, groups.x, groups.y, groups.z)
+	rd.compute_list_end()
+	rd.free_rid(uset)
+	rd.free_rid(pipeline)
+
+
+## Oases sit on low, gentle land near the sea, far apart from each other.
+func _pick_oases() -> Array[Vector4]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(seed * 1000.0) + 17
+	var candidates: Array = []
+	for i in 3000:
+		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var h := height_at(d)
+		if h < 2.0 or h > 16.0:
+			continue
+		var t := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
+		var b := d.cross(t)
+		var e := 0.03
+		var rough := 0.0
+		for k in 4:
+			var off := (t * cos(k * PI * 0.5) + b * sin(k * PI * 0.5)) * e
+			rough += absf(height_at((d + off).normalized()) - h)
+		# Prefer flat ground a little above the sea.
+		candidates.append([rough + absf(h - 6.0) * 0.4, d])
+	candidates.sort_custom(func(a, b): return a[0] < b[0])
+	var picked: Array[Vector4] = []
+	var radii := [0.24, 0.13, 0.09]
+	for c in candidates:
+		var d: Vector3 = c[1]
+		var ok := true
+		for p in picked:
+			if Vector3(p.x, p.y, p.z).angle_to(d) < 0.9:
+				ok = false
+				break
+		if ok:
+			picked.append(Vector4(d.x, d.y, d.z, radii[picked.size()]))
+			if picked.size() == radii.size():
+				break
+	return picked
