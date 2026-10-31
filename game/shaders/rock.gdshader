@@ -25,7 +25,7 @@ uniform float edge_wear : hint_range(0.0, 1.0) = 0.25;
 uniform float moss_amount : hint_range(0.0, 1.0) = 0.45;
 uniform float moss_scale = 1.6;
 uniform vec4 moss_tint : source_color = vec4(0.9, 0.95, 0.8, 1.0);
-uniform vec4 ash_color : source_color = vec4(0.62, 0.62, 0.61, 1.0);
+uniform vec4 ash_color : source_color = vec4(1.0);  // multiplies the ash texture
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
 uniform float ash_cover : hint_range(0.0, 1.0) = 0.0;  // ash everywhere (mounds)
 uniform float ash_scale = 0.25;
@@ -103,7 +103,7 @@ void fragment() {
 	float ash = clamp(v_ash * smoothstep(-0.35, 0.45, facing + (an - 0.5) * 0.8 + v_ash * 0.5) + ash_cover, 0.0, 1.0);
 	moss_m *= 1.0 - ash;
 	col = mix(col, moss, moss_m);
-	col = mix(col, ash_t * ash_color.rgb * 1.5, ash);
+	col = mix(col, ash_t * ash_color.rgb, ash);
 	vec3 n_ash = tri_normal(ash_normal, ap, n0, w, 0.6);
 	n_obj = normalize(mix(n_obj, mix(n0, n_obj, 0.4), moss_m));
 	n_obj = normalize(mix(n_obj, n_ash, ash));

@@ -29,10 +29,16 @@ def trunk_line(rng, top, lean=0.25, base=-0.4, step=0.35, bend=0.25):
 
 def broadleaf(asset_id, seed, height, crown_base, lobes, base_radius, n_attr, n_cards, card_size,
               leaf_mats, mat_weights=None, step=0.32, influence=2.6, kill=0.55, tropism=0.18,
-              flare=0.6, min_radius=0.04, twig_tips=3, leaders=None, wiggle_amp=0.18):
+              flare=0.6, min_radius=0.04, twig_tips=3, leaders=None, wiggle_amp=0.18, ao_floor=0.25,
+              clumps=14, crown_normal_mix=0.38, clump_r=None):
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
-    attractors = crown.sample(rng, n_attr, shell=0.5)
+    clump_crown = None
+    if clump_r:
+        clump_crown = vt.clumped(crown, rng, clumps, clump_r)
+        attractors = clump_crown.sample(rng, n_attr, shell=0.3)
+    else:
+        attractors = crown.sample(rng, n_attr, shell=0.5)
     trunk = trunk_line(rng, crown_base, lean=0.2)
     nodes = vt.grow(trunk, attractors, step, influence, kill,
                     tropism=Vector((0, 0, tropism)), rng=rng)
@@ -44,7 +50,8 @@ def broadleaf(asset_id, seed, height, crown_base, lobes, base_radius, n_attr, n_
     wood = geo.tri_count()
     mats = list(range(1, 1 + len(leaf_mats)))
     vt.build_crown(geo, order, crown, mats, n_cards, card_size, height, reach, rng,
-                   twig_tips=twig_tips, mat_weights=mat_weights)
+                   twig_tips=twig_tips, mat_weights=mat_weights, ao_floor=ao_floor, clumps=clumps,
+                   crown_normal_mix=crown_normal_mix, clump_crown=clump_crown)
     print(f"{asset_id}: {len(nodes)} nodes, wood {wood} tris, total {geo.tri_count()} tris")
     ob = vc.to_object(geo, "mesh")
     vc.export(ob, "bloom", asset_id)
@@ -58,8 +65,8 @@ def bloom_oak():
         "bloom_oak", seed=11, height=11.0, crown_base=3.2,
         lobes=[((0, 0, 7.2), (4.8, 4.6, 3.6)), ((1.8, 1.2, 8.6), (3.0, 3.0, 2.4)),
                ((-2.2, -0.6, 6.6), (2.8, 3.0, 2.4)), ((0.4, -2.3, 7.8), (2.8, 2.6, 2.6))],
-        base_radius=0.42, n_attr=1400, n_cards=560, card_size=(1.25, 1.75),
-        leaf_mats=["leaves"])
+        base_radius=0.42, n_attr=1400, n_cards=620, card_size=(1.2, 1.7),
+        leaf_mats=["leaves"], clumps=20, clump_r=(1.5, 2.3))
 
 
 def bloom_beech():
@@ -69,18 +76,21 @@ def bloom_beech():
         lobes=[((0, 0, 5.5), (3.1, 3.0, 3.2)), ((0.7, 0.5, 7.0), (2.2, 2.1, 1.7)),
                ((-0.9, -0.7, 4.4), (2.5, 2.4, 1.9))],
         base_radius=0.27, n_attr=1100, n_cards=520, card_size=(1.0, 1.4),
-        leaf_mats=["leaves"], step=0.28, influence=2.2, kill=0.45, flare=0.45, min_radius=0.035)
+        leaf_mats=["leaves"], step=0.28, influence=2.2, kill=0.45, flare=0.45, min_radius=0.035,
+        clumps=15, clump_r=(1.1, 1.7))
 
 
 def bloom_blossom():
     # Low spreading fruit tree in blossom, ~6.5 m: short trunk, wide umbrella crown.
     broadleaf(
         "bloom_blossom", seed=5, height=6.4, crown_base=1.5,
-        lobes=[((0, 0, 4.3), (3.7, 3.5, 1.9)), ((1.6, 1.1, 4.9), (2.2, 2.2, 1.4)),
-               ((-1.8, -0.5, 3.9), (2.2, 2.4, 1.5)), ((0.2, -1.9, 4.6), (2.0, 1.8, 1.4))],
-        base_radius=0.24, n_attr=1100, n_cards=560, card_size=(0.95, 1.3),
-        leaf_mats=["blossom", "leaves"], mat_weights=[0.78, 0.22], step=0.26, influence=2.0,
-        kill=0.42, tropism=0.08, flare=0.5, min_radius=0.03, wiggle_amp=0.3)
+        lobes=[((0, 0, 4.2), (3.4, 3.3, 2.2)), ((1.6, 1.1, 4.9), (2.0, 2.0, 1.6)),
+               ((-1.8, -0.5, 3.9), (2.0, 2.2, 1.7)), ((0.2, -1.9, 4.6), (1.9, 1.7, 1.6)),
+               ((-0.4, 0.6, 5.6), (1.8, 1.8, 1.2))],
+        base_radius=0.24, n_attr=1100, n_cards=430, card_size=(0.9, 1.25),
+        leaf_mats=["blossom", "leaves"], mat_weights=[0.7, 0.3], step=0.26, influence=2.0,
+        kill=0.42, tropism=0.08, flare=0.5, min_radius=0.028, wiggle_amp=0.3, ao_floor=0.45,
+        clumps=16, crown_normal_mix=0.3, clump_r=(0.9, 1.5))
 
 
 def conifer(asset_id, seed, height, profile, n_cards, card_size, base_radius, branch_every,
@@ -183,7 +193,7 @@ def conifer(asset_id, seed, height, profile, n_cards, card_size, base_radius, br
 def bloom_cypress():
     # Italian cypress: a tall dark flame, ~11 m tall and under 2 m wide.
     def profile(t):
-        return 0.95 * min(1.0, (t / 0.28) ** 0.6) * (1 - max(0.0, (t - 0.28) / 0.72) ** 1.7) + 0.08
+        return 0.82 * min(1.0, 0.55 + 0.45 * t / 0.3) * (1 - max(0.0, (t - 0.3) / 0.7) ** 1.6) + 0.07
     conifer("bloom_cypress", seed=3, height=11.0, profile=profile, n_cards=760,
             card_size=(0.75, 1.0), base_radius=0.22, branch_every=0.16, branch_len_scale=0.9,
             branch_up=0.9, droop=0.1)

@@ -8,6 +8,7 @@ python3 art/tools/veg_godot.py      (run after the Blender scripts, then `godot 
 import json
 import os
 import re
+import struct
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GAME = os.path.join(ROOT, "game")
@@ -23,17 +24,19 @@ MATERIALS = {
         "albedo_tex": "tex:bark_broadleaf.png", "normal_tex": "tex:bark_broadleaf_n.png", **BARK,
         "moss_amount": 0.55, "tint": (0.92, 0.9, 0.88, 1.0), "wind_bend": LEAF["wind_bend"]}),
     "leaves_broad_a": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_broad_a.png", "tint": (0.9, 0.95, 0.85, 1.0), **LEAF}),
+        "albedo_tex": "tex:leaf_broad_a.png", "tint": (1.0, 1.0, 0.9, 1.0), **LEAF}),
     "leaves_broad_b": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_broad_b.png", "tint": (0.92, 0.95, 0.85, 1.0), **LEAF}),
+        "albedo_tex": "tex:leaf_broad_b.png", "tint": (0.95, 0.98, 0.88, 1.0), **LEAF}),
     "leaves_blossom": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_blossom.png", "translucency_color": (1.0, 0.85, 0.85, 1.0),
-        "card_variation": 0.05, **LEAF}),
+        "albedo_tex": "tex:leaf_blossom.png", "translucency_color": (1.0, 0.88, 0.86, 1.0),
+        "translucency": 2.0, "ambient_strength": 1.35, "card_variation": 0.05,
+        "dry_color": (1.0, 0.86, 0.9, 1.0), **LEAF}),
     "bark_conifer": ("bloom", "bark", {
         "albedo_tex": "tex:bark_conifer.png", "normal_tex": "tex:bark_conifer_n.png", **BARK,
         "moss_amount": 0.2, "tint": (0.85, 0.8, 0.78, 1.0), "wind_bend": 0.22}),
     "leaves_conifer": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_conifer.png", "translucency_color": (0.45, 0.7, 0.3, 1.0),
+        "tint": (0.78, 0.86, 0.72, 1.0), "sheen": 0.03,
         "translucency": 0.6, "wind_bend": 0.22, "flutter": 0.03}),
     "bark_shrub": ("bloom", "bark", {
         "albedo_tex": "tex:bark_broadleaf.png", "normal_tex": "tex:bark_broadleaf_n.png", **BARK,
@@ -41,8 +44,9 @@ MATERIALS = {
     "leaves_bush": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_bush.png", "wind_bend": 0.12, "flutter": 0.05}),
     "blossom_bush": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_blossom.png", "translucency_color": (1.0, 0.85, 0.85, 1.0),
-        "card_variation": 0.05, "wind_bend": 0.12, "flutter": 0.05}),
+        "albedo_tex": "tex:leaf_blossom.png", "translucency_color": (1.0, 0.88, 0.86, 1.0),
+        "translucency": 2.0, "ambient_strength": 1.35, "card_variation": 0.05,
+        "dry_color": (1.0, 0.86, 0.9, 1.0), "wind_bend": 0.12, "flutter": 0.05}),
     "grass": ("bloom", "foliage", {
         "albedo_tex": "tex:grass_clump.png", "wind_bend": 0.12, "flutter": 0.02, "alpha_cut": 0.4,
         "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.5}),
@@ -53,7 +57,8 @@ MATERIALS = {
     # Ash
     "bark_petrified": ("ash", "bark", {
         "albedo_tex": "tex:bark_petrified.png", "normal_tex": "tex:bark_petrified_n.png", **BARK,
-        "tint": (0.95, 0.95, 0.97, 1.0), "roughness": 0.95, "wind_bend": 0.0, "ash_base": 0.35,
+        "tint": (0.95, 0.95, 0.97, 1.0), "brightness": 1.3, "roughness": 0.95, "wind_bend": 0.0,
+        "ash_base": 0.45,
         "vein_glow": 0.6, "hue_variation": 0.05}),
     "crystal": ("ash", "crystal", {
         "fibre_tex": "tex:crystal_surface.png", "fibre_normal": "tex:crystal_surface_n.png"}),
@@ -71,95 +76,94 @@ for _r in ("rock_boulder_round", "rock_boulder_flat", "rock_medium_a", "rock_med
         "baked_normal": f"res://assets/models/rocks/{_r}_n.png", "moss_amount": 0.45})
 
 # ------------------------------------------------------------------ assets
-# id: dict(category, materials (per surface), height_m, radius_m, density_hint (instances per m2
-# inside a patch where the asset grows), slope_max_deg, notes)
+# id: dict(category, materials (per surface), density_hint (instances per m2 inside a patch where
+# the asset grows), slope_max_deg, notes). height_m / radius_m in the catalog come from the glb.
 ASSETS = {
     "bloom_oak": dict(
-        category="bloom", materials=["bark_broadleaf", "leaves_broad_a"], height_m=11.0, radius_m=5.5,
+        category="bloom", materials=["bark_broadleaf", "leaves_broad_a"],
         density_hint=0.012, slope_max_deg=28,
         notes="Big broadleaf with a full round crown. Scale 0.8-1.25, random yaw, keep upright."),
     "bloom_beech": dict(
-        category="bloom", materials=["bark_broadleaf", "leaves_broad_b"], height_m=8.6, radius_m=3.6,
+        category="bloom", materials=["bark_broadleaf", "leaves_broad_b"],
         density_hint=0.02, slope_max_deg=30,
         notes="Younger broadleaf, oval crown, fresh light-green leaves. Scale 0.8-1.2."),
     "bloom_blossom": dict(
         category="bloom", materials=["bark_broadleaf", "leaves_blossom", "leaves_broad_b"],
-        height_m=6.4, radius_m=4.2, density_hint=0.006, slope_max_deg=25,
+        density_hint=0.006, slope_max_deg=25,
         notes="Fruit tree in pale blossom, low wide crown. An accent: sprinkle sparsely. Scale 0.85-1.15."),
     "bloom_cypress": dict(
-        category="bloom", materials=["bark_conifer", "leaves_conifer"], height_m=11.0, radius_m=1.1,
+        category="bloom", materials=["bark_conifer", "leaves_conifer"],
         density_hint=0.015, slope_max_deg=32,
         notes="Italian cypress column. Lovely in small groups and rows. Scale 0.75-1.2, keep upright."),
     "bloom_thuja": dict(
-        category="bloom", materials=["bark_conifer", "leaves_conifer"], height_m=8.2, radius_m=2.2,
+        category="bloom", materials=["bark_conifer", "leaves_conifer"],
         density_hint=0.02, slope_max_deg=35,
         notes="Slender conical thuja / juniper. Good on slopes and higher ground. Scale 0.7-1.2."),
     "bloom_bush_round": dict(
-        category="bloom", materials=["bark_shrub", "leaves_bush"], height_m=1.7, radius_m=1.1,
+        category="bloom", materials=["bark_shrub", "leaves_bush"],
         density_hint=0.06, slope_max_deg=38,
         notes="Rounded evergreen shrub. Cluster around trees and at forest edges. Scale 0.6-1.4."),
     "bloom_bush_wide": dict(
-        category="bloom", materials=["bark_shrub", "leaves_bush", "blossom_bush"], height_m=1.2,
-        radius_m=1.6, density_hint=0.04, slope_max_deg=35,
+        category="bloom", materials=["bark_shrub", "leaves_bush", "blossom_bush"], density_hint=0.04, slope_max_deg=35,
         notes="Low spreading flowering shrub. Scale 0.6-1.3, may tilt up to 10 deg with the slope."),
     "bloom_grass": dict(
-        category="bloom", materials=["grass"], height_m=0.75, radius_m=0.5, density_hint=1.2,
+        category="bloom", materials=["grass"], density_hint=1.2,
         slope_max_deg=45,
         notes="Meadow grass tuft. Dense MultiMesh carpet, aligned to the ground normal. Scale 0.6-1.4."),
     "bloom_flowers": dict(
-        category="bloom", materials=["flowers"], height_m=0.6, radius_m=0.4, density_hint=0.25,
+        category="bloom", materials=["flowers"], density_hint=0.25,
         slope_max_deg=40,
         notes="Wildflower clump (daisies, buttercups, cornflowers). Mix into the grass in patches."),
     "bloom_ferns": dict(
-        category="bloom", materials=["fern"], height_m=0.7, radius_m=0.9, density_hint=0.2,
+        category="bloom", materials=["fern"], density_hint=0.2,
         slope_max_deg=40,
         notes="Fern crown. Under and around trees, in shaded and moist spots. Scale 0.6-1.3."),
     # Ash
     "ash_stilled_tall": dict(
-        category="ash", materials=["bark_petrified", "crystal"], height_m=8.0, radius_m=3.4,
+        category="ash", materials=["bark_petrified", "crystal"],
         density_hint=0.01, slope_max_deg=30,
         notes="Petrified dead tree, arms raised, snapped tips with crystal growths. No wind. "
               "Scale 0.8-1.2, may lean up to 8 deg."),
     "ash_stilled_gnarled": dict(
-        category="ash", materials=["bark_petrified", "crystal"], height_m=5.5, radius_m=4.0,
+        category="ash", materials=["bark_petrified", "crystal"],
         density_hint=0.008, slope_max_deg=30,
         notes="Low twisted petrified tree with long spreading arms. Scale 0.8-1.2."),
     "ash_stilled_snag": dict(
-        category="ash", materials=["bark_petrified", "crystal"], height_m=4.0, radius_m=1.4,
+        category="ash", materials=["bark_petrified", "crystal"],
         density_hint=0.015, slope_max_deg=35,
         notes="Thick snapped stone trunk, crystals bursting from the break. Scale 0.7-1.3."),
     "ash_crystal_spire": dict(
-        category="ash", materials=["crystal", "ash_mound"], height_m=4.9, radius_m=2.2,
+        category="ash", materials=["crystal", "ash_mound"],
         density_hint=0.004, slope_max_deg=30,
         notes="Tall selenite spire with satellites, out of an ash mound. A landmark: sparse. "
               "Scale 0.7-1.4, can tilt up to 15 deg."),
     "ash_crystal_cluster": dict(
-        category="ash", materials=["crystal", "ash_mound"], height_m=2.8, radius_m=2.4,
+        category="ash", materials=["crystal", "ash_mound"],
         density_hint=0.01, slope_max_deg=35,
         notes="Fan of crystal blades out of an ash mound. Scale 0.6-1.3."),
     "ash_crystal_small": dict(
-        category="ash", materials=["crystal", "ash_mound"], height_m=1.1, radius_m=1.0,
+        category="ash", materials=["crystal", "ash_mound"],
         density_hint=0.05, slope_max_deg=40,
         notes="Small crystal tuft; scatter generously across the ash. Scale 0.5-1.5."),
     # Rocks
     "rock_boulder_round": dict(
-        category="rock", materials=["rock_boulder_round"], height_m=3.9, radius_m=2.4,
+        category="rock", materials=["rock_boulder_round"],
         density_hint=0.01, slope_max_deg=40,
         notes="Large rounded boulder. Any yaw; may tilt freely. Scale 0.6-1.5. Sunk 0.3 m."),
     "rock_boulder_flat": dict(
-        category="rock", materials=["rock_boulder_flat"], height_m=2.6, radius_m=2.5,
+        category="rock", materials=["rock_boulder_flat"],
         density_hint=0.01, slope_max_deg=40,
         notes="Large flat-topped boulder with faint layering. Scale 0.6-1.5. Align to slope."),
     "rock_medium_a": dict(
-        category="rock", materials=["rock_medium_a"], height_m=1.2, radius_m=0.8,
+        category="rock", materials=["rock_medium_a"],
         density_hint=0.05, slope_max_deg=50,
         notes="Medium rock. Scatter in groups around boulders and cliffs. Scale 0.4-1.6."),
     "rock_medium_b": dict(
-        category="rock", materials=["rock_medium_b"], height_m=1.2, radius_m=0.7,
+        category="rock", materials=["rock_medium_b"],
         density_hint=0.05, slope_max_deg=50,
         notes="Medium rock, more upright. Scale 0.4-1.6, any rotation."),
     "rock_cliff": dict(
-        category="rock", materials=["rock_cliff"], height_m=9.7, radius_m=4.1,
+        category="rock", materials=["rock_cliff"],
         density_hint=0.003, slope_max_deg=60,
         notes="Cliff chunk with horizontal strata. Use on steep slopes and ridges, partly buried; "
               "scale 0.7-1.8 (non-uniform Y 0.8-1.3 is fine)."),
@@ -232,7 +236,7 @@ def import_settings(glb_path, a):
 
 
 def texture_settings():
-    """3D textures: VRAM compressed with mipmaps (BC7 for alpha cutouts), normal maps as RG."""
+    """3D textures: VRAM compressed with mipmaps (BC3 / ETC2 / ASTC), normal maps as RG."""
     files = []
     for sub in ("textures/vegetation", "models/rocks"):
         d = os.path.join(GAME, "assets", sub)
@@ -244,7 +248,7 @@ def texture_settings():
         cutout = f.split(".")[0] in CUTOUT_TEXTURES
         sets = {
             "compress/mode": "2",
-            "compress/high_quality": "true" if cutout else "false",
+            "compress/high_quality": "false",
             "compress/normal_map": "1" if normal else "2",
             "mipmaps/generate": "true",
             "detect_3d/compress_to": "0",
@@ -259,15 +263,33 @@ CUTOUT_TEXTURES = {"leaf_broad_a", "leaf_broad_b", "leaf_blossom", "leaf_conifer
                    "grass_clump", "flowers_clump", "fern_frond"}
 
 
+def glb_bounds(path):
+    """(height, horizontal radius) from the POSITION accessor bounds of a glb (Y-up, origin at base)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + length])
+    lo, hi = [1e9] * 3, [-1e9] * 3
+    for mesh in gltf["meshes"]:
+        for prim in mesh["primitives"]:
+            acc = gltf["accessors"][prim["attributes"]["POSITION"]]
+            lo = [min(a, b) for a, b in zip(lo, acc["min"])]
+            hi = [max(a, b) for a, b in zip(hi, acc["max"])]
+    radius = max(abs(lo[0]), abs(hi[0]), abs(lo[2]), abs(hi[2]))
+    return round(hi[1], 2), round(radius, 2)
+
+
 def main():
     texture_settings()
     mat_paths = {n: write_material(n, *spec) for n, spec in MATERIALS.items()}
     catalog = []
     for asset_id, a in ASSETS.items():
         scene = write_scene(asset_id, a, mat_paths)
+        cat = {"rock": "rocks"}.get(a["category"], a["category"])
+        height, radius = glb_bounds(os.path.join(GAME, "assets", "models", cat, asset_id + ".glb"))
         catalog.append({
-            "id": asset_id, "scene": scene, "category": a["category"], "height_m": a["height_m"],
-            "radius_m": a["radius_m"], "density_hint": a["density_hint"],
+            "id": asset_id, "scene": scene, "category": a["category"], "height_m": height,
+            "radius_m": radius, "density_hint": a["density_hint"],
             "slope_max_deg": a["slope_max_deg"], "notes": a["notes"]})
     with open(os.path.join(GAME, "assets", "models", "catalog.json"), "w") as f:
         json.dump(catalog, f, indent=2)

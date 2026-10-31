@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dv5w0v8ottss2"
-path.bptc="res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.bptc.ctex"
-path.astc="res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.astc.ctex"
+path.s3tc="res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.s3tc.ctex"
+path.etc2="res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/textures/vegetation/leaf_blossom.png"
-dest_files=["res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.bptc.ctex", "res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.astc.ctex"]
+dest_files=["res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.s3tc.ctex", "res://.godot/imported/leaf_blossom.png-d0b4f0c396e30df76692167f9bbc7eb8.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

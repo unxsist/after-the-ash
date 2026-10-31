@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://chxxpe7ja3q80"
-path.bptc="res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.bptc.ctex"
-path.astc="res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.astc.ctex"
+path.s3tc="res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.s3tc.ctex"
+path.etc2="res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/textures/vegetation/fern_frond.png"
-dest_files=["res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.bptc.ctex", "res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.astc.ctex"]
+dest_files=["res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.s3tc.ctex", "res://.godot/imported/fern_frond.png-37a4d9ad82be02f6009bf1b0c7d3a5ac.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

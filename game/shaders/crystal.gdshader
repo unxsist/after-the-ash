@@ -11,8 +11,8 @@ render_mode cull_back, specular_disabled;
 
 uniform sampler2D fibre_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D fibre_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 surface_color : source_color = vec4(0.86, 0.9, 0.94, 1.0);
-uniform vec4 deep_color : source_color = vec4(0.42, 0.56, 0.68, 1.0);
+uniform vec4 surface_color : source_color = vec4(0.93, 0.94, 0.95, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.66, 0.72, 0.78, 1.0);
 uniform float depth_scale = 0.18;          // parallax depth of the inner layer (UV units)
 uniform vec4 transmit_color : source_color = vec4(0.85, 0.95, 1.0, 1.0);
 uniform float transmission : hint_range(0.0, 3.0) = 1.2;
@@ -21,7 +21,7 @@ uniform float glint : hint_range(0.0, 4.0) = 1.4;
 uniform float reflection : hint_range(0.0, 2.0) = 0.6;
 // Night glow (scaled by 1 - daylight()).
 uniform vec4 glow_color : source_color = vec4(0.55, 0.78, 1.0, 1.0);
-uniform float glow_night = 0.9;
+uniform float glow_night = 1.4;
 uniform float glow_day = 0.04;
 uniform float glow_pulse = 0.15;
 uniform vec4 ash_color : source_color = vec4(0.6, 0.6, 0.59, 1.0);
@@ -50,7 +50,7 @@ void fragment() {
 	vec2 par = vec2(dot(VIEW, TANGENT), dot(VIEW, BINORMAL));
 	vec3 deep = textureLod(fibre_tex, UV * 0.7 - par * depth_scale + phase, 3.0).rgb;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	vec3 col = mix(deep * deep_color.rgb * 1.3, surf * surface_color.rgb, 0.45 + 0.45 * fres);
+	vec3 col = mix(deep * deep_color.rgb * 1.15, surf * surface_color.rgb, 0.5 + 0.45 * fres);
 	col *= 0.9 + 0.2 * v_seed;
 	// Ash settles on upward facets and around the root.
 	float ash = clamp(v_ash * (smoothstep(0.2, 0.8, dot(wn, up)) + (1.0 - tip) * 0.6), 0.0, 1.0);
@@ -71,9 +71,11 @@ void fragment() {
 	// Inner glow: strongest at night, brighter toward the root, gently pulsing per crystal.
 	float night = 1.0 - daylight(world_pos);
 	float pulse = 1.0 + glow_pulse * sin(TIME * 0.6 + phase * 6.2832 + v_seed * 4.0);
-	float inner = (0.55 + 0.45 * (1.0 - tip)) * (0.6 + 0.8 * dot(deep, vec3(0.333)));
-	float g = mix(glow_day, glow_night, night) * pulse * inner * (1.0 - ash * 0.7);
-	EMISSION += glow_color.rgb * g * (0.5 + 0.5 * fres);
+	float inner = (0.45 + 0.55 * (1.0 - tip)) * (0.5 + 0.9 * dot(deep, vec3(0.333)));
+	// fracture planes and fibres catch more of the light
+	float lines = smoothstep(0.82, 0.97, dot(surf, vec3(0.333)));
+	float g = mix(glow_day, glow_night, night) * pulse * (inner + lines * 0.8) * (1.0 - ash * 0.7);
+	EMISSION += glow_color.rgb * g * (0.45 + 0.55 * fres);
 	BACKLIGHT = transmit_color.rgb * transmission * (1.0 - ash);
 }
 

@@ -11,6 +11,7 @@ render_mode cull_back, specular_schlick_ggx;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
+uniform float brightness = 1.0;
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.9;
 uniform float hue_variation : hint_range(0.0, 0.5) = 0.1;
@@ -23,7 +24,7 @@ uniform float wind_bend = 0.35;
 uniform float wind_speed = 1.0;
 // Ash.
 uniform sampler2D ash_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 ash_color : source_color = vec4(0.56, 0.56, 0.55, 1.0);
+uniform vec4 ash_color : source_color = vec4(1.0);  // multiplies the ash texture
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
 uniform float ash_scale = 0.35;
 // Petrified trees: crystal veins in the bark (blue-white parts of the texture) glow at night.
@@ -60,7 +61,7 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(albedo_tex, UV);
-	vec3 col = tex.rgb * tint.rgb;
+	vec3 col = tex.rgb * tint.rgb * brightness;
 	col *= 1.0 + (v_seed - 0.5) * hue_variation * 2.0;
 	vec3 nmap = texture(normal_tex, UV).rgb;
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -83,7 +84,7 @@ void fragment() {
 	float facing = clamp(dot(wn, up) * 0.6 + 0.5, 0.0, 1.0);
 	float ash = clamp(v_ash * (facing * 1.3 + (0.55 - lum) * 0.8), 0.0, 1.0);
 	ash = smoothstep(0.1, 0.7, ash) * v_ash + ash * (1.0 - v_ash) * 0.3;
-	col = mix(col, ash_t * ash_color.rgb * 1.6, ash);
+	col = mix(col, ash_t * ash_color.rgb, ash);
 
 	ALBEDO = col;
 	ROUGHNESS = roughness;

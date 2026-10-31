@@ -16,8 +16,8 @@ uniform float alpha_cut : hint_range(0.05, 0.95) = 0.45;
 // Keeps distant (mipmapped) cards from thinning out: raises alpha with the mip level.
 uniform float alpha_mip_boost : hint_range(0.0, 1.0) = 0.22;
 uniform vec4 translucency_color : source_color = vec4(0.62, 0.78, 0.18, 1.0);
-uniform float translucency : hint_range(0.0, 3.0) = 1.0;
-uniform float wrap : hint_range(0.0, 1.0) = 0.45;
+uniform float translucency : hint_range(0.0, 3.0) = 1.4;
+uniform float wrap : hint_range(0.0, 1.0) = 0.3;
 uniform float sheen : hint_range(0.0, 1.0) = 0.12;
 uniform float ambient_strength : hint_range(0.0, 2.0) = 1.0;
 // Per-instance and per-card variation.
@@ -41,7 +41,6 @@ vec3 wind_offset(vec3 vtx, vec4 col, mat4 model, float seed, float time) {
 	vec3 w = vec3(dot(wind, normalize(model[0].xyz)), dot(wind, normalize(model[1].xyz)),
 			dot(wind, normalize(model[2].xyz)));
 	w.y = 0.0;
-	float strength = length(wind);
 	float phase = seed * 6.2832 + dot(model[3].xyz, vec3(0.031, 0.017, 0.023));
 	float t = time * wind_speed;
 	float gust = 0.55 + 0.35 * sin(t * 0.37 + phase * 0.5) + 0.25 * sin(t * 0.93 + phase);
@@ -92,7 +91,6 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * ao * ambient_strength;
-	// Night: keep foliage from going pitch black under moonlight.
 	BACKLIGHT = translucency_color.rgb * translucency * (1.0 - ash * 0.8);
 }
 
@@ -102,9 +100,9 @@ void light() {
 	diff *= diff * 0.6 + 0.4;
 	DIFFUSE_LIGHT += diff * ATTENUATION * LIGHT_COLOR / PI;
 	// Light shining through the leaves toward the viewer.
-	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 3.0);
+	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.0);
 	float back = clamp(-ndl * 0.5 + 0.5, 0.0, 1.0);
-	DIFFUSE_LIGHT += BACKLIGHT * (through * 0.8 + back * 0.25) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += BACKLIGHT * (through * (0.6 + 0.6 * back) + back * 0.2) * ATTENUATION * LIGHT_COLOR / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	SPECULAR_LIGHT += pow(clamp(dot(NORMAL, h), 0.0, 1.0), 18.0) * sheen * clamp(ndl, 0.0, 1.0)
 			* ATTENUATION * LIGHT_COLOR / PI;

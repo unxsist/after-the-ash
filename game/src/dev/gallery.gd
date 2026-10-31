@@ -29,7 +29,7 @@ const GROUND_COVER := ["bloom_grass", "bloom_flowers", "bloom_ferns"]
 ## Sun elevation / azimuth (degrees) per time of day.
 const TIMES := {
 	"day": {"sun": Vector2(42, -105), "moon": Vector2(-30, 200)},
-	"dusk": {"sun": Vector2(4, -135), "moon": Vector2(-10, 250)},
+	"dusk": {"sun": Vector2(6, -152), "moon": Vector2(-10, 250)},
 	"night": {"sun": Vector2(-35, 120), "moon": Vector2(42, 20)},
 }
 
@@ -39,6 +39,7 @@ var time_of_day := "day"
 var _rng := RandomNumberGenerator.new()
 var _focus := Vector3.ZERO
 var _ash_from := 1e5
+var _clearings: Array[Vector3] = []  # (x, z, radius) kept free of ground cover
 
 
 func _ready() -> void:
@@ -113,6 +114,8 @@ func _place_group(g: String, x0: float) -> Rect2:
 			x += r
 			var inst: Node3D = load(a.scene).instantiate()
 			add_child(inst)
+			if float(a.height_m) < 2.5 and not GROUND_COVER.has(id):
+				_clearings.append(Vector3(x, zr, r * 1.1))
 			inst.global_transform = upright(surface(x, zr), _rng.randf() * TAU, 1.0)
 			rect = rect.expand(Vector2(x - r, zr - r)).expand(Vector2(x + r, zr + r))
 			x += r
@@ -157,6 +160,12 @@ func _ground_cover_field(bounds: Rect2) -> void:
 		for i in count:
 			var p := Vector2(_rng.randf_range(area.position.x, area.end.x),
 					_rng.randf_range(area.position.y, area.end.y))
+			var cleared := false
+			for c in _clearings:
+				if Vector2(c.x, c.y).distance_to(p) < c.z:
+					cleared = true
+			if cleared:
+				continue
 			var ash := 0.0
 			if group == "all":
 				ash = smoothstep(_ash_from - 14.0, _ash_from + 2.0, p.x + _rng.randf_range(-3.0, 3.0))
@@ -224,9 +233,10 @@ func _sky_and_lights() -> void:
 	var sm := ProceduralSkyMaterial.new()
 	match time_of_day:
 		"dusk":
-			sm.sky_top_color = Color(0.16, 0.2, 0.36)
-			sm.sky_horizon_color = Color(0.95, 0.55, 0.32)
-			sm.ground_horizon_color = Color(0.5, 0.32, 0.25)
+			sm.sky_top_color = Color(0.07, 0.11, 0.28)
+			sm.sky_horizon_color = Color(0.92, 0.5, 0.28)
+			sm.sky_curve = 0.08
+			sm.sun_curve = 0.06
 		"night":
 			sm.sky_top_color = Color(0.004, 0.007, 0.018)
 			sm.sky_horizon_color = Color(0.02, 0.03, 0.06)
@@ -236,8 +246,9 @@ func _sky_and_lights() -> void:
 			sm.sky_horizon_color = Color(0.68, 0.78, 0.9)
 			sm.ground_horizon_color = Color(0.5, 0.56, 0.62)
 	sm.ground_horizon_color = sm.sky_horizon_color
-	sm.ground_bottom_color = sm.sky_horizon_color * 0.6
-	sm.sun_angle_max = 20.0
+	sm.ground_bottom_color = sm.sky_horizon_color.lerp(sm.sky_top_color, 0.3)
+	sm.ground_curve = 0.2
+	sm.sun_angle_max = 10.0
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -254,13 +265,13 @@ func _sky_and_lights() -> void:
 	env.ssao_radius = 1.5
 	env.ssao_intensity = 1.6
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.0
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 0.85
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density = 0.0025
-	env.fog_aerial_perspective = 0.8
+	env.fog_density = 0.0016 if time_of_day == "dusk" else 0.0025
+	env.fog_aerial_perspective = 0.5 if time_of_day == "dusk" else 0.8
 	env.fog_sky_affect = 0.0
 	env.fog_light_color = sm.sky_horizon_color
 	var we := WorldEnvironment.new()

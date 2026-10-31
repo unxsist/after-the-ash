@@ -52,17 +52,40 @@ def weather(bm, rng, seed, amp, freq, crack_amp, crack_freq, strata=None):
                                        noise_basis="VORONOI_F2F1")
         d = f * amp - max(0.0, r - 1.1) * crack_amp
         if strata:
-            # sedimentary layers of uneven thickness, each recessed by its own amount
+            # sedimentary layers of uneven thickness (gently dipping), each recessed by its own
+            # amount, with a notch at every bedding joint
             h, a = strata
-            z = v.co.z / h + noise.noise(Vector((v.co.x * 0.08, v.co.y * 0.08, seed))) * 0.9
-            layer = math.floor(z)
-            frac = z - layer
+            z = v.co.z + v.co.x * 0.12 + noise.noise(Vector((v.co.x * 0.15, v.co.y * 0.15, seed))) * h * 0.4
+            layer, frac = bed(z, h, seed)
             rec = layer_recess(layer, seed) + 0.35 * smooth_edge(frac) ** 2
             horiz = Vector((v.normal.x, v.normal.y, 0)).length
             d -= rec * a * horiz ** 1.5
         moves.append(v.normal * d)
     for v, m in zip(bm.verts, moves):
         v.co += m
+
+
+_beds = {}
+
+
+def bed(z, h, seed):
+    """Layer index and position inside it, for beds of random thickness (0.35h .. 2.2h)."""
+    key = (h, seed)
+    if key not in _beds:
+        r = random.Random(int(seed) * 31 + 7)
+        bounds = [-50.0]
+        while bounds[-1] < 50:
+            bounds.append(bounds[-1] + h * (0.35 + 1.85 * r.random() ** 2))
+        _beds[key] = bounds
+    b = _beds[key]
+    lo, hi = 0, len(b) - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if b[mid] <= z:
+            lo = mid
+        else:
+            hi = mid
+    return lo, (z - b[lo]) / (b[hi] - b[lo])
 
 
 def layer_recess(layer, seed):
@@ -195,11 +218,66 @@ def remesh(bm, voxel):
     return bm
 
 
+def block(rng, half):
+    """A jittered box hull: mostly flat faces with slightly skewed edges."""
+    bm = bmesh.new()
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                j = Vector((rng.uniform(-0.18, 0.08), rng.uniform(-0.18, 0.08), rng.uniform(-0.1, 0.05)))
+                bm.verts.new(((sx * (1 + j.x)) * half[0], (sy * (1 + j.y)) * half[1], (sz * (1 + j.z)) * half[2]))
+    for _ in range(5):
+        v = vc.rand_unit(rng)
+        m = max(abs(v.x), abs(v.y), abs(v.z))
+        v = v / m * rng.uniform(0.85, 1.0)
+        bm.verts.new((v.x * half[0], v.y * half[1], v.z * half[2]))
+    res = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    bmesh.ops.delete(bm, geom=[g for g in res["geom_interior"] if isinstance(g, bmesh.types.BMVert)],
+                     context="VERTS")
+    return bm
+
+
+def stacked_base(rng, width, depth, height, beds):
+    """Faceted slabs stacked into a butte: a union of convex hulls (the voxel remesh merges them)."""
+    bm = bmesh.new()
+    z = 0.0
+    thick = [rng.uniform(0.5, 1.6) for _ in range(beds)]
+    k = height / sum(thick)
+    cx = cy = 0.0
+    for i, t in enumerate(thick):
+        t *= k
+        f = 1.0 - 0.3 * (i / beds) ** 1.5
+        cx += rng.uniform(-0.3, 0.3)
+        cy += rng.uniform(-0.2, 0.2)
+        # one or two blocks per bed (a vertical joint splits some beds)
+        parts = 2 if rng.random() < 0.45 else 1
+        for p_i in range(parts):
+            w = width * f * rng.uniform(0.85, 1.1) / (1.4 if parts == 2 else 1)
+            d = depth * f * rng.uniform(0.85, 1.1)
+            ox = cx + (0 if parts == 1 else (p_i - 0.5) * width * f * 0.32)
+            slab = block(rng, (w / 2, d / 2, t / 2 + 0.3))
+            for v in slab.verts:
+                v.co += Vector((ox, cy, z + t / 2))
+            tmp = bpy.data.meshes.new("slab")
+            slab.to_mesh(tmp)
+            slab.free()
+            bm.from_mesh(tmp)
+            bpy.data.meshes.remove(tmp)
+        z += t
+    for v in bm.verts:
+        v.co.z -= height / 2
+    return bm
+
+
 def rock(asset_id, seed, scale, n_pts, tris, amp=0.05, freq=0.9, crack_amp=0.05, crack_freq=1.4,
-         rounding=(0.5, 4), strata=None, bury=0.12, box=0.0, flat=0.15, warp=0.12, res=80):
+         rounding=(0.5, 4), strata=None, bury=0.12, box=0.0, flat=0.15, warp=0.12, res=80,
+         beds=0):
     rng = random.Random(seed)
     size = max(scale)
-    bm = hull_base(rng, scale, n_pts, box=box, flat=flat)
+    if beds:
+        bm = stacked_base(rng, scale[0] * 2, scale[1] * 2, scale[2] * 2, beds)
+    else:
+        bm = hull_base(rng, scale, n_pts, box=box, flat=flat)
     bm = remesh(bm, size * 2 / res)
     # large-scale warp so faces aren't perfectly planar
     off = Vector((seed * 0.37, seed * 0.11, seed * 0.53))
@@ -268,8 +346,8 @@ def rock_medium_b():
 
 
 def rock_cliff():
-    rock("rock_cliff", 233, (3.8, 2.8, 5.4), n_pts=40, tris=2950, box=0.7, rounding=(0.4, 2),
-         amp=0.03, crack_amp=0.05, strata=(1.0, 0.3), bury=0.05, flat=0.1, warp=0.1, res=110)
+    rock("rock_cliff", 233, (3.6, 2.6, 5.2), n_pts=0, tris=2950, beds=8, rounding=(0.45, 2),
+         amp=0.025, crack_amp=0.05, strata=(0.35, 0.05), bury=0.03, warp=0.06, res=120)
 
 
 BUILDERS = {

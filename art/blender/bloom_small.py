@@ -59,7 +59,8 @@ def bloom_bush_wide():
          mat_weights=[0.72, 0.28])
 
 
-def tuft(geo, rng, n_cards, height, width, tilt, mat, segs=3, normal_up=0.75, spread=0.12):
+def tuft(geo, rng, n_cards, height, width, tilt, mat, segs=3, normal_up=0.85, spread=0.12,
+         ao_floor=0.55):
     """Vertical side-view cards around the centre, leaning outward and bending at the top."""
     base_ang = rng.uniform(0, math.pi)
     for c in range(n_cards):
@@ -82,7 +83,7 @@ def tuft(geo, rng, n_cards, height, width, tilt, mat, segs=3, normal_up=0.75, sp
                 p = off + d * 0 + side * (e * w * 0.5 * (1 + 0.15 * t)) + push + Vector((0, 0, z))
                 p.z -= 0.08 * (1 - t)
                 nrm = (Vector((0, 0, 1)) * normal_up + fn * (1 - normal_up) * (1 if lean >= 0 else -1))
-                col = (t ** 1.5, phase, vc.lerp(0.35, 1.0, t ** 0.7), t)
+                col = (t ** 1.5, phase, vc.lerp(ao_floor, 1.0, t ** 0.7), t)
                 row.append(geo.vert(p, nrm, ((e * 0.5 + 0.5), t), col))  # Blender UV: v=0 is the image bottom
             rows.append(row)
         for s in range(segs):
@@ -92,8 +93,8 @@ def tuft(geo, rng, n_cards, height, width, tilt, mat, segs=3, normal_up=0.75, sp
 def bloom_grass():
     rng = random.Random(41)
     geo = vc.Geo(["leaves"])
-    tuft(geo, rng, 5, 0.75, 0.85, 0.35, 0)
-    tuft(geo, rng, 3, 0.5, 0.6, 0.6, 0, segs=2)
+    tuft(geo, rng, 5, 0.58, 0.7, 0.35, 0, spread=0.18)
+    tuft(geo, rng, 3, 0.4, 0.55, 0.6, 0, segs=2, spread=0.25)
     done(geo, "bloom_grass")
 
 
@@ -116,7 +117,7 @@ def bloom_ferns():
         side = Vector((-d.y, d.x, 0))
         length = rng.uniform(0.75, 1.05)
         width = length * 0.62
-        rise = rng.uniform(0.55, 0.85)   # initial steepness
+        rise = rng.uniform(0.75, 1.0)   # initial steepness
         segs = 6
         phase = rng.random()
         roll = rng.uniform(-0.25, 0.25)
@@ -124,7 +125,7 @@ def bloom_ferns():
         for s in range(segs + 1):
             t = s / segs
             # arc: up steeply, then over and down
-            a = math.radians(vc.lerp(70 * rise + 10, -25, t ** 0.9))
+            a = math.radians(vc.lerp(78 * rise + 6, -30, t ** 1.6))
             if s == 0:
                 p = Vector((0, 0, 0.02)) + d * 0.04
             else:
@@ -133,8 +134,8 @@ def bloom_ferns():
         rows = []
         for s, (p, a) in enumerate(pts):
             t = s / segs
-            tangent = d * math.cos(math.radians(vc.lerp(70 * rise + 10, -25, t ** 0.9))) + \
-                Vector((0, 0, math.sin(math.radians(vc.lerp(70 * rise + 10, -25, t ** 0.9)))))
+            ta = math.radians(vc.lerp(78 * rise + 6, -30, t ** 1.6))
+            tangent = d * math.cos(ta) + Vector((0, 0, math.sin(ta)))
             sd = vc.rot_about(side, tangent, roll)
             nrm = tangent.cross(sd).normalized()
             if nrm.z < 0:

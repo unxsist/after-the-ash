@@ -59,6 +59,24 @@ class Crown:
         return pts
 
 
+def clumped(env, rng, n, r_range, depth=(0.3, 0.88), min_gap=0.85):
+    """Foliage clumps: small spheres spread through the envelope, biased toward its surface."""
+    lobes = []
+    tries = 0
+    pts = env.sample(rng, n * 40, shell=1.5)
+    for p in pts:
+        if len(lobes) >= n:
+            break
+        d = env.depth(p)
+        if not depth[0] <= d <= depth[1]:
+            continue
+        r = rng.uniform(*r_range)
+        if any((p - l.c).length < (r + l.r.x) * 0.5 * min_gap for l in lobes):
+            continue
+        lobes.append(Lobe(p, (r, r, r * rng.uniform(0.7, 0.9))))
+    return Crown(lobes)
+
+
 class Node:
     __slots__ = ("p", "parent", "children", "r", "tips", "dist", "phase", "w")
 
@@ -264,10 +282,16 @@ def kmeans(points, k, rng, iters=8):
 
 def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng,
                 twig_tips=3, clumps=24, mat_weights=None, bulge=0.12, ao_floor=0.25,
-                crown_normal_mix=0.55, shell_bias=0.6):
-    """Leaf cards on twig nodes. mats: list of material slots, chosen by mat_weights."""
+                crown_normal_mix=0.55, shell_bias=0.6, clump_ao=0.7, clump_crown=None):
+    """Leaf cards on twig nodes. mats: list of material slots, chosen by mat_weights.
+    `crown` is the overall envelope (big-scale normals, AO); `clump_crown`, when given, holds the
+    foliage clumps: cards gather on their surfaces and take their local normals."""
     cand = [n for n in nodes if n.tips <= twig_tips and n.parent is not None]
-    weights = [smoothstep(shell_bias - 0.6, 1.0, crown.depth(n.p)) + 0.05 for n in cand]
+    if clump_crown:
+        weights = [smoothstep(0.35, 0.95, clump_crown.depth(n.p)) * (1.0 - smoothstep(0.95, 1.25, clump_crown.depth(n.p))) + 0.02
+                   for n in cand]
+    else:
+        weights = [smoothstep(shell_bias - 0.6, 1.0, crown.depth(n.p)) + 0.05 for n in cand]
     chosen = []
     total = sum(weights)
     for _ in range(n_cards):
@@ -278,7 +302,10 @@ def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng
             if acc >= r:
                 chosen.append(n)
                 break
-    cents = kmeans([n.p for n in chosen], clumps, rng)
+    if clump_crown:
+        cents = [l.c for l in clump_crown.lobes]
+    else:
+        cents = kmeans([n.p for n in chosen], clumps, rng)
 
     def nrm_fn_for(cc):
         def f(p, card_n):
@@ -291,7 +318,7 @@ def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng
 
     for n in chosen:
         cc = min(cents, key=lambda c: (c - n.p).length_squared)
-        out = crown.normal(n.p)
+        out = (crown.normal(n.p) + (n.p - cc).normalized()).normalized() if clump_crown else crown.normal(n.p)
         nrm = (out * 0.6 + rand_unit(rng) * 0.7)
         if n.parent:
             nrm += (n.p - n.parent.p).normalized() * 0.3
@@ -302,10 +329,14 @@ def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng
         d = crown.depth(center)
         cd = (center - cc).length
 
-        def col(p, edge, w0=w0, phase=phase):
+        def col(p, edge, w0=w0, phase=phase, cc=cc):
             dd = crown.depth(p)
             ao = lerp(ao_floor, 1.0, smoothstep(0.35, 1.05, dd))
             ao *= lerp(0.72, 1.0, smoothstep(-0.6, 0.5, crown.normal(p).z))
+            # each clump is darker underneath, like a small cloud
+            rel = p - cc
+            if rel.length > 1e-4:
+                ao *= lerp(clump_ao, 1.0, smoothstep(-0.7, 0.4, rel.normalized().z))
             return (min(1.0, w0 + 0.08 * edge), phase, ao, edge)
 
         m = 0
