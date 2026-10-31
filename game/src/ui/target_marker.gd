@@ -31,6 +31,7 @@ var _tint := Color.WHITE
 var _target_tint := Color.WHITE
 var _spin := 0.0
 var _life := 0.0
+var _cull_mask := 0xFFFFF
 
 
 func _ready() -> void:
@@ -54,6 +55,7 @@ func _decal(file: String) -> Decal:
 	d.upper_fade = 0.35
 	d.lower_fade = 0.35
 	d.normal_fade = 0.15
+	d.cull_mask = _cull_mask
 	add_child(d)
 	return d
 
@@ -85,6 +87,14 @@ func set_radius(m: float) -> void:
 
 func set_valid(ok: bool) -> void:
 	_valid = ok
+
+
+## Visual layers the ring paints on (all by default, so trees and rocks inside it are tinted too).
+func set_cull_mask(mask: int) -> void:
+	_cull_mask = mask
+	if _ring:
+		_ring.cull_mask = mask
+		_wash.cull_mask = mask
 
 
 ## Lays the ring on the ground at `pos`, facing `up` (the local up, usually `pos.normalized()`).

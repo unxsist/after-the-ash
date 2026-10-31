@@ -5,10 +5,11 @@ extends Node3D
 ## User args (after `--`):
 ##   --select=ID     start with a spell selected (rain, spring, seed, uplift, volcano)
 ##   --mana=N        mana (of 100); spells above it dim
-##   --tooltip=ID    show that slot's tooltip
+##   --tooltip=ID    show that slot's tooltip (or the orb's: --tooltip=mana)
 ##   --invalid       show the marker as an invalid target
 ##   --dist=M        camera distance to the marker (default 120)
 ##   --time=day|dusk|night
+##   --selftest      check the bar's keys and signals, print PASS/FAIL and quit (headless is fine)
 ##   --planet        over the real planet instead: instances main.tscn (pass its flags too, e.g.
 ##                   --view=mid) and lays the marker on the terrain at --at=X,Y (screen fraction)
 ## Screenshots: godot --rendering-driver vulkan res://scenes/dev/spell_bar_test.tscn -- --shot=x.png --ui
@@ -59,8 +60,10 @@ func _ready() -> void:
 		_on_selected(sel)
 	marker.set_valid(not Shot.args.has("invalid"))
 	var tip := StringName(Shot.arg("tooltip", ""))
-	if SpellDefs.SPELLS.has(tip):
+	if SpellDefs.SPELLS.has(tip) or tip == &"mana":
 		bar.show_tooltip.call_deferred(tip)
+	if Shot.args.has("selftest"):
+		_selftest.call_deferred()
 
 
 func _on_selected(id: StringName) -> void:
@@ -118,6 +121,7 @@ func _wait_for_planet() -> void:
 	var at := String(Shot.arg("at", "0.42,0.42")).split(",")
 	var cam := Shot.view_camera()
 	_aim(Vector2(float(at[0]), float(at[1])) * cam.get_viewport().get_visible_rect().size, cam)
+	print("spell_bar_test: planet ready, marker at ", marker.global_position)
 	Shot.release()
 
 
@@ -129,6 +133,33 @@ func _unhandled_input(event: InputEvent) -> void:
 					bar.flash_denied(id)
 			KEY_M:
 				_set_mana(_mana - 30.0)
+
+
+func _selftest() -> void:
+	await get_tree().process_frame
+	var got: Array[String] = []
+	bar.spell_selected.connect(func(id: StringName) -> void: got.append("sel:" + id))
+	bar.spell_cleared.connect(func() -> void: got.append("clr"))
+	for k in [KEY_1, KEY_1, KEY_5, KEY_3, KEY_ESCAPE, KEY_ESCAPE]:
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		ev.physical_keycode = k
+		ev.pressed = true
+		get_viewport().push_input(ev)
+	var ok := got == ["sel:rain", "clr", "sel:volcano", "sel:seed", "clr"]
+	print("keys: ", got, " ", ok)
+	bar.set_selected(&"uplift")
+	ok = ok and bar.selected() == &"uplift" and got.size() == 5
+	bar.set_selected(&"")
+	ok = ok and bar.selected() == &""
+	var orb_script: GDScript = bar._orb.get_script()
+	for v in [0.0, 0.25, 0.5, 0.75, 1.0]:
+		var h: float = orb_script.height_for_volume(v)
+		var back := 3.0 * h * h - 2.0 * h * h * h
+		print("volume %.2f -> height %.3f" % [v, h])
+		ok = ok and absf(back - v) < 0.002
+	print("SELFTEST ", "PASS" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
 
 
 # --- Scene -----------------------------------------------------------------------------------------

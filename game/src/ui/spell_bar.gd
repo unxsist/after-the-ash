@@ -115,10 +115,13 @@ func flash_denied(id: StringName) -> void:
 		_orb.flash_denied()
 
 
-## Shows a medallion's tooltip right away (screenshots and tutorials); `&""` hides it.
+## Shows a medallion's tooltip right away (screenshots and tutorials), or the orb's for `&"mana"`;
+## `&""` hides it.
 func show_tooltip(id: StringName) -> void:
 	if _slots.has(id):
 		_open_tooltip(_slots[id])
+	elif id == &"mana":
+		_open_tooltip(_orb)
 	else:
 		_close_tooltip()
 
@@ -199,17 +202,22 @@ func _close_tooltip() -> void:
 # --- Building --------------------------------------------------------------------------------------
 
 static var _shaders := {}
-static var _numbers: FontVariation
+static var _lining := {}
 
 
-## Cormorant's italic with lining figures (its default old-style digits wander up and down).
-static func numbers() -> Font:
-	if _numbers == null:
-		_numbers = FontVariation.new()
-		_numbers.base_font = SERIF_ITALIC
+## Cormorant with lining figures (its default old-style digits wander up and down).
+static func lining(base: Font) -> Font:
+	if not _lining.has(base):
+		var f := FontVariation.new()
+		f.base_font = base
 		var ts := TextServerManager.get_primary_interface()
-		_numbers.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("pnum"): 1}
-	return _numbers
+		f.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("pnum"): 1}
+		_lining[base] = f
+	return _lining[base]
+
+
+static func numbers() -> Font:
+	return lining(SERIF_ITALIC)
 
 
 static func shader(key: String, code: String) -> Shader:
@@ -597,11 +605,11 @@ class _Tooltip extends Control:
 		div.texture = SpellBar.tex(SpellBar.TITLE + "divider.png")
 		div.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		div.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		div.custom_minimum_size = Vector2(0, 22)
-		div.modulate = Color(1, 1, 1, 0.8)
+		div.custom_minimum_size = Vector2(0, 34)
+		div.modulate = Color(1, 1, 1, 0.9)
 		div.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_box.add_child(div)
-		_text = SpellBar.caption("", SpellBar.SERIF, 22, SpellBar.STONE)
+		_text = SpellBar.caption("", SpellBar.lining(SpellBar.SERIF), 22, SpellBar.STONE)
 		_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_text.custom_minimum_size = Vector2(350, 0)
 		_box.add_child(_text)
