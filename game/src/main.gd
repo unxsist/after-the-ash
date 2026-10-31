@@ -100,6 +100,10 @@ func _on_generated() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("debug_view", int(Shot.arg("debug", "0")))
+	if ResourceLoader.exists("res://assets/textures/terrain/arrays/albedo_array.png") and Shot.arg("textures", "1") != "0":
+		mat.set_shader_parameter("albedo_array", load("res://assets/textures/terrain/arrays/albedo_array.png"))
+		mat.set_shader_parameter("normal_array", load("res://assets/textures/terrain/arrays/normal_array.png"))
+		mat.set_shader_parameter("use_textures", true)
 	terrain = Terrain.new()
 	add_child(terrain)
 	terrain.setup(data, mat)

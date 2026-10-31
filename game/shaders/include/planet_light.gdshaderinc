@@ -86,7 +86,7 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float e = dot(up, sun_direction);
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
-	vec3 day_sky = vec3(0.30, 0.45, 0.72);
+	vec3 day_sky = vec3(0.33, 0.42, 0.58);
 	vec3 dusk_sky = vec3(0.60, 0.34, 0.30);
 	vec3 night_sky = vec3(0.022, 0.032, 0.062);
 	vec3 sky = mix(night_sky, day_sky, day) + dusk_sky * dusk * 0.55;

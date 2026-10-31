@@ -16,9 +16,11 @@ uniform int debug_view = 0;
 uniform bool use_textures = false;
 uniform sampler2DArray albedo_array : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normal_array : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-// Meters of ground per texture tile, and normal-map strength, per layer.
-const float tile_m[9] = {5.0, 7.0, 4.0, 4.5, 4.0, 4.0, 4.5, 6.0, 7.0};
-const float normal_strength[9] = {0.8, 1.2, 0.7, 0.8, 0.6, 0.9, 0.8, 1.0, 1.1};
+// Meters of ground per texture tile, normal-map strength and albedo scale, per layer
+// (tile sizes from materials.json; ash is pale in the source and toned down to read against clouds).
+const float tile_m[9] = {5.0, 9.0, 4.0, 4.0, 5.0, 3.0, 3.0, 5.0, 5.0};
+const float normal_strength[9] = {0.9, 1.1, 0.7, 0.8, 0.7, 1.0, 0.8, 1.0, 1.0};
+const float albedo_scale[9] = {0.4, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0};
 
 instance uniform float face_index;
 instance uniform vec4 face_rect; // s0, t0, size (all in face st), skirt depth (m)
@@ -52,10 +54,10 @@ void vertex() {
 	v_world = VERTEX;
 }
 
-vec3 ground_normal(vec3 d) {
+vec3 ground_normal(vec3 d, float texels) {
 	vec3 t = normalize(cross(d, abs(d.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
 	vec3 b = cross(d, t);
-	float e = texel_angle;
+	float e = texel_angle * texels;
 	vec3 dl = normalize(d - t * e);
 	vec3 dr = normalize(d + t * e);
 	vec3 dd = normalize(d - b * e);
@@ -69,10 +71,11 @@ vec3 ground_normal(vec3 d) {
 }
 
 // Value noise for fallback color variation and to break up blend boundaries.
-float hash3(vec3 p) {
-	p = fract(p * 0.3183099 + 0.1);
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+// Hash without sine (Dave Hoskins). Reduces with fract first, so large world coordinates stay precise.
+float hash3(vec3 p3) {
+	p3 = fract(p3 * 0.1031);
+	p3 += dot(p3, p3.zyx + 31.32);
+	return fract((p3.x + p3.y) * p3.z);
 }
 float vnoise(vec3 x) {
 	vec3 i = floor(x);
@@ -85,40 +88,49 @@ float fbm3(vec3 p) {
 	return vnoise(p) * 0.5 + vnoise(p * 2.03) * 0.25 + vnoise(p * 4.07) * 0.125 + vnoise(p * 8.1) * 0.0625;
 }
 
-// Triplanar sample of one layer: albedo (rgb) + height (a), and a world-space normal.
-void layer_sample(int layer, vec3 p, vec3 n, vec3 w, out vec4 alb, out vec3 nrm, out float rough) {
+// Triplanar sample of one layer: albedo (rgb) + height (a), and a world-space normal. Uses explicit
+// gradients (dpdx/dpdy of the world position) because it runs inside branches, where implicit
+// derivatives are undefined and mip selection breaks.
+void layer_sample(int layer, vec3 p, vec3 dpdx, vec3 dpdy, vec3 n, vec3 w, out vec4 alb, out vec3 nrm, out float rough) {
 	float scale = 1.0 / tile_m[layer];
 	vec4 a = vec4(0.0);
-	vec4 nr = vec4(0.0);
 	vec3 nx = vec3(0.0);
+	float r = 0.0;
+	float L = float(layer);
 	if (w.x > 0.01) {
 		vec2 uv = p.zy * scale;
-		a += texture(albedo_array, vec3(uv, float(layer))) * w.x;
-		vec4 t = texture(normal_array, vec3(uv, float(layer)));
+		vec2 gx = dpdx.zy * scale;
+		vec2 gy = dpdy.zy * scale;
+		a += textureGrad(albedo_array, vec3(uv, L), gx, gy) * w.x;
+		vec4 t = textureGrad(normal_array, vec3(uv, L), gx, gy);
 		vec2 tn = (t.xy * 2.0 - 1.0) * normal_strength[layer];
 		nx += vec3(0.0, tn.y, tn.x) * w.x;
-		nr.a += t.a * w.x;
+		r += t.a * w.x;
 	}
 	if (w.y > 0.01) {
 		vec2 uv = p.xz * scale;
-		a += texture(albedo_array, vec3(uv, float(layer))) * w.y;
-		vec4 t = texture(normal_array, vec3(uv, float(layer)));
+		vec2 gx = dpdx.xz * scale;
+		vec2 gy = dpdy.xz * scale;
+		a += textureGrad(albedo_array, vec3(uv, L), gx, gy) * w.y;
+		vec4 t = textureGrad(normal_array, vec3(uv, L), gx, gy);
 		vec2 tn = (t.xy * 2.0 - 1.0) * normal_strength[layer];
 		nx += vec3(tn.x, 0.0, tn.y) * w.y;
-		nr.a += t.a * w.y;
+		r += t.a * w.y;
 	}
 	if (w.z > 0.01) {
 		vec2 uv = p.xy * scale;
-		a += texture(albedo_array, vec3(uv, float(layer))) * w.z;
-		vec4 t = texture(normal_array, vec3(uv, float(layer)));
+		vec2 gx = dpdx.xy * scale;
+		vec2 gy = dpdy.xy * scale;
+		a += textureGrad(albedo_array, vec3(uv, L), gx, gy) * w.z;
+		vec4 t = textureGrad(normal_array, vec3(uv, L), gx, gy);
 		vec2 tn = (t.xy * 2.0 - 1.0) * normal_strength[layer];
 		nx += vec3(tn.x, tn.y, 0.0) * w.z;
-		nr.a += t.a * w.z;
+		r += t.a * w.z;
 	}
-	alb = a;
-	// Whiteout-style: perturb the base normal by the blended tangent offsets.
+	alb = vec4(a.rgb * albedo_scale[layer], a.a);
+	if (layer == 0 || layer == 7) alb.rgb *= vec3(1.0, 0.97, 0.92); // ash is warm grey, never snow
 	nrm = normalize(n + nx);
-	rough = nr.a;
+	rough = r;
 }
 
 // Fallback looks for each layer while the texture set is missing.
@@ -150,15 +162,20 @@ void fragment() {
 	float moist = surf.b;
 	float crystal = surf.a;
 
-	vec3 n = ground_normal(d);
-	float slope = 1.0 - dot(n, up);
+	vec3 n = ground_normal(d, 1.0);
+	// Materials follow the broader shape of the land, not every 1 m erosion rill.
+	float slope = 1.0 - dot(ground_normal(d, 3.0), up);
+	// Blurrier mips with distance: fine strata and ripples alias into moire far away.
+	float mip_bias = 1.0 + 2.0 * smoothstep(35.0, 180.0, length(CAMERA_POSITION_WORLD - p));
+	vec3 dpdx = dFdx(p) * mip_bias;
+	vec3 dpdy = dFdy(p) * mip_bias;
 
 	// Break up every boundary with noise so blends never look like smooth gradients.
 	float bn = fbm3(p * 0.12);
 	float bn2 = fbm3(p * 0.9 + 7.0);
 
 	float w[9];
-	float rock = smoothstep(0.16, 0.3, slope + (bn - 0.5) * 0.12);
+	float rock = smoothstep(0.26, 0.42, slope + (bn - 0.5) * 0.12);
 	float beach = (1.0 - smoothstep(0.4, 1.8 + bn * 1.5, h)) * (1.0 - rock);
 	float under = 1.0 - smoothstep(-1.5, 0.2, h);
 	float flat_ground = (1.0 - rock) * (1.0 - beach);
@@ -181,6 +198,8 @@ void fragment() {
 	// Normalize and sharpen with per-layer height (classic height blending).
 	vec3 tw = pow(abs(n), vec3(6.0));
 	tw /= (tw.x + tw.y + tw.z);
+	vec3 tw_sharp = pow(abs(n), vec3(32.0));
+	tw_sharp /= (tw_sharp.x + tw_sharp.y + tw_sharp.z);
 	float total = 0.0;
 	for (int i = 0; i < 9; i++) total += w[i];
 	vec3 albedo = vec3(0.0);
@@ -194,7 +213,7 @@ void fragment() {
 		w[i] /= max(total, 1e-4);
 		if (w[i] > 0.01) {
 			if (use_textures) {
-				layer_sample(i, p, n, tw, sa[i], sn[i], sr[i]);
+				layer_sample(i, p, dpdx, dpdy, n, (i == 1 || i == 8) ? tw_sharp : tw, sa[i], sn[i], sr[i]);
 			} else {
 				sa[i] = fallback_albedo(i, p);
 				sn[i] = n;
@@ -214,6 +233,8 @@ void fragment() {
 		}
 	}
 	albedo /= max(wsum, 1e-4);
+	// Large-scale brightness and hue drift so tiles never repeat visibly.
+	albedo *= mix(0.86, 1.12, fbm3(p * 0.045)) * mix(vec3(1.0), vec3(1.04, 1.0, 0.95), fbm3(p * 0.02 + 3.0));
 	nrm = normalize(nrm / max(wsum, 1e-4));
 	rough /= max(wsum, 1e-4);
 
@@ -236,6 +257,7 @@ void fragment() {
 	v_cloud = cloud_shadow(p);
 	if (debug_view == 1) albedo = surf.rgb;
 	if (debug_view == 2) albedo = vec3(w[0] + w[7], w[1], w[4]);
+	if (debug_view == 3) albedo = textureLod(albedo_array, vec3(UV, 0.0), 6.0).rgb; // raw ash sample
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	SPECULAR = 0.4;
