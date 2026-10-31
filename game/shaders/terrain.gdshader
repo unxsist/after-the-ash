@@ -259,6 +259,26 @@ void fragment() {
 	nrm = normalize(nrm / max(wsum, 1e-4));
 	rough /= max(wsum, 1e-4);
 
+	// The ash plains: wind-combed streaks downwind of every rise, fine pale drifts on the sheltered
+	// side of slopes, and faint tonal layers by height (old ash falls), so the dead land has texture
+	// and history from any distance.
+	float ash_area = ash_w * (1.0 - rock) * flat_ground;
+	if (ash_area > 0.01) {
+		vec3 wdir = wind - up * dot(wind, up);
+		float wl = length(wdir);
+		vec3 wd = wl > 0.001 ? wdir / wl : normalize(cross(up, vec3(0.0, 1.0, 0.0)));
+		vec3 wc = cross(up, wd);
+		// Streaks: noise stretched far along the wind.
+		vec3 sp = wd * (dot(p, wd) * 0.012) + wc * (dot(p, wc) * 0.09);
+		float streak = fbm3(sp + vec3(3.1)) * 0.65 + fbm3(sp * 2.7 + 9.0) * 0.35;
+		float lee = clamp(dot(n, wd) * 3.0, -1.0, 1.0);       // facing away from the wind: drifts
+		float bands = sin(h * 0.9 + fbm3(p * 0.03) * 4.0) * 0.5 + 0.5;
+		vec3 tone = mix(vec3(0.92, 0.9, 0.88), vec3(1.07, 1.04, 1.0), streak);
+		tone *= mix(0.95, 1.05, bands);
+		tone *= 1.0 + max(lee, 0.0) * 0.12 - max(-lee, 0.0) * 0.05;
+		albedo = mix(albedo, albedo * tone, ash_area);
+	}
+
 	// Dead shores are ash-grey sand, not golden beaches.
 	albedo = mix(albedo, albedo * vec3(0.55, 0.56, 0.6), w[4] * ash);
 
