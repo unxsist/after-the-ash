@@ -28,6 +28,7 @@ varying vec3 v_fwd;
 varying vec2 v_cell;
 varying float v_age;
 varying float v_dim;
+varying vec3 v_sun;
 
 void vertex() {
 	vec3 c = MODEL_MATRIX[3].xyz;
@@ -46,6 +47,7 @@ void vertex() {
 	v_world = c;
 	v_cell = fx_cell(INSTANCE_CUSTOM.z, frames);
 	v_age = INSTANCE_CUSTOM.y;
+	v_sun = fx_sun(c) * lit_sun;
 }
 
 void fragment() {
@@ -54,7 +56,7 @@ void fragment() {
 	vec3 nl = normalize(vec3(q.x, -q.y, 0.9));
 	vec3 n = normalize(v_right * nl.x + v_up * nl.y + v_fwd * nl.z);
 	float ndl = clamp((dot(n, sun_direction) + 0.3) / 1.3, 0.0, 1.0);
-	vec3 light = fx_sun(v_world) * lit_sun * ndl + sky_ambient(v_world, n) * lit_sky;
+	vec3 light = v_sun * ndl + sky_ambient(v_world, n) * lit_sky;
 	vec3 alb = t.rgb * COLOR.rgb;
 	float heat = 0.0;
 	if (hot_energy > 0.0) {

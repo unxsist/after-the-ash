@@ -87,7 +87,7 @@ func _ready() -> void:
 		if is_instance_valid(fx):
 			fx.set_paused(true)
 			if Shot.args.has("debug-fx"):
-				print("%s age=%.2f ended=%s" % [fx.name, fx.age, fx._ended])
+				print("%s age=%.2f ended=%s" % [fx.name, fx.age, fx.has_ended()])
 				for d in fx.find_children("*", "Decal", false, false):
 					print("  decal size=%s mod=%s energy=%.2f" % [d.size, d.modulate, d.emission_energy])
 				for p in fx._all:

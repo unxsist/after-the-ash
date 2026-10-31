@@ -44,7 +44,7 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 	var box := AABB(Vector3(-radius - 20.0, -30.0, -radius - 20.0), Vector3(radius * 2.0 + 40.0, top + 40.0, radius * 2.0 + 40.0))
 	_ground(fx, radius + 6.0, top + 6.0, 30.0)
 
-	# Streaks, from the cloud base to wherever they hit the ground (then they splash).
+	# Streaks, from the cloud base down to wherever they hit the ground.
 	var fall := 17.0
 	var pm := _pm(Vector3.DOWN, 2.0, fall * 0.9, fall * 1.1)
 	_disc(pm, radius, 3.0)
@@ -167,7 +167,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 	cp.scale_curve = _curve([[0.0, 0.25], [0.25, 0.55], [1.0, 1.0]])
 	cp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.04, Color(1, 1, 1, 1)], [0.65, Color(1, 1, 1, 0.95)], [1.0, Color(1, 1, 1, 0)]])
 	var column_mat := _mat(PUFF, {
-		puff_tex = _tex(_ash_sheet()), albedo = Color(0.56, 0.54, 0.52), albedo_base = Color(0.1, 0.095, 0.09),
+		puff_tex = _tex(_ash_sheet()), albedo = Color(0.5, 0.47, 0.44), albedo_base = Color(0.1, 0.095, 0.09),
 		base_height = 50.0, origin = pos, axis = (up + drift * 0.25).normalized(), column = 0.75,
 		glow_color = LAVA, glow_energy = 1.2, glow_height = 12.0, erode = 0.45, bump = 5.0, sun_wrap = 0.1,
 		sun_strength = 1.9, forward_scatter = 0.3, density_gamma = 0.85, ambient = 0.7, soft_distance = 4.0,
@@ -306,7 +306,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 		column_mat.set_shader_parameter("glow_energy", 1.2 * env * (0.75 + 0.5 * b + flicker))
 		base_mat.set_shader_parameter("glow_energy", 1.2 * env * (0.75 + 0.5 * b + flicker))
 		fountain_mat.set_shader_parameter("energy", 2.5 * (0.85 + 0.3 * b + flicker))
-		if not fx._ended:
+		if not fx.has_ended():
 			var rumble := smoothstep(0.0, 1.0, t) * (1.0 - erupt) * 0.4
 			fx.emit_shake(clampf(env * (rumble + erupt * (0.18 + 0.7 * b)), 0.0, 1.0))
 	)
@@ -453,8 +453,8 @@ static func cast(parent: Node, pos: Vector3, up: Vector3, color: Color, radius :
 	mp.gravity = up * 0.5
 	mp.damping_min = 0.4
 	mp.damping_max = 0.8
-	mp.scale_min = 0.15
-	mp.scale_max = 0.35
+	mp.scale_min = 0.3
+	mp.scale_max = 0.6
 	mp.lifetime_randomness = 0.35
 	mp.scale_curve = _curve([[0.0, 0.0], [0.1, 1.0], [1.0, 0.4]])
 	mp.color_ramp = _ramp([[0.0, bright], [0.5, color], [1.0, Color(color.r, color.g, color.b, 0.0)]])
@@ -556,7 +556,7 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	fx.add_emitter(pebbles)
 
 	fx.on_tick(func(t: float, env: float, _dt: float) -> void:
-		if not fx._ended:
+		if not fx.has_ended():
 			fx.emit_shake(env * 0.3 * (0.75 + 0.25 * sin(t * 9.0) * sin(t * 3.1)))
 	)
 	return fx

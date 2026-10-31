@@ -47,6 +47,7 @@ varying vec2 v_cell;
 varying float v_age;
 varying float v_rand;
 varying float v_fade;
+varying vec3 v_sun;
 
 void vertex() {
 	float a = INSTANCE_CUSTOM.x;
@@ -64,6 +65,7 @@ void vertex() {
 	v_age = INSTANCE_CUSTOM.y;
 	float d = length(CAMERA_POSITION_WORLD - c);
 	v_fade = smoothstep(s * 0.25 * near_fade, s * 0.9 * near_fade + 0.5, d);
+	v_sun = fx_sun(c) * sun_strength;
 }
 
 float dens_at(vec2 uv) {
@@ -96,7 +98,7 @@ void fragment() {
 	float ndl = clamp((dot(n, L) + sun_wrap) / (1.0 + sun_wrap), 0.0, 1.0);
 	vec3 V = normalize(CAMERA_POSITION_WORLD - v_world);
 	float fs = pow(clamp(dot(-V, L), 0.0, 1.0), 5.0) * (1.0 - dens * 0.8);
-	vec3 sun = fx_sun(v_world) * sun_strength * (ndl * (0.55 + 0.45 * d) + forward_scatter * fs * 2.0);
+	vec3 sun = v_sun * (ndl * (0.55 + 0.45 * d) + forward_scatter * fs * 2.0);
 	vec3 amb = sky_ambient(v_world, n) * ambient * (0.75 + 0.25 * d);
 
 	float h = dot(rel, axis);

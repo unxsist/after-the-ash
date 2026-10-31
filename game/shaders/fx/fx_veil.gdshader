@@ -26,6 +26,7 @@ varying vec3 v_world;
 varying vec2 v_cell;
 varying float v_rand;
 varying float v_fade;
+varying vec3 v_light;
 
 void vertex() {
 	vec3 c = MODEL_MATRIX[3].xyz;
@@ -39,6 +40,7 @@ void vertex() {
 	v_rand = fx_rand(INSTANCE_CUSTOM.z, mask_frames);
 	float d = length(CAMERA_POSITION_WORLD - c);
 	v_fade = smoothstep(sz.x * 0.2, sz.x * 0.8, d);
+	v_light = fx_sun(c) * 0.9 + sky_ambient(c, normalize(c)) * 1.25;
 }
 
 void fragment() {
@@ -53,9 +55,7 @@ void fragment() {
 	float streak = texture(streak_tex, st).r;
 	streak += texture(streak_tex, st * vec2(1.7, 1.3) + vec2(0.37, TIME * fall_speed * 0.4)).r * 0.6;
 	float dens = m * mix(1.0, 0.4 + streak * 1.4, streak_amount);
-	vec3 up = normalize(v_world);
-	vec3 light = fx_sun(v_world) * 0.9 + sky_ambient(v_world, up) * 1.25;
 	float soft = fx_soft(texture(depth_texture, SCREEN_UV).r, SCREEN_UV, -VERTEX.z, INV_PROJECTION_MATRIX, soft_distance);
-	ALBEDO = albedo * light;
+	ALBEDO = albedo * v_light;
 	ALPHA = clamp(dens * opacity * COLOR.a * intensity * soft * v_fade, 0.0, 1.0);
 }

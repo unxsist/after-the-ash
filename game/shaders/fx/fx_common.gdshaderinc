@@ -69,7 +69,8 @@ float fx_soft(float depth, vec2 screen_uv, float frag_z, mat4 inv_proj, float di
 	return clamp((scene_z - frag_z) / max(dist, 0.001), 0.0, 1.0);
 }
 
-// Sunlight (colour times strength) reaching a point: zero at night, softened under clouds.
+// Sunlight (colour times strength) reaching a point: zero at night, softened under clouds. It samples
+// the cloud textures, so call it per particle (vertex stage), not per pixel.
 vec3 fx_sun(vec3 world_pos) {
 	return sun_color.rgb * daylight(world_pos) * cloud_shadow(world_pos);
 }

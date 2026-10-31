@@ -39,6 +39,11 @@ func stop() -> void:
 		duration = age + fade_out
 
 
+## True once emission has stopped (the effect is fading out its last particles).
+func has_ended() -> bool:
+	return _ended
+
+
 ## 0..1 strength of the effect at `t`: fade in, hold, fade out.
 func envelope(t: float = age) -> float:
 	var e := smoothstep(0.0, maxf(fade_in, 0.001), t)
@@ -130,7 +135,8 @@ func _tick(delta: float) -> void:
 		for p in _emitters:
 			var r: float = _base_ratio[p] * _rate[p] * env
 			p.amount_ratio = clampf(r, 0.0, 1.0)
-			p.emitting = r > 0.002
+			if p.emitting != (r > 0.002):
+				p.emitting = r > 0.002
 	for m in _fading:
 		m.set_shader_parameter("intensity", env)
 	for f in _ticks:

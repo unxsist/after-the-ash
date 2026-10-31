@@ -36,6 +36,7 @@ uniform float near_fade = 0.0;
 varying vec3 v_world;
 varying vec2 v_cell;
 varying float v_dim;
+varying vec3 v_light;
 
 void vertex() {
 	vec3 c = MODEL_MATRIX[3].xyz;
@@ -54,7 +55,7 @@ void vertex() {
 	vec3 base = c + u * grown.y * lift;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(r * grown.x, 0.0), vec4(u * grown.y, 0.0), vec4(f, 0.0), vec4(base, 1.0));
 	v_world = c;
-	vec2 frames_used = frames;
+	v_light = mix(fx_sun(c) * lit_sun + sky_ambient(c, normalize(c)) * lit_sky, vec3(1.0), emissive);
 	float pick = INSTANCE_CUSTOM.z;
 	if (cell_range.y > 0.0) {
 		float n = cell_range.y;
@@ -69,8 +70,7 @@ void fragment() {
 	vec4 t = texture(tex, v_cell + clamp(UV, vec2(0.002), vec2(0.998)) / frames);
 	float lum = max(t.r, max(t.g, t.b));
 	vec3 c = mix(vec3(lum), t.rgb, tex_color) * COLOR.rgb;
-	vec3 light = mix(fx_sun(v_world) * lit_sun + sky_ambient(v_world, normalize(v_world)) * lit_sky, vec3(1.0), emissive);
 	float soft = fx_soft(texture(depth_texture, SCREEN_UV).r, SCREEN_UV, -VERTEX.z, INV_PROJECTION_MATRIX, soft_distance);
-	ALBEDO = c * light * energy;
+	ALBEDO = c * v_light * energy;
 	ALPHA = clamp(COLOR.a * v_dim * soft * intensity * t.a, 0.0, 1.0);
 }
