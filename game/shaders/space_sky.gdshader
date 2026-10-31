@@ -7,7 +7,7 @@ global uniform vec3 moon_direction;
 global uniform float planet_radius;
 global uniform float atmosphere_height;
 
-uniform float star_brightness = 1.4;
+uniform float star_brightness = 0.85;
 uniform vec3 galaxy_normal = vec3(0.35, 0.82, 0.45);
 
 float hash13(vec3 p3) {
@@ -76,7 +76,7 @@ void sky() {
 	col += vec3(0.20, 0.08, 0.22) * pow(fbm(dir * 2.2 + 20.0), 3.0) * 0.06;
 	col += vec3(0.05, 0.12, 0.22) * pow(fbm(dir * 2.7 - 13.0), 3.0) * 0.05;
 
-	vec3 stars = star_layer(dir, 70.0, 0.05, 0.10) + star_layer(dir, 160.0, 0.04 + band * 0.08, 0.12) * 0.5;
+	vec3 stars = star_layer(dir, 70.0, 0.035, 0.09) + star_layer(dir, 160.0, 0.025 + band * 0.07, 0.11) * 0.5;
 	col += stars * star_brightness * (0.7 + band * 0.6);
 	// Inside a sunlit atmosphere the sky outshines the stars and the galaxy.
 	float alt = length(POSITION) - planet_radius;

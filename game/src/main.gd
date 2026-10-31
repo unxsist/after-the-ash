@@ -125,7 +125,7 @@ func _on_generated() -> void:
 		var o := data.oases[oi]
 		focus = Vector3(o.x, o.y, o.z)
 	var view := String(Shot.arg("view", ""))
-	var preset: Array = VIEWS.get(view, [700.0, 0.0])
+	var preset: Array = VIEWS.get(view, [1050.0, 0.0])
 	# Look at the oasis from a little to the side, so the view isn't dead center.
 	var heading := deg_to_rad(float(Shot.arg("heading", "25")))
 	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 else 0.0)
