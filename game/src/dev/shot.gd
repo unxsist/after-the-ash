@@ -33,6 +33,11 @@ func arg(key: String, default: Variant = null) -> Variant:
 	return args.get(key, default)
 
 
+## The camera that renders what the player (or the screenshot) sees, for projecting 3D points to UI.
+func view_camera() -> Camera3D:
+	return _cam if _cam else get_viewport().get_camera_3d()
+
+
 ## Where UI should live so screenshots include it: the shot viewport while shooting, else the root.
 func ui_parent() -> Node:
 	return _vp if _vp else get_tree().root
@@ -81,6 +86,9 @@ func _make_viewport() -> void:
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_vp.use_taa = ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa")
 	_vp.positional_shadow_atlas_size = 4096
+	# Lay UI out at the game's base resolution, like the window's canvas_items stretch does.
+	_vp.size_2d_override = Vector2i(roundi(1080.0 * _vp.size.x / _vp.size.y), 1080)
+	_vp.size_2d_override_stretch = true
 	add_child(_vp)
 
 

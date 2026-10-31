@@ -9,6 +9,7 @@ extends Node3D
 ##   --seed=S          world seed
 ##   --clouds=0        disable clouds; --coverage=0.4 cloud coverage
 ##   --timescale=X     day speed multiplier
+##   --title           force the title composition (default when no --view is given)
 
 const VIEWS := {
 	"orbit": [1900.0, 0.0],
@@ -26,6 +27,15 @@ var sky: TimeOfDay
 var atmosphere := AtmosphereEffect.new()
 var environment: Environment
 var soundscape := Soundscape.new()
+## Title screen: the camera rides with the sun so the planet turns beneath a fixed, dramatic light.
+var title_mode := false
+var oasis_dir := Vector3.FORWARD
+## Angle between the camera and the sun as seen from the planet (degrees): 90 = half lit.
+const TITLE_PHASE := 94.0
+const TITLE_ALTITUDE := 980.0
+const TITLE_FRAME_YAW := 17.0
+## Where the sun should appear around the planet on screen (degrees, 0 = left, 90 = up).
+const TITLE_SUN_SCREEN := 38.0
 
 
 func _ready() -> void:
@@ -43,8 +53,8 @@ func _ready() -> void:
 	add_child(soundscape)
 	data.generated.connect(_on_generated)
 	data.generate()
-	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
-		Shot.ui_parent().add_child.call_deferred(TitleOverlay.new())
+	GameSettings.load_settings()
+	GameSettings.apply.call_deferred()
 
 
 func _build_environment() -> void:
@@ -53,6 +63,10 @@ func _build_environment() -> void:
 	var sky_res := Sky.new()
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = preload("res://shaders/space_sky.gdshader")
+	sky_mat.set_shader_parameter("galaxy_tex", load("res://assets/textures/sky/galaxy_band.png"))
+	sky_mat.set_shader_parameter("nebula_a", load("res://assets/textures/sky/nebula_violet.png"))
+	sky_mat.set_shader_parameter("nebula_b", load("res://assets/textures/sky/nebula_teal.png"))
+	sky_mat.set_shader_parameter("nebula_c", load("res://assets/textures/sky/nebula_ember.png"))
 	sky_res.sky_material = sky_mat
 	sky_res.radiance_size = Sky.RADIANCE_SIZE_64
 	environment.sky = sky_res
@@ -124,7 +138,12 @@ func _on_generated() -> void:
 	if oi < data.oases.size():
 		var o := data.oases[oi]
 		focus = Vector3(o.x, o.y, o.z)
+	oasis_dir = focus
 	var view := String(Shot.arg("view", ""))
+	if view == "" or Shot.args.has("title"):
+		_start_title()
+		Shot.release()
+		return
 	var preset: Array = VIEWS.get(view, [1050.0, 0.0])
 	# Look at the oasis from a little to the side, so the view isn't dead center.
 	var heading := deg_to_rad(float(Shot.arg("heading", "25")))
@@ -143,6 +162,78 @@ func _on_generated() -> void:
 		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
 		camera.snap()
 	Shot.release()
+
+
+func _start_title() -> void:
+	title_mode = true
+	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
+		var title := TitleScreen.new()
+		title.sun_screen_deg = TITLE_SUN_SCREEN
+		title.planet_radius = data.radius
+		title.begin_requested.connect(begin_descent)
+		add_child(title)
+	camera.locked = true
+	camera.auto_orbit = false
+	camera.frame_yaw = TITLE_FRAME_YAW
+	camera.pitch_override = -89.5
+	# Morning at the oasis: it sits on the lit side, drifting toward the dusk line.
+	sky.set_local_hour(oasis_dir, float(Shot.arg("hour", "7.2")))
+	sky.speed = float(Shot.arg("timescale", "6"))
+	_title_pose(true)
+
+
+## Camera direction for the title: the sun's direction turned TITLE_PHASE degrees west around the
+## planet's axis, raised a little above the sun's plane so the globe is seen slightly from above.
+func _title_focus() -> Vector3:
+	var s := sky.sun_dir
+	var f := s.rotated(Vector3.UP, -deg_to_rad(TITLE_PHASE))
+	var east := Vector3.UP.cross(f).normalized()
+	return f.rotated(east, -deg_to_rad(18.0)).normalized()
+
+
+## Camera heading that puts the sun's side of the planet toward TITLE_SUN_SCREEN on screen.
+func _title_heading(f: Vector3) -> float:
+	var s := sky.sun_dir
+	var p := (s - f * f.dot(s)).normalized()
+	var th := deg_to_rad(TITLE_SUN_SCREEN)
+	var best := 0.0
+	var best_d := INF
+	for i in 360:
+		var h := deg_to_rad(i)
+		var b := PlanetCamera._tangent_basis(f, h)
+		# Screen up is the camera's forward (-z); screen left is -x.
+		var want := -b.z * sin(th) - b.x * cos(th)
+		var d := want.distance_squared_to(p)
+		if d < best_d:
+			best_d = d
+			best = h
+	return best
+
+
+func _title_pose(snap: bool) -> void:
+	var f := _title_focus()
+	camera.look_from(f, TITLE_ALTITUDE, _title_heading(f), 0.0)
+	if snap:
+		camera.snap()
+
+
+## Leave the title: fly down to the oasis at a slow, eased pace and hand over control.
+func begin_descent() -> void:
+	if not title_mode:
+		return
+	title_mode = false
+	sky.speed = 1.0
+	# Arrive in the golden morning light.
+	sky.set_local_hour(oasis_dir, 8.4)
+	camera.ease_rate = 0.9
+	camera.pitch_override = 0.0
+	var t := create_tween()
+	t.tween_property(camera, "frame_yaw", 0.0, 5.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var off := oasis_dir.cross(Vector3.UP).normalized() * 0.05
+	camera.look_from((oasis_dir + off).normalized(), 160.0, deg_to_rad(25.0), 0.0)
+	await get_tree().create_timer(6.5).timeout
+	camera.ease_rate = 7.0
+	camera.locked = false
 
 
 func _build_ocean() -> void:
@@ -205,6 +296,12 @@ func _process(_delta: float) -> void:
 		_fit_render_scale()
 	if camera and data.is_ready() and Engine.get_process_frames() % 6 == 0:
 		_feed_soundscape()
+	if title_mode and camera:
+		_title_pose(false)
+	atmosphere.cloud_steps = GameSettings.cloud_steps()
+	if camera:
+		# Full cumulus seen from below; from orbit they thin to veils so the world shows through.
+		atmosphere.cloud_density = lerpf(0.3, 0.05, smoothstep(0.45, 0.9, camera.zoom_t()))
 	if camera and sky:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude
@@ -249,9 +346,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_C:
 			atmosphere.clouds_enabled = not atmosphere.clouds_enabled
 		KEY_F2:
-			# Cloud quality: 96 -> 48 -> 160 steps.
-			atmosphere.cloud_steps = {96: 48, 48: 160, 160: 96}.get(atmosphere.cloud_steps, 96)
-			print("cloud steps: ", atmosphere.cloud_steps)
+			GameSettings.cloud_quality = (GameSettings.cloud_quality + 1) % 3
+			print("cloud steps: ", GameSettings.cloud_steps())
 		KEY_F12:
 			var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("After the Ash")
 			DirAccess.make_dir_recursive_absolute(dir)
@@ -259,7 +355,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			get_viewport().get_texture().get_image().save_png(path)
 			print("Saved ", path)
 		KEY_F11:
-			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
-		KEY_ESCAPE:
-			get_tree().quit()
+			GameSettings.fullscreen = not GameSettings.fullscreen
+			GameSettings.apply()
+			GameSettings.save_settings()

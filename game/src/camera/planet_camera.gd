@@ -16,8 +16,16 @@ var heading := 0.0
 var altitude := 140.0
 ## Extra tilt the player adds on top of the automatic one (degrees, + = toward the horizon).
 var tilt := 0.0
-## Slow automatic drift around the globe (title screen); stops on the first input.
+## Slow automatic drift around the globe; stops on the first input.
 var auto_orbit := false
+## Turns the finished view sideways (degrees) so the planet sits off-center (title composition).
+var frame_yaw := 0.0
+## How fast the camera eases toward its goal (1/s). Lower for slow cinematic moves.
+var ease_rate := 7.0
+## Ignore player input (title screen, cinematic moves).
+var locked := false
+## Fixed pitch in degrees (e.g. -89.5 to look straight down); 0 = automatic from altitude.
+var pitch_override := 0.0
 
 var _focus_goal := focus
 var _heading_goal := 0.0
@@ -56,6 +64,8 @@ func zoom_t() -> float:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if locked:
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -96,6 +106,10 @@ func _process(delta: float) -> void:
 		Input.get_axis(&"ui_up", &"ui_down") + float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 	var turn := float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))
 	var pitch_in := float(Input.is_physical_key_pressed(KEY_R)) - float(Input.is_physical_key_pressed(KEY_F))
+	if locked:
+		move = Vector2.ZERO
+		turn = 0.0
+		pitch_in = 0.0
 	if move != Vector2.ZERO or turn != 0.0 or pitch_in != 0.0:
 		auto_orbit = false
 	if auto_orbit:
@@ -107,7 +121,7 @@ func _process(delta: float) -> void:
 	_heading_goal += turn * 1.4 * delta
 	_tilt_goal = clampf(_tilt_goal + pitch_in * 40.0 * delta, -30.0, 30.0)
 
-	var k := 1.0 - exp(-delta * 7.0)
+	var k := 1.0 - exp(-delta * ease_rate)
 	focus = focus.slerp(_focus_goal, k).normalized() if focus.angle_to(_focus_goal) > 1e-5 else _focus_goal
 	heading = lerp_angle(heading, _heading_goal, k)
 	altitude = exp(lerpf(log(altitude), log(_altitude_goal), k))
@@ -117,6 +131,8 @@ func _process(delta: float) -> void:
 
 ## Pitch below the horizon in degrees: shallow near the ground, straight down from orbit.
 func _pitch_deg() -> float:
+	if pitch_override != 0.0:
+		return pitch_override
 	var t := zoom_t()
 	return clampf(lerpf(-16.0, -89.5, smoothstep(0.08, 0.95, t)) + tilt * (1.0 - t), -89.5, -4.0)
 
@@ -142,7 +158,10 @@ func _place() -> void:
 	if pos.length() < floor_r:
 		pos = cam_up * floor_r
 	var look_up := up if absf(view_dir.dot(up)) < 0.995 else forward
-	global_transform = Transform3D(Basis.looking_at(target - pos, look_up), pos)
+	var b := Basis.looking_at(target - pos, look_up)
+	if absf(frame_yaw) > 0.01:
+		b = b.rotated(b.y, deg_to_rad(frame_yaw))
+	global_transform = Transform3D(b, pos)
 
 
 ## Tangent frame at a point: x = right, y = up (away from the center), z = backward.

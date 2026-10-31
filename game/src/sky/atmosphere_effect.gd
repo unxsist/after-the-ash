@@ -7,7 +7,7 @@ extends CompositorEffect
 var planet_radius := 400.0
 var atmosphere_height := 150.0
 var cloud_bottom := 82.0
-var cloud_top := 124.0
+var cloud_top := 112.0
 ## Scattering. A small planet needs much denser "air" than Earth to look like it has a sky.
 var rayleigh := Vector3(0.0046, 0.0108, 0.0265) * 0.26
 var rayleigh_height := 42.0
@@ -19,10 +19,10 @@ var sun_direction := Vector3(0, 0.5, 1).normalized()
 var moon_direction := Vector3(0, -0.5, -1).normalized()
 ## Clouds.
 var clouds_enabled := true
-var cloud_coverage := 0.36
-var cloud_density := 0.5
-var cloud_shape_scale := 1.0 / 130.0
-var cloud_detail_scale := 1.0 / 22.0
+var cloud_coverage := 0.45
+var cloud_density := 0.05
+var cloud_shape_scale := 1.0 / 190.0
+var cloud_detail_scale := 1.0 / 30.0
 var cloud_wind := Vector3.ZERO
 var weather_rotation := 0.0
 var cloud_steps := 96

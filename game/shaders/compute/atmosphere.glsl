@@ -119,7 +119,9 @@ float cloud_density(vec3 p, bool detail) {
 	vec3 dn = textureLod(detail_tex, dq, 0.0).rgb;
 	float dfbm = dn.r * 0.625 + dn.g * 0.25 + dn.b * 0.125;
 	float dmod = mix(dfbm, 1.0 - dfbm, clamp(hf * 5.0, 0.0, 1.0));
-	return clamp(remap(base, dmod * 0.6, 1.0, 0.0, 1.0), 0.0, 1.0);
+	// Strong edge erosion: wispy, torn edges instead of cotton balls; dense cores stay.
+	float eroded_d = clamp(remap(base, dmod * 0.75, 1.0, 0.0, 1.0), 0.0, 1.0);
+	return eroded_d * eroded_d * 1.6;
 }
 
 // Cloud shell segment along a ray, clipped to the scene.

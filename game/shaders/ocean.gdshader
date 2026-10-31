@@ -107,6 +107,7 @@ void fragment() {
 	float fn = texture(foam_noise, v_world.xz * 0.11 + vec2(TIME * 0.01)).r * texture(foam_noise, v_world.zy * 0.07 - vec2(TIME * 0.013)).r;
 	float band = 0.5 + 0.5 * sin(column * 9.0 - TIME * 1.1 + fn * 6.0);
 	float foam = clamp(shore * (0.25 + band * 0.6) * smoothstep(0.12, 0.4, fn * 1.6), 0.0, 1.0) * 0.85;
+	foam *= 1.0 - smoothstep(180.0, 520.0, dist); // foam lines would outline every coast from orbit
 
 	ALBEDO = vec3(0.85, 0.88, 0.88) * foam;
 	ROUGHNESS = mix(mix(0.04, 0.16, far_k), 0.7, foam);

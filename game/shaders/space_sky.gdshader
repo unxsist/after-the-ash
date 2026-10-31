@@ -9,6 +9,28 @@ global uniform float atmosphere_height;
 
 uniform float star_brightness = 0.85;
 uniform vec3 galaxy_normal = vec3(0.35, 0.82, 0.45);
+// Painted backdrops (GPT image, see art/tools/space_tools.py).
+uniform sampler2D galaxy_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nebula_a : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D nebula_b : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D nebula_c : source_color, filter_linear_mipmap, repeat_disable;
+uniform float galaxy_brightness = 0.45;
+uniform float nebula_brightness = 0.2;
+// Latitude (radians) covered by the band image from its top to its bottom edge.
+uniform float galaxy_width = 1.1;
+
+// A painted image placed on the sky: centred on `c`, `size` = angular half-width (radians).
+vec3 sky_decal(sampler2D tex, vec3 dir, vec3 c, float size, float spin) {
+	float cosang = dot(dir, c);
+	if (cosang <= cos(size * 1.5)) return vec3(0.0);
+	vec3 t = normalize(cross(c, abs(c.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+	vec3 b = cross(c, t);
+	vec2 q = vec2(dot(dir, t), dot(dir, b)) / cosang / tan(size);
+	q = mat2(vec2(cos(spin), sin(spin)), vec2(-sin(spin), cos(spin))) * q;
+	vec2 uv = q * 0.5 + 0.5;
+	if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec3(0.0);
+	return texture(tex, uv).rgb;
+}
 
 float hash13(vec3 p3) {
 	p3 = fract(p3 * 0.1031);
@@ -66,15 +88,20 @@ void sky() {
 	vec3 dir = EYEDIR;
 	vec3 col = vec3(0.0);
 
-	// Galactic band: a soft, dusty glow along a great circle with dark lanes.
-	float band = exp(-pow(dot(dir, normalize(galaxy_normal)) / 0.22, 2.0));
-	float dust = fbm(dir * 6.0);
-	float lanes = smoothstep(0.35, 0.65, fbm(dir * 11.0 + 4.0));
-	vec3 galaxy = mix(vec3(0.32, 0.30, 0.42), vec3(0.55, 0.42, 0.36), fbm(dir * 3.0 + 9.0));
-	col += galaxy * band * dust * (1.0 - lanes * 0.7) * 0.05;
-	// A faint, colored nebula haze elsewhere.
-	col += vec3(0.20, 0.08, 0.22) * pow(fbm(dir * 2.2 + 20.0), 3.0) * 0.06;
-	col += vec3(0.05, 0.12, 0.22) * pow(fbm(dir * 2.7 - 13.0), 3.0) * 0.05;
+	// Galactic band: the painted band wrapped around a great circle, three tiles around the sky.
+	vec3 gn = normalize(galaxy_normal);
+	vec3 gx = normalize(cross(gn, vec3(0.0, 0.0, 1.0)));
+	vec3 gy = cross(gn, gx);
+	float lat = asin(clamp(dot(dir, gn), -1.0, 1.0));
+	float lon = atan(dot(dir, gy), dot(dir, gx));
+	vec2 guv = vec2(lon / TAU * 3.0, 0.5 - lat / galaxy_width);
+	float band = exp(-pow(lat / 0.22, 2.0));
+	if (abs(lat) < galaxy_width * 0.5) {
+		col += texture(galaxy_tex, guv).rgb * galaxy_brightness;
+	}
+	col += sky_decal(nebula_a, dir, normalize(vec3(-0.6, 0.35, 0.72)), 0.42, 0.4) * nebula_brightness;
+	col += sky_decal(nebula_b, dir, normalize(vec3(0.75, -0.2, -0.62)), 0.36, 1.9) * nebula_brightness;
+	col += sky_decal(nebula_c, dir, normalize(vec3(-0.2, -0.85, -0.45)), 0.3, 3.1) * nebula_brightness * 0.8;
 
 	vec3 stars = star_layer(dir, 70.0, 0.035, 0.09) + star_layer(dir, 160.0, 0.025 + band * 0.07, 0.11) * 0.5;
 	col += stars * star_brightness * (0.7 + band * 0.6);

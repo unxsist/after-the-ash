@@ -24,7 +24,9 @@ void main() {
 	vec3 w = vec3(fbm(d * 2.0 + o, 3), fbm(d * 2.0 + o + 7.7, 3), fbm(d * 2.0 + o + 3.1, 3));
 	// Weather systems (a handful around the globe) with clusters of cumulus inside them.
 	float systems = fbm(d * 1.4 + w * 1.1 + o, 5) * 0.5 + 0.5;
-	float clusters = fbm(d * 6.0 + w * 0.6 + o * 2.0, 4) * 0.5 + 0.5;
+	// Streaky clusters: stretched along latitude like real weather bands.
+	vec3 ds = vec3(d.x * 1.0, d.y * 2.2, d.z * 1.0);
+	float clusters = fbm(ds * 4.5 + w * 0.9 + o * 2.0, 5) * 0.5 + 0.5;
 	// Clear skies between a few large systems; inside them, cumulus clusters.
 	float region = smoothstep(0.42, 0.68, systems);
 	float cov = clamp(region * (0.45 + 0.75 * clusters) + clusters * 0.12 - 0.08, 0.0, 1.0);
