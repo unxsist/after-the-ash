@@ -102,6 +102,11 @@ func _on_generated() -> void:
 	add_child(terrain)
 	terrain.setup(data, mat)
 	_build_ocean()
+	var motes := AshMotes.new()
+	motes.camera = camera
+	motes.data = data
+	motes.sky = sky
+	add_child(motes)
 	var scatter := Scatter.new()
 	scatter.name = "Scatter"
 	add_child(scatter)
@@ -215,6 +220,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			sky.paused = not sky.paused
 		KEY_C:
 			atmosphere.clouds_enabled = not atmosphere.clouds_enabled
+		KEY_F2:
+			# Cloud quality: 96 -> 48 -> 160 steps.
+			atmosphere.cloud_steps = {96: 48, 48: 160, 160: 96}.get(atmosphere.cloud_steps, 96)
+			print("cloud steps: ", atmosphere.cloud_steps)
+		KEY_F12:
+			var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("After the Ash")
+			DirAccess.make_dir_recursive_absolute(dir)
+			var path := dir.path_join("after-the-ash-%s.png" % Time.get_datetime_string_from_system().replace(":", "-"))
+			get_viewport().get_texture().get_image().save_png(path)
+			print("Saved ", path)
 		KEY_F11:
 			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)

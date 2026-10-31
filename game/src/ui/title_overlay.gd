@@ -50,7 +50,7 @@ func _ready() -> void:
 	var sub := _label("Bring a dead world back to life.", SERIF_ITALIC, 30, Color(0.92, 0.9, 0.84, 0.9))
 	box.add_child(sub)
 
-	_hint = _label("Drag to turn the world   ·   Scroll to descend   ·   Q / E to turn   ·   [ ] time   ·   C clouds",
+	_hint = _label("Drag to turn the world   ·   Scroll to descend   ·   Q / E to turn   ·   [ ] time   ·   P pause   ·   F12 screenshot",
 		SERIF, 22, Color(0.95, 0.93, 0.88, 0.85))
 	_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint.anchor_left = 0.0

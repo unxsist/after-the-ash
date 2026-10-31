@@ -22,6 +22,8 @@ var moon: DirectionalLight3D
 var sun_dir := Vector3.UP
 var moon_dir := Vector3.DOWN
 
+## World-space wind (direction and strength) shared with foliage, clouds and particles.
+var wind := Vector3(0.6, 0.0, 0.25)
 var _cloud_drift := Vector3.ZERO
 ## Cloud systems circle the planet slowly (radians).
 var _weather_rotation := 0.0
@@ -100,7 +102,6 @@ func _apply(delta: float) -> void:
 	sun.directional_shadow_max_distance = clampf(focus_altitude * 4.0, 150.0, 900.0)
 	moon.light_energy = 0.14 * (1.0 - smoothstep(-0.05, 0.2, e))
 
-	var wind := Vector3(0.6, 0.0, 0.25)
 	_cloud_drift += wind * delta * speed * 0.0025
 	_weather_rotation += delta * speed * 0.0035
 	RenderingServer.global_shader_parameter_set("cloud_rotation", _weather_rotation)

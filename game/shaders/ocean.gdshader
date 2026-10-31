@@ -13,7 +13,7 @@ uniform sampler2D wave_a : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D wave_b : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D foam_noise : filter_linear_mipmap, repeat_enable;
 
-uniform vec3 shallow_color : source_color = vec3(0.05, 0.30, 0.32);
+uniform vec3 shallow_color : source_color = vec3(0.05, 0.25, 0.28);
 uniform vec3 deep_color : source_color = vec3(0.008, 0.05, 0.11);
 uniform vec3 ash_water_color : source_color = vec3(0.30, 0.34, 0.34);
 uniform vec3 absorption = vec3(0.45, 0.11, 0.07);
@@ -21,6 +21,7 @@ uniform float wave_scale = 18.0;
 uniform float wave_strength = 0.35;
 
 varying vec3 v_world;
+varying float v_cloud;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -57,7 +58,7 @@ vec3 sky_estimate(vec3 dir, vec3 up) {
 	float toward_sun = pow(max(dot(normalize(dir - up * dot(dir, up)), normalize(sun_direction - up * e)), 0.0), 3.0);
 	sky += vec3(1.0, 0.45, 0.2) * dusk * toward_sun * (1.0 - h) * 1.2;
 	sky += vec3(0.01, 0.015, 0.03) * (1.0 - day);
-	return sky * 1.6;
+	return sky * 1.15;
 }
 
 void fragment() {
@@ -66,7 +67,8 @@ void fragment() {
 	vec3 V = normalize(CAMERA_POSITION_WORLD - v_world);
 	float dist = length(CAMERA_POSITION_WORLD - v_world);
 	// Waves flatten out with distance (and from orbit) so the sea doesn't sparkle into noise.
-	n = normalize(mix(n, up, smoothstep(60.0, 450.0, dist)));
+	float far_k = smoothstep(60.0, 450.0, dist);
+	n = normalize(mix(n, up, far_k * 0.6));
 
 	// Path length through the water behind this pixel.
 	float raw_depth = texture(depth_tex, SCREEN_UV).r;
@@ -88,15 +90,17 @@ void fragment() {
 	vec3 scene = textureLod(screen_tex, refr_uv, 0.0).rgb;
 
 	float day = daylight(v_world);
+	v_cloud = cloud_shadow(v_world);
 	float ash = texture(surface_map, up).r;
 	vec3 body = mix(shallow_color, deep_color, 1.0 - exp(-column * 0.09));
 	body = mix(body, ash_water_color * mix(0.6, 1.0, exp(-column * 0.1)), ash * 0.55);
-	vec3 lit = body * (sky_ambient(v_world, up) * 1.4 + sun_color.rgb * max(dot(up, sun_direction), 0.0) * 0.55);
+	vec3 lit = body * (sky_ambient(v_world, up) * 1.4 + sun_color.rgb * max(dot(up, sun_direction), 0.0) * 0.55 * v_cloud);
 	vec3 trans = exp(-absorption * path * 0.6);
 	vec3 water = scene * trans + lit * (1.0 - trans);
 
 	float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-	vec3 refl = sky_estimate(reflect(-V, n), up);
+	fres *= mix(1.0, 0.7, far_k);
+	vec3 refl = sky_estimate(reflect(-V, n), up) * mix(0.75, 1.0, v_cloud);
 
 	// Foam where the sea meets the shore, pulsing slowly.
 	float shore = 1.0 - smoothstep(0.0, 0.9, min(column, path * 0.5));
@@ -105,9 +109,17 @@ void fragment() {
 	float foam = clamp(shore * (0.45 + band * 0.55) * smoothstep(0.08, 0.35, fn * 1.6), 0.0, 1.0);
 
 	ALBEDO = vec3(0.85, 0.88, 0.88) * foam;
-	ROUGHNESS = mix(0.035, 0.7, foam);
+	ROUGHNESS = mix(mix(0.04, 0.16, far_k), 0.7, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.5 * (1.0 - foam);
 	NORMAL = vn;
 	EMISSION = mix(water + refl * fres * (0.25 + 0.75 * day), vec3(0.0), foam) + vec3(0.85) * foam * sky_ambient(v_world, up);
+}
+
+void light() {
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
+	}
+	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 }
