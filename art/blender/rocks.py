@@ -359,7 +359,7 @@ BUILDERS = {
 }
 
 if __name__ == "__main__":
-    vc.reset()
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for name in argv or BUILDERS:
+        vc.reset()  # fresh data per asset, so names (and files) don't depend on build order
         BUILDERS[name]()

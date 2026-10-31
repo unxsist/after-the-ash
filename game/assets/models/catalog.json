@@ -23,8 +23,8 @@
     "id": "bloom_blossom",
     "scene": "res://assets/models/bloom/bloom_blossom.tscn",
     "category": "bloom",
-    "height_m": 7.4,
-    "radius_m": 4.78,
+    "height_m": 7.14,
+    "radius_m": 4.4,
     "density_hint": 0.006,
     "slope_max_deg": 25,
     "notes": "Fruit tree in pale blossom, low wide crown. An accent: sprinkle sparsely. Scale 0.85-1.15."
