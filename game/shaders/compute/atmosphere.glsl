@@ -24,6 +24,8 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 screen;     // width, height, frame, cloud steps
 	vec4 extra;      // x = clouds on, y = star veil, z = debug view, w = atmosphere steps
 	vec4 focus;      // xyz = the point the camera looks at, w = how strongly clouds clear in front of it
+	vec4 storm[4];   // xyz = centre direction, w = intensity (0 = none)
+	vec4 storm_radius; // angular radius of each storm
 } P;
 layout(set = 0, binding = 3) uniform sampler3D shape_tex;
 layout(set = 0, binding = 4) uniform sampler3D detail_tex;
@@ -100,10 +102,26 @@ vec3 weather_dir(vec3 p) {
 	return vec3(d.x * cos(a) - d.z * sin(a), d.y, d.x * sin(a) + d.z * cos(a));
 }
 
+// Storm clouds gathered by Rain spells: 0..1 at a point.
+float storm_at(vec3 p) {
+	vec3 d = normalize(p);
+	float s = 0.0;
+	for (int i = 0; i < 4; i++) {
+		if (P.storm[i].w <= 0.0) continue;
+		float ang = acos(clamp(dot(d, P.storm[i].xyz), -1.0, 1.0));
+		s = max(s, P.storm[i].w * (1.0 - smoothstep(P.storm_radius[i] * 0.55, P.storm_radius[i] * 1.3, ang)));
+	}
+	return s;
+}
+
 float cloud_density(vec3 p, bool detail) {
 	float hf = cloud_height_frac(p);
 	if (hf < 0.0 || hf > 1.0) return 0.0;
 	vec4 wm = textureLod(weather_tex, weather_dir(p), 0.0);
+	float storm = storm_at(p);
+	// Rain clouds: a wide, low, flat-topped bank rather than a towering cumulus.
+	wm.r = max(wm.r, storm * 0.95);
+	wm.g = max(wm.g, storm * 0.45);
 	// Coverage slider: 0.5 keeps the map as is, higher grows every cloud system.
 	float cov = clamp(wm.r + (P.cloud.x - 0.5) * 0.8, 0.0, 1.0);
 	if (cov <= 0.02) return 0.0;
@@ -176,6 +194,8 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			continue;
 		}
 		float dens = cloud_density(pos, true);
+		float storm = storm_at(pos);
+		dens *= 1.0 + storm * 2.5;
 		// Clouds never press against the lens, and they part between the camera and what it looks
 		// at, so the player can always see the ground they are working on.
 		dens *= smoothstep(18.0, 80.0, t);
@@ -186,7 +206,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			if (along < fd) {
 				float off_axis = length((pos - ro) - to_focus * (along / fd));
 				float hole = 1.0 - smoothstep(0.12, 0.38, off_axis / max(along, 1.0));
-				dens *= 1.0 - hole * P.focus.w * smoothstep(fd, fd * 0.6, along);
+				dens *= 1.0 - hole * P.focus.w * smoothstep(fd, fd * 0.6, along) * (1.0 - storm * 0.35);
 			}
 		}
 		if (dens > 0.001) {
@@ -211,7 +231,8 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			float hf = cloud_height_frac(pos);
 			float day = smoothstep(-0.15, 0.3, dot(up, P.sun.xyz));
 			vec3 ambient = mix(vec3(0.16, 0.20, 0.28), vec3(0.50, 0.60, 0.78), hf) * day * 0.38 + vec3(0.006, 0.009, 0.016);
-			vec3 S = (sun_light + ambient) * dens * sigma;
+			// Storm clouds are heavy and grey-blue inside.
+			vec3 S = (sun_light * (1.0 - storm * 0.8) + ambient * mix(vec3(1.0), vec3(0.42, 0.46, 0.55), storm)) * dens * sigma;
 			float sample_t = exp(-dens * sigma * dt);
 			// Energy-conserving integration (Hillaire).
 			lum += trans * (S - S * sample_t) / max(dens * sigma, 1e-5);

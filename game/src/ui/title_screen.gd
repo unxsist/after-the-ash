@@ -573,15 +573,15 @@ func _build_hint() -> Control:
 	ribbon.patch_margin_bottom = th / 3
 	ribbon.anchor_left = 0.5
 	ribbon.anchor_right = 0.5
-	ribbon.anchor_top = 1.0
-	ribbon.anchor_bottom = 1.0
-	ribbon.offset_left = -740
-	ribbon.offset_right = 740
-	ribbon.offset_top = -140
-	ribbon.offset_bottom = -56
+	ribbon.anchor_top = 0.0
+	ribbon.anchor_bottom = 0.0
+	ribbon.offset_left = -820
+	ribbon.offset_right = 820
+	ribbon.offset_top = 36
+	ribbon.offset_bottom = 120
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := _caption("Drag to turn the world   ·   Scroll to descend   ·   Q / E to turn   ·   [ ] time   ·   F12 picture   ·   H help",
-		SERIF, 27, STONE)
+	var l := _caption("1 – 5 choose a spell, click to cast   ·   Drag to turn the world   ·   Scroll to descend   ·   Q / E turn   ·   [ ] time   ·   H help",
+		SERIF, 26, STONE)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

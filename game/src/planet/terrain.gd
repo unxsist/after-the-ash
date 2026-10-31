@@ -12,15 +12,18 @@ const LOD_DISTANCE := 2.2
 
 var data: PlanetData
 var material: ShaderMaterial
+## Rivers and lakes (live simulation): a second instance per chunk with the water material.
+var water_material: ShaderMaterial
 
 var _meshes: Array[ArrayMesh] = []
 var _chunks: Array[Dictionary] = []
 var _frame := 0
 
 
-func setup(planet_data: PlanetData, terrain_material: ShaderMaterial) -> void:
+func setup(planet_data: PlanetData, terrain_material: ShaderMaterial, water: ShaderMaterial = null) -> void:
 	data = planet_data
 	material = terrain_material
+	water_material = water
 	material.set_shader_parameter("height_map", data.height_texture)
 	material.set_shader_parameter("surface_map", data.surface_texture)
 	material.set_shader_parameter("texel_angle", PI * 0.5 / PlanetData.FACE_SIZE)
@@ -41,8 +44,17 @@ func setup(planet_data: PlanetData, terrain_material: ShaderMaterial) -> void:
 				var info := _chunk_bounds(face, s0, t0, size)
 				mi.custom_aabb = info.aabb
 				add_child(mi)
+				var wi: MeshInstance3D = null
+				if water_material:
+					wi = MeshInstance3D.new()
+					wi.mesh = _meshes[0]
+					wi.material_override = water_material
+					wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					wi.set_instance_shader_parameter("face_index", float(face))
+					wi.custom_aabb = info.aabb
+					add_child(wi)
 				_chunks.append({
-					node = mi, dir = info.dir, angle = info.angle, hmax = info.hmax,
+					node = mi, water = wi, dir = info.dir, angle = info.angle, hmax = info.hmax,
 					size_m = chunk_m, lod = -1, s0 = s0, t0 = t0,
 				})
 	_update(true)
@@ -72,8 +84,11 @@ func _update(force: bool) -> void:
 		var beyond := acos(clampf((r - 40.0) / (r + hmax), -1.0, 1.0))
 		var ang := cam_dir.angle_to(c.dir)
 		var shown := ang < horizon + beyond + spread
+		var wnode: MeshInstance3D = c.water
 		if node.visible != shown:
 			node.visible = shown
+			if wnode:
+				wnode.visible = shown
 		if not shown:
 			continue
 		var center: Vector3 = c.dir * r
@@ -92,8 +107,12 @@ func _update(force: bool) -> void:
 			var size_m: float = c.size_m
 			var switch_at := size_m * LOD_DISTANCE * pow(2.0, lod)
 			var last := lod == LOD_QUADS.size() - 1
-			node.set_instance_shader_parameter("lod_info", Vector4(LOD_QUADS[lod], switch_at * 0.55,
-				0.0 if last else switch_at, 0.0))
+			var lod_info := Vector4(LOD_QUADS[lod], switch_at * 0.55, 0.0 if last else switch_at, 0.0)
+			node.set_instance_shader_parameter("lod_info", lod_info)
+			if wnode:
+				wnode.mesh = _meshes[lod]
+				wnode.set_instance_shader_parameter("face_rect", Vector4(c.s0, c.t0, 1.0 / CHUNKS_PER_FACE, skirt))
+				wnode.set_instance_shader_parameter("lod_info", lod_info)
 
 
 ## Bounding box, center direction, angular radius and peak height of a chunk.
@@ -110,7 +129,7 @@ func _chunk_bounds(face: int, s0: float, t0: float, size: float) -> Dictionary:
 			hmax = maxf(hmax, h)
 			dirs.append(d)
 	hmin -= 12.0  # skirts and sampling slack
-	hmax += 3.0
+	hmax += 40.0  # room for land raised at runtime (uplift, volcanoes, lava)
 	var center := PlanetData.cube_dir(face, s0 + size * 0.5, t0 + size * 0.5).normalized()
 	var angle := 0.0
 	var aabb := AABB(center * (data.radius + hmin), Vector3.ZERO)

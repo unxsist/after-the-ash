@@ -27,6 +27,8 @@ var sky: TimeOfDay
 var atmosphere := AtmosphereEffect.new()
 var environment: Environment
 var soundscape := Soundscape.new()
+var world: WorldSim
+var caster: Caster
 ## Title screen: the camera rides with the sun so the planet turns beneath a fixed, dramatic light.
 var title_mode := false
 var oasis_dir := Vector3.FORWARD
@@ -120,8 +122,15 @@ func _on_generated() -> void:
 		mat.set_shader_parameter("use_textures", true)
 	terrain = Terrain.new()
 	add_child(terrain)
-	terrain.setup(data, mat)
+	var water_mat := ShaderMaterial.new()
+	water_mat.shader = preload("res://shaders/water.gdshader")
+	terrain.setup(data, mat, water_mat)
 	_build_ocean()
+	world = WorldSim.new()
+	world.name = "WorldSim"
+	add_child(world)
+	world.started.connect(_on_world_started.bind(mat, water_mat))
+	world.setup(data)
 	var motes := AshMotes.new()
 	motes.camera = camera
 	motes.data = data
@@ -195,6 +204,135 @@ func _camera_test() -> void:
 	get_tree().quit()
 
 
+func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -> void:
+	terrain_mat.set_shader_parameter("lava_map", world.lava_texture)
+	terrain_mat.set_shader_parameter("surface2_map", world.surface2_texture)
+	terrain_mat.set_shader_parameter("live", true)
+	water_mat.set_shader_parameter("height_map", data.height_texture)
+	water_mat.set_shader_parameter("water_map", world.water_texture)
+	water_mat.set_shader_parameter("velocity_map", world.velocity_texture)
+	water_mat.set_shader_parameter("lava_map", world.lava_texture)
+	water_mat.set_shader_parameter("texel_angle", PI * 0.5 / PlanetData.FACE_SIZE)
+	water_mat.set_shader_parameter("ripple_a", _noise_normal(512, 0.05, 21))
+	water_mat.set_shader_parameter("ripple_b", _noise_normal(512, 0.02, 23))
+	var foam := NoiseTexture2D.new()
+	foam.width = 256
+	foam.height = 256
+	foam.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.04
+	fn.fractal_octaves = 4
+	foam.noise = fn
+	water_mat.set_shader_parameter("foam_noise", foam)
+	caster = Caster.new()
+	caster.data = data
+	caster.world = world
+	caster.camera = camera
+	caster.atmosphere = atmosphere
+	caster.fx_parent = self
+	add_child(caster)
+	caster.enabled = not title_mode
+	if Shot.args.has("sim-test"):
+		_sim_test.call_deferred()
+	elif Shot.args.has("demo"):
+		_demo.call_deferred()
+
+
+## Dev: cast spells near the oasis and fast-forward the simulation (`--demo=rain,spring`,
+## `--demo-steps=N` per frame, default 12). Combine with --view and --shot-frames.
+func _demo() -> void:
+	world.fixed_steps_per_frame = int(Shot.arg("demo-steps", "12"))
+	for id in String(Shot.arg("demo")).split(","):
+		var spot := _demo_spot(StringName(id))
+		caster.try_cast(StringName(id), spot, true)
+
+
+## Dev: cast every spell (or --sim-test=rain,seed) without rendering 3D, run the simulation for
+## --sim-seconds (simulated), and print what happened around each cast.
+func _sim_test() -> void:
+	get_viewport().disable_3d = true
+	if terrain:
+		terrain.process_mode = Node.PROCESS_MODE_DISABLED
+	var ids := String(Shot.arg("sim-test", "rain,spring,seed,uplift,volcano"))
+	var spots := {}
+	for id in ids.split(","):
+		spots[id] = _demo_spot(StringName(id))
+		var d: Vector3 = spots[id].normalized()
+		print("cast %-8s at h=%.1f life=%.2f ash=%.2f" % [id, data.height_at(d), data.surface_at(d).g, data.surface_at(d).r])
+		caster.try_cast(StringName(id), spots[id], true)
+	var sim_seconds := float(Shot.arg("sim-seconds", "60"))
+	var steps := int(sim_seconds / WorldSim.STEP_DT)
+	world.fixed_steps_per_frame = 20
+	var t0 := Time.get_ticks_msec()
+	var frames := steps / 20
+	for i in frames:
+		await get_tree().process_frame
+	var ms := Time.get_ticks_msec() - t0
+	print("sim: %d steps (%.0f simulated s) in %d ms = %.2f ms/step on this GPU" % [frames * 20, frames * 20 * WorldSim.STEP_DT, ms, float(ms) / (frames * 20)])
+	world.fixed_steps_per_frame = 0
+	world._readback_timer = 99.0
+	await data.refreshed
+	var wl: Array = await world.debug_read_water()
+	var n := PlanetData.FACE_SIZE
+	for id in spots:
+		var c: Vector3 = spots[id].normalized()
+		var r_m: float = SpellDefs.SPELLS[StringName(id)].radius_m
+		var stats := {water_max = 0.0, wet = 0, life = 0.0, ash = 0.0, basalt = 0, lava = 0, n = 0, dh = 0.0}
+		var t := c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
+		var b := c.cross(t)
+		for k in 200:
+			var a := k * 2.399963
+			var rr := (r_m * 2.5) * sqrt(float(k) / 200.0) / data.radius
+			var d := (c + (t * cos(a) + b * sin(a)) * rr).normalized()
+			var f := PlanetData.face_st(d)
+			var idx := clampi(int(f.z * n), 0, n - 1) * n + clampi(int(f.y * n), 0, n - 1)
+			var w: float = wl[int(f.x)][idx]
+			var lava: float = wl[6][int(f.x)][idx * 2]
+			stats.water_max = maxf(stats.water_max, w)
+			stats.wet += 1 if w > 0.02 else 0
+			stats.lava += 1 if lava > 0.01 else 0
+			var su := data.surface_at(d)
+			var s2 := data.surface2_at(d)
+			stats.life += su.g
+			stats.ash += su.r
+			stats.basalt += 1 if s2.r > 0.3 else 0
+			stats.n += 1
+		print("%-8s within %.0f m: water max %.2f m, wet %d%%, lava %d%%, basalt %d%%, life %.2f, ash %.2f" % [
+			id, r_m * 2.5, stats.water_max, stats.wet * 100 / stats.n, stats.lava * 100 / stats.n,
+			stats.basalt * 100 / stats.n, stats.life / stats.n, stats.ash / stats.n])
+	print("life fraction of land: %.3f" % data.life_fraction)
+	get_tree().quit()
+
+
+## A sensible place for each demo spell: hillsides above the oasis for water, its edge for seeds,
+## open ash land for volcanoes, the shallows for uplift.
+func _demo_spot(id: StringName) -> Vector3:
+	var best := oasis_dir
+	var best_score := -INF
+	var t := oasis_dir.cross(Vector3.UP).normalized()
+	var b := oasis_dir.cross(t)
+	for i in 400:
+		var a := i * 0.618 * TAU
+		var r := 0.04 + 0.22 * fmod(i * 0.381, 1.0)
+		var d := (oasis_dir + (t * cos(a) + b * sin(a)) * r).normalized()
+		var h := data.height_at(d)
+		var life := data.surface_at(d).g
+		var score := -INF
+		match id:
+			&"rain", &"spring":
+				score = -absf(h - 18.0) - life * 10.0 if h > 6.0 else -INF
+			&"seed":
+				score = -absf(life - 0.25) * 20.0 - absf(r - 0.12) * 20.0 if h > 1.0 else -INF
+			&"volcano":
+				score = -absf(h - 6.0) - life * 30.0 - absf(r - 0.17) * 30.0 if h > 1.0 else -INF
+			&"uplift":
+				score = -absf(h + 3.0) - absf(r - 0.12) * 10.0
+		if score > best_score:
+			best_score = score
+			best = d
+	return best * (data.radius + maxf(data.height_at(best), 0.0))
+
+
 func _start_title() -> void:
 	title_mode = true
 	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
@@ -265,6 +403,8 @@ func begin_descent() -> void:
 	await get_tree().create_timer(6.5).timeout
 	camera.ease_rate = 7.0
 	camera.locked = false
+	if caster:
+		caster.enabled = true
 
 
 func _build_ocean() -> void:
@@ -364,6 +504,20 @@ func _feed_soundscape() -> void:
 		life += data.surface_at(d).g / 8.0
 	soundscape.set_coast(clampf(sea * 1.6, 0.0, 1.0))
 	soundscape.set_life(clampf(life * 0.6, 0.0, 1.0))
+	# Living world (M2): rain overhead, running water and lava near the focus.
+	if soundscape.has_method("set_rain") and caster:
+		var wet := data.surface2_at(f).g
+		var lava := data.surface2_at(f).a
+		for k in 8:
+			var a := k * TAU / 8.0
+			var dn := (f + (t * cos(a) + b * sin(a)) * r * 0.6).normalized()
+			var s2 := data.surface2_at(dn)
+			wet = maxf(wet, s2.g * 0.8)
+			lava = maxf(lava, s2.a * 0.8)
+		var near := 1.0 - smoothstep(0.3, 0.75, camera.zoom_t())
+		soundscape.set_rain(caster.rain_at(f) * (1.0 - camera.zoom_t() * 0.7))
+		soundscape.set_river(wet * near)
+		soundscape.set_lava(lava * near)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b0laa6xh5gi2e"
+path="res://.godot/imported/lava.glsl-db89dd2b2639abaa584c881872a8f061.res"
+
+[deps]
+
+source_file="res://shaders/compute/lava.glsl"
+dest_files=["res://.godot/imported/lava.glsl-db89dd2b2639abaa584c881872a8f061.res"]
+
+[params]
+

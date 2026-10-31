@@ -7,6 +7,10 @@ render_mode cull_back, depth_draw_opaque;
 
 uniform samplerCube height_map : filter_linear, repeat_disable;
 uniform samplerCube surface_map : filter_linear, repeat_disable;
+// Live simulation (Milestone 2): lava (depth, temperature) and surface2 (basalt, wet, heat, lava).
+uniform bool live = false;
+uniform samplerCube lava_map : filter_linear, repeat_disable;
+uniform samplerCube surface2_map : filter_linear, repeat_disable;
 uniform float texel_angle = 0.003068;
 // 0 = normal, 1 = surface data (ash, life, moisture), 2 = layer weights (ash, rock, sand)
 uniform int debug_view = 0;
@@ -45,7 +49,9 @@ vec3 cube_dir(int face, vec2 st) {
 }
 
 float ground_h(vec3 d) {
-	return textureLod(height_map, d, 0.0).r;
+	float h = textureLod(height_map, d, 0.0).r;
+	if (live) h += textureLod(lava_map, d, 0.0).r;
+	return h;
 }
 
 void vertex() {
@@ -176,6 +182,7 @@ void fragment() {
 	float moist = surf.b;
 	float crystal = surf.a;
 
+	vec3 lava_glow = vec3(0.0);
 	vec3 n = ground_normal(d, 1.0);
 	// Materials follow the broader shape of the land, not every 1 m erosion rill.
 	float slope = 1.0 - dot(ground_normal(d, 3.0), up);
@@ -269,6 +276,44 @@ void fragment() {
 	albedo = mix(albedo, albedo * vec3(0.85, 1.05, 0.8), life * 0.3);
 
 	v_cloud = cloud_shadow(p);
+	if (live) {
+		vec4 s2 = texture(surface2_map, d);
+		vec2 lava = texture(lava_map, d).rg;
+		// Fresh basalt: dark volcanic rock where lava set, weathering back as life returns.
+		float basalt = s2.r * (1.0 - lush * 0.8);
+		if (basalt > 0.01) {
+			vec4 ba;
+			vec3 bn;
+			float br;
+			if (use_textures) {
+				layer_sample(8, p, dpdx, dpdy, n, tw_sharp, ba, bn, br);
+			} else {
+				ba = fallback_albedo(8, p);
+				bn = n;
+				br = FALLBACK_ROUGH[8];
+			}
+			albedo = mix(albedo, ba.rgb, basalt);
+			nrm = normalize(mix(nrm, bn, basalt));
+			rough = mix(rough, br, basalt);
+		}
+		// Wet ground darkens and turns glossy.
+		albedo *= 1.0 - 0.38 * s2.g;
+		rough = mix(rough, 0.3, s2.g * 0.7);
+		// Lava: a glowing flow that crusts over and cracks as it cools.
+		float cover = smoothstep(0.003, 0.05, lava.x);
+		float heat = cover > 0.0 ? lava.y : s2.b * 0.6;
+		if (heat > 0.01) {
+			float flow_n = fbm3(p * 0.45 + vec3(TIME * 0.06, 0.0, TIME * 0.04));
+			float cells = fbm3(p * 1.3 + flow_n * 2.0);
+			float crack = 1.0 - smoothstep(0.0, 0.06 + heat * 0.25, abs(cells - 0.5));
+			float crust = smoothstep(0.85, 0.35, heat + (flow_n - 0.5) * 0.3);
+			vec3 hot = mix(vec3(0.9, 0.12, 0.02), vec3(1.0, 0.62, 0.18), smoothstep(0.4, 1.0, heat));
+			float glow = mix(1.0, crack, crust) * smoothstep(0.08, 0.5, heat);
+			albedo = mix(albedo, vec3(0.035, 0.03, 0.03), max(cover, smoothstep(0.0, 0.3, heat)) * 0.9);
+			rough = mix(rough, mix(0.35, 0.8, crust), cover);
+			lava_glow = hot * glow * (2.5 + 9.0 * heat * heat);
+		}
+	}
 	if (debug_view == 1) albedo = surf.rgb;
 	if (debug_view == 2) albedo = vec3(w[0] + w[7], w[1], w[4]);
 	if (debug_view == 3) albedo = textureLod(albedo_array, vec3(UV, 0.0), 6.0).rgb; // raw ash sample
@@ -287,6 +332,7 @@ void fragment() {
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
 	EMISSION += vec3(0.9, 0.95, 1.0) * glints * facing * daylight(p) * 6.0;
 	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
+	EMISSION += lava_glow;
 }
 
 void light() {

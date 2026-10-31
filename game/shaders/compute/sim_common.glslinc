@@ -1,0 +1,28 @@
+// Helpers shared by the live simulation shaders (brush, lava, eco, change).
+
+vec3 sim_face_st(vec3 d, out int face) {
+	vec3 a = abs(d);
+	float sc, tc, ma;
+	if (a.x >= a.y && a.x >= a.z) {
+		ma = a.x;
+		if (d.x > 0.0) { face = 0; sc = -d.z; tc = -d.y; } else { face = 1; sc = d.z; tc = -d.y; }
+	} else if (a.y >= a.z) {
+		ma = a.y;
+		if (d.y > 0.0) { face = 2; sc = d.x; tc = d.z; } else { face = 3; sc = d.x; tc = -d.z; }
+	} else {
+		ma = a.z;
+		if (d.z > 0.0) { face = 4; sc = d.x; tc = -d.y; } else { face = 5; sc = -d.x; tc = -d.y; }
+	}
+	return vec3(0.5 * (sc / ma + 1.0), 0.5 * (tc / ma + 1.0), 0.0);
+}
+
+// Neighbour table written by erosion.glsl (pass 0): texel packed with face in bits 0-2, x 3-13, y 14-24.
+ivec3 nb_texel(uint v) {
+	return ivec3(int((v >> 3) & 2047u), int((v >> 14) & 2047u), int(v & 7u));
+}
+int nb_back(uint v) {
+	return int((v >> 25) & 3u);
+}
+float comp4(vec4 v, int k) {
+	return k == 0 ? v.x : (k == 1 ? v.y : (k == 2 ? v.z : v.w));
+}

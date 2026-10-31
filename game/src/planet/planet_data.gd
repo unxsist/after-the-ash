@@ -34,6 +34,10 @@ var _height_rd: RID
 var _surface_rd: RID
 var _heights: Array[PackedFloat32Array] = []
 var _surface: Array[PackedByteArray] = []
+## Live simulation extras (filled by WorldSim's readback): basalt, wetness, heat, lava cover.
+var _surface2: Array[PackedByteArray] = []
+## Share of the land that is alive (0..1), refreshed with each readback.
+var life_fraction := 0.0
 
 
 func generate() -> void:
@@ -131,6 +135,49 @@ func _bilinear(arr: PackedFloat32Array, s: float, t: float) -> float:
 	var a := lerpf(arr[y0 * n + x0], arr[y0 * n + x1], tx)
 	var b := lerpf(arr[y1 * n + x0], arr[y1 * n + x1], tx)
 	return lerpf(a, b, ty)
+
+
+## Live-simulation sample (r = basalt, g = wetness, b = heat, a = lava cover); zeros before the sim runs.
+func surface2_at(dir: Vector3) -> Color:
+	if _surface2.size() != 6:
+		return Color(0, 0, 0, 0)
+	var f := face_st(dir)
+	var n := FACE_SIZE
+	var i := (clampi(int(f.z * n), 0, n - 1) * n + clampi(int(f.y * n), 0, n - 1)) * 4
+	var s := _surface2[int(f.x)]
+	return Color(s[i] / 255.0, s[i + 1] / 255.0, s[i + 2] / 255.0, s[i + 3] / 255.0)
+
+
+func height_rid() -> RID:
+	return _height_rd
+
+
+func surface_rid() -> RID:
+	return _surface_rd
+
+
+## Replaces the CPU copy with a fresh readback from the live simulation (main thread).
+func apply_readback(heights: Array, surface: Array, surface2: Array) -> void:
+	for f in 6:
+		_heights[f] = heights[f]
+		_surface[f] = surface[f]
+	_surface2.clear()
+	for f in 6:
+		_surface2.append(surface2[f])
+	# Life over land, on a coarse grid.
+	var alive := 0.0
+	var land := 0
+	var n := FACE_SIZE
+	for f in 6:
+		var hs := _heights[f]
+		var su := _surface[f]
+		for y in range(4, n, 16):
+			for x in range(4, n, 16):
+				var i := y * n + x
+				if hs[i] > 0.5:
+					land += 1
+					alive += su[i * 4 + 1] / 255.0
+	life_fraction = alive / maxf(land, 1)
 
 
 # --- GPU side (render thread) -------------------------------------------------------------------

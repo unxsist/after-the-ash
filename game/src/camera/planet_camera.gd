@@ -38,6 +38,7 @@ var _turning := false
 var _ground := 0.0
 var _lift := 0.0
 var _snap_next := true
+var _shake := 0.0
 
 
 func _ready() -> void:
@@ -45,6 +46,11 @@ func _ready() -> void:
 	near = 0.25
 	far = 12000.0
 	snap()
+
+
+## Rumble the view (volcanoes, quakes); decays over about a second.
+func shake(strength: float) -> void:
+	_shake = maxf(_shake, strength)
 
 
 ## Jump to the goal state without easing.
@@ -179,6 +185,10 @@ func _place(delta := 0.0) -> void:
 	var hard := data.radius + maxf(data.height_at(cam_up), 0.0) + 1.0
 	if pos.length() < hard:
 		pos = pos.normalized() * hard
+	if _shake > 0.001:
+		var t := Time.get_ticks_msec() * 0.001
+		pos += (basis.x * sin(t * 37.0) + basis.y * sin(t * 29.0 + 1.3)) * _shake * 0.6
+		_shake = maxf(_shake - delta * _shake * 2.5 - delta * 0.05, 0.0)
 	var look_up := up if absf(view_dir.dot(up)) < 0.995 else forward
 	var b := Basis.looking_at(target - pos, look_up)
 	if absf(frame_yaw) > 0.01:

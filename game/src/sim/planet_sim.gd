@@ -69,14 +69,23 @@ func setup(rd: RenderingDevice, height_cube: RID, face_size: int, planet_radius:
 func run(iterations: int) -> void:
 	var cl := _rd.compute_list_begin()
 	for i in iterations:
-		var a := _step % 2
-		for pass_id in [Pass.RAIN, Pass.FLUX, Pass.WATER, Pass.ERODE]:
-			_dispatch(cl, pass_id, a)
-		_dispatch(cl, Pass.ADVECT, 1 - a)
-		if thermal and i % 4 == 0:
-			_dispatch(cl, Pass.THERMAL, a)
-		_step += 1
+		step_into(cl)
 	_rd.compute_list_end()
+
+
+## Dispatches one water and erosion step into an open compute list (used by the live WorldSim).
+func step_into(cl: int) -> void:
+	var a := _step % 2
+	for pass_id in [Pass.RAIN, Pass.FLUX, Pass.WATER, Pass.ERODE]:
+		_dispatch(cl, pass_id, a)
+	_dispatch(cl, Pass.ADVECT, 1 - a)
+	if thermal and _step % 4 == 0:
+		_dispatch(cl, Pass.THERMAL, a)
+	_step += 1
+
+
+func neighbors() -> RID:
+	return _neighbors
 
 
 ## Accumulated discharge per texel (how much water ran through it), for painting riverbeds.
