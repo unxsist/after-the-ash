@@ -6,6 +6,9 @@ extends Node
 ##   set_night(t)     0 = day, 1 = deep night
 ##   set_coast(t)     0 = far from the sea, 1 = on the shore
 ##   set_life(t)      0 = dead ash, 1 = lush; ash_theme blends into bloom_theme as it rises
+##   set_rain(t)      0 = dry, 1 = pouring around the camera (also adds a little wind)
+##   set_river(t)     0 = no flowing water nearby, 1 = standing by a stream
+##   set_lava(t)      0 = no lava nearby, 1 = beside a lava flow
 ## Everything is silent when the Shot autoload is active (screenshots) or `--mute` is a user arg.
 ## Needs buses Music and Ambience (game/default_bus_layout.tres); missing ones are created at runtime.
 
@@ -26,6 +29,9 @@ var _layers := {
 	"surf": {"path": "ambience/surf.ogg", "bus": BUS_AMBIENCE},
 	"night": {"path": "ambience/night.ogg", "bus": BUS_AMBIENCE},
 	"oasis": {"path": "ambience/oasis.ogg", "bus": BUS_AMBIENCE},
+	"rain": {"path": "ambience/rain.ogg", "bus": BUS_AMBIENCE},
+	"river": {"path": "ambience/river.ogg", "bus": BUS_AMBIENCE},
+	"lava": {"path": "ambience/lava.ogg", "bus": BUS_AMBIENCE},
 	"ash_theme": {"path": "music/ash_theme.ogg", "bus": BUS_MUSIC},
 	"bloom_theme": {"path": "music/bloom_theme.ogg", "bus": BUS_MUSIC},
 }
@@ -33,6 +39,9 @@ var _altitude := 0.0
 var _night := 0.0
 var _coast := 0.0
 var _life := 0.0
+var _rain := 0.0
+var _river := 0.0
+var _lava := 0.0
 var _muted := false
 
 
@@ -91,6 +100,21 @@ func set_life(t: float) -> void:
 	_update_targets()
 
 
+func set_rain(t: float) -> void:
+	_rain = clampf(t, 0.0, 1.0)
+	_update_targets()
+
+
+func set_river(t: float) -> void:
+	_river = clampf(t, 0.0, 1.0)
+	_update_targets()
+
+
+func set_lava(t: float) -> void:
+	_lava = clampf(t, 0.0, 1.0)
+	_update_targets()
+
+
 func is_muted() -> bool:
 	return _muted
 
@@ -106,12 +130,17 @@ func _update_targets() -> void:
 	var space := smoothstep(0.3, 0.95, _altitude)
 	var day := 1.0 - _night
 	# The ash wind thins out where there is life and under the night insects.
-	_set_target("wind_ash", near_ground * (1.0 - 0.75 * _life) * (1.0 - 0.4 * _night))
+	# Rain brings a little wind of its own, even over lush ground.
+	_set_target("wind_ash", near_ground * ((1.0 - 0.75 * _life) * (1.0 - 0.4 * _night) + 0.25 * _rain))
 	_set_target("wind_orbit", space)
 	# The sea stays faintly audible from a bit higher than the other ground layers.
 	_set_target("surf", _coast * (1.0 - smoothstep(0.2, 0.8, _altitude)) * 0.9)
 	_set_target("night", _night * near_ground)
-	_set_target("oasis", _life * (0.35 + 0.65 * day) * near_ground)
+	_set_target("oasis", _life * (0.35 + 0.65 * day) * near_ground * (1.0 - 0.6 * _rain))  # birds shelter
+	# Rain is heard from a little higher up (it falls from the clouds); water and lava only near the ground.
+	_set_target("rain", _rain * (1.0 - smoothstep(0.15, 0.75, _altitude)) * 0.9)
+	_set_target("river", _river * near_ground)
+	_set_target("lava", _lava * near_ground)
 	# Music: equal-power blend from ash to bloom as life rises, a touch quieter close to the ground.
 	var bloom := smoothstep(0.15, 0.85, _life)
 	var music := lerpf(0.8, 1.0, _altitude)
