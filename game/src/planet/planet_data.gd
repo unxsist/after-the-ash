@@ -6,6 +6,12 @@ extends RefCounted
 ## A CPU copy (refreshed with `read_back()`) serves gameplay queries: ground height, placement, the camera.
 
 signal generated
+## Emitted after the live simulation's state was read back into the CPU copy. `regions` lists the
+## Vector3i(face, rx, ry) tiles (REGIONS x REGIONS per face) whose surface or height changed noticeably.
+signal refreshed(regions: Array)
+
+## Gameplay tiles per cube face side (scatter regions, change tracking).
+const REGIONS := 4
 
 const FACE_SIZE := 512
 
@@ -61,6 +67,12 @@ func surface_point(dir: Vector3, clamp_to_sea := false) -> Vector3:
 	if clamp_to_sea:
 		h = maxf(h, 0.0)
 	return dir.normalized() * (radius + h)
+
+
+## The REGIONS x REGIONS tile (Vector3i(face, rx, ry)) that contains a direction.
+static func region_of(dir: Vector3) -> Vector3i:
+	var f := face_st(dir)
+	return Vector3i(int(f.x), clampi(int(f.y * REGIONS), 0, REGIONS - 1), clampi(int(f.z * REGIONS), 0, REGIONS - 1))
 
 
 ## Unit direction for texel center (x, y) of a cube face, matching the GPU convention.

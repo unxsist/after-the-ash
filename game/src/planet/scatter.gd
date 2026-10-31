@@ -9,7 +9,7 @@ extends Node3D
 const CATALOG := "res://assets/models/catalog.json"
 ## Regions: the sphere is split along cube faces into REGIONS x REGIONS tiles per face, so distant
 ## tiles can be culled and faded with visibility ranges.
-const REGIONS := 4
+const REGIONS := PlanetData.REGIONS
 ## Catalog entries left out of the world (the stacked-slab cliff read as a pile of books).
 const SKIP: Array[String] = ["rock_cliff"]
 
