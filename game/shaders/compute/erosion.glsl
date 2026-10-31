@@ -1,0 +1,225 @@
+#[compute]
+#version 450
+// Hydraulic erosion on the cube-sphere ("virtual pipes", after Mei, Decaudin & Hu 2007).
+// One shader, several passes selected by `p.pass`:
+//   0 neighbors  build the neighbour table (once): each texel's 4 neighbours, across cube faces too
+//   1 rain       add water (and drain it into the sea)
+//   2 flux       outflow through 4 virtual pipes from water-surface height differences
+//   3 water      update water depth from in/outflow, derive velocity and slope
+//   4 erode      dissolve or deposit sediment depending on transport capacity, evaporate
+//   5 advect     carry sediment along the velocity field (semi-Lagrangian, via the cube sampler)
+//   6 thermal    let over-steep slopes slump (keeps peaks from turning into needles)
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, r32f) uniform restrict imageCube height_img;
+layout(set = 0, binding = 1, r32f) uniform restrict imageCube water_img;
+layout(set = 0, binding = 2, r32f) uniform restrict imageCube sediment_img;
+layout(set = 0, binding = 3) uniform samplerCube sediment_prev;
+layout(set = 0, binding = 4, rgba32f) uniform restrict imageCube flux_img;
+layout(set = 0, binding = 5, rgba32f) uniform restrict imageCube vel_img;   // xyz velocity (m/s), w = sin(slope)
+layout(set = 0, binding = 6, rgba32ui) uniform restrict uimageCube nb_img;
+layout(set = 0, binding = 7, r32f) uniform restrict imageCube flow_img;     // accumulated discharge
+
+layout(push_constant, std430) uniform Params {
+	float pass_id;
+	float size;
+	float dt;
+	float rain;
+	float capacity;    // Kc
+	float dissolve;    // Ks
+	float deposit;     // Kd
+	float evaporate;   // Ke
+	float cell;        // texel size in meters
+	float radius;
+	float talus;       // max stable height difference per cell for thermal erosion
+	float rain_seed;
+} p;
+
+#include "common.glslinc"
+
+const float G = 9.81;
+
+vec3 face_st(vec3 d, out int face) {
+	vec3 a = abs(d);
+	float sc, tc, ma;
+	if (a.x >= a.y && a.x >= a.z) {
+		ma = a.x;
+		if (d.x > 0.0) { face = 0; sc = -d.z; tc = -d.y; } else { face = 1; sc = d.z; tc = -d.y; }
+	} else if (a.y >= a.z) {
+		ma = a.y;
+		if (d.y > 0.0) { face = 2; sc = d.x; tc = d.z; } else { face = 3; sc = d.x; tc = -d.z; }
+	} else {
+		ma = a.z;
+		if (d.z > 0.0) { face = 4; sc = d.x; tc = -d.y; } else { face = 5; sc = -d.x; tc = -d.y; }
+	}
+	return vec3(0.5 * (sc / ma + 1.0), 0.5 * (tc / ma + 1.0), 0.0);
+}
+
+ivec3 texel_of(vec3 d) {
+	int face;
+	vec3 st = face_st(d, face);
+	int n = int(p.size);
+	return ivec3(clamp(ivec2(st.xy * p.size), ivec2(0), ivec2(n - 1)), face);
+}
+
+const ivec2 OFFS[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+
+ivec3 raw_neighbor(ivec3 id, int k) {
+	vec2 st = (vec2(id.xy) + 0.5 + vec2(OFFS[k])) / p.size;
+	return texel_of(cube_dir(id.z, st));
+}
+
+uint pack_nb(ivec3 t, int j) {
+	return uint(t.z) | (uint(t.x) << 3) | (uint(t.y) << 14) | (uint(j) << 25);
+}
+ivec3 nb_texel(uint v) {
+	return ivec3(int((v >> 3) & 2047u), int((v >> 14) & 2047u), int(v & 7u));
+}
+int nb_back(uint v) {
+	return int((v >> 25) & 3u);
+}
+
+vec3 dir_of(ivec3 id) {
+	return normalize(cube_dir(id.z, (vec2(id.xy) + 0.5) / p.size));
+}
+
+float comp(vec4 v, int k) {
+	return k == 0 ? v.x : (k == 1 ? v.y : (k == 2 ? v.z : v.w));
+}
+
+void main() {
+	ivec3 id = ivec3(gl_GlobalInvocationID);
+	int n = int(p.size);
+	if (id.x >= n || id.y >= n) return;
+	int pass_id = int(p.pass_id + 0.5);
+
+	if (pass_id == 0) {
+		uvec4 packed;
+		for (int k = 0; k < 4; k++) {
+			ivec3 nb = raw_neighbor(id, k);
+			// Which of the neighbour's pipes points back at us?
+			int back = 0;
+			float best = 1e9;
+			vec3 me = dir_of(id);
+			for (int j = 0; j < 4; j++) {
+				ivec3 bb = raw_neighbor(nb, j);
+				float dd = (bb == id) ? -1.0 : distance(dir_of(bb), me);
+				if (dd < best) { best = dd; back = j; }
+			}
+			packed[k] = pack_nb(nb, back);
+		}
+		imageStore(nb_img, id, packed);
+		return;
+	}
+
+	float h = imageLoad(height_img, id).r;
+	float w = imageLoad(water_img, id).r;
+
+	if (pass_id == 1) {
+		// Uneven rain: storm cells move with the seed so valleys don't all fill alike.
+		vec3 d = dir_of(id);
+		float cells = smoothstep(-0.2, 0.6, snoise(d * 3.0 + vec3(p.rain_seed * 1.7, p.rain_seed * 0.3, p.rain_seed)));
+		w += p.rain * p.dt * (0.3 + 1.4 * cells);
+		if (h < 0.0) w = 0.0; // the sea swallows the runoff
+		imageStore(water_img, id, vec4(w));
+		return;
+	}
+
+	uvec4 nbs = imageLoad(nb_img, id);
+
+	if (pass_id == 2) {
+		vec4 f = imageLoad(flux_img, id);
+		float surf = h + w;
+		vec4 nf;
+		for (int k = 0; k < 4; k++) {
+			ivec3 nb = nb_texel(nbs[k]);
+			float dh = surf - (imageLoad(height_img, nb).r + imageLoad(water_img, nb).r);
+			nf[k] = max(0.0, comp(f, k) * 0.995 + p.dt * G * dh / p.cell);
+		}
+		float total = nf.x + nf.y + nf.z + nf.w;
+		float k = total > 0.0 ? min(1.0, w * p.cell * p.cell / (total * p.dt)) : 0.0;
+		imageStore(flux_img, id, nf * k);
+		return;
+	}
+
+	if (pass_id == 3) {
+		vec4 out_f = imageLoad(flux_img, id);
+		vec4 in_f;
+		for (int k = 0; k < 4; k++) {
+			uint v = nbs[k];
+			in_f[k] = comp(imageLoad(flux_img, nb_texel(v)), nb_back(v));
+		}
+		float dv = p.dt * ((in_f.x + in_f.y + in_f.z + in_f.w) - (out_f.x + out_f.y + out_f.z + out_f.w));
+		float w2 = max(w + dv / (p.cell * p.cell), 0.0);
+		float avg = max(0.5 * (w + w2), 1e-3);
+		float flow_s = 0.5 * ((out_f.x - in_f.x) + (in_f.y - out_f.y));
+		float flow_t = 0.5 * ((out_f.z - in_f.z) + (in_f.w - out_f.w));
+		vec3 d = dir_of(id);
+		vec2 st = (vec2(id.xy) + 0.5) / p.size;
+		float e = 0.5 / p.size;
+		vec3 ts = normalize(cube_dir(id.z, st + vec2(e, 0.0)) - cube_dir(id.z, st - vec2(e, 0.0)));
+		vec3 tt = normalize(cube_dir(id.z, st + vec2(0.0, e)) - cube_dir(id.z, st - vec2(0.0, e)));
+		vec3 vel = (ts * flow_s + tt * flow_t) / (p.cell * avg);
+		vel -= d * dot(vel, d);
+		// Slope from the neighbours' ground heights.
+		float hx = imageLoad(height_img, nb_texel(nbs[0])).r - imageLoad(height_img, nb_texel(nbs[1])).r;
+		float hy = imageLoad(height_img, nb_texel(nbs[2])).r - imageLoad(height_img, nb_texel(nbs[3])).r;
+		float grad = length(vec2(hx, hy)) / (2.0 * p.cell);
+		float sin_slope = grad / sqrt(1.0 + grad * grad);
+		imageStore(water_img, id, vec4(w2));
+		imageStore(vel_img, id, vec4(vel, sin_slope));
+		return;
+	}
+
+	if (pass_id == 4) {
+		vec4 v = imageLoad(vel_img, id);
+		float s = imageLoad(sediment_img, id).r;
+		float speed = length(v.xyz);
+		float cap = p.capacity * max(v.w, 0.03) * speed * clamp(w, 0.0, 1.0);
+		if (cap > s) {
+			float amt = min(p.dissolve * (cap - s) * p.dt, 0.05);
+			h -= amt;
+			s += amt;
+		} else {
+			float amt = p.deposit * (s - cap) * p.dt;
+			h += amt;
+			s -= amt;
+		}
+		if (h < 0.0 && w <= 0.0) {
+			// Sediment reaching the sea settles out.
+			h += s;
+			s = 0.0;
+		}
+		w *= 1.0 - p.evaporate * p.dt;
+		float flow = imageLoad(flow_img, id).r;
+		flow += speed * w * p.dt;
+		imageStore(height_img, id, vec4(h));
+		imageStore(sediment_img, id, vec4(s));
+		imageStore(water_img, id, vec4(w));
+		imageStore(flow_img, id, vec4(flow));
+		return;
+	}
+
+	if (pass_id == 5) {
+		vec3 d = dir_of(id);
+		vec3 vel = imageLoad(vel_img, id).xyz;
+		vec3 back = normalize(d - vel * p.dt / p.radius);
+		imageStore(sediment_img, id, vec4(textureLod(sediment_prev, back, 0.0).r));
+		return;
+	}
+
+	if (pass_id == 6) {
+		// Each texel gives away a share of its excess over steeper-than-talus neighbours and takes
+		// back from steeper higher neighbours. Symmetric, so material is conserved (roughly).
+		float delta = 0.0;
+		for (int k = 0; k < 4; k++) {
+			float hn = imageLoad(height_img, nb_texel(nbs[k])).r;
+			float diff = h - hn;
+			if (diff > p.talus) delta -= (diff - p.talus) * 0.12;
+			else if (-diff > p.talus) delta += (-diff - p.talus) * 0.12;
+		}
+		imageStore(height_img, id, vec4(h + delta));
+		return;
+	}
+}

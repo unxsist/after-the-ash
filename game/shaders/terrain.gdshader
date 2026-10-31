@@ -174,7 +174,9 @@ void fragment() {
 	w[6] = flat_ground * lush * smoothstep(0.6, 0.95, moist) * 0.4 * (1.0 - ash_w);
 	w[3] = flat_ground * edge * (1.0 - ash_w * 0.5) + flat_ground * (1.0 - ash_w) * (1.0 - lush) * (1.0 - edge) * 0.6;
 	w[4] = beach * (1.0 - under) * (1.0 - lush * 0.7) + under * (1.0 - smoothstep(-6.0, -1.0, h)) * 0.6;
-	w[5] = beach * lush * 0.7 + under * smoothstep(-6.0, -1.0, h);
+	// Riverbeds: the wettest low ground (old watercourses carved by the erosion pass).
+	float bed = smoothstep(0.78, 0.97, moist) * flat_ground * (1.0 - under);
+	w[5] = beach * lush * 0.7 + under * smoothstep(-6.0, -1.0, h) + bed * 1.2;
 
 	// Normalize and sharpen with per-layer height (classic height blending).
 	vec3 tw = pow(abs(n), vec3(6.0));

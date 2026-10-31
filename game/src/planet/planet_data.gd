@@ -15,6 +15,8 @@ var land_bias := 0.04
 var mountain_height := 46.0
 var ocean_depth := 24.0
 var hill_height := 11.0
+## Simulated erosion steps at generation (0 = raw noise terrain).
+var erosion_iterations := 250
 
 ## Wrap the RD textures; assign to shader uniforms of type samplerCube.
 var height_texture := TextureCubemapRD.new()
@@ -125,11 +127,22 @@ func _generate_rt() -> void:
 	var rd := RenderingServer.get_rendering_device()
 	_height_rd = _make_cube(rd, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	_surface_rd = _make_cube(rd, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM)
+	if _load_cache(rd):
+		_finish.call_deferred()
+		return
 
 	var groups := FACE_SIZE / 8
 	var height_shader := _load_shader(rd, "res://shaders/compute/planet_height.glsl")
 	var params := PackedFloat32Array([FACE_SIZE, seed, land_bias, mountain_height, ocean_depth, hill_height, 0, 0])
 	_dispatch(rd, height_shader, [_image_uniform(0, _height_rd)], params.to_byte_array(), Vector3i(groups, groups, 6))
+
+	var sim := PlanetSim.new()
+	sim.setup(rd, _height_rd, FACE_SIZE, radius)
+	var t0 := Time.get_ticks_msec()
+	sim.run(erosion_iterations)
+	if erosion_iterations > 0:
+		rd.texture_get_data(_height_rd, 0)  # wait for the GPU, for the timing below
+		print("erosion: %d steps in %d ms" % [erosion_iterations, Time.get_ticks_msec() - t0])
 
 	_heights.clear()
 	for face in 6:
@@ -146,16 +159,69 @@ func _generate_rt() -> void:
 	sb.binding = 2
 	sb.add_id(oasis_buffer)
 	params = PackedFloat32Array([FACE_SIZE, seed, oases.size(), 0])
-	_dispatch(rd, surface_shader, [_image_uniform(0, _height_rd), _image_uniform(1, _surface_rd), sb],
-		params.to_byte_array(), Vector3i(groups, groups, 6))
+	_dispatch(rd, surface_shader, [_image_uniform(0, _height_rd), _image_uniform(1, _surface_rd), sb,
+		_image_uniform(3, sim.flow)], params.to_byte_array(), Vector3i(groups, groups, 6))
 
 	_surface.clear()
 	for face in 6:
 		_surface.append(rd.texture_get_data(_surface_rd, face))
+	sim.free_all()
 	rd.free_rid(oasis_buffer)
 	rd.free_rid(height_shader)
 	rd.free_rid(surface_shader)
+	_save_cache()
 	_finish.call_deferred()
+
+
+# --- Cache: generation (with erosion) is slow on software GPUs, so keep the result per parameters ---
+
+const CACHE_DIR := "user://world_cache/"
+const GEN_FILES: Array[String] = ["res://shaders/compute/planet_height.glsl", "res://shaders/compute/planet_surface.glsl",
+	"res://shaders/compute/erosion.glsl", "res://shaders/compute/common.glslinc",
+	"res://src/sim/planet_sim.gd", "res://src/planet/planet_data.gd"]
+
+
+func _cache_path() -> String:
+	var key: Array = [FACE_SIZE, radius, seed, land_bias, mountain_height, ocean_depth, hill_height, erosion_iterations]
+	for f in GEN_FILES:
+		key.append(FileAccess.get_modified_time(f))
+	return CACHE_DIR + "world_%x.bin" % hash(key)
+
+
+func _save_cache() -> void:
+	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
+	var f := FileAccess.open_compressed(_cache_path(), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return
+	f.store_var(oases)
+	for face in 6:
+		f.store_var(_heights[face])
+		f.store_var(_surface[face])
+
+
+func _load_cache(rd: RenderingDevice) -> bool:
+	if OS.get_cmdline_user_args().has("--regen"):
+		return false
+	var path := _cache_path()
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return false
+	var o: Variant = f.get_var()
+	oases.clear()
+	for v in o:
+		oases.append(v)
+	_heights.clear()
+	_surface.clear()
+	for face in 6:
+		var hgt: PackedFloat32Array = f.get_var()
+		var srf: PackedByteArray = f.get_var()
+		_heights.append(hgt)
+		_surface.append(srf)
+		rd.texture_update(_height_rd, face, hgt.to_byte_array())
+		rd.texture_update(_surface_rd, face, srf)
+	return true
 
 
 func _finish() -> void:

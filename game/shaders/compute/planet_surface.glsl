@@ -7,6 +7,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 0, binding = 0, r32f) uniform restrict readonly imageCube height_img;
 layout(set = 0, binding = 1, rgba8) uniform restrict writeonly imageCube surface_img;
+layout(set = 0, binding = 3, r32f) uniform restrict readonly imageCube flow_img; // erosion discharge
 layout(set = 0, binding = 2, std430) restrict readonly buffer Oases {
 	vec4 oasis[]; // xyz = center direction, w = radius in radians
 };
@@ -46,14 +47,20 @@ void main() {
 		wet = max(wet, 1.0 - smoothstep(r * 0.3, r * 1.7, ang));
 	}
 	// Life clings to gentle, low, damp ground.
-	life *= 1.0 - smoothstep(0.55, 1.2, slope);
+	life *= 1.0 - smoothstep(0.9, 1.9, slope);
 	life *= 1.0 - smoothstep(28.0, 45.0, h);
 	life *= smoothstep(0.2, 1.2, h);
 
-	float moisture = clamp(exp(-max(h, 0.0) / 12.0) * 0.45 + wet * 0.65 + fbm(d * 4.0 + o, 3) * 0.15, 0.0, 1.0);
+	// Where the erosion water ran: dry riverbeds and damp valley floors.
+	float flow = imageLoad(flow_img, id).r;
+	float channel = smoothstep(0.4, 4.0, flow);
+	float moisture = clamp(exp(-max(h, 0.0) / 12.0) * 0.35 + wet * 0.65 + channel * 0.6 + fbm(d * 4.0 + o, 3) * 0.12, 0.0, 1.0);
+	// Life follows water out of the oases.
+	life = max(life, channel * wet * 0.8 * (1.0 - smoothstep(0.9, 1.9, slope)));
 	if (h < 0.0) moisture = 1.0;
 
 	float ash = 1.0 - life;
+	ash *= 1.0 - channel * 0.35; // old watercourses show through the ash
 	ash *= 1.0 - 0.55 * smoothstep(0.7, 1.6, slope); // steep rock sheds its ash
 	if (h < 0.0) ash *= 0.55;
 
