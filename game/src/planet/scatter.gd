@@ -180,6 +180,38 @@ class Tile:
 	var flushing := false
 
 
+## Areas kept free of vegetation (villages, sacred sites): one byte per texel per face, 1 = keep clear.
+var _exclusion: Array[PackedByteArray] = []
+
+
+## Keeps a disc of ground clear of vegetation (and clears what grows there now).
+func add_exclusion(dir: Vector3, radius_m: float) -> void:
+	var n := PlanetData.FACE_SIZE
+	if _exclusion.is_empty():
+		for f in 6:
+			var b := PackedByteArray()
+			b.resize(n * n)
+			_exclusion.append(b)
+	var center := dir.normalized()
+	var ang := radius_m / data.radius
+	var regions := {}
+	# Walk texels around the centre on every face the disc can touch.
+	var steps := int(ceil(ang / (PI * 0.5 / n))) + 2
+	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b2 := center.cross(t)
+	for j in range(-steps, steps + 1):
+		for i in range(-steps, steps + 1):
+			var d := (center + (t * i + b2 * j) * (PI * 0.5 / n)).normalized()
+			if d.angle_to(center) > ang:
+				continue
+			var f := PlanetData.face_st(d)
+			var x := clampi(int(f.y * n), 0, n - 1)
+			var y := clampi(int(f.z * n), 0, n - 1)
+			_exclusion[int(f.x)][y * n + x] = 1
+			regions[PlanetData.region_of(d)] = true
+	refresh_regions(regions.keys(), true)
+
+
 func setup(planet_data: PlanetData) -> void:
 	data = planet_data
 	ensure_time_global()
@@ -719,6 +751,8 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 	var hot := false
 	var sustain := k.sustain > 0.0 and not _instant
 	var has_s2 := not s2.is_empty()
+	var has_excl := not _exclusion.is_empty()
+	var excl: PackedByteArray = _exclusion[tile.face] if has_excl else PackedByteArray()
 	# Read-only locals (packed arrays are shared until written, so these are not copies).
 	var texel := slot.texel
 	var gates := slot.gate
@@ -735,6 +769,8 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 		if has_s2:
 			chance *= f_basalt[s2[b]]
 		if hgt[ti] < LAND:
+			chance = 0.0
+		if has_excl and excl[ti] != 0:
 			chance = 0.0
 		var g := gates[c]
 		var i := slot.inst[c]
