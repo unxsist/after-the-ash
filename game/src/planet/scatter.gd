@@ -260,6 +260,10 @@ func instance_count() -> int:
 	return n
 
 
+func _ready() -> void:
+	ensure_time_global()
+
+
 func _process(delta: float) -> void:
 	if clock_running:
 		time += delta

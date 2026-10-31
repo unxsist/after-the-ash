@@ -7,7 +7,7 @@ extends Node
 ## Run from game/ (the Shot autoload must be active: frames are captured from its viewport):
 ##   godot --rendering-driver vulkan res://scenes/dev/growth_test.tscn -- \
 ##       --shot=the working notes --shot-size=960x540 \
-##       [--ages=0,4,10,20,45] [--wither=2,5,10] [--frames=8] [--patch=22] [--alt=38] [--heading=DEG]
+##       [--ages=0,3,8,18,30,50] [--wither=2,5,9] [--frames=8] [--patch=22] [--alt=16] [--tilt=DEG] [--heading=DEG]
 ## Saves <shot>_grow_<age>.jpg and <shot>_wither_<age>.jpg (age = seconds after the change).
 ##   --bench   measure refresh timings instead (prints them and quits)
 
@@ -37,28 +37,39 @@ func _on_generated() -> void:
 		get_tree().quit()
 		return
 	var cam: PlanetCamera = main.camera
-	cam.look_from(spot, float(Shot.arg("alt", "38")), deg_to_rad(float(Shot.arg("heading", "25"))), 0.0)
+	cam.look_from(spot, float(Shot.arg("alt", "16")), deg_to_rad(float(Shot.arg("heading", "25"))),
+		float(Shot.arg("tilt", "0")))
 	cam.snap()
 	main.sky.set_local_hour(spot, float(Shot.arg("hour", "9.5")))
 	await _run(spot)
 	get_tree().quit()
 
 
-## A point just outside the living core of the first oasis: low, gentle, ashen land.
+## A point just outside the living core of the first oasis: low, flat, ashen land.
 func _pick_spot() -> Vector3:
 	var o := data.oases[0]
 	var c := Vector3(o.x, o.y, o.z)
 	var t := c.cross(Vector3.UP).normalized()
 	var b := c.cross(t)
-	for ring in [1.0, 1.15, 1.3, 0.9]:
+	var best := c
+	var best_score := INF
+	for ring in [1.0, 1.15, 1.3]:
 		for i in 24:
 			var a := i * TAU / 24.0
 			var d := c.rotated((t * cos(a) + b * sin(a)).normalized(), o.w * ring)
 			var h := data.height_at(d)
-			if h > 1.5 and h < 14.0 and data.surface_at(d).g < 0.15:
-				print("growth_test: spot at ring %.2f, angle %d deg, height %.1f m" % [ring, i * 15, h])
-				return d
-	return c
+			if h < 1.5 or h > 14.0 or data.surface_at(d).g > 0.15:
+				continue
+			# Flat ground around it reads best from a low camera.
+			var rough := 0.0
+			for k in 8:
+				var off := (t * cos(k * TAU / 8.0) + b * sin(k * TAU / 8.0)) * 18.0 / data.radius
+				rough += absf(data.height_at((d + off).normalized()) - h)
+			if rough < best_score:
+				best_score = rough
+				best = d
+	print("growth_test: spot at height %.1f m, roughness %.1f" % [data.height_at(best), best_score])
+	return best
 
 
 ## Fakes what Seed and rain would do: life rises and the ash washes off in a rough disc (a few
@@ -96,15 +107,15 @@ func _run(spot: Vector3) -> void:
 	var us := Time.get_ticks_usec()
 	scatter.refresh_regions(regions, true)
 	print("growth_test: refresh of %d regions: %.2f ms, %s" % [regions.size(), (Time.get_ticks_usec() - us) / 1000.0, scatter.stats])
-	for age in _floats(String(Shot.arg("ages", "0,4,10,20,45"))):
+	for age in _floats(String(Shot.arg("ages", "0,3,8,18,30,50"))):
 		_advance_to(t0 + age)
 		await _capture("%s_grow_%02d.jpg" % [base, int(age)])
-	if Shot.arg("wither", "2,5,10") == "":
+	if Shot.arg("wither", "2,5,9") == "":
 		return
 	var t1 := scatter.time
 	scatter.refresh_regions(blight_patch(spot, radius * 1.4), true)
 	data.debug_upload_surface()
-	for age in _floats(String(Shot.arg("wither", "2,5,10"))):
+	for age in _floats(String(Shot.arg("wither", "2,5,9"))):
 		_advance_to(t1 + age)
 		await _capture("%s_wither_%02d.jpg" % [base, int(age)])
 
