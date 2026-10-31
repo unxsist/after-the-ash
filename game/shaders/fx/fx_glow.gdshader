@@ -16,6 +16,9 @@ uniform int orient = 0;
 // so it stands on its base.
 uniform vec2 size_scale = vec2(1.0, 1.0);
 uniform float lift = 0.0;
+// > 0: a fixed size in metres growing from 55% to 100% over the particle's life, instead of the
+// particle's scale (sub-emitted splashes inherit their raindrop's tiny scale).
+uniform float base_size = 0.0;
 // 0 = use the texture's brightness tinted by COLOR, 1 = the texture's own colour times COLOR.
 uniform float tex_color = 0.0;
 uniform float energy = 1.0;
@@ -25,8 +28,10 @@ uniform float lit_sky = 1.0;
 uniform float min_pixels = 1.5;
 uniform float soft_distance = 0.5;
 uniform float intensity = 1.0;
-// Distance fade (m): sprites vanish beyond this, so far rain doesn't turn into noise.
+// Distance fades (m): sprites vanish beyond far_fade, so far rain doesn't turn into noise, and
+// closer than near_fade, so a drop doesn't streak across the lens.
 uniform float far_fade = 400.0;
+uniform float near_fade = 0.0;
 
 varying vec3 v_world;
 varying vec2 v_cell;
@@ -35,6 +40,9 @@ varying float v_dim;
 void vertex() {
 	vec3 c = MODEL_MATRIX[3].xyz;
 	float s = length(MODEL_MATRIX[0].xyz);
+	if (base_size > 0.0) {
+		s = base_size * mix(0.55, 1.0, INSTANCE_CUSTOM.y) * (0.75 + 0.5 * fx_rand(INSTANCE_CUSTOM.z, frames));
+	}
 	vec3 r, u, f;
 	fx_orient(orient, c, MODEL_MATRIX[1].xyz, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, r, u, f);
 	float dist = length(CAMERA_POSITION_WORLD - c);
@@ -42,7 +50,7 @@ void vertex() {
 	vec2 sz = s * size_scale;
 	vec2 grown = max(sz, vec2(px));
 	v_dim = (sz.x * sz.y) / (grown.x * grown.y);
-	v_dim *= 1.0 - smoothstep(far_fade * 0.7, far_fade, dist);
+	v_dim *= (1.0 - smoothstep(far_fade * 0.7, far_fade, dist)) * smoothstep(near_fade * 0.4, near_fade, dist);
 	vec3 base = c + u * grown.y * lift;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(r * grown.x, 0.0), vec4(u * grown.y, 0.0), vec4(f, 0.0), vec4(base, 1.0));
 	v_world = c;

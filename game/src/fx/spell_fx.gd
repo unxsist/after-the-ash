@@ -56,37 +56,40 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 	pm.scale_max = 0.11
 	pm.color = Color(0.8, 0.86, 0.95, 0.7)
 	pm.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
-	pm.sub_emitter_mode = ParticleProcessMaterial.SUB_EMITTER_AT_COLLISION
-	pm.sub_emitter_amount_at_collision = 1
 	var count := int(clampf(radius * radius * 4.0, 800.0, 6000.0))
 	var streaks := _particles(fx, "Streaks", count, top / fall + 1.5, pm, _mat(GLOW, {
 		tex = _tex("rain_streaks.png"), frames = Vector2(4, 1), orient = 1, size_scale = Vector2(1.0, 24.0),
 		emissive = 0.0, lit_sun = 0.6, lit_sky = 1.4, energy = 2.2, min_pixels = 1.2, soft_distance = 0.2,
+		near_fade = 5.0,
 	}), box)
-	streaks.position = Vector3(0.0, top, 0.0)
+	_lift(streaks, top)
 	streaks.collision_base_size = 0.05
 	fx.add_emitter(streaks)
 
-	# Splashes where drops land: a crown or spray standing up, and a ripple ring on the ground.
-	var sp := _pm(Vector3.UP, 0.0, 0.0, 0.0)
+	# Splashes: shot down onto the ground heightfield so they land on the real terrain within a
+	# frame or two (hidden until then), then a crown or spray stands up with a ripple around it.
+	var sp := _pm(Vector3.DOWN, 0.0, 350.0, 400.0)
+	_disc(sp, radius * 0.95, 0.0)
 	sp.angle_max = 0.0
-	sp.scale_min = 0.4
-	sp.scale_max = 0.8
-	sp.scale_curve = _curve([[0.0, 0.55], [1.0, 1.0]])
-	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0.85)], [0.5, Color(1, 1, 1, 0.45)], [1.0, Color(1, 1, 1, 0.0)]])
-	var splashes := _particles(fx, "Splashes", count / 2, 0.45, sp, _mat(GLOW, {
+	sp.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	sp.collision_bounce = 0.0
+	sp.collision_friction = 1.0
+	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 0)], [0.25, Color(1, 1, 1, 0.9)], [0.6, Color(1, 1, 1, 0.45)], [1.0, Color(1, 1, 1, 0)]])
+	var splashes := _particles(fx, "Splashes", count / 3, 0.55, sp, _mat(GLOW, {
 		tex = _tex("splash.png"), frames = Vector2(2, 2), cell_range = Vector2(0, 2), orient = 3, lift = 0.42,
-		emissive = 0.0, lit_sun = 0.9, lit_sky = 1.4, energy = 1.8, min_pixels = 1.0, soft_distance = 0.05,
+		base_size = 0.45, emissive = 0.0, lit_sun = 0.9, lit_sky = 1.4, energy = 1.4, min_pixels = 1.0,
+		soft_distance = 0.05,
 	}), box)
 	var ripple := QuadMesh.new()
 	ripple.material = _mat(GLOW, {
-		tex = _tex("ripple.png"), frames = Vector2(1, 1), orient = 2, size_scale = Vector2(1.8, 1.8),
-		emissive = 0.0, lit_sun = 0.5, lit_sky = 1.0, energy = 0.45, min_pixels = 0.0, soft_distance = 0.0,
+		tex = _tex("ripple.png"), frames = Vector2(1, 1), orient = 2, base_size = 0.9,
+		emissive = 0.0, lit_sun = 0.5, lit_sky = 1.0, energy = 0.3, min_pixels = 0.0, soft_distance = 0.0,
 	})
 	splashes.draw_passes = 2
 	splashes.draw_pass_2 = ripple
-	fx.add_emitter(splashes, 1.0, false)
-	streaks.sub_emitter = streaks.get_path_to(splashes)
+	splashes.collision_base_size = 0.02
+	_lift(splashes, 20.0)
+	fx.add_emitter(splashes)
 
 	# Veils: tall soft curtains of falling rain that read from afar, standing on the ground.
 	var vp := _pm(Vector3.UP, 0.0, 0.0, 0.0)
@@ -102,7 +105,7 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 		soft_distance = 6.0,
 	})
 	var veils := _particles(fx, "Veils", 16, 8.0, vp, veil_mat, box, true)
-	veils.position = Vector3(0.0, -3.0, 0.0)
+	_lift(veils, -3.0)
 	fx.add_emitter(veils)
 	fx.add_fading(veil_mat)
 
@@ -119,7 +122,7 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 		puff_tex = _tex("smoke.png"), albedo = Color(0.42, 0.45, 0.5), albedo_base = Color(0.42, 0.45, 0.5),
 		opacity = 0.75, erode = 0.5, forward_scatter = 0.1, ambient = 1.0, sun_strength = 0.8, soft_distance = 8.0,
 	}), box, true)
-	scud.position = Vector3(0.0, top - 1.0, 0.0)
+	_lift(scud, top - 1.0)
 	fx.add_emitter(scud)
 
 	# Low haze over the wet ground.
@@ -136,7 +139,7 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 		opacity = 0.18, erode = 0.3, forward_scatter = 0.5, sun_wrap = 0.8, ambient = 1.2, soft_distance = 2.0,
 		density_gamma = 0.7, bump = 1.0,
 	}), box, true)
-	mist.position = Vector3(0.0, 3.0, 0.0)
+	_lift(mist, 3.0)
 	fx.add_emitter(mist)
 	return fx
 
@@ -149,7 +152,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 	var fx := _effect(parent, "Volcano", pos, up, duration, 1.0, 6.0)
 	var drift := _wind(up)
 	var box := AABB(Vector3(-90.0, -20.0, -90.0), Vector3(180.0, 200.0, 180.0))
-	_ground(fx, 45.0, 60.0, 30.0)
+	_ground(fx, 45.0, 60.0, 30.0, 1.0)
 
 	# The column.
 	var cp := _pm(Vector3.UP, 13.0, 9.0, 13.0)
@@ -170,7 +173,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 		sun_strength = 1.9, forward_scatter = 0.3, density_gamma = 0.85, ambient = 0.7, soft_distance = 4.0,
 	})
 	var column := _particles(fx, "Column", 230, 16.0, cp, column_mat, box, true)
-	column.position = Vector3(0.0, 2.0, 0.0)
+	_lift(column, 2.0)
 	fx.add_emitter(column)
 
 	# Dark ash rolling out low around the vent and down the flanks.
@@ -198,7 +201,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 		soft_distance = 1.5,
 	})
 	var billows := _particles(fx, "Billows", 44, 8.0, bp, base_mat, box, true)
-	billows.position = Vector3(0.0, 3.5, 0.0)
+	_lift(billows, 3.5)
 	billows.collision_base_size = 3.0
 	fx.add_emitter(billows)
 
@@ -215,7 +218,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 		tex = _tex("lava_glow.png"), orient = 3, lift = 0.4, tex_color = 1.0, energy = 2.5, soft_distance = 1.0,
 	})
 	var fountain := _particles(fx, "Fountain", 24, 0.8, gp, fountain_mat, box)
-	fountain.position = Vector3(0.0, 0.5, 0.0)
+	_lift(fountain, 0.5)
 	fx.add_emitter(fountain)
 
 	# Spatter: molten blobs thrown up, landing and cooling dark.
@@ -235,7 +238,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 		char_amount = 0.9, soft_distance = 0.2,
 	}), box)
 	# Thrown from just above the vent: anything born touching the ground would stick there.
-	spatter.position = Vector3(0.0, 2.5, 0.0)
+	_lift(spatter, 2.5)
 	spatter.collision_base_size = 0.25
 	fx.add_emitter(spatter)
 
@@ -253,7 +256,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 		tex = _tex("sparks.png"), cell_range = Vector2(0, 2), orient = 1, size_scale = Vector2(1.0, 4.0),
 		tex_color = 1.0, energy = 4.0, min_pixels = 1.5,
 	}), box)
-	trails.position = Vector3(0.0, 2.5, 0.0)
+	_lift(trails, 2.5)
 	fx.add_emitter(trails)
 
 	# Embers rising into the column.
@@ -273,7 +276,7 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 	var embers := _particles(fx, "Embers", 160, 7.0, ep, _mat(GLOW, {
 		tex = _tex("sparks.png"), cell_range = Vector2(2, 2), tex_color = 1.0, energy = 4.0, min_pixels = 1.5,
 	}), box)
-	embers.position = Vector3(0.0, 3.0, 0.0)
+	_lift(embers, 3.0)
 	fx.add_emitter(embers)
 
 	var light := OmniLight3D.new()
@@ -336,7 +339,7 @@ static func steam(parent: Node, pos: Vector3, up: Vector3, amount: float) -> FxE
 		erode = 0.5, density_gamma = 0.8, forward_scatter = 0.8, sun_wrap = 0.6, ambient = 1.25, opacity = 0.9,
 		soft_distance = 1.0,
 	}), box, true)
-	billows.position = Vector3(0.0, 2.0, 0.0)
+	_lift(billows, 2.0)
 	fx.add_emitter(billows)
 
 	# Thin wisps curling up through them.
@@ -356,7 +359,7 @@ static func steam(parent: Node, pos: Vector3, up: Vector3, amount: float) -> FxE
 		density_gamma = 0.7, forward_scatter = 1.0, sun_wrap = 0.8, ambient = 1.3, opacity = 0.9, soft_distance = 1.0,
 		bump = 1.5,
 	}), box, true)
-	wisps.position = Vector3(0.0, 2.0, 0.0)
+	_lift(wisps, 2.0)
 	fx.add_emitter(wisps)
 	return fx
 
@@ -376,15 +379,15 @@ static func sprout(parent: Node, pos: Vector3, up: Vector3, radius := 6.0) -> Fx
 	mp.turbulence_noise_scale = 3.0
 	mp.turbulence_influence_min = 0.05
 	mp.turbulence_influence_max = 0.15
-	mp.scale_min = 0.3
-	mp.scale_max = 0.7
+	mp.scale_min = 0.4
+	mp.scale_max = 0.9
 	mp.scale_curve = _curve([[0.0, 0.0], [0.15, 1.0], [1.0, 0.5]])
-	mp.color_initial_ramp = _ramp([[0.0, Color(0.55, 0.95, 0.35)], [0.55, Color(0.75, 0.95, 0.4)], [1.0, Color(1.0, 0.82, 0.38)]])
-	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1.3, 1.3, 1.3, 1)], [0.7, Color(1, 1, 1, 0.8)], [1.0, Color(1, 1, 1, 0)]])
+	mp.color_initial_ramp = _ramp([[0.0, Color(0.38, 0.95, 0.22)], [0.6, Color(0.62, 0.95, 0.25)], [1.0, Color(1.0, 0.72, 0.2)]])
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 1)], [0.7, Color(1, 1, 1, 0.8)], [1.0, Color(1, 1, 1, 0)]])
 	var motes := _particles(fx, "Motes", int(50 + radius * 12.0), 3.5, mp, _mat(GLOW, {
-		tex = _tex("sparkle.png"), energy = 6.0, min_pixels = 2.0, soft_distance = 0.3,
+		tex = _tex("sparkle.png"), energy = 5.0, min_pixels = 2.0, soft_distance = 0.3,
 	}), box)
-	motes.position = Vector3(0.0, 0.5, 0.0)
+	_lift(motes, 0.5)
 	fx.add_emitter(motes)
 
 	var lp := _pm(Vector3.UP, 35.0, 1.0, 2.5)
@@ -400,13 +403,13 @@ static func sprout(parent: Node, pos: Vector3, up: Vector3, radius := 6.0) -> Fx
 	var leaves := _particles(fx, "Leaves", int(8 + radius * 2.0), 4.0, lp, _mat(SPRITE, {
 		tex = _tex("leaves.png"), lit_sun = 1.2, lit_sky = 1.0,
 	}), box)
-	leaves.position = Vector3(0.0, 0.6, 0.0)
+	_lift(leaves, 0.6)
 	fx.add_emitter(leaves)
 
 	var glow := _decal(fx, "soft_glow.png", radius * 2.6, Color(0.55, 0.9, 0.35))
 	fx.on_tick(func(t: float, _env: float, _dt: float) -> void:
-		var k := smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(1.2, 3.5, t))
-		glow.emission_energy = 3.5 * k
+		var k := smoothstep(0.0, 0.4, t) * (1.0 - smoothstep(0.8, 3.0, t))
+		glow.emission_energy = 0.9 * k
 		glow.modulate.a = k
 	)
 	return fx
@@ -427,21 +430,21 @@ static func cast(parent: Node, pos: Vector3, up: Vector3, color: Color, radius :
 	fp.scale_curve = _curve([[0.0, 0.25], [0.15, 0.9], [1.0, 1.0]])
 	fp.color_ramp = _ramp([[0.0, bright], [0.2, color], [1.0, Color(color.r, color.g, color.b, 0.0)]])
 	var flash := _burst(fx, "Flash", 1, 0.7, fp, _mat(GLOW, {tex = _tex("soft_glow.png"), frames = Vector2(1, 1), energy = 2.5}), box)
-	flash.position = Vector3(0.0, 1.5, 0.0)
+	_lift(flash, 1.5)
 	var cp := fp.duplicate() as ParticleProcessMaterial
 	cp.scale_min = 2.2
 	cp.scale_max = 2.2
 	cp.color_ramp = _ramp([[0.0, Color(1, 1, 1)], [0.3, bright], [1.0, Color(color.r, color.g, color.b, 0.0)]])
 	var core := _burst(fx, "Core", 1, 0.45, cp, _mat(GLOW, {tex = _tex("soft_glow.png"), frames = Vector2(1, 1), energy = 4.0}), box)
-	core.position = Vector3(0.0, 1.2, 0.0)
+	_lift(core, 1.2)
 	var pp := fp.duplicate() as ParticleProcessMaterial
-	pp.scale_min = 2.6
-	pp.scale_max = 2.6
+	pp.scale_min = 3.4
+	pp.scale_max = 3.4
 	pp.scale_curve = _curve([[0.0, 0.6], [1.0, 1.0]])
 	pp.color_ramp = _ramp([[0.0, Color(color.r, color.g, color.b, 0.0)], [0.12, color], [1.0, Color(color.r, color.g, color.b, 0.0)]])
 	_burst(fx, "Pillar", 1, 1.1, pp, _mat(GLOW, {
-		tex = _tex("soft_glow.png"), frames = Vector2(1, 1), orient = 3, size_scale = Vector2(1.0, 9.0), lift = 0.42,
-		energy = 1.6, soft_distance = 1.0,
+		tex = _tex("soft_glow.png"), frames = Vector2(1, 1), orient = 3, size_scale = Vector2(1.0, 6.0), lift = 0.42,
+		energy = 1.4, soft_distance = 1.0,
 	}), box)
 
 	# Motes rising from the ring.
@@ -492,7 +495,7 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	var fx := _effect(parent, "Uplift", pos, up, duration, 1.0, 2.5)
 	var drift := _wind(up)
 	var box := AABB(Vector3(-radius - 25.0, -20.0, -radius - 25.0), Vector3(radius * 2.0 + 50.0, 60.0, radius * 2.0 + 50.0))
-	_ground(fx, radius + 12.0, 30.0, 30.0, true)
+	_ground(fx, radius + 12.0, 30.0, 30.0, -1.0)
 	var dusty := Color(0.66, 0.6, 0.53)
 
 	var dp := _pm(Vector3.UP, 50.0, 0.8, 2.5)
@@ -504,17 +507,21 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	dp.gravity = -up * 0.05 + drift * 0.3
 	dp.angular_velocity_min = -8.0
 	dp.angular_velocity_max = 8.0
-	dp.scale_min = 6.0
-	dp.scale_max = 11.0
-	dp.scale_curve = _curve([[0.0, 0.35], [1.0, 1.0]])
+	dp.scale_min = 13.0
+	dp.scale_max = 22.0
+	dp.scale_curve = _curve([[0.0, 0.45], [1.0, 1.0]])
 	dp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 1)], [0.6, Color(1, 1, 1, 0.7)], [1.0, Color(1, 1, 1, 0)]])
 	var dust_mat := _mat(PUFF, {
-		puff_tex = _tex("dust.png"), albedo = dusty, albedo_base = dusty * 0.8, base_height = 6.0, origin = pos,
-		axis = up, erode = 0.6, density_gamma = 0.55, forward_scatter = 0.25, sun_wrap = 0.5, opacity = 1.0,
-		soft_distance = 1.2, bump = 2.0,
+		puff_tex = _tex("smoke.png"), albedo = dusty, albedo_base = dusty * 0.75, base_height = 8.0, origin = pos,
+		axis = up, erode = 0.6, density_gamma = 0.9, forward_scatter = 0.25, sun_wrap = 0.5, opacity = 0.9,
+		soft_distance = 1.5, bump = 3.0,
 	})
-	var rim := _particles(fx, "RimDust", int(clampf(radius * 2.0, 30.0, 100.0)), 6.0, dp, dust_mat, box, true)
-	rim.position = Vector3(0.0, 2.5, 0.0)
+	var fine_mat := dust_mat.duplicate() as ShaderMaterial
+	fine_mat.set_shader_parameter("puff_tex", _tex("dust.png"))
+	fine_mat.set_shader_parameter("density_gamma", 0.55)
+	fine_mat.set_shader_parameter("opacity", 1.0)
+	var rim := _particles(fx, "RimDust", int(clampf(radius * 3.0, 30.0, 120.0)), 7.0, dp, dust_mat, box, true)
+	_lift(rim, 2.5)
 	fx.add_emitter(rim)
 
 	var ip := dp.duplicate() as ParticleProcessMaterial
@@ -523,8 +530,8 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	ip.radial_velocity_max = 0.5
 	ip.scale_min = 3.0
 	ip.scale_max = 6.0
-	var inner := _particles(fx, "Dust", int(clampf(radius * 0.5, 8.0, 24.0)), 5.0, ip, dust_mat, box, true)
-	inner.position = Vector3(0.0, 2.0, 0.0)
+	var inner := _particles(fx, "Dust", int(clampf(radius * 0.8, 8.0, 36.0)), 5.0, ip, fine_mat, box, true)
+	_lift(inner, 2.0)
 	fx.add_emitter(inner)
 
 	var pp := _pm(Vector3.UP, 60.0, 2.0, 5.0)
@@ -544,7 +551,7 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	var pebbles := _particles(fx, "Pebbles", int(clampf(radius * 2.5, 40.0, 120.0)), 3.5, pp, _mat(SPRITE, {
 		tex = _tex("pebbles.png"), frames = Vector2(3, 3), lit_sun = 1.3, lit_sky = 1.0, min_pixels = 1.0,
 	}), box)
-	pebbles.position = Vector3(0.0, 3.0, 0.0)
+	_lift(pebbles, 3.0)
 	pebbles.collision_base_size = 0.2
 	fx.add_emitter(pebbles)
 
@@ -562,21 +569,21 @@ static func spring(parent: Node, pos: Vector3, up: Vector3) -> FxEffect:
 	var drift := _wind(up)
 	var box := AABB(Vector3(-20.0, -3.0, -20.0), Vector3(40.0, 25.0, 40.0))
 
-	var mp := _pm(Vector3.UP, 20.0, 0.4, 1.0)
+	var mp := _pm(Vector3.UP, 20.0, 0.2, 0.5)
 	_disc(mp, 2.5, 0.5)
-	mp.gravity = up * 0.08 + drift * 0.15
+	mp.gravity = drift * 0.15
 	mp.angular_velocity_min = -8.0
 	mp.angular_velocity_max = 8.0
 	mp.scale_min = 4.0
 	mp.scale_max = 7.0
 	mp.scale_curve = _curve([[0.0, 0.4], [1.0, 1.0]])
-	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 1)], [0.6, Color(1, 1, 1, 0.7)], [1.0, Color(1, 1, 1, 0)]])
-	var mist := _particles(fx, "Mist", 20, 7.0, mp, _mat(PUFF, {
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 1)], [0.5, Color(1, 1, 1, 0.6)], [1.0, Color(1, 1, 1, 0)]])
+	var mist := _particles(fx, "Mist", 18, 5.5, mp, _mat(PUFF, {
 		puff_tex = _tex("smoke.png"), albedo = Color(0.94, 0.97, 1.0), albedo_base = Color(0.94, 0.97, 1.0),
 		opacity = 0.45, erode = 0.6, density_gamma = 0.9, forward_scatter = 0.9, sun_wrap = 0.7, ambient = 1.25,
 		soft_distance = 0.8, bump = 1.5,
 	}), box, true)
-	mist.position = Vector3(0.0, 1.2, 0.0)
+	_lift(mist, 1.2)
 	fx.add_emitter(mist)
 
 	var gp := _pm(Vector3.UP, 30.0, 0.1, 0.4)
@@ -591,7 +598,7 @@ static func spring(parent: Node, pos: Vector3, up: Vector3) -> FxEffect:
 		tex = _tex("sparkle.png"), cell_range = Vector2(0, 2), emissive = 0.25, lit_sun = 3.0, lit_sky = 2.0,
 		energy = 2.0, min_pixels = 1.5, soft_distance = 0.05,
 	}), box)
-	glints.position = Vector3(0.0, 0.15, 0.0)
+	_lift(glints, 0.15)
 	fx.add_emitter(glints)
 
 	var rp := _pm(Vector3.UP, 0.0, 0.0, 0.0)
@@ -604,7 +611,7 @@ static func spring(parent: Node, pos: Vector3, up: Vector3) -> FxEffect:
 		tex = _tex("ripple.png"), frames = Vector2(1, 1), orient = 2, size_scale = Vector2(2.0, 2.0),
 		emissive = 0.1, lit_sun = 0.8, lit_sky = 1.2, energy = 0.7, min_pixels = 0.0, soft_distance = 0.0,
 	}), box)
-	ripples.position = Vector3(0.0, 0.06, 0.0)
+	_lift(ripples, 0.06)
 	fx.add_emitter(ripples)
 	return fx
 
@@ -730,6 +737,15 @@ static func _particles(fx: FxEffect, node_name: String, amount: int, lifetime: f
 	return p
 
 
+## Raises an emitter `y` metres along the effect's up, keeping its visibility box (given in the
+## effect's space) where it was.
+static func _lift(p: GPUParticles3D, y: float) -> void:
+	p.position = Vector3(0.0, y, 0.0)
+	var box := p.visibility_aabb
+	box.position.y -= y
+	p.visibility_aabb = box
+
+
 ## A one-shot burst that fires as soon as it's added.
 static func _burst(fx: FxEffect, node_name: String, amount: int, lifetime: float,
 		pm: ParticleProcessMaterial, mat: ShaderMaterial, box: AABB) -> GPUParticles3D:
@@ -756,9 +772,10 @@ static func _decal(fx: FxEffect, file: String, size: float, color: Color) -> Dec
 	return d
 
 
-## A heightfield of the ground under the effect, so falling particles land on the terrain. `always`
-## re-renders it every frame (for ground that moves, like uplift).
-static func _ground(fx: FxEffect, radius: float, above: float, below: float, always := false) -> void:
+## A heightfield of the ground under the effect, so falling particles land on the terrain.
+## `refresh`: 0 renders it once, a number of seconds re-renders it that often (for ground that
+## changes under the effect, like a growing cone), and a negative value every frame (uplift).
+static func _ground(fx: FxEffect, radius: float, above: float, below: float, refresh := 0.0) -> void:
 	if not ground_collision:
 		return
 	var hf := GPUParticlesCollisionHeightField3D.new()
@@ -766,6 +783,16 @@ static func _ground(fx: FxEffect, radius: float, above: float, below: float, alw
 	hf.size = Vector3(radius * 2.0, above + below, radius * 2.0)
 	hf.position = Vector3(0.0, (above - below) * 0.5, 0.0)
 	hf.resolution = GPUParticlesCollisionHeightField3D.RESOLUTION_256
-	hf.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_ALWAYS if always \
+	hf.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_ALWAYS if refresh < 0.0 \
 			else GPUParticlesCollisionHeightField3D.UPDATE_MODE_WHEN_MOVED
 	fx.add_child(hf)
+	if refresh > 0.0:
+		var s := {left = refresh}
+		fx.on_tick(func(_t: float, _env: float, dt: float) -> void:
+			s.left -= dt
+			var due: bool = s.left <= 0.0
+			hf.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_ALWAYS if due \
+					else GPUParticlesCollisionHeightField3D.UPDATE_MODE_WHEN_MOVED
+			if due:
+				s.left = refresh
+		)

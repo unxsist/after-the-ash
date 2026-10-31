@@ -21,7 +21,7 @@ const SETUPS := {
 	"steam": {"at": Vector2(0, 0), "cam": Vector3(0, 6, 26), "look": Vector3(0, 6, 0), "age": 2.5},
 	"sprout": {"at": Vector2(0, 0), "cam": Vector3(0, 3.5, 14), "look": Vector3(0, 1.5, 0), "age": 1.3},
 	"cast": {"at": Vector2(0, 0), "cam": Vector3(0, 14, 34), "look": Vector3(0, 2, 0), "age": 0.4},
-	"uplift": {"at": Vector2(0, 0), "cam": Vector3(0, 26, 95), "look": Vector3(0, 2, 0), "age": 4.0},
+	"uplift": {"at": Vector2(0, 0), "cam": Vector3(0, 24, 78), "look": Vector3(0, 4, 0), "age": 5.0},
 	"spring": {"at": Vector2(0, 0), "cam": Vector3(0, 4, 13), "look": Vector3(0, 1.0, 0), "age": 6.0},
 	"all": {"cam": Vector3(0, 70, 190), "look": Vector3(0, 20, 0), "age": 6.0},
 }
@@ -69,7 +69,7 @@ func _ready() -> void:
 	var age := float(Shot.arg("age", str(setup.age)))
 	if Shot.args.has("live"):
 		# Real time instead of fast-forwarding (slow on the dev VM, but exercises the normal path).
-		while effects.any(func(f: FxEffect) -> bool: return is_instance_valid(f) and f.age < age):
+		while effects.any(func(f: Variant) -> bool: return is_instance_valid(f) and f.age < age):
 			await get_tree().process_frame
 		age = 0.0
 	else:
@@ -81,7 +81,7 @@ func _ready() -> void:
 	if age > 0.0:
 		for fx in effects:
 			fx.fast_forward(age)
-		while effects.any(func(f: FxEffect) -> bool: return is_instance_valid(f) and f.fast_forwarding()):
+		while effects.any(func(f: Variant) -> bool: return is_instance_valid(f) and f.fast_forwarding()):
 			await get_tree().process_frame
 	for fx in effects:
 		if is_instance_valid(fx):
