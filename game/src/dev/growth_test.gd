@@ -154,12 +154,13 @@ func _bench(spot: Vector3) -> void:
 	add_child(again)
 	var cpu0 := _cpu_ns()
 	again.setup(data)
-	print("bench: setup %.0f ms cpu" % ((_cpu_ns() - cpu0) / 1e6))
+	print("bench: setup %.0f ms cpu %s" % [(_cpu_ns() - cpu0) / 1e6, again.stats])
 	again.queue_free()
 	# Placement cost on its own: the candidates of one grass-covered tile placed again.
 	_time_place()
 	# 1. Nothing changed: the cell signatures match, nothing is evaluated.
 	_time("refresh 10 unchanged regions", func(): scatter.refresh_regions(around, true))
+	_time("refresh 10 unchanged regions again", func(): scatter.refresh_regions(around, true))
 	# 2. A seed-sized patch (22 m) at the oasis edge.
 	var r1 := bloom_patch(spot, 22.0, 0.92)
 	_time("refresh after a 22 m bloom patch (%d regions)" % r1.size(), func(): scatter.refresh_regions(r1, true))

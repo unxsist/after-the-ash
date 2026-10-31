@@ -7,8 +7,9 @@ extends Node3D
 ## assets/models/catalog.json: each entry's scene holds a MeshInstance3D with final materials.
 ##
 ## Stable placement: a tile is CELLS x CELLS cells (8 x 8 texels, about 10 m). Every (tile, kind, cell)
-## has a fixed list of candidate spots, and candidate j draws all of its randoms up front from its own
-## stream (seeded from tile, kind, cell and j), so whether one spot grows never moves another. A spot
+## has a fixed list of candidate spots. Candidate j's randoms all come from its own stream: one hash of
+## (tile, kind, cell, j) gives its position and gate, and seeds the draws for its yaw, scale and
+## variation, so whether one spot grows never moves another. A spot
 ## grows while the ecology rules (see "Ecology") beat its fixed gate, so unchanged ground keeps the
 ## same instances. Candidates are generated lazily, for cells where the kind could grow at all.
 ##
@@ -63,7 +64,7 @@ var data: PlanetData
 ## Multiplies every kind's density_hint (instances per square meter in catalog.json). Set before setup.
 var density_scale := 1.0
 ## Time spent per frame on queued refresh work (ms).
-var budget_ms := 3.0
+var budget_ms := 2.0
 ## The world clock for growth and withering (seconds). It starts at 1 (birth time 0 means "always
 ## grown"), runs with the scene tree (stops while paused, follows Engine.time_scale) and is published
 ## every frame as the `world_time` global shader uniform. Shader TIME isn't used because it can't be set
@@ -82,6 +83,7 @@ var _version := 0  # bumped by every refresh: tiles last looked at before it re-
 var _instant := false  # setup: everything appears fully grown, no sustain or wither
 var _rng := RandomNumberGenerator.new()
 var _placed_h := 0.0
+static var _time_global_added := false
 
 
 ## Static description of one catalog kind, including its ecology tables.
@@ -212,8 +214,9 @@ func setup(planet_data: PlanetData) -> void:
 ## Registers the `world_time` global shader uniform when project.godot doesn't declare it (it must exist
 ## before any vegetation material compiles).
 static func ensure_time_global() -> void:
-	if not ProjectSettings.has_setting("shader_globals/" + TIME_GLOBAL):
+	if not _time_global_added and not ProjectSettings.has_setting("shader_globals/" + TIME_GLOBAL):
 		RenderingServer.global_shader_parameter_add(TIME_GLOBAL, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0)
+		_time_global_added = true
 
 
 ## Re-evaluates these tiles (Vector3i(face, rx, ry)) against PlanetData's current CPU copy. The work is
@@ -645,9 +648,7 @@ func _end_pass(tile: Tile, deadline: int) -> bool:
 		for i in (slot as Slot).chunks.size():
 			var ch: Chunk = slot.chunks[i]
 			if ch and ch.dirty:
-				var us := Time.get_ticks_usec()
 				_flush(tile, slot, i)
-				stats.flush_us = stats.get("flush_us", 0) + Time.get_ticks_usec() - us
 				if deadline > 0 and Time.get_ticks_usec() > deadline:
 					return false
 	tile.flushing = false
@@ -660,6 +661,8 @@ func _end_pass(tile: Tile, deadline: int) -> bool:
 	return true
 
 
+## The candidate's stream: bits 0-9 and 10-19 place it in its cell (s, t), bits 20-31 are its gate,
+## and the whole hash seeds the draws in _place.
 func _cand_seed(slot: Slot, cell: int, j: int) -> int:
 	return hash(slot.base + cell * 65536 + j)
 
@@ -667,35 +670,38 @@ func _cand_seed(slot: Slot, cell: int, j: int) -> int:
 func _generate_cell(tile: Tile, slot: Slot, cell: int) -> void:
 	var n := PlanetData.FACE_SIZE
 	var k := slot.kind
-	_rng.seed = _cand_seed(slot, cell, 65535)
 	var expect := k.density * density_scale * tile.cell_area
 	var count := int(expect)
-	if _rng.randf() < expect - count:
+	if (_cand_seed(slot, cell, 65535) & 65535) / 65536.0 < expect - count:
 		count += 1
-	var first := slot.texel.size()
-	slot.cell_start[cell] = first
+	slot.cell_start[cell] = slot.texel.size()
 	slot.cell_count[cell] = count
-	var cx := cell % CELLS
-	var cy := cell / CELLS
-	var total := first + count
-	slot.texel.resize(total)
-	slot.gate.resize(total)
-	slot.inst.resize(total)
-	slot.geo.resize(total)
-	if k.sustain > 0.0:
-		slot.pend.resize(total)
+	var s0 := tile.s0 + (cell % CELLS) * tile.cell_st
+	var t0 := tile.t0 + (cell / CELLS) * tile.cell_st
+	var cs := tile.cell_st / 1024.0
+	var texel := PackedInt32Array()
+	var gate := PackedFloat32Array()
+	texel.resize(count)
+	gate.resize(count)
 	for j in count:
-		# Candidate stream: s, t, gate, then (see _place) yaw, scale, seed, roll.
-		_rng.seed = _cand_seed(slot, cell, j)
-		var s := tile.s0 + (cx + _rng.randf()) * tile.cell_st
-		var t := tile.t0 + (cy + _rng.randf()) * tile.cell_st
-		var c := first + j
-		slot.texel[c] = clampi(int(t * n), 0, n - 1) * n + clampi(int(s * n), 0, n - 1)
-		slot.gate[c] = _rng.randf()
-		slot.inst[c] = -1
-		slot.geo[c] = 0
-		if k.sustain > 0.0:
-			slot.pend[c] = 0.0
+		var hsh := _cand_seed(slot, cell, j)
+		var s := s0 + (hsh & 1023) * cs
+		var t := t0 + ((hsh >> 10) & 1023) * cs
+		texel[j] = mini(int(t * n), n - 1) * n + mini(int(s * n), n - 1)
+		gate[j] = (hsh >> 20) / 4096.0
+	slot.texel.append_array(texel)
+	slot.gate.append_array(gate)
+	var none := PackedInt32Array()
+	none.resize(count)
+	none.fill(-1)
+	slot.inst.append_array(none)
+	var zero := PackedByteArray()
+	zero.resize(count)
+	slot.geo.append_array(zero)
+	if k.sustain > 0.0:
+		var pend := PackedFloat32Array()
+		pend.resize(count)
+		slot.pend.append_array(pend)
 	stats.generated = stats.get("generated", 0) + count
 
 
@@ -709,17 +715,24 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 	var hot := false
 	var sustain := k.sustain > 0.0 and not _instant
 	var has_s2 := not s2.is_empty()
+	# Read-only locals (packed arrays are shared until written, so these are not copies).
+	var texel := slot.texel
+	var gates := slot.gate
+	var f_ash := k.f_ash
+	var f_life := k.f_life
+	var f_crystal := k.f_crystal
+	var f_basalt := k.f_basalt
 	for c in range(c0, c0 + slot.cell_count[cell]):
-		var ti := slot.texel[c]
+		var ti := texel[c]
 		var b := ti * 4
 		var ash := surf[b]
 		var life := surf[b + 1]
-		var chance := k.f_ash[ash] * k.f_life[life] * k.f_crystal[surf[b + 3]]
+		var chance := f_ash[ash] * f_life[life] * f_crystal[surf[b + 3]]
 		if has_s2:
-			chance *= k.f_basalt[s2[b]]
+			chance *= f_basalt[s2[b]]
 		if hgt[ti] < LAND:
 			chance = 0.0
-		var g := slot.gate[c]
+		var g := gates[c]
 		var i := slot.inst[c]
 		if i >= 0 and ch.buf[i * 16 + 15] > 0.0:
 			# Withering: drop it once it is gone (the spot may then be born again below).
@@ -770,9 +783,7 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 
 func _birth(tile: Tile, slot: Slot, ch: Chunk, cell: int, c: int, ash: int, life: int,
 		hgt: PackedFloat32Array) -> bool:
-	var us := Time.get_ticks_usec()
 	var row := _place(tile, slot, cell, c - slot.cell_start[cell], hgt)
-	stats.place_us = stats.get("place_us", 0) + Time.get_ticks_usec() - us
 	if row.is_empty():
 		return false
 	var k := slot.kind
@@ -828,10 +839,10 @@ func _refit(ch: Chunk, i: int) -> void:
 ## doesn't suit the kind (sea, too steep, or a rock that belongs elsewhere). Sets _placed_h.
 func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array) -> PackedFloat32Array:
 	var k := slot.kind
-	_rng.seed = _cand_seed(slot, cell, j)
-	var s := tile.s0 + (cell % CELLS + _rng.randf()) * tile.cell_st
-	var t := tile.t0 + (cell / CELLS + _rng.randf()) * tile.cell_st
-	_rng.randf()  # gate
+	var hsh := _cand_seed(slot, cell, j)
+	var s := tile.s0 + ((cell % CELLS) + (hsh & 1023) / 1024.0) * tile.cell_st
+	var t := tile.t0 + ((cell / CELLS) + ((hsh >> 10) & 1023) / 1024.0) * tile.cell_st
+	_rng.seed = hsh
 	var yaw := _rng.randf() * TAU
 	var sc := lerpf(k.scale_min, k.scale_max, _rng.randf())
 	var vseed := _rng.randf()
@@ -911,3 +922,4 @@ func _flush(tile: Tile, slot: Slot, index: int) -> void:
 	if count > 0:
 		mm.buffer = ch.buf
 	ch.mmi.visible = count > 0
+
