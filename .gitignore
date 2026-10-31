@@ -1,0 +1,13 @@
+# Godot
+game/.godot/
+game/**/*.translation
+*.tmp
+# Builds
+build/
+# Art scratch (regenerable / large)
+art/work/
+art/inbox/**/_raw/
+# OS
+.DS_Store
+__pycache__/
+*.blend1

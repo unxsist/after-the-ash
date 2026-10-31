@@ -1,0 +1,84 @@
+extends Node
+## Offscreen screenshots (autoload `Shot`). The dev VM's window is tiled to an arbitrary size by
+## Hyprland, so screenshots render into a fixed-size SubViewport that shares the main 3D world.
+## User args go after `--`:
+##   --shot=PATH          save a PNG of the 3D view, then quit (relative paths: repo root)
+##   --shot-size=WxH      default 1920x1080
+##   --shot-frames=N      frames to render before saving (default 24)
+## Scenes that need time to set up call `Shot.hold()` and `Shot.release()` around it.
+
+var args := {}
+var _vp: SubViewport
+var _cam: Camera3D
+var _frames := 0
+var _holds := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--"):
+			var kv := a.substr(2).split("=", true, 1)
+			args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	set_process(active())
+
+
+func active() -> bool:
+	return args.has("shot")
+
+
+func arg(key: String, default: Variant = null) -> Variant:
+	return args.get(key, default)
+
+
+func hold() -> void:
+	_holds += 1
+
+
+func release() -> void:
+	_holds = maxi(_holds - 1, 0)
+
+
+func _process(_delta: float) -> void:
+	var src := get_viewport().get_camera_3d()
+	if src == null:
+		return
+	if _vp == null:
+		_setup(src)
+	_cam.global_transform = src.global_transform
+	_cam.fov = src.fov
+	_cam.near = src.near
+	_cam.far = src.far
+	if _holds > 0:
+		return
+	_frames += 1
+	if _frames < int(arg("shot-frames", "24")):
+		return
+	await RenderingServer.frame_post_draw
+	var img := _vp.get_texture().get_image()
+	var path := String(arg("shot"))
+	if not path.is_absolute_path():
+		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	img.save_png(path)
+	print("Saved screenshot to ", path)
+	get_tree().quit()
+	set_process(false)
+
+
+func _setup(src: Camera3D) -> void:
+	var size := String(arg("shot-size", "1920x1080")).split("x")
+	_vp = SubViewport.new()
+	_vp.size = Vector2i(int(size[0]), int(size[1]))
+	_vp.world_3d = get_viewport().world_3d
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vp.use_taa = ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa")
+	_vp.positional_shadow_atlas_size = 4096
+	add_child(_vp)
+	_cam = Camera3D.new()
+	_cam.attributes = src.attributes
+	_cam.compositor = src.compositor
+	_vp.add_child(_cam)
+	_cam.current = true
+	# The window's own render is wasted work on a software GPU.
+	get_viewport().disable_3d = true
