@@ -1,0 +1,55 @@
+// Trodden earth and tilled soil laid over the terrain (paths, the plaza, fields). The meshes hug the
+// ground a few centimetres above it; edges fade out raggedly so the earth seems worn into the grass.
+// COLOR.r = distance from the edge (0 at the edge, 1 inside), COLOR.g = wear (darker, more compacted).
+// UV = texture coordinates in metres.
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back;
+
+#include "res://shaders/include/planet_light.gdshaderinc"
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float uv_scale = 0.5;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform vec4 wear_tint : source_color = vec4(0.82, 0.74, 0.66, 1.0);
+uniform float edge_soft = 0.45;
+uniform float raggedness = 0.6;
+uniform float opacity = 1.0;
+uniform float normal_strength = 0.8;
+uniform float roughness_value = 0.95;
+
+varying vec3 v_world;
+varying float v_cloud;
+
+void vertex() {
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_cloud = cloud_shadow(v_world);
+}
+
+void fragment() {
+	vec2 st = UV * uv_scale;
+	vec4 t = texture(albedo_tex, st);
+	// Low-frequency breakup from the same texture, sampled far apart and blurred by mip level.
+	float n1 = texture(albedo_tex, UV * 0.071 + vec2(0.37, 0.11)).g;
+	float n2 = texture(albedo_tex, UV * 0.23 + vec2(0.71, 0.53)).r;
+	float rag = (n1 - 0.45) * 1.2 + (n2 - 0.45) * 0.6;
+	float a = smoothstep(0.0, edge_soft, COLOR.r + rag * raggedness * (1.0 - COLOR.r) - 0.12);
+	vec3 c = t.rgb * tint.rgb;
+	c = mix(c, c * wear_tint.rgb, COLOR.g * (0.6 + 0.4 * n2));
+	ALBEDO = c;
+	ALPHA = clamp(a * opacity, 0.0, 1.0);
+	ROUGHNESS = roughness_value;
+	SPECULAR = 0.2;
+	NORMAL_MAP = texture(normal_tex, st).rgb;
+	NORMAL_MAP_DEPTH = normal_strength;
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	EMISSION = ALBEDO * sky_ambient(v_world, wn);
+}
+
+void light() {
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
+	}
+	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
+}

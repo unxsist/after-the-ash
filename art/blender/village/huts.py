@@ -1,0 +1,401 @@
+"""Round huts and the long hall of the Bloom village: daub walls with a woven wattle band under the
+eaves, carved posts, a ring beam, and a thick domed living roof (moss, grass, flowers, trailing ivy)
+over a straw thatch lip. Doors face Blender +Y (Godot -Z, a node's forward).
+
+blender -b --python art/blender/village/huts.py [-- id ...]
+"""
+import math
+import random
+import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vk  # noqa: E402
+from vk import C, Vector, lerp, smoothstep  # noqa: E402
+
+DOOR_W = 1.05
+DOOR_H = 1.78
+
+
+class Footprint:
+    """An ellipse (a along X, b along Y) with offsets along its outward normal."""
+
+    def __init__(self, a, b):
+        self.a, self.b = a, b
+
+    def e(self, th):
+        return Vector((self.a * math.cos(th), self.b * math.sin(th), 0))
+
+    def n(self, th):
+        return Vector((self.b * math.cos(th), self.a * math.sin(th), 0)).normalized()
+
+    def t(self, th):
+        return Vector((-self.a * math.sin(th), self.b * math.cos(th), 0)).normalized()
+
+    def p(self, th, d, z):
+        return self.e(th) + self.n(th) * d + Vector((0, 0, z))
+
+    def speed(self, th):
+        return math.hypot(self.a * math.sin(th), self.b * math.cos(th))
+
+    def arc(self, t0, t1, steps=64):
+        s = 0.0
+        for k in range(steps):
+            a = lerp(t0, t1, (k + 0.5) / steps)
+            s += self.speed(a) * (t1 - t0) / steps
+        return s
+
+
+def runs_between_doors(fp, doors):
+    """Wall runs (theta0, theta1) between door gaps; doors = list of (theta, width)."""
+    gaps = []
+    for th, w in doors:
+        half = (w * 0.5 + 0.02) / fp.speed(th)
+        gaps.append((th - half, th + half))
+    gaps.sort()
+    runs = []
+    for i, (g0, g1) in enumerate(gaps):
+        n0 = gaps[(i + 1) % len(gaps)][0]
+        if i == len(gaps) - 1:
+            n0 += 2 * math.pi
+        runs.append((g1, n0))
+    return runs, gaps
+
+
+def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cells=(0,),
+               ribs=(), lanterns_per_door=2, roof_seg=None):
+    rng = random.Random(seed)
+    kit = vk.Kit(asset_id)
+    g = kit.geo
+    fp = Footprint(a, b)
+    runs, gaps = runs_between_doors(fp, doors)
+    perim = fp.arc(0, 2 * math.pi, 256)
+    sseed = rng.uniform(0, 100)
+    daub_tint = (1.0, rng.uniform(0.95, 1.0), rng.uniform(0.9, 1.0))
+    meta = {"radius": round(max(a, b) + overhang, 3), "a": a + overhang, "b": b + overhang,
+            "wall": [a, b], "height": round(wall_h + roof_h, 3), "doors": [], "lights": [], "lanterns": []}
+
+    # ---- walls: daub below, a recessed wattle band under the eaves, dark interior inside
+    daub_rows = [-0.4, 0.05, 0.45, 0.85, 1.2, 1.32]
+    wat_rows = [1.32, 1.65, wall_h + 0.1]
+
+    def daub_d(th, z):
+        lump = 0.03 * vk.fbm((math.cos(th) * a, math.sin(th) * b, z), 0.9, sseed, 3)
+        return 0.06 - 0.025 * smoothstep(0.0, 1.3, z) + lump
+
+    def daub_col(th, z):
+        dirt = smoothstep(0.42, 0.05, z + 0.12 * vk.n3((th * 4, z, 0), 1.0, sseed))
+        tint = tuple(lerp(daub_tint[k], (0.72, 0.62, 0.5)[k], dirt * 0.7) for k in range(3))
+        ao = lerp(0.62, 1.0, smoothstep(-0.3, 0.35, z)) * lerp(1.0, 0.78, smoothstep(0.9, 1.32, z))
+        return C(tint, ao)
+
+    for t0, t1 in runs:
+        L = fp.arc(t0, t1)
+        segs = max(3, int(L / 0.32))
+        ths = [lerp(t0, t1, j / segs) for j in range(segs + 1)]
+        us = [fp.arc(t0, th, 8) for th in ths]
+        # daub (outer)
+        vk.grid(g, len(daub_rows) - 1, segs, lambda i, j: (
+            fp.p(ths[j], daub_d(ths[j], daub_rows[i]), daub_rows[i]), fp.n(ths[j]), (us[j], daub_rows[i]),
+            daub_col(ths[j], daub_rows[i])), kit.m("daub"))
+        # daub ledge (top of the daub, up to the recessed wattle)
+        vk.grid(g, 1, segs, lambda i, j: (
+            fp.p(ths[j], daub_d(ths[j], 1.32) if i == 0 else -0.03, 1.32 + 0.03 * i), Vector((0, 0, 1)),
+            (us[j], 0.1 * i), C(daub_tint, 0.85)), kit.m("daub"))
+        # wattle band
+        vk.grid(g, len(wat_rows) - 1, segs, lambda i, j: (
+            fp.p(ths[j], -0.03 + 0.008 * math.sin(ths[j] * 40), wat_rows[i] + (0.03 if i == 0 else 0)), fp.n(ths[j]),
+            (us[j], wat_rows[i]), C((1, 1, 1), lerp(0.75, 0.5, i / 2))), kit.m("wattle"))
+        # interior (inside of the wall), facing inward
+        vk.grid(g, 1, segs, lambda i, j: (
+            fp.p(ths[segs - j], -0.2, -0.05 + i * (wall_h + 0.1)), -fp.n(ths[segs - j]),
+            (us[segs - j], i * wall_h), C((1, 1, 1), lerp(0.6, 1.0, i))), kit.m("interior"))
+        # jambs at the run ends: close the wall thickness
+        for th, sgn in ((t0, -1), (t1, 1)):
+            tn = fp.t(th) * sgn
+            ids = []
+            for d, z in ((daub_d(th, 0.0), -0.4), (-0.2, -0.4), (-0.2, wall_h + 0.05), (daub_d(th, 1.3), wall_h + 0.05)):
+                ids.append(g.vert(fp.p(th, d, z), tn, (d, z), C(daub_tint, 0.7 if z > 0 else 0.6)))
+            g.face(ids if sgn > 0 else ids[::-1], kit.m("daub"))
+
+    # ---- floor inside (dark, catches the hearth glow at night)
+    floor_r = [(0.0, 0.03), (1.0, 0.03)]
+    vk.grid(g, 1, 24, lambda i, j: (
+        fp.p(2 * math.pi * j / 24, -0.2, 0.0) * (i * 1.0) + Vector((0, 0, 0.03)) if i else Vector((0, 0, 0.03)),
+        Vector((0, 0, 1)), (j / 24, i), C((0.6, 0.5, 0.4), 0.5)), kit.m("interior"))
+
+    # ---- doors: carved posts, a lintel, wattle over the door, a tied-back cloth, a threshold
+    for k, (th, w) in enumerate(doors):
+        half = (w * 0.5 + 0.02) / fp.speed(th)
+        c_out = fp.n(th)
+        tn = fp.t(th)
+        center = fp.e(th)
+        # wattle above the lintel, outside and inside
+        for d, flip in ((-0.03, False), (-0.2, True)):
+            pts = [fp.p(th - half, d, DOOR_H + 0.08), fp.p(th + half, d, DOOR_H + 0.08),
+                   fp.p(th + half, d, wall_h + 0.1), fp.p(th - half, d, wall_h + 0.1)]
+            nn = -c_out if flip else c_out
+            ids = [g.vert(p, nn, (p.x + p.y, p.z), C((1, 1, 1), 0.55)) for p in pts]
+            g.face(ids[::-1] if flip else ids, kit.m("wattle" if not flip else "interior"))
+        for sgn in (-1, 1):
+            base = fp.p(th + sgn * half, 0.04, -0.4)
+            top = base + Vector((0, 0, wall_h + 0.6))
+            vk.cylinder(g, base, top, 0.135, 0.12, 8, kit.m("carved"),
+                        col=lambda f, an: C((1, 0.96, 0.9), lerp(0.55, 1.0, smoothstep(0.0, 0.25, f))),
+                        cap1=True, rings=3, frame=c_out)
+            # a carved knob on top
+            vk.lathe(g, [(0.12, 0.0), (0.15, 0.06), (0.12, 0.14), (0.05, 0.2), (0.0, 0.22)], 8, kit.m("carved"),
+                     lambda i, t, an: C((1, 0.95, 0.85), 0.9), center=top)
+        lin0 = fp.p(th - half, 0.07, DOOR_H + 0.06) - tn * 0.25
+        lin1 = fp.p(th + half, 0.07, DOOR_H + 0.06) + tn * 0.25
+        vk.log_piece(g, lin0, lin1, 0.075, kit, rng, tint=(0.9, 0.85, 0.8))
+        # cloth: hangs from the lintel, tied back to one side
+        cell = banner_cells[k % len(banner_cells)]
+        side = 1 if rng.random() < 0.5 else -1
+        vk.cloth(g, center + c_out * 0.14 + Vector((0, 0, DOOR_H + 0.02)), tn * side, Vector((0, 0, -1)),
+                 w + 0.12, DOOR_H - 0.12, kit.m("cloth"), rng, cols=6, rows=8, fold=0.035, gather=0.55,
+                 cell=cell)
+        # threshold slab and stepping stones
+        vk.box(g, center + c_out * 0.42 + Vector((0, 0, -0.04)), (w + 0.2, 0.62, 0.14), kit.m("stone"),
+               col=C((0.95, 0.92, 0.86), 0.9), rot=vk.Matrix.Rotation(th - math.pi / 2, 3, "Z"))
+        for s in range(2):
+            vk.stone(g, center + c_out * (1.05 + 0.55 * s) + tn * rng.uniform(-0.2, 0.2),
+                     (0.26, 0.22, 0.07), rng, kit.m("stone"), subdiv=1, lump=0.15, sink=0.02)
+        door_pos = center + c_out * 0.9
+        meta["doors"].append({"pos": vk.to_godot(door_pos), "out": vk.to_godot(c_out)})
+        meta["lights"].append({"pos": vk.to_godot(center - c_out * 0.9 + Vector((0, 0, 1.0))), "kind": "hearth"})
+        # gourd lanterns either side of the door, hanging under the eave
+        for sgn in ((-1, 1) if lanterns_per_door == 2 else (side * -1,)):
+            hp = center + c_out * 0.42 + tn * sgn * (w * 0.5 + 0.42) + Vector((0, 0, wall_h - 0.05))
+            glow = vk.gourd_lantern(g, kit, hp, length=rng.uniform(0.22, 0.34), scale=rng.uniform(0.95, 1.1), rng=rng)
+            # a short hanger stick into the eave
+            vk.rope(g, hp, hp + Vector((0, 0, 0.18)), 0.012, kit.m("wood"), segs=1, sides=4, col=C((0.7, 0.6, 0.5), 0.6))
+            meta["lanterns"].append(vk.to_godot(glow))
+
+    # ---- posts around the wall
+    for t0, t1 in runs:
+        L = fp.arc(t0, t1)
+        n = max(1, int(round(L / 1.35)))
+        for k in range(n):
+            f = (k + 0.5) / n
+            th = lerp(t0, t1, f)
+            base = fp.p(th, 0.07, -0.4)
+            lean = fp.n(th) * rng.uniform(-0.02, 0.03) + fp.t(th) * rng.uniform(-0.03, 0.03)
+            top = base + Vector((0, 0, wall_h + 0.5)) + lean
+            r = rng.uniform(0.085, 0.105)
+            tint = (rng.uniform(0.85, 1.0), rng.uniform(0.82, 0.95), rng.uniform(0.75, 0.9))
+            vk.cylinder(g, base, top, r * 1.08, r, 7, kit.m("carved"),
+                        col=lambda f, an, tint=tint: C(tint, lerp(0.5, 1.0, smoothstep(0.0, 0.3, f)) * lerp(1.0, 0.7, smoothstep(0.75, 1.0, f))),
+                        cap1=True, rings=2, frame=fp.n(th))
+
+    # ---- ring beam on the wall top
+    pts = []
+    N = max(36, int(perim / 0.65))
+    for k in range(N + 1):
+        th = 2 * math.pi * k / N
+        pts.append(fp.p(th, 0.03, wall_h + 0.12))
+    vk.vc.tube(g, pts, [0.09] * len(pts), 6, kit.m("wood"), lambda i, t: C((0.85, 0.8, 0.75), 0.55),
+               uv_scale_v=1.0, u_tiles=1)
+
+    # ---- base stones
+    for t0, t1 in runs:
+        L = fp.arc(t0, t1)
+        n = int(L / 0.75)
+        for k in range(n):
+            th = lerp(t0, t1, (k + rng.uniform(0.2, 0.8)) / n)
+            if rng.random() < 0.35:
+                continue
+            s = rng.uniform(0.14, 0.27)
+            vk.stone(g, fp.p(th, 0.14 + s * 0.4, 0.0), (s * 1.3, s, s * 0.7), rng, kit.m("stone"), subdiv=1,
+                     sink=s * 0.25, half=True)
+
+    # ---- roof: straw thatch lip and soffit, then the living dome
+    A, B = a + overhang, b + overhang
+    z_e = wall_h + 0.05
+    seg = roof_seg or max(40, int(perim / 0.42))
+    p_exp, q_exp = 2.6, 1.7
+    rseed = sseed + 7
+
+    def dome_xy(th, s):
+        # point on the roof at angle th and fraction s (1 = eave line, 0 = apex)
+        return Vector((A * math.cos(th) * s, B * math.sin(th) * s, 0))
+
+    def roof_z(s):
+        s = min(max(s, 0.0), 1.0)
+        phi = math.acos(s ** (p_exp / 2))
+        return z_e + 0.22 + roof_h * math.sin(phi) ** (2 / q_exp)
+
+    def lumps(th, s):
+        p = dome_xy(th, s)
+        cush = vk.fbm((p.x, p.y, 0), 0.55, rseed, 3)
+        return 0.13 * cush + 0.05 * vk.n3((p.x, p.y, 0), 2.2, rseed + 1)
+
+    # thatch: soffit (underside, from the wall top out to the lip) and the outer lip
+    def jag(j):
+        return 0.06 * math.sin(j * 2.7) + 0.04 * math.sin(j * 5.1 + 1.0)
+    thatch_rows = [  # (offset from the wall line, z, normal-ish)
+        (-0.1, wall_h + 0.2), (overhang * 0.5, z_e - 0.12), (overhang - 0.05, z_e - 0.2),
+        (overhang + 0.02, z_e - 0.05), (overhang - 0.02, z_e + 0.16),
+    ]
+
+    def thatch_fn(i, j):
+        th = 2 * math.pi * j / seg
+        d, z = thatch_rows[i]
+        if i == 2:
+            z += jag(j)
+        p = fp.p(th, d, z)
+        n_out = fp.n(th)
+        n = (Vector((0, 0, -1)) * (1.0 if i < 2 else 0.2) + n_out * (0.2 if i < 2 else 1.0)).normalized()
+        ao = [0.35, 0.45, 0.6, 0.85, 0.9][i]
+        return p, n, (fp.arc(0, th, 16) if j < seg else perim, i * 0.25), C((1, 0.96, 0.9), ao)
+    vk.grid(g, len(thatch_rows) - 1, seg, thatch_fn, kit.m("thatch"))
+
+    # the dome: rows from just above the lip to the apex
+    rows = 13
+    v0 = len(g.co)
+    f0 = len(g.faces)
+
+    def s_of(i):
+        return lerp(1.0, 0.0, (i / rows) ** 0.85)
+
+    def roof_fn(i, j):
+        th = 2 * math.pi * j / seg
+        s = s_of(i)
+        if i == 0:
+            p = fp.p(th, overhang - 0.02, z_e + 0.16)
+            p = p + fp.n(th) * 0.03
+        else:
+            p = dome_xy(th, s)
+            p.z = roof_z(s) + lumps(th, s) * smoothstep(0.0, 0.25, 1 - s + 0.1)
+            if i == 1:
+                p = p + fp.n(th) * 0.06  # the moss cushion rolls over the lip
+        u = A * math.cos(th), B * math.sin(th)
+        ao = lerp(0.8, 1.0, smoothstep(1.0, 0.6, s))
+        tint = (1.0, 1.0, 1.0)
+        return p, Vector((0, 0, 1)), (p.x, p.y), C(tint, ao)
+    idx = vk.grid(g, rows, seg, roof_fn, kit.m("roof"))
+    vk.smooth_normals(g, v0, f0)
+    for row in idx:
+        nn = (g.no[row[0]] + g.no[row[-1]]).normalized()
+        g.no[row[0]] = nn
+        g.no[row[-1]] = nn
+
+    def roof_point(th, s):
+        p = dome_xy(th, s)
+        p.z = roof_z(s) + lumps(th, s) * smoothstep(0.0, 0.25, 1 - s + 0.1)
+        # surface normal by finite differences
+        e = 0.01
+        pa = dome_xy(th + e, s)
+        pa.z = roof_z(s) + lumps(th + e, s) * smoothstep(0.0, 0.25, 1 - s + 0.1)
+        s2 = max(s - e, 0.0)
+        pb = dome_xy(th, s2)
+        pb.z = roof_z(s2) + lumps(th, s2) * smoothstep(0.0, 0.25, 1 - s2 + 0.1)
+        n = (pa - p).cross(pb - p)
+        if n.z < 0:
+            n = -n
+        return p, n.normalized() if n.length > 1e-9 else Vector((0, 0, 1))
+
+    # ribs (bent poles over the hall)
+    for x in ribs:
+        pts = []
+        for k in range(17):
+            y = lerp(-B * 0.98, B * 0.98, k / 16)
+            s = math.sqrt((x / A) ** 2 + (y / B) ** 2)
+            if s >= 1.0:
+                continue
+            pts.append(Vector((x, y, roof_z(s) + 0.1)))
+        vk.vc.tube(g, pts, [0.07] * len(pts), 6, kit.m("wood"), lambda i, t: C((0.8, 0.75, 0.7), 0.85),
+                   uv_scale_v=1.0, u_tiles=1)
+
+    # chimney pot at the apex (smoke rises from here)
+    apex = Vector((0, 0, roof_z(0.0) + lumps(0, 0.0)))
+    vk.lathe(g, [(0.24, -0.25), (0.26, 0.05), (0.2, 0.22), (0.15, 0.3), (0.17, 0.36), (0.13, 0.37), (0.12, 0.2)],
+             10, kit.m("clay"), lambda i, t, an: C((0.95, 0.85, 0.75), lerp(0.7, 1.0, t)), center=apex)
+    meta["chimney"] = vk.to_godot(apex + Vector((0, 0, 0.4)))
+    meta["lights"].append({"pos": vk.to_godot(Vector((0, 0, 1.1))), "kind": "inside"})
+
+    # ---- living roof: grass tufts, flower patches, small blossoms on the crown, trailing ivy
+    area = math.pi * A * B * 1.25
+    n_grass = int(area * 2.0)
+    n_flow = int(area * 0.8)
+    for k in range(n_grass + n_flow):
+        flower = k >= n_grass
+        th = rng.uniform(0, 2 * math.pi)
+        s = math.sqrt(rng.uniform(0.0, 1.0)) * 0.97
+        if flower:
+            # flowers gather in patches
+            p0, _ = roof_point(th, s)
+            if vk.n3((p0.x, p0.y, 0), 0.7, rseed + 4) < -0.05:
+                continue
+        p, n = roof_point(th, s)
+        up = (n * 0.55 + Vector((0, 0, 0.45))).normalized()
+        if flower:
+            vk.tuft(g, p - n * 0.04, up, kit.m("flowers"), rng, 0.34, 0.42, cards=2, bend=0.15, ao0=0.6)
+        else:
+            h = lerp(0.42, 0.3, s) * rng.uniform(0.8, 1.2)
+            vk.tuft(g, p - n * 0.05, up, kit.m("grass"), rng, h, 0.55, cards=2, bend=0.2, ao0=0.55)
+    # blossom clusters on the crown
+    for k in range(int(area * 0.12) + 2):
+        th = rng.uniform(0, 2 * math.pi)
+        s = rng.uniform(0.15, 0.85)
+        p, n = roof_point(th, s)
+        for c in range(3):
+            q = p + vk.vc.rand_unit(rng) * 0.15
+            vk.leaf_card(g, q + n * 0.12, (n + vk.vc.rand_unit(rng) * 0.5).normalized(), rng.uniform(0.3, 0.42),
+                         kit.m("blossom"), rng, bend=0.1, ao=0.9, flutter=0.4)
+    # ivy strands down over the eave (not in front of doors)
+    n_ivy = int(perim / 3.2)
+    for k in range(n_ivy):
+        th = rng.uniform(0, 2 * math.pi)
+        if any(g0 - 0.25 < th < g1 + 0.25 or g0 - 0.25 < th + 2 * math.pi < g1 + 0.25 for g0, g1 in gaps):
+            continue
+        top = fp.p(th, overhang + 0.06, z_e + 0.1)
+        length = rng.uniform(0.6, 1.4)
+        n_c = int(length / 0.16)
+        for c in range(n_c):
+            f = c / max(n_c - 1, 1)
+            q = top + fp.n(th) * (0.04 + 0.03 * math.sin(c)) + fp.t(th) * (0.06 * math.sin(c * 1.7 + k)) \
+                - Vector((0, 0, length * f))
+            vk.leaf_card(g, q, (fp.n(th) + vk.vc.rand_unit(rng) * 0.35).normalized(), rng.uniform(0.2, 0.3),
+                         kit.m("ivy"), rng, bend=0.15 + 0.3 * f, ao=lerp(0.85, 0.6, f), flutter=0.8,
+                         up_hint=Vector((0, 0, 1)))
+    meta["footprint"] = round(max(a, b) + 0.35, 3)
+    kit.meta = meta
+    return kit
+
+
+def hut_small():
+    return roundhouse("hut_small", 2.35, 2.35, 1.85, 1.95, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
+                      banner_cells=(0,))
+
+
+def hut_medium():
+    return roundhouse("hut_medium", 2.95, 2.95, 1.95, 2.35, 0.62, [(math.pi / 2, DOOR_W)], seed=7,
+                      banner_cells=(1,))
+
+
+def hut_large():
+    return roundhouse("hut_large", 3.6, 3.6, 2.05, 2.75, 0.7, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
+                      banner_cells=(2,))
+
+
+def hall():
+    a, b = 6.4, 3.6
+    doors = []
+    for x in (-2.5, 2.5):
+        th = math.acos(x / a)
+        doors.append((th, DOOR_W + 0.2))
+    return roundhouse("hall", a, b, 2.2, 3.1, 0.8, doors, seed=21, banner_cells=(0, 3), ribs=(-3.6, -1.2, 1.2, 3.6))
+
+
+BUILDERS = {"hut_small": hut_small, "hut_medium": hut_medium, "hut_large": hut_large, "hall": hall}
+
+if __name__ == "__main__":
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    ids = argv or list(BUILDERS)
+    vk.vc.reset()
+    meta = {}
+    for i in ids:
+        kit = BUILDERS[i]()
+        meta[i] = kit.export()
+    vk.write_meta(meta)

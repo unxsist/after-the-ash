@@ -1,0 +1,175 @@
+class_name VillageKit
+extends RefCounted
+## The Bloom village's building kit: meshes from assets/models/village/*.glb (built by
+## art/blender/village/), their materials (one per material slot name, shared by every asset), and
+## the anchors baked next to them in kit.json (doors, lanterns, chimneys, prayer spots...).
+##
+## Materials are shared: Village drives the glow of lanterns, interiors and embers on them.
+
+const MODELS := "res://assets/models/village/"
+const TEX := "res://assets/textures/village/"
+const VEG := "res://assets/textures/vegetation/"
+const BLOOM_MATS := "res://assets/models/bloom/materials/"
+const VILLAGE_SHADER := preload("res://shaders/village/village.gdshader")
+const CLOTH_SHADER := preload("res://shaders/village/village_cloth.gdshader")
+const FOLIAGE_SHADER := preload("res://shaders/foliage.gdshader")
+
+## Warm firelight colour shared by lanterns, interiors and the fire.
+const FIRE_COLOR := Color(1.0, 0.56, 0.24)
+
+static var _shared: VillageKit
+
+var materials := {}
+var meta := {}
+var _meshes := {}
+
+
+static func get_kit() -> VillageKit:
+	if _shared == null:
+		_shared = VillageKit.new()
+	return _shared
+
+
+func _init() -> void:
+	_build_materials()
+	var path := MODELS + "kit.json"
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			meta = parsed
+
+
+## Anchors and sizes of an asset (Godot coordinates, metres; see the Blender scripts).
+func info(id: String) -> Dictionary:
+	return meta.get(id, {})
+
+
+## The asset's mesh with the kit materials on its surfaces (cached).
+func mesh(id: String) -> ArrayMesh:
+	if _meshes.has(id):
+		return _meshes[id]
+	var path := MODELS + id + ".glb"
+	if not ResourceLoader.exists(path):
+		push_warning("village kit: missing " + path)
+		return null
+	var scene: Node = (load(path) as PackedScene).instantiate()
+	var mi := _find_mesh(scene)
+	var m: ArrayMesh = mi.mesh.duplicate() if mi else null
+	scene.free()
+	if m == null:
+		return null
+	for s in m.get_surface_count():
+		var src := m.surface_get_material(s)
+		var key := src.resource_name if src else ""
+		if materials.has(key):
+			m.surface_set_material(s, materials[key])
+		else:
+			push_warning("village kit: no material for '%s' in %s" % [key, id])
+	_meshes[id] = m
+	return m
+
+
+## Sets the village's light: lanterns and interiors glow with `glow` (0..1), embers with `embers`.
+func set_glow(glow: float, embers: float) -> void:
+	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 5.5 * glow)
+	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 2.6 * glow)
+	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 3.5 * embers)
+
+
+static func _find_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D:
+		return n
+	for c in n.get_children():
+		var m := _find_mesh(c)
+		if m:
+			return m
+	return null
+
+
+func _tex(file: String) -> Texture2D:
+	return load(file) if ResourceLoader.exists(file) else null
+
+
+func _surface(albedo: String, params := {}, shader: Shader = VILLAGE_SHADER) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	if albedo != "":
+		var a := _tex(albedo + ".png")
+		m.set_shader_parameter("albedo_tex", a)
+		var n := _tex(albedo + "_n.png")
+		if n:
+			m.set_shader_parameter("normal_tex", n)
+			m.set_shader_parameter("has_normal", true)
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+func _foliage(texture: String, params := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = FOLIAGE_SHADER
+	m.set_shader_parameter("albedo_tex", _tex(texture))
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+func _bloom(file: String) -> Material:
+	var path := BLOOM_MATS + file + ".tres"
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+func _build_materials() -> void:
+	var fire := FIRE_COLOR
+	materials = {
+		# Daub: the GPT clay is orange; pull it toward the concept's pale cream-ochre.
+		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.45, brightness = 1.12,
+			tint = Color(1.0, 0.93, 0.8), roughness_value = 0.95, normal_strength = 0.8, hue_variation = 0.12}),
+		"wattle": _surface(TEX + "village_wattle", {uv_scale = 1.1, roughness_value = 0.9, normal_strength = 1.2,
+			saturation = 0.85}),
+		"wood": _surface(VEG + "bark_broadleaf", {uv_scale = 1.6, uv_scale2 = Vector2(1.0, 0.6),
+			tint = Color(0.82, 0.72, 0.62), roughness_value = 0.9, saturation = 0.8}),
+		"carved": _surface(TEX + "village_wood_carved", {uv_scale = 2.4, roughness_value = 0.8,
+			normal_strength = 1.3, tint = Color(1.05, 0.98, 0.9)}),
+		"roof": _surface(TEX + "village_living_roof", {uv_scale = 0.62, roughness_value = 0.95,
+			normal_strength = 1.0, saturation = 1.05, hue_variation = 0.18}),
+		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.3, uv_scale2 = Vector2(1.0, 1.6),
+			roughness_value = 0.95, normal_strength = 1.2, tint = Color(0.95, 0.88, 0.75)}),
+		"stone": _surface(VEG + "rock_surface", {triplanar = 1.4, roughness_value = 0.85,
+			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
+		"stonewall": _surface(TEX + "village_stone", {uv_scale = 0.75, roughness_value = 0.9, normal_strength = 1.2}),
+		"carved_stone": _surface(TEX + "village_carved_stone", {uv_scale = 1.0, roughness_value = 0.85,
+			normal_strength = 1.3, saturation = 0.85}),
+		"cloth": _surface(TEX + "village_banners", {cells = 4.0, sway = 0.12, flutter = 0.03,
+			roughness_value = 0.95, specular_value = 0.2, hue_variation = 0.04}, CLOTH_SHADER),
+		"ribbon": _surface(TEX + "village_cloth", {uv_scale = 1.4, sway = 0.35, flutter = 0.05,
+			roughness_value = 0.9, specular_value = 0.2, saturation = 0.6, brightness = 1.15}, CLOTH_SHADER),
+		"gourd": _surface(TEX + "village_wood_carved", {uv_scale2 = Vector2(2.0, 2.5), tint = Color(1.0, 0.7, 0.4),
+			saturation = 0.5, roughness_value = 0.55, specular_value = 0.5, emit_mode = 1, emit_color = fire,
+			sway = 0.06}),
+		"rope": _surface(TEX + "village_thatch", {uv_scale = 3.0, tint = Color(0.85, 0.75, 0.55)}),
+		"interior": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 0.35,
+			emit_mode = 2, emit_color = fire, ambient_strength = 0.5}),
+		"logend": _surface(TEX + "village_thatch", {uv_scale = 0.5, saturation = 0.45, brightness = 1.25,
+			tint = Color(1.0, 0.86, 0.66), roughness_value = 0.9}),
+		"ember": _surface(VEG + "bark_broadleaf", {uv_scale = 2.0, brightness = 0.22, saturation = 0.3,
+			emit_mode = 3, emit_color = Color(1.0, 0.36, 0.08), roughness_value = 1.0}),
+		"earth": _surface(TEX + "village_earth_path", {uv_scale = 0.5, roughness_value = 1.0}),
+		"clay": _surface(TEX + "village_daub", {uv_scale = 1.5, saturation = 0.7, tint = Color(0.86, 0.5, 0.34),
+			roughness_value = 0.75, specular_value = 0.4}),
+		"water": _surface("", {tint = Color(0.12, 0.2, 0.2), roughness_value = 0.05, specular_value = 0.9,
+			ambient_strength = 0.6}),
+		"totem": _surface(TEX + "village_totem", {roughness_value = 0.8, normal_strength = 1.3}),
+		"grass": _bloom("grass"),
+		"flowers": _bloom("flowers"),
+		"ivy": _bloom("leaves_bush"),
+		"leaves": _bloom("leaves_broad_a"),
+		"blossom": _bloom("leaves_blossom"),
+		"bark": _bloom("bark_broadleaf"),
+		"herbs": _foliage(VEG + "fern_frond.png", {tint = Color(0.78, 0.82, 0.55), wind_bend = 0.05,
+			flutter = 0.03, alpha_cut = 0.4, translucency = 0.6, dry_color = Color(0.85, 0.75, 0.45)}),
+		"crop": _foliage(TEX + "village_crops.png", {wind_bend = 0.18, flutter = 0.04, alpha_cut = 0.42,
+			translucency = 1.0, hue_variation = 0.1}),
+	}
+	# The water material needs a white albedo texture to tint (no texture -> white default).
+	set_glow(0.0, 0.25)
