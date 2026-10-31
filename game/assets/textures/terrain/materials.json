@@ -1,0 +1,83 @@
+[
+  {
+    "name": "ash",
+    "tile_m": 5.0,
+    "normal_strength": 1.0,
+    "roughness": 0.93,
+    "albedo": "ash_albedo.png",
+    "normal": "ash_nrm.png",
+    "notes": "Pale powdery ash with soft wind ripples. Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."
+  },
+  {
+    "name": "rock",
+    "tile_m": 6.0,
+    "normal_strength": 1.0,
+    "roughness": 0.82,
+    "albedo": "rock_albedo.png",
+    "normal": "rock_nrm.png",
+    "notes": "Layered cliff stone for steep slopes. Strata run along the image X axis: in a triplanar blend, map texture V to the local up direction on the side projections."
+  },
+  {
+    "name": "grass",
+    "tile_m": 4.0,
+    "normal_strength": 1.0,
+    "roughness": 0.78,
+    "albedo": "grass_albedo.png",
+    "normal": "grass_nrm.png",
+    "notes": "Lush short meadow with clover and tiny flowers. Height is high on blades and flowers, so a height blend lets grass poke through soil or ash at the edges."
+  },
+  {
+    "name": "soil",
+    "tile_m": 4.0,
+    "normal_strength": 1.0,
+    "roughness": 0.86,
+    "albedo": "soil_albedo.png",
+    "normal": "soil_nrm.png",
+    "notes": "Dark fertile earth with pebbles and rootlets: the ground under new life and fields."
+  },
+  {
+    "name": "sand",
+    "tile_m": 5.0,
+    "normal_strength": 1.0,
+    "roughness": 0.9,
+    "albedo": "sand_albedo.png",
+    "normal": "sand_nrm.png",
+    "notes": "Warm beach sand with faint ripples, for shores."
+  },
+  {
+    "name": "riverbed",
+    "tile_m": 3.0,
+    "normal_strength": 1.0,
+    "roughness": 0.38,
+    "albedo": "riverbed_albedo.png",
+    "normal": "riverbed_nrm.png",
+    "notes": "Rounded wet river pebbles in dark silt. Glossy (roughness ~0.3 in the mud, drier pebble tops ~0.5): use under and along running water."
+  },
+  {
+    "name": "moss",
+    "tile_m": 3.0,
+    "normal_strength": 1.0,
+    "roughness": 0.85,
+    "albedo": "moss_albedo.png",
+    "normal": "moss_nrm.png",
+    "notes": "Velvety cushion moss with a little leaf litter, for forest floors, under trees and damp shade."
+  },
+  {
+    "name": "ash_crust",
+    "tile_m": 5.0,
+    "normal_strength": 1.0,
+    "roughness": 0.86,
+    "albedo": "ash_crust_albedo.png",
+    "normal": "ash_crust_nrm.png",
+    "notes": "Hardened, cracked ash plates: old blight, flats and dried basins."
+  },
+  {
+    "name": "basalt",
+    "tile_m": 5.0,
+    "normal_strength": 1.0,
+    "roughness": 0.72,
+    "albedo": "basalt_albedo.png",
+    "normal": "basalt_nrm.png",
+    "notes": "Dark volcanic rock for the Ember world and cooled lava."
+  }
+]
