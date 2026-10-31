@@ -37,7 +37,7 @@ varying vec3 v_obj_pos;
 varying float v_seed;
 varying float v_ash;
 
-vec3 wind_offset(vec3 vtx, vec4 col, mat4 model, float seed, float time) {
+vec3 wind_offset(vec4 col, mat4 model, float seed, float time) {
 	vec3 w = vec3(dot(wind, normalize(model[0].xyz)), dot(wind, normalize(model[1].xyz)),
 			dot(wind, normalize(model[2].xyz)));
 	w.y = 0.0;
@@ -55,7 +55,7 @@ void vertex() {
 	v_seed = INSTANCE_CUSTOM.x;
 	v_ash = clamp(INSTANCE_CUSTOM.y + ash_base, 0.0, 1.0);
 	v_obj_pos = VERTEX;
-	VERTEX += wind_offset(VERTEX, COLOR, MODEL_MATRIX, v_seed, TIME);
+	VERTEX += wind_offset(COLOR, MODEL_MATRIX, v_seed, TIME);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 

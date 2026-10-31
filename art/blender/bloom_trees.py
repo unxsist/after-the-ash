@@ -87,8 +87,8 @@ def bloom_blossom():
         lobes=[((0, 0, 4.2), (3.4, 3.3, 2.2)), ((1.6, 1.1, 4.9), (2.0, 2.0, 1.6)),
                ((-1.8, -0.5, 3.9), (2.0, 2.2, 1.7)), ((0.2, -1.9, 4.6), (1.9, 1.7, 1.6)),
                ((-0.4, 0.6, 5.6), (1.8, 1.8, 1.2))],
-        base_radius=0.24, n_attr=1100, n_cards=430, card_size=(0.9, 1.25),
-        leaf_mats=["blossom", "leaves"], mat_weights=[0.7, 0.3], step=0.26, influence=2.0,
+        base_radius=0.24, n_attr=1300, n_cards=880, card_size=(0.6, 0.88),
+        leaf_mats=["blossom", "leaves"], mat_weights=[0.66, 0.34], step=0.24, influence=2.0,
         kill=0.42, tropism=0.08, flare=0.5, min_radius=0.028, wiggle_amp=0.3, ao_floor=0.45,
         clumps=16, crown_normal_mix=0.3, clump_r=(0.9, 1.5))
 

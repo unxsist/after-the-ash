@@ -18,6 +18,10 @@ TEX = "res://assets/textures/vegetation/"
 # name: (folder, shader, params). Strings starting with "tex:" are textures in TEX.
 LEAF = {"wind_bend": 0.35, "flutter": 0.06}
 BARK = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png"}
+# Petals are thin and bright: soft wrap lighting, warm translucency, extra sky light.
+BLOSSOM = {"albedo_tex": "tex:leaf_blossom.png", "tint": (1.0, 0.97, 0.95, 1.0),
+           "translucency_color": (1.0, 0.93, 0.88, 1.0), "translucency": 2.2, "wrap": 0.65,
+           "ambient_strength": 1.7, "card_variation": 0.05, "dry_color": (1.0, 0.9, 0.92, 1.0)}
 MATERIALS = {
     # Bloom
     "bark_broadleaf": ("bloom", "bark", {
@@ -27,10 +31,7 @@ MATERIALS = {
         "albedo_tex": "tex:leaf_broad_a.png", "tint": (1.0, 1.0, 0.9, 1.0), **LEAF}),
     "leaves_broad_b": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_broad_b.png", "tint": (0.95, 0.98, 0.88, 1.0), **LEAF}),
-    "leaves_blossom": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_blossom.png", "translucency_color": (1.0, 0.88, 0.86, 1.0),
-        "translucency": 2.0, "ambient_strength": 1.35, "card_variation": 0.05,
-        "dry_color": (1.0, 0.86, 0.9, 1.0), **LEAF}),
+    "leaves_blossom": ("bloom", "foliage", {**BLOSSOM, **LEAF}),
     "bark_conifer": ("bloom", "bark", {
         "albedo_tex": "tex:bark_conifer.png", "normal_tex": "tex:bark_conifer_n.png", **BARK,
         "moss_amount": 0.2, "tint": (0.85, 0.8, 0.78, 1.0), "wind_bend": 0.22}),
@@ -43,10 +44,7 @@ MATERIALS = {
         "tint": (0.8, 0.75, 0.7, 1.0), "wind_bend": 0.12}),
     "leaves_bush": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_bush.png", "wind_bend": 0.12, "flutter": 0.05}),
-    "blossom_bush": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_blossom.png", "translucency_color": (1.0, 0.88, 0.86, 1.0),
-        "translucency": 2.0, "ambient_strength": 1.35, "card_variation": 0.05,
-        "dry_color": (1.0, 0.86, 0.9, 1.0), "wind_bend": 0.12, "flutter": 0.05}),
+    "blossom_bush": ("bloom", "foliage", {**BLOSSOM, "wind_bend": 0.12, "flutter": 0.05}),
     "grass": ("bloom", "foliage", {
         "albedo_tex": "tex:grass_clump.png", "wind_bend": 0.12, "flutter": 0.02, "alpha_cut": 0.4,
         "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.5}),
@@ -82,11 +80,13 @@ ASSETS = {
     "bloom_oak": dict(
         category="bloom", materials=["bark_broadleaf", "leaves_broad_a"],
         density_hint=0.012, slope_max_deg=28,
-        notes="Big broadleaf with a full round crown. Scale 0.8-1.25, random yaw, keep upright."),
+        notes="Big broadleaf with a full, clumped round crown (12.4 m at scale 1). Scale 0.75-1.0, "
+              "random yaw, keep upright. The hero tree of a grove."),
     "bloom_beech": dict(
         category="bloom", materials=["bark_broadleaf", "leaves_broad_b"],
         density_hint=0.02, slope_max_deg=30,
-        notes="Younger broadleaf, oval crown, fresh light-green leaves. Scale 0.8-1.2."),
+        notes="Younger broadleaf, oval crown, fresh light-green leaves. Scale 0.7-1.15. Mix 2:1 "
+              "with the oak in groves."),
     "bloom_blossom": dict(
         category="bloom", materials=["bark_broadleaf", "leaves_blossom", "leaves_broad_b"],
         density_hint=0.006, slope_max_deg=25,
@@ -149,11 +149,12 @@ ASSETS = {
     "rock_boulder_round": dict(
         category="rock", materials=["rock_boulder_round"],
         density_hint=0.01, slope_max_deg=40,
-        notes="Large rounded boulder. Any yaw; may tilt freely. Scale 0.6-1.5. Sunk 0.3 m."),
+        notes="Large rounded boulder (its lowest ~0.4 m is below the origin, so it sits into slopes). "
+              "Any yaw, may tilt freely. Scale 0.8-1.5."),
     "rock_boulder_flat": dict(
         category="rock", materials=["rock_boulder_flat"],
         density_hint=0.01, slope_max_deg=40,
-        notes="Large flat-topped boulder with faint layering. Scale 0.6-1.5. Align to slope."),
+        notes="Large flat-topped boulder with faint layering. Scale 0.8-1.5. Align to the slope."),
     "rock_medium_a": dict(
         category="rock", materials=["rock_medium_a"],
         density_hint=0.05, slope_max_deg=50,

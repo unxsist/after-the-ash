@@ -29,14 +29,14 @@ uniform float wind_bend = 0.35;
 uniform float wind_speed = 1.0;
 uniform float flutter = 0.06;
 // Ash dusting (INSTANCE_CUSTOM.y, plus a base amount for always-dusty assets).
-uniform vec4 ash_color : source_color = vec4(0.56, 0.56, 0.55, 1.0);
+uniform vec4 ash_color : source_color = vec4(0.5, 0.5, 0.49, 1.0);
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 v_world_normal;
 varying float v_seed;
 varying float v_ash;
 
-vec3 wind_offset(vec3 vtx, vec4 col, mat4 model, float seed, float time) {
+vec3 wind_offset(vec4 col, mat4 model, float seed, float time) {
 	// Object-space wind direction at world magnitude, so big instances bend further.
 	vec3 w = vec3(dot(wind, normalize(model[0].xyz)), dot(wind, normalize(model[1].xyz)),
 			dot(wind, normalize(model[2].xyz)));
@@ -54,7 +54,7 @@ vec3 wind_offset(vec3 vtx, vec4 col, mat4 model, float seed, float time) {
 void vertex() {
 	v_seed = INSTANCE_CUSTOM.x;
 	v_ash = clamp(INSTANCE_CUSTOM.y + ash_base, 0.0, 1.0);
-	vec3 off = wind_offset(VERTEX, COLOR, MODEL_MATRIX, v_seed, TIME);
+	vec3 off = wind_offset(COLOR, MODEL_MATRIX, v_seed, TIME);
 	float strength = length(wind);
 	float t = TIME * wind_speed;
 	float fl = sin(t * 6.3 + COLOR.g * 6.2832 + v_seed * 11.0) + 0.5 * sin(t * 10.1 + COLOR.g * 19.0);
@@ -82,8 +82,8 @@ void fragment() {
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 up = normalize(world_pos);
 	float lum = dot(col, vec3(0.3, 0.59, 0.11));
-	float ash = clamp(v_ash * (0.75 + 0.5 * dot(wn, up)), 0.0, 1.0);
-	col = mix(col, ash_color.rgb * (0.65 + lum * 0.9), ash);
+	float ash = clamp(v_ash * (0.75 + 0.5 * dot(wn, up)), 0.0, 1.0) * 0.88;
+	col = mix(col, ash_color.rgb * (0.6 + lum * 1.2), ash);
 	ALBEDO = col;
 	ROUGHNESS = 0.8;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);

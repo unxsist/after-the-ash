@@ -13,7 +13,7 @@ const CATALOG := "res://assets/models/catalog.json"
 ## Rows per group, back to front. Ids missing from the catalog are skipped.
 const LAYOUT := {
 	"bloom": [
-		["bloom_oak", "bloom_cypress", "bloom_beech", "bloom_thuja", "bloom_blossom"],
+		["bloom_oak", "bloom_cypress", "bloom_blossom", "bloom_thuja", "bloom_beech"],
 		["bloom_bush_round", "bloom_ferns", "bloom_bush_wide", "bloom_flowers", "bloom_grass"],
 	],
 	"ash": [
