@@ -110,6 +110,23 @@ float fbm3(vec3 p) {
 	return vnoise(p) * 0.5 + vnoise(p * 2.03) * 0.25 + vnoise(p * 4.07) * 0.125 + vnoise(p * 8.1) * 0.0625;
 }
 
+// Caustic web: bright where the cell borders of two drifting Voronoi patterns meet.
+float caustic(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	for (int z = -1; z <= 1; z++)
+	for (int y = -1; y <= 1; y++)
+	for (int xx = -1; xx <= 1; xx++) {
+		vec3 o = vec3(float(xx), float(y), float(z));
+		vec3 r = o + vec3(hash3(i + o), hash3(i + o + 17.0), hash3(i + o + 31.0)) - f;
+		float d = dot(r, r);
+		if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+	}
+	return 1.0 - smoothstep(0.0, 0.25, sqrt(d2) - sqrt(d1));
+}
+
 // Triplanar sample of one layer: albedo (rgb) + height (a), and a world-space normal. Uses explicit
 // gradients (dpdx/dpdy of the world position) because it runs inside branches, where implicit
 // derivatives are undefined and mip selection breaks.
@@ -398,6 +415,17 @@ void fragment() {
 	EMISSION += vec3(0.9, 0.95, 1.0) * glints * facing * daylight(p) * 6.0;
 	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
 	EMISSION += lava_glow;
+
+	// Caustics: sunlight focused by the waves dances on the shallow seabed.
+	if (h < 0.0 && h > -9.0) {
+		float depth_k = smoothstep(0.0, -0.6, h) * (1.0 - smoothstep(-2.0, -9.0, h));
+		vec3 cq = p * 0.42;
+		float c1 = caustic(cq + vec3(TIME * 0.11, 0.0, TIME * 0.07));
+		float c2 = caustic(cq * 1.37 + vec3(-TIME * 0.08, 3.1, TIME * 0.05));
+		float c = pow(min(c1, c2), 3.0) * 6.0;
+		float lit = max(dot(up, sun_direction), 0.0) * v_cloud;
+		EMISSION += vec3(0.55, 0.9, 1.0) * c * depth_k * lit * 0.6;
+	}
 }
 
 void light() {
