@@ -252,6 +252,9 @@ void fragment() {
 }
 
 void light() {
-	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_cloud : 1.0),
-		ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
+	}
+	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 }

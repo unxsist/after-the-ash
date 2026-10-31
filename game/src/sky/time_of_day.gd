@@ -41,7 +41,7 @@ func _ready() -> void:
 	moon = DirectionalLight3D.new()
 	moon.name = "Moon"
 	moon.light_color = Color(0.62, 0.72, 1.0)
-	moon.light_energy = 0.07
+	moon.light_energy = 0.14
 	moon.light_specular = 0.3
 	add_child(moon)
 
@@ -98,7 +98,7 @@ func _apply(delta: float) -> void:
 	sun.light_energy = 1.3 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
 	sun.shadow_enabled = focus_altitude < 700.0
 	sun.directional_shadow_max_distance = clampf(focus_altitude * 4.0, 150.0, 900.0)
-	moon.light_energy = 0.07 * (1.0 - smoothstep(-0.05, 0.2, e))
+	moon.light_energy = 0.14 * (1.0 - smoothstep(-0.05, 0.2, e))
 
 	var wind := Vector3(0.6, 0.0, 0.25)
 	_cloud_drift += wind * delta * speed * 0.0025

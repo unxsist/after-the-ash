@@ -195,6 +195,11 @@ func _process(_delta: float) -> void:
 	if camera and sky:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude
+		# Eyes adapt: low over the night side the exposure rises (from orbit it stays at day level).
+		var night := 1.0 - smoothstep(-0.2, 0.05, camera.focus.dot(sky.sun_dir))
+		var low := 1.0 - camera.zoom_t()
+		var goal := lerpf(0.78, 2.1, night * low)
+		environment.tonemap_exposure = lerpf(environment.tonemap_exposure, goal, 0.05 if not Shot.active() else 1.0)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

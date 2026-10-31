@@ -42,10 +42,17 @@ float cloud_shadow(vec3 world_pos) {
 	return 1.0 - smoothstep(0.0, 0.35, dens) * 0.72;
 }
 
+// The planet's own shadow for a directional light (sun or moon), as a soft terminator. Needed because
+// terrain beyond the horizon is culled and never reaches the shadow map.
+float planet_shadow(vec3 world_pos, vec3 light_dir_world) {
+	return smoothstep(-0.05, 0.05, dot(normalize(world_pos), light_dir_world));
+}
+
 // Standard Lambert + GGX for a custom light(), with `shade` (shadows times cloud_shadow) applied.
-// Usage inside light():
-//     planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_cloud : 1.0),
-//                  ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
+// Usage inside light() (v_world = world position and v_cloud = cloud_shadow(v_world), both varyings):
+//     float shade = ATTENUATION;
+//     if (LIGHT_IS_DIRECTIONAL) shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
+//     planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 void planet_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float shade, float roughness,
 		inout vec3 diffuse, inout vec3 specular) {
 	float ndl = clamp(dot(n, l), 0.0, 1.0);
@@ -81,10 +88,10 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
 	vec3 day_sky = vec3(0.30, 0.45, 0.72);
 	vec3 dusk_sky = vec3(0.60, 0.34, 0.30);
-	vec3 night_sky = vec3(0.010, 0.016, 0.032);
+	vec3 night_sky = vec3(0.022, 0.032, 0.062);
 	vec3 sky = mix(night_sky, day_sky, day) + dusk_sky * dusk * 0.55;
 	float moon = smoothstep(-0.1, 0.4, dot(up, moon_direction));
-	sky += vec3(0.020, 0.030, 0.055) * moon * (1.0 - day);
+	sky += vec3(0.03, 0.045, 0.08) * moon * (1.0 - day);
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
 	vec3 bounce = vec3(0.26, 0.23, 0.20) * day * 0.3;
 	return mix(bounce, sky, hemi);
