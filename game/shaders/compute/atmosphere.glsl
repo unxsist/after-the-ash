@@ -330,7 +330,8 @@ void main() {
 	// Air dense enough to give a 400 m planet a blue sky would fog everything 100 m away, so nearby
 	// ground only gets part of the haze; from orbit it gets all of it.
 	if (!sky) {
-		float k = mix(P.radii.x > 0.0 ? 0.3 : 1.0, 1.0, smoothstep(250.0, 1100.0, scene_t));
+		// ...and from orbit the land should still show crisply under a thin blue veil.
+		float k = mix(0.3, 0.55, smoothstep(250.0, 1100.0, scene_t));
 		S *= k;
 		T = mix(vec3(1.0), T, k);
 		S_front *= k;

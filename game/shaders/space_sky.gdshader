@@ -14,7 +14,7 @@ uniform sampler2D galaxy_tex : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D nebula_a : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D nebula_b : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D nebula_c : source_color, filter_linear_mipmap, repeat_disable;
-uniform float galaxy_brightness = 0.45;
+uniform float galaxy_brightness = 0.32;
 uniform float nebula_brightness = 0.2;
 // Latitude (radians) covered by the band image from its top to its bottom edge.
 uniform float galaxy_width = 1.1;

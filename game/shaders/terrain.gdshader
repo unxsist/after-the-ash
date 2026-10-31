@@ -275,6 +275,30 @@ void fragment() {
 	// Life tints the ground subtly even where the grass layer is thin.
 	albedo = mix(albedo, albedo * vec3(0.85, 1.05, 0.8), life * 0.3);
 
+	// Distant forest: beyond the range where the real trees are drawn, living ground grows a canopy of
+	// clumped crowns in the shading itself (like a forest seen from a plane), so the oasis still reads
+	// as woodland from orbit. Crowns are bumps in the normal with dark gaps between them.
+	float view_d = length(CAMERA_POSITION_WORLD - p);
+	float canopy_k = smoothstep(380.0, 560.0, view_d) * smoothstep(0.5, 0.82, life) * (1.0 - rock) * (1.0 - beach);
+	if (canopy_k > 0.01) {
+		vec3 cp = p * 0.16;
+		float c1 = fbm3(cp);
+		float c2 = fbm3(cp * 2.3 + 11.0);
+		float crown = smoothstep(0.38, 0.62, c1 * 0.7 + c2 * 0.3);
+		vec3 tn = normalize(cross(up, abs(up.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+		vec3 bn = cross(up, tn);
+		float e = 0.6;
+		float gx = fbm3((p + tn * e) * 0.16) - c1;
+		float gy = fbm3((p + bn * e) * 0.16) - c1;
+		vec3 cn = normalize(up - (tn * gx + bn * gy) * 6.0);
+		vec3 leaf = mix(vec3(0.05, 0.1, 0.03), vec3(0.14, 0.22, 0.07), c2);
+		leaf = mix(leaf, vec3(0.2, 0.24, 0.08), smoothstep(0.7, 0.9, c2) * 0.5); // sunlit crown tops
+		leaf = mix(leaf * 0.35, leaf, crown);  // shadowed gaps between crowns
+		albedo = mix(albedo, leaf, canopy_k);
+		nrm = normalize(mix(nrm, cn, canopy_k));
+		rough = mix(rough, 0.85, canopy_k);
+	}
+
 	v_cloud = cloud_shadow(p);
 	if (live) {
 		vec4 s2 = texture(surface2_map, d);

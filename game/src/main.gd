@@ -28,6 +28,7 @@ var atmosphere := AtmosphereEffect.new()
 var environment: Environment
 var soundscape := Soundscape.new()
 var world: WorldSim
+var _base_coverage := 0.45
 var caster: Caster
 ## Title screen: the camera rides with the sun so the planet turns beneath a fixed, dramatic light.
 var title_mode := false
@@ -107,6 +108,7 @@ func _build_environment() -> void:
 	if Shot.arg("clouds", "1") == "0":
 		atmosphere.clouds_enabled = false
 	atmosphere.cloud_coverage = float(Shot.arg("coverage", str(atmosphere.cloud_coverage)))
+	_base_coverage = atmosphere.cloud_coverage
 	atmosphere.planet_radius = data.radius
 
 
@@ -498,7 +500,9 @@ func _process(_delta: float) -> void:
 	atmosphere.cloud_steps = GameSettings.cloud_steps()
 	if camera:
 		# Full cumulus seen from below; from orbit they thin to veils so the world shows through.
-		atmosphere.cloud_density = lerpf(0.3, 0.05, smoothstep(0.45, 0.9, camera.zoom_t()))
+		atmosphere.cloud_density = lerpf(0.3, 0.035, smoothstep(0.45, 0.9, camera.zoom_t()))
+		# From far out, fewer cloud systems: the world itself should be the star.
+		atmosphere.cloud_coverage = _base_coverage - 0.12 * smoothstep(0.6, 1.0, camera.zoom_t())
 		# Part the clouds over what the player is looking at (not in orbit, where they are veils).
 		atmosphere.focus_point = camera.focus * (data.radius + maxf(data.height_at(camera.focus), 0.0)) if data.is_ready() else Vector3.ZERO
 		atmosphere.focus_clear = 0.85 * (1.0 - smoothstep(0.55, 0.85, camera.zoom_t())) if not title_mode else 0.0
