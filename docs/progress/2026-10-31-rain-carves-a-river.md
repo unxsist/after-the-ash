@@ -12,7 +12,8 @@ Where the ground stays damp and free of ash, green spreads over the minutes that
 grow in. Where lava passes, they wither.
 
 ![Rain](2026-10-31-rain-carves-a-river/rain.jpg)
-*A Rain spell over the hills: the storm cloud gathers over the target.*
+*A Rain spell over the oasis: a slate-grey storm bank gathers over the target, and thins where you
+look so you can watch the land beneath.*
 
 ## Play it
 
@@ -66,10 +67,11 @@ where the selected spell will land.*
 ## Volcanoes
 
 ![Volcano](2026-10-31-rain-carves-a-river/volcano.jpg)
-*An eruption: the cone has risen, ash and smoke tower over it, and lava runs down the slope.*
+*Five seconds into an eruption: the cone has risen out of the hills, the first ash billows from the
+summit, and lava runs down the slope with dark crust plates and glowing seams.*
 
-![Volcano at dusk](2026-10-31-rain-carves-a-river/volcano_dusk.jpg)
-*The same at dusk.*
+![Volcano at night](2026-10-31-rain-carves-a-river/fx_volcano_night.jpg)
+*An eruption at night (effects test scene).*
 
 How lava behaves:
 - It runs like thick honey, and slows as it cools.
@@ -99,7 +101,7 @@ How lava behaves:
 
 | | |
 |---|---|
-| ![](2026-10-31-rain-carves-a-river/fx_rain_ground.jpg) Rain from the ground | ![](2026-10-31-rain-carves-a-river/fx_volcano_night.jpg) An eruption at night |
+| ![](2026-10-31-rain-carves-a-river/fx_rain_ground.jpg) Rain from the ground | ![](2026-10-31-rain-carves-a-river/fx_volcano.jpg) The full smoke column |
 | ![](2026-10-31-rain-carves-a-river/fx_steam.jpg) Steam where lava meets water | ![](2026-10-31-rain-carves-a-river/fx_cast.jpg) The flash of a cast |
 
 - **Effects:** every spell has its own, built from GPT-image smoke, rain, spatter, steam and spark

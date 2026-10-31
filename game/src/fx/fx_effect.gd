@@ -90,6 +90,9 @@ func emit_shake(strength: float) -> void:
 
 ## Runs the effect `seconds` ahead (screenshots), `step` seconds per rendered frame, with its
 ## particles otherwise frozen. `fast_forwarding` is true until it's done.
+var _manual := false
+
+
 func fast_forward(seconds: float, step := 0.25) -> void:
 	_ff_left = seconds
 	_ff_step = step
@@ -102,9 +105,21 @@ func fast_forwarding() -> bool:
 
 func _ready() -> void:
 	_tick(0.0)
+	# In screenshots every rendered frame is slow; particle systems would only catch up a few of
+	# their fixed steps per frame and crawl. Drive them by hand with the frame's delta instead.
+	if Shot.active():
+		_manual = true
+		for p in _all:
+			p.speed_scale = 0.0
 
 
 func _process(delta: float) -> void:
+	if _manual and _ff_left <= 0.0 and not _paused:
+		_tick(delta)
+		for p in _all:
+			p.speed_scale = 0.0
+			p.request_particles_process(delta)
+		return
 	if _ff_left > 0.0:
 		var dt := minf(_ff_step, _ff_left)
 		_ff_left -= dt
