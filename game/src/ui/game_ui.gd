@@ -97,6 +97,7 @@ func _build() -> void:
 	_talk_layer = _layer(LAYER_TALK, parent)
 
 	_markers = Markers.new()
+	_markers.add_to_group(&"hud")
 	_world_layer.add_child(_markers)
 	_bubbles = Bubbles.new()
 	_world_layer.add_child(_bubbles)
@@ -230,8 +231,6 @@ func set_hud_visible(on: bool) -> void:
 		_fade(c, on)
 	for bar in get_tree().get_nodes_in_group(&"spell_bar"):
 		_fade(bar as CanvasItem, on)
-	if _world3d:
-		_world3d.visible = on
 
 
 func is_hud_visible() -> bool:

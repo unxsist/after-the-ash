@@ -54,6 +54,10 @@ func clear_all() -> void:
 
 
 func _process(delta: float) -> void:
+	# The columns of light (and the walk ring) show and hide with this overlay: the cinematic hides
+	# the `hud` group, GameUI.set_hud_visible fades it.
+	if world3d:
+		world3d.visible = is_visible_in_tree() and modulate.a > 0.02
 	var cam := Kit.camera()
 	var view := get_viewport_rect().size
 	for m: _Marker in get_children():
