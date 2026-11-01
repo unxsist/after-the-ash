@@ -1167,12 +1167,12 @@ func _bunting() -> void:
 	print("village: %d strings of bunting" % made)
 
 
-## One sagging string from `a` to `b` (world) with triangular flags every ~0.42 m.
+## One sagging string from `a` to `b` (world) with triangular flags every ~0.36 m.
 func _string(a: Vector3, b: Vector3, origin: Vector3, rope: SurfaceTool, flags: SurfaceTool, tints: Array) -> void:
 	var L := a.distance_to(b)
 	var up := ((a + b) * 0.5).normalized()
 	var sag := 0.25 + 0.05 * L
-	var n := maxi(4, int(L / 0.42))
+	var n := maxi(4, int(L / 0.36))
 	var along := (b - a) / L
 	var side := along.cross(up).normalized()
 	var prev := a
@@ -1190,8 +1190,8 @@ func _string(a: Vector3, b: Vector3, origin: Vector3, rope: SurfaceTool, flags: 
 			# A flag hanging from the rope: a triangle (two rows so it can sway at the tip).
 			var tint: Color = tints[_rng.randi() % tints.size()]
 			tint = tint.lerp(Color(0.95, 0.9, 0.78), 0.25)
-			var w := 0.15
-			var h := _rng.randf_range(0.26, 0.34)
+			var w := 0.19
+			var h := _rng.randf_range(0.36, 0.46)
 			var tw := along.rotated(up, _rng.randf_range(-0.12, 0.12))
 			var u0 := _rng.randf()
 			var fn := (side + up * 0.15).normalized()

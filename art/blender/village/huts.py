@@ -422,7 +422,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
     placed = 0
     for k in range(int(area * 5.0)):
-        if placed >= int(area * 1.8) + 6:
+        if placed >= int(area * 2.6) + 6:
             break
         th = rng.uniform(0, 2 * math.pi)
         s = math.sqrt(rng.uniform(0.02, 0.9))
