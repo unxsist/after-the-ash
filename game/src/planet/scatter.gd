@@ -600,7 +600,9 @@ func _load_kind(entry: Dictionary) -> Kind:
 	k.density = float(entry.get("density_hint", 1.0))
 	k.slope_max = deg_to_rad(float(entry.get("slope_max_deg", 30.0)))
 	# Small things fade out sooner than big ones.
-	k.view_range = clampf(k.height * 45.0, 80.0, 650.0)
+	# (Big flat rocks, like ledges, by their width.)
+	var size := maxf(k.height, k.radius) if category == "rock" and k.height > 1.5 else k.height
+	k.view_range = clampf(size * 45.0, 80.0, 650.0)
 	# A tile is about 157 m across: split short-range kinds so each MultiMesh is culled on its own.
 	k.chunks = 4 if k.view_range < 100.0 else 2 if k.view_range < 250.0 else 1
 	# Kinds with a far LOD switch per chunk (the visibility range measures to the chunk's centre),
