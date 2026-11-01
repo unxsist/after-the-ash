@@ -299,6 +299,11 @@ func _play_spring(s: MissionStep) -> void:
 func _play_green(s: MissionStep) -> void:
 	await _wait(_think)
 	var site: Vector3 = main.site_dir
+	print("[test] t=%6.1f hill at the start of the climb: life %.3f (%.0f%%), moisture %.2f, ash %.2f" % [t, fr.site_life(),
+		fr.site_progress() * 100.0, _ring_mean(site, 30.0, 2), _ring_mean(site, 30.0, 3)])
+	await _capture("hill", site, 90.0)
+	if director.current != s or not director.active:
+		return
 	_look(site, 90.0)
 	await _cast(&"rain", site)
 	var last_rain := t
