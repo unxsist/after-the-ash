@@ -82,6 +82,8 @@ class Agent:
 	var face := Vector2.ZERO  # direction to face on arrival (when not set by the place)
 	var dirty := true  # transform needs uploading
 	var base_speed := 1.0  # ground speed of the walk / carry clip at rate 1
+	var hops := 0  # children at play: dashes left before they decide again
+	var pace := 1.0  # walking speed multiplier for this trip (children at play run)
 	var push := Vector2.ZERO  # cached separation (refreshed every other frame)
 	var prefs := {}  # work kind -> weight
 
@@ -249,7 +251,10 @@ func _decide(a: Agent, warm := false) -> void:
 		&"worship":
 			_go_poi(a, Poi.SHRINE, &"pray", _rng.randf_range(45.0, 100.0), warm)
 		&"gather":
-			_go_fire(a, warm)
+			if a.child and hour >= 7.0 and hour < 17.5 and _rng.randf() < 0.55:
+				_go_play(a, warm)
+			else:
+				_go_fire(a, warm)
 		_:
 			_go_rest(a, warm)
 
@@ -331,6 +336,23 @@ func _go_fire(a: Agent, warm: bool) -> void:
 	_travel(a, fc + Vector2.from_angle(a.ring_angle) * a.ring_r, &"fire", warm)
 
 
+## Children chase about between the huts: quick dashes, short pauses.
+func _go_play(a: Agent, warm: bool) -> void:
+	if a.hops <= 0:
+		a.hops = _rng.randi_range(4, 9)
+	a.hops -= 1
+	a.goal_poi = -1
+	a.clip = &"idle"
+	a.timer = _rng.randf_range(0.6, 2.5)
+	var c := _poi_xy(_fire) if _fire >= 0 else a.xy
+	var p := a.xy + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(4.0, 11.0)
+	if p.distance_to(c) > 18.0:
+		p = c + (p - c).normalized() * _rng.randf_range(7.0, 16.0)
+	if p.distance_to(c) < FIRE_SIT_R[FIRE_SIT_R.size() - 1] + 1.0:
+		p = c + (p - c).normalized() * (FIRE_SIT_R[FIRE_SIT_R.size() - 1] + 1.5)
+	_travel(a, p, &"play", warm)
+
+
 func _go_rest(a: Agent, warm: bool) -> void:
 	if a.home < 0:
 		a.clip = &"idle"
@@ -399,6 +421,9 @@ func _arrive(a: Agent) -> void:
 			var fc := _poi_xy(_fire)
 			a.want_heading = (fc - a.xy).angle()
 			crowd.play(a.h, a.clip, _rng.randf_range(0.92, 1.08))
+		&"play":
+			a.state = State.ACT
+			crowd.play(a.h, &"idle", 1.2)
 		&"deliver":
 			a.state = State.ACT
 			a.clip = &"idle"
@@ -434,6 +459,9 @@ func _act(a: Agent, dt: float) -> void:
 			a.want_heading += _rng.randf_range(-0.9, 0.9)
 			a.glance = _rng.randf_range(3.0, 9.0)
 	if a.timer > 0.0:
+		return
+	if a.on_arrive == &"play" and a.hops > 0 and a.activity == &"gather":
+		_go_play(a, false)
 		return
 	if a.on_arrive == &"delivered":
 		a.load = 0
@@ -489,7 +517,7 @@ func _walk(a: Agent, dt: float) -> void:
 			_arrive(a)
 		return
 	var base := a.base_speed
-	var v := base * a.speed
+	var v := base * a.speed * a.pace
 	if last and d < 1.2:
 		v *= lerpf(0.55, 1.0, d / 1.2)  # slow down to stop
 	var dir := to / d
@@ -509,7 +537,8 @@ func _walk(a: Agent, dt: float) -> void:
 func _play_walk(a: Agent) -> void:
 	var clip := &"walk" if a.load == 0 else &"carry"
 	a.base_speed = crowd.clip_speed(a.variant, clip)
-	crowd.play(a.h, clip, a.speed)
+	a.pace = 1.55 if a.on_arrive == &"play" else 1.0  # children at play skip and run
+	crowd.play(a.h, clip, a.speed * a.pace)
 
 
 func _turn(a: Agent, dt: float) -> void:

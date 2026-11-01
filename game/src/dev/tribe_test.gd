@@ -222,6 +222,8 @@ func _on_generated() -> void:
 	data = main.data
 	var o := data.oases[0]
 	var center := Vector3(o.x, o.y, o.z).normalized()
+	if not Shot.args.has("oasis-center"):
+		center = _pick_site(o)
 	var scatter: Scatter = main.get_node_or_null("Scatter")
 	if Shot.args.has("real-village") and ResourceLoader.exists("res://src/tribe/village.gd"):
 		village = (load("res://src/tribe/village.gd") as GDScript).new()
@@ -230,6 +232,8 @@ func _on_generated() -> void:
 	village.name = "Village"
 	main.add_child(village)
 	village.build(data, center, 38.0, scatter)
+	if scatter:
+		scatter.add_exclusion(center, 52.0)
 	var hour := float(Shot.arg("hour", "18.5"))
 	main.sky.set_local_hour(center, hour)
 	if Shot.args.has("sun-elev"):
@@ -262,6 +266,36 @@ func _on_generated() -> void:
 	_frame_view(center)
 	tribe.manual = false
 	Shot.release()
+
+
+## Open, gentle, dry ground at the edge of the oasis' green (its heart is forest): the flattest spot on
+## a few rings around it, preferring some life (grass) and land above the shore.
+func _pick_site(o: Vector4) -> Vector3:
+	var c := Vector3(o.x, o.y, o.z).normalized()
+	var t := c.cross(Vector3.UP).normalized()
+	var b := c.cross(t)
+	var best := c
+	var best_score := INF
+	for ring in [0.0, 0.35, 0.6, 0.85, 1.1]:
+		for i in 24:
+			var a := i * TAU / 24.0
+			var d := c if ring == 0.0 else c.rotated((t * cos(a) + b * sin(a)).normalized(), o.w * ring)
+			var h := data.height_at(d)
+			if h < 2.0 or h > 16.0:
+				continue
+			var rough := 0.0
+			for k in 12:
+				var dk := t * cos(k * TAU / 12.0) + b * sin(k * TAU / 12.0)
+				for r in [12.0, 26.0]:
+					var hk := data.height_at((d + dk * r / data.radius).normalized())
+					rough += absf(hk - h) + (20.0 if hk < 0.8 else 0.0)
+			var life := data.surface_at(d).g
+			var score := rough + absf(life - 0.45) * 30.0
+			if score < best_score:
+				best_score = score
+				best = d
+	print("tribe_test: village site at height %.1f m, score %.1f" % [data.height_at(best), best_score])
+	return best
 
 
 ## close: ~15 m from the people at the fire, mid: ~60 m, far: ~150 m (distance and pitch exact).
