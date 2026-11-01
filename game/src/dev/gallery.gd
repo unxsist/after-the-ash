@@ -5,6 +5,10 @@ extends Node3D
 ##   lod: every tree with a far LOD, the near mesh in front and the far one behind it
 ##   --far   use the far LOD (catalog far_scene) wherever there is one
 ##   --dist=M  camera M metres away with a narrow lens (LOD checks)   --season=S  (0.6 = autumn)
+##   views: loads main.tscn once and saves several player-camera views (one scene build for all):
+##        --views=low,mid,village-far,autumn,high --views-out=DIR --views-prefix=after, plus main's own
+##        args (--view=low --hour=10 --timescale=0) and a Shot that never fires on its own
+##        (--shot=/tmp/x.png --shot-frames=1000000 --shot-size=1280x720). See art/tools/veg_shots.sh.
 ##   map: no 3D. Generates the world (--seed=S), runs Scatter over it, prints instances, triangles and
 ##        MultiMeshes per kind, and draws a top-down placement map around an oasis
 ##        (--map=PATH.png, --map-size=M metres, --oasis=N). E.g.
@@ -67,6 +71,13 @@ func _ready() -> void:
 	group = String(Shot.arg("gallery", "all"))
 	if group == "map":
 		_map_mode()
+		return
+	if group == "views":
+		# Hand over to the game scene; the driver (on the root) survives the scene change.
+		var d := ViewsDriver.new()
+		d.name = "ViewsDriver"
+		get_tree().root.add_child.call_deferred(d)
+		get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
 		return
 	time_of_day = String(Shot.arg("time", "day"))
 	_rng.seed = 7
@@ -631,3 +642,68 @@ func _draw_map(sc: Scatter) -> void:
 		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
 	img.save_png(path)
 	print("map saved to ", path)
+
+
+# --- Player-camera views in one run (--gallery=views) ------------------------------------------------
+
+class ViewsDriver:
+	extends Node
+	## main.gd's camera presets: altitude (m), extra tilt (degrees).
+	const PRESETS := {
+		"orbit": [1900.0, 0.0], "high": [520.0, 0.0], "mid": [170.0, 0.0], "low": [55.0, 6.0],
+		"village": [42.0, -22.0], "plaza": [16.0, -42.0], "village-far": [95.0, -14.0],
+	}
+	var _views: PackedStringArray
+	var _i := -1
+	var _wait := 0
+	var _settle := 0
+
+	func _ready() -> void:
+		_views = String(Shot.arg("views", "low,mid,village-far")).split(",", false)
+
+	func _process(_delta: float) -> void:
+		var main := get_tree().current_scene
+		if main == null or not "camera" in main or main.camera == null or Shot._holds > 0:
+			return
+		if _settle < int(Shot.arg("views-settle", "12")):
+			_settle += 1
+			return
+		if _i >= 0:
+			_wait -= 1
+			if _wait > 0:
+				return
+			_save(_views[_i])
+		_i += 1
+		if _i >= _views.size():
+			print("views done")
+			OS.kill(OS.get_process_id())
+			return
+		_aim(main, _views[_i])
+		_wait = int(Shot.arg("views-frames", "24"))
+
+	## Frames a view like main.gd does for --view (autumn = village-far in season 0.6).
+	func _aim(main: Node, v: String) -> void:
+		var view := v
+		var season := float(Shot.arg("season", "0.3"))
+		if v.ends_with("autumn"):
+			view = "village-far" if v == "autumn" else v.trim_suffix("-autumn")
+			season = 0.6
+		var preset: Array = PRESETS[view]
+		var focus: Vector3 = main.oasis_dir
+		var village_view := view in ["village", "village-far", "plaza"]
+		if village_view and main.village:
+			focus = (main.village.get("center") as Vector3).normalized()
+		var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view else 0.0)
+		var heading := deg_to_rad(float(Shot.arg("heading", "25")))
+		main.camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
+		main.camera.snap()
+		main.sky.season = season
+		main.sky.set_local_hour(focus, float(Shot.arg("hour", "10")))
+		print("view %s (season %.2f)" % [v, season])
+
+	func _save(v: String) -> void:
+		var img := Shot._vp.get_texture().get_image()
+		var out := String(Shot.arg("views-out", "/tmp")).path_join("%s_%s.png" % [Shot.arg("views-prefix", "view"), v])
+		DirAccess.make_dir_recursive_absolute(out.get_base_dir())
+		img.save_png(out)
+		print("Saved view to ", out)
