@@ -6,16 +6,19 @@ extends Node
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/site_test.tscn -- \
 ##       --shot=the working notes --shot-size=1280x720 \
 ##       [--state=dormant|awakening|awake] [--t=2.5,5,7] [--hour=H] [--view=close|mid|far|orbit|ground|head]
-##       [--frames=N] [--clouds=0] [--orbit-alt=M]
+##       [--frames=N] [--clouds=0] [--orbit-alt=M] [--plan=STATE/VIEW/HOUR,...]
 ## dormant / awake save <shot>; awakening saves <shot>_t<seconds>.jpg for every --t (one planet load).
+## --plan captures several states, views and hours in one planet load: <shot>_<state>_<view>_<hour>.jpg.
 ## Without --shot it runs interactively (the awakening starts after 2 s with --state=awakening).
 
 const VIEWS := {
 	# camera position and look target in the site frame (Y up, +Z toward the oasis, head at -Z)
-	"close": [Vector3(13.0, 8.5, 25.0), Vector3(-1.0, 6.0, -14.0)],
-	"ground": [Vector3(5.0, 1.7, 13.0), Vector3(-2.0, 8.0, -24.0)],
-	"head": [Vector3(-10.0, 9.0, -2.0), Vector3(1.0, 8.0, -24.0)],
-	"mid": [Vector3(42.0, 34.0, 62.0), Vector3(0.0, 6.0, -10.0)],
+	"close": [Vector3(20.0, 13.0, 26.0), Vector3(-6.0, 6.5, -8.0)],
+	"wide": [Vector3(-17.0, 15.0, 33.0), Vector3(2.5, 4.5, -11.0)],
+	"front": [Vector3(13.0, 8.5, 25.0), Vector3(-1.0, 6.0, -14.0)],
+	"ground": [Vector3(6.0, 1.8, 14.0), Vector3(-2.0, 7.0, -24.0)],
+	"head": [Vector3(-12.0, 16.0, -2.0), Vector3(1.0, 9.0, -22.0)],
+	"mid": [Vector3(45.0, 38.0, 66.0), Vector3(0.0, 6.0, -10.0)],
 	"far": [Vector3(95.0, 85.0, 165.0), Vector3(0.0, 20.0, -10.0)],
 }
 
@@ -64,20 +67,22 @@ func _on_generated() -> void:
 	get_tree().quit()
 
 
-## A gentle, ashen hilltop 90-160 m from the first oasis.
+## A gentle, ashen hilltop 90-160 m from the first oasis, away from the water (soft scores only, so
+## some spot is always found).
 static func pick_spot(planet: PlanetData) -> Vector3:
 	var o := planet.oases[0]
 	var c := Vector3(o.x, o.y, o.z)
 	var t := c.cross(Vector3.UP).normalized()
 	var b := c.cross(t)
-	var best := c
+	var best := Vector3.ZERO
 	var best_score := -INF
+	var best_info := ""
 	for dist in range(90, 161, 10):
 		for i in 48:
 			var a := i * TAU / 48.0
 			var d := c.rotated((t * cos(a) + b * sin(a)).normalized(), dist / planet.radius)
 			var h := planet.height_at(d)
-			if h < 5.0:
+			if h < 1.5:
 				continue
 			var tt := d.cross(Vector3.UP).normalized()
 			var bb := d.cross(tt)
@@ -94,21 +99,24 @@ static func pick_spot(planet: PlanetData) -> Vector3:
 				ring += hr / 12.0
 				if hw < 0.5:
 					wet += 1.0
-			if rough > 3.0:
-				continue
 			var prominence := h - ring
-			var score := prominence * 0.8 + h * 0.08 - rough * 1.0 - wet * 0.6 - absf(dist - 125.0) * 0.02 \
-					- planet.surface_at(d).g * 4.0
+			var score := prominence * 0.8 + minf(h, 20.0) * 0.08 - maxf(rough - 1.0, 0.0) * 1.2 - wet * 0.6 \
+					- absf(dist - 125.0) * 0.02 - planet.surface_at(d).g * 4.0
 			if score > best_score:
 				best_score = score
 				best = d
-	print("site_test: spot at height %.1f m, %.0f m from the oasis, score %.2f" % [
-		planet.height_at(best), best.angle_to(c) * planet.radius, best_score])
+				best_info = "h %.1f, prominence %.1f, roughness %.1f, wet %d" % [h, prominence, rough, wet]
+	if best == Vector3.ZERO:
+		best = c.rotated(t, 125.0 / planet.radius)
+	print("site_test: spot %.0f m from the oasis, score %.2f (%s)" % [best.angle_to(c) * planet.radius, best_score, best_info])
 	return best
 
 
 func _frame(view: String) -> void:
 	var up := site.global_basis.y
+	if cam:
+		cam.queue_free()
+		cam = null
 	if view == "orbit":
 		main.camera.look_from(site.center, float(Shot.arg("orbit-alt", "1300")), deg_to_rad(float(Shot.arg("heading", "25"))))
 		main.camera.snap()
@@ -131,6 +139,16 @@ func _frame(view: String) -> void:
 
 func _run() -> void:
 	var base := String(Shot.arg("shot")).get_basename()
+	if Shot.args.has("plan"):
+		for entry in String(Shot.arg("plan")).split(",", false):
+			var parts := entry.split("/")
+			site.set_state(StringName(parts[0]))
+			var view := parts[1] if parts.size() > 1 else "mid"
+			var hour := float(parts[2]) if parts.size() > 2 else 16.5
+			main.sky.set_local_hour(site.center, hour)
+			_frame(view)
+			await _capture("%s_%s_%s_%04.1f.jpg" % [base, parts[0], view, hour], int(Shot.arg("frames", "10")))
+		return
 	var st := StringName(Shot.arg("state", "dormant"))
 	if st != &"awakening":
 		site.set_state(st)

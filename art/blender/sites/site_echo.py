@@ -19,7 +19,7 @@ from site_common import capsule, ellipsoid, smax, smin  # noqa: E402
 
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ARGS = dict(a[2:].split("=", 1) for a in ARGV if a.startswith("--") and "=" in a)
-VOXEL = float(ARGS.get("voxel", "0.12"))
+VOXEL = float(ARGS.get("voxel", "0.14"))
 TRIS = int(ARGS.get("tris", "22000"))
 S = 12.0
 BASE = -2.75  # local z of the dissolving base
@@ -70,8 +70,8 @@ def sdf(p):
 
 def main():
     sc.reset()
-    lo = np.array([-1.5, -1.7, BASE - 0.1], np.float32) * S
-    hi = np.array([1.5, 1.2, 1.15], np.float32) * S
+    lo = np.array([-1.75, -2.05, BASE - 0.1], np.float32) * S
+    hi = np.array([1.75, 1.3, 1.45], np.float32) * S
     verts, quads = sc.sdf_to_mesh(sdf, lo, hi, VOXEL)
     # local (x, f, z) -> Blender (x, -f, z): mirrors, so flip the winding
     bverts = np.stack([verts[:, 0], -verts[:, 1], verts[:, 2] - BASE * S], 1)

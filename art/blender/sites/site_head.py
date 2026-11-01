@@ -198,8 +198,9 @@ def details(q, d):
     across = np.abs(pf - 0.5) * 2.0          # 0 at the plait's centre, 1 between plaits
     along = theta * 30.0 + across * 2.2 * np.sign(pf - 0.5)
     chevron = np.abs((along - np.floor(along)) - 0.5) * 2.0
-    hair_crest = across ** 3 * 0.012 + (1.0 - chevron) ** 4 * 0.004 * (1.0 - across)
-    fade_top = np.clip((0.86 - (z - 0.2)) / 0.25, 0.0, 1.0)
+    hair_crest = across ** 3 * 0.012 + (1.0 - chevron) ** 4 * 0.0022 * (1.0 - across)
+    # the plaits converge at the crown: fade them out there (no rings)
+    fade_top = np.clip((0.78 - (z - 0.2)) / 0.3, 0.0, 1.0) * np.clip((rho - 0.12) / 0.25, 0.0, 1.0)
     d = np.where(above, d + hair_crest * fade_top, d)
     side_hair = (dz < -BAND_HALF) & (f < 0.12) & (ax > 0.35)
     strands = 0.5 + 0.5 * np.cos(f * 140.0 + np.sin(z * 9.0) * 1.5)

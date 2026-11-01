@@ -10,9 +10,9 @@ uniform sampler2D wisps : hint_default_black, filter_linear_mipmap, repeat_enabl
 uniform float intensity = 1.0;
 uniform float dissolve : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 rim_color : source_color = vec4(1.0, 0.86, 0.6, 1.0);
-uniform vec4 body_color : source_color = vec4(0.55, 0.68, 1.0, 1.0);
+uniform vec4 body_color : source_color = vec4(0.72, 0.8, 1.0, 1.0);
 uniform vec4 hot_color : source_color = vec4(1.0, 0.97, 0.9, 1.0);
-uniform float energy = 2.2;
+uniform float energy = 3.2;
 uniform float flow_speed = 0.05;
 uniform float wisp_scale = 0.07;
 

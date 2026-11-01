@@ -38,6 +38,9 @@ const PUFF_SHADER := preload("res://shaders/fx/fx_puff.gdshader")
 const CRYSTAL_SHADER := preload("res://shaders/crystal.gdshader")
 
 const GOLD := Color(1.0, 0.74, 0.40)
+## Sleeping crystals glow like the world's ash crystals; awake ones burn gold.
+const CRYSTAL_COOL := Color(0.55, 0.78, 1.0)
+const CRYSTAL_GOLD := Color(1.0, 0.82, 0.55)
 const AWAKEN_SECONDS := 11.0
 ## Seconds into the awakening at which each part starts.
 const T_STONES := 0.8
@@ -237,7 +240,7 @@ func _apply(t: float) -> void:
 		m.set_shader_parameter("moss", _smooth(t, T_GROW + 0.5, T_GROW + 4.5) * 0.85)
 		m.set_shader_parameter("pulse", settle)
 		var light: OmniLight3D = st.light
-		light.light_energy = _smooth(t, t0 + 0.1, t0 + 0.8) * (1.4 + flash * 2.0 - settle * 0.3)
+		light.light_energy = _smooth(t, t0 + 0.1, t0 + 0.8) * (2.2 + flash * 3.0 - settle * 0.4)
 		light.visible = light.light_energy > 0.01
 	# the dais, from its rim inward
 	var kd := _ramp(t, T_DAIS, T_DAIS + 2.0)
@@ -264,6 +267,8 @@ func _apply(t: float) -> void:
 	_crystal_mat.set_shader_parameter("glow_day", 0.05 + _smooth(t, T_STONES, T_DAIS + 2.0) * (0.5 + dflash * 1.5))
 	_crystal_mat.set_shader_parameter("glow_night", 1.2 + _smooth(t, T_STONES, T_DAIS + 2.0) * (1.2 + dflash * 1.5))
 	_crystal_mat.set_shader_parameter("ash_base", 0.5 * (1.0 - _smooth(t, T_STONES, T_DAIS + 2.0)))
+	_crystal_mat.set_shader_parameter("glow_color", CRYSTAL_COOL.lerp(CRYSTAL_GOLD, _smooth(t, T_STONES, T_DAIS + 1.0)))
+	_head_crystal_mat.set_shader_parameter("glow_color", CRYSTAL_COOL.lerp(CRYSTAL_GOLD, cry))
 	for i in _head_lights.size():
 		_head_lights[i].light_energy = cry * (2.2 + hflash * 4.0 - settle * 0.8)
 		_head_lights[i].visible = _head_lights[i].light_energy > 0.01
@@ -280,7 +285,7 @@ func _apply(t: float) -> void:
 	var e_in := _smooth(t, T_ECHO, T_ECHO + 1.6)
 	var e_dis := _ramp(t, T_ECHO + 3.8, T_ECHO + 5.4)
 	_echo.visible = e_in > 0.0 and e_dis < 1.0 and not awake
-	_echo.position = _echo_base + Vector3(0.0, lerpf(-7.0, 0.0, 1.0 - pow(1.0 - e_in, 3.0)) + e_dis * 2.0, 0.0)
+	_echo.position = _echo_base + Vector3(0.0, lerpf(-9.0, 0.0, 1.0 - pow(1.0 - e_in, 3.0)) + e_dis * 2.5, 0.0)
 	_echo_mat.set_shader_parameter("intensity", e_in)
 	_echo_mat.set_shader_parameter("dissolve", e_dis)
 	# growth ripples outward from the dais
@@ -496,8 +501,8 @@ func _build_stones() -> void:
 		var node: MeshInstance3D = st.node
 		var l := OmniLight3D.new()
 		l.light_color = GOLD
-		l.omni_range = 9.0
-		l.omni_attenuation = 1.4
+		l.omni_range = 12.0
+		l.omni_attenuation = 1.2
 		l.light_energy = 0.0
 		l.shadow_enabled = false
 		l.light_specular = 0.3
@@ -545,16 +550,16 @@ func _build_crystals() -> void:
 			var off := Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.9, 1.6)
 			var p := node.position + off
 			p.y = _ground_y(p) - 0.15
-			var k := _rng.randi() % 3
-			site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(off.normalized(), 0.3), _rng.randf_range(0.6, 1.5) / tall[k]))
+			var k := 0 if _rng.randf() < 0.45 else 2  # spires read as pillars at this size
+			site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(off.normalized(), 0.3), _rng.randf_range(0.7, 1.5) / tall[k]))
 	# in the dais cracks and the gaps of missing slabs (Blender x, y -> site x, -y)
 	var spots := [[-4.9, 1.9], [-3.4, 2.4], [-1.6, 1.2], [2.0, -5.6], [3.1, -4.2], [4.6, 3.8], [4.9, 2.6], [-3.5, -5.2],
 		[-6.8, 2.6], [2.4, -7.3], [5.6, 4.9], [0.3, 1.2]]
 	for s in spots:
 		var p := Vector3(s[0], DAIS_TOP - 0.15, -s[1])
 		p.y += _dais_y()
-		var k := _rng.randi() % 3
-		site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(Vector3(s[0], 0, -s[1]).normalized(), 0.25), _rng.randf_range(0.5, 1.2) / tall[k]))
+		var k := 0 if _rng.randf() < 0.4 else 2
+		site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(Vector3(s[0], 0, -s[1]).normalized(), 0.25), _rng.randf_range(0.5, 1.1) / tall[k]))
 	var mound: Material = load("res://assets/models/ash/materials/ash_mound.tres")
 	for i in kinds.size():
 		var mesh := _mesh_of_scene("res://assets/models/ash/%s.glb" % kinds[i])
@@ -733,9 +738,10 @@ func _build_beam() -> void:
 	var specs := [
 		[0, 1.1, BEAM_HEIGHT, 0.0, 5.0],    # the bright core
 		[0, 3.2, BEAM_HEIGHT * 0.8, 0.0, 1.6],   # a softer sleeve
-		[1, 9.0, BEAM_HEIGHT * 0.55, 0.0, 1.3],
-		[1, 16.0, BEAM_HEIGHT * 0.35, 1.0, 0.9],
-		[1, 5.5, BEAM_HEIGHT * 0.7, 2.0, 1.6],
+		[1, 6.0, BEAM_HEIGHT * 0.55, 0.0, 0.8],
+		[1, 10.0, BEAM_HEIGHT * 0.3, 1.0, 0.45],
+		[1, 3.6, BEAM_HEIGHT * 0.7, 2.0, 1.2],
+		[2, 14.0, 1.0, 0.0, 1.6],    # the flare at its foot
 	]
 	for s in specs:
 		var m := ShaderMaterial.new()
@@ -747,9 +753,10 @@ func _build_beam() -> void:
 		m.set_shader_parameter("energy", s[4])
 		m.set_shader_parameter("wisps", wisps)
 		m.set_shader_parameter("shafts", shafts)
-		m.set_shader_parameter("glow_color", GOLD)
+		m.set_shader_parameter("flare", load(FXTEX + "soft_glow.png"))
+		m.set_shader_parameter("glow_color", Color(1.0, 0.86, 0.62) if s[0] == 1 else GOLD)
 		var mi := MeshInstance3D.new()
-		mi.mesh = _tube_mesh() if s[0] == 0 else _card_mesh()
+		mi.mesh = _tube_mesh() if s[0] == 0 else _card_mesh(s[0] == 2)
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, BEAM_HEIGHT + 2, 40))
@@ -777,13 +784,13 @@ static func _tube_mesh() -> ArrayMesh:
 
 
 ## A quad from X = -0.5..0.5, Y = 0..1 (turned to the camera by the beam shader).
-static func _card_mesh() -> ArrayMesh:
+static func _card_mesh(flat := false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rows := 16
+	var rows := 1 if flat else 16
 	for j in rows:
-		var y0 := pow(float(j) / rows, 2.0)
-		var y1 := pow(float(j + 1) / rows, 2.0)
+		var y0 := float(j) / rows if flat else pow(float(j) / rows, 2.0)
+		var y1 := float(j + 1) / rows if flat else pow(float(j + 1) / rows, 2.0)
 		for v in [[-0.5, y0, 0.0], [0.5, y0, 1.0], [0.5, y1, 1.0], [-0.5, y0, 0.0], [0.5, y1, 1.0], [-0.5, y1, 0.0]]:
 			st.set_uv(Vector2(v[2], v[1]))
 			st.set_normal(Vector3.BACK)
@@ -802,9 +809,9 @@ func _build_echo() -> void:
 	_echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_echo)
 	# over the head, looking out over the dais and a little down
-	_echo_base = _head.position + Vector3(0.0, 8.0, 3.0)
+	_echo_base = _head.position + Vector3(0.0, 5.0, 5.0)
 	_echo.position = _echo_base
-	_echo.basis = Basis(Vector3.RIGHT, deg_to_rad(12.0)).scaled(Vector3.ONE * 0.62)
+	_echo.basis = Basis(Vector3.RIGHT, deg_to_rad(10.0)).scaled(Vector3.ONE * 0.52)
 	_echo.visible = false
 
 
@@ -847,10 +854,10 @@ func _build_fx() -> void:
 	var pm := _pm(up, 25.0, 0.4, 1.4)
 	_ring(pm, 26.0, 6.0, 0.5)
 	pm.gravity = Vector3(0.0, -0.15, 0.0)
-	pm.scale_min = 2.5
-	pm.scale_max = 5.5
+	pm.scale_min = 3.0
+	pm.scale_max = 6.5
 	pm.color_ramp = _alpha_ramp(0.15, 0.6)
-	_emitter("tremor", 180, 3.5, pm, _puff_mat(ash_puffs, Color(0.72, 0.70, 0.68), 0.45), Vector3.ZERO, false, true)
+	_emitter("tremor", 260, 3.5, pm, _puff_mat(ash_puffs, Color(0.78, 0.76, 0.73), 0.7), Vector3.ZERO, false, true)
 	# per stone: dust sloughing off, glyphs drifting up off the light
 	for i in _stones.size():
 		var st: Dictionary = _stones[i]
@@ -908,7 +915,9 @@ func _build_fx() -> void:
 	sw.set_shader_parameter("height_max", 3.0)
 	sw.set_shader_parameter("rise_speed", 2.6)
 	sw.set_shader_parameter("tint", Color(1.0, 0.86, 0.58, 1.0))
-	_emitter("swirl", 420, 9.0, sw, _glow_mat(sparkle, Vector2(2, 2), 4.0, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0), true)
+	sw.set_shader_parameter("size_min", 0.2)
+	sw.set_shader_parameter("size_max", 0.55)
+	_emitter("swirl", 600, 9.0, sw, _glow_mat(sparkle, Vector2(2, 2), 7.0, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0), true)
 	# motes falling off the echo as it dissolves, drifting up
 	var ep := _pm(up, 60.0, 0.4, 1.6)
 	ep.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -920,7 +929,7 @@ func _build_fx() -> void:
 	ep.scale_max = 0.6
 	ep.color = Color(0.9, 0.92, 1.0)
 	ep.color_ramp = _alpha_ramp(0.1, 0.55)
-	_emitter("echo_motes", 260, 4.5, ep, _glow_mat(sparkle, Vector2(2, 2), 3.5, 1.0), _echo_base + Vector3(0.0, 12.0, 0.0))
+	_emitter("echo_motes", 300, 4.5, ep, _glow_mat(sparkle, Vector2(2, 2), 4.5, 1.0), _echo_base + Vector3(0.0, 10.0, 0.0))
 	# sparks climbing the column
 	var bp := _pm(up, 4.0, 6.0, 16.0)
 	_ring(bp, 1.2, 0.0, 0.5)
