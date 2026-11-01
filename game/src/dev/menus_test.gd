@@ -118,8 +118,12 @@ func _process(_delta: float) -> void:
 ## The Esc contract (the plan of milestone 5): a chosen spell is put away first, then Esc pauses, Esc in
 ## Settings steps back to the pause menu, and Esc resumes.
 func _selftest() -> void:
+	if Engine.has_meta(&"menus_selftest"):
+		_selftest_after_reload()
+		return
 	LoadingScreen.finish()
 	var layer := CanvasLayer.new()
+	layer.name = "SpellBarLayer"
 	layer.layer = 8
 	get_tree().root.add_child(layer)  # where Caster puts the bar: on the root, after the autoloads
 	var bar := SpellBar.new()
@@ -152,9 +156,26 @@ func _selftest() -> void:
 	await _esc()
 	await _esc()
 	check.call(PauseMenu.is_open() and bar.selected() == &"", "spell first, then pause, again")
-	PauseMenu.close()
-	print("selftest: %s" % ("PASS" if fails.is_empty() else "FAIL (%d)" % fails.size()))
-	get_tree().quit(0 if fails.is_empty() else 1)
+	# Quit to title: the loading screen comes over, the scene reloads (checked on the other side).
+	Engine.set_meta(&"menus_selftest", fails.size())
+	PauseMenu.quit_to_title()
+
+
+func _selftest_after_reload() -> void:
+	var fails: int = Engine.get_meta(&"menus_selftest")
+	var check := func(ok: bool, what: String) -> void:
+		print("selftest: %s %s" % ["ok  " if ok else "FAIL", what])
+		if not ok:
+			fails += 1
+	check.call(LoadingScreen.is_covering(), "quit to title: the loading screen covers the reload")
+	check.call(not get_tree().paused and not PauseMenu.enabled and not PauseMenu.is_open(), "quit to title: unpaused, menu off")
+	await get_tree().process_frame
+	check.call(get_tree().root.get_node_or_null("SpellBarLayer") == null, "quit to title: Main's leftovers on the root are gone")
+	LoadingScreen.finish()
+	await LoadingScreen.faded_out
+	check.call(not LoadingScreen.is_covering(), "the loading screen fades out again")
+	print("selftest: %s" % ("PASS" if fails == 0 else "FAIL (%d)" % fails))
+	get_tree().quit(0 if fails == 0 else 1)
 
 
 func _esc() -> void:
