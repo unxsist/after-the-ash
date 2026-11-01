@@ -501,7 +501,7 @@ class Builder:
                     outward=lambda p, i: p - np.array([0, 0.004, p[2]]))
         return grid
 
-    def skirt(self, z_top, z_hem, r_top, r_hem, r="cloth_skirt", mat=MAT_A, segs=16, n=6,
+    def skirt(self, z_top, z_hem, r_top, r_hem, r="cloth_skirt", mat=MAT_A, segs=16, n=8,
               thigh_follow=0.35, front_push=0.0, inner=True, sides=1.0):
         """A flared skirt / robe from z_top down to z_hem. The baker pushes it out of the legs."""
         P, j = self.P, self.j
@@ -987,7 +987,7 @@ def build(variant):
         b.bun(center + np.array([0, hb * 0.78, hc * 0.35]), 0.05, "hair_grey", segs=7, rings=4)
         b.locks("hair_grey", length=0.07, z0=0.3)
         b.torso("cloth_top", MAT_B, bottom=pel - 0.02)
-        b.skirt(sp + 0.01, ank + 0.04, P["waist_w"] + 0.02, P["hip_r"] + 0.12, mat=MAT_A, n=7)
+        b.skirt(sp + 0.01, ank + 0.04, P["waist_w"] + 0.02, P["hip_r"] + 0.12, mat=MAT_A, n=9)
         b.mantle(sp + 0.06, r="shawl", mat=MAT_C, spread=1.04, open_front=0.5, front_drop=0.12, back_drop=0.08)
         for s in "LR":
             b.arm(s, sleeve=("sleeve", MAT_B, 1.55, 0.25), bare=True)
@@ -1013,7 +1013,7 @@ def build(variant):
         loft(m, rings, 8, "hair_grey", MAT_HAIR, lambda i, th, p: [("head", 1.0)], u_range=(0.25, 0.75),
              vs=[0.0, 0.3, 0.55, 0.8, 1.0], outward=lambda p, i: p - (center + np.array([0, 0, p[2] - center[2]])))
         b.torso("cloth_top", MAT_B, bottom=pel - 0.02)
-        b.skirt(sp + 0.01, ank + 0.03, P["waist_w"] + 0.02, P["hip_r"] + 0.09, r="cloth_skirt", mat=MAT_A, n=7)
+        b.skirt(sp + 0.01, ank + 0.03, P["waist_w"] + 0.02, P["hip_r"] + 0.09, r="cloth_skirt", mat=MAT_A, n=9)
         b.sash(sp - 0.01, width=0.06, knot_side=1)
         b.mantle(j("pelvis")[2] - 0.12, r="shawl", mat=MAT_C, spread=1.06, open_front=0.62, front_drop=0.18, back_drop=0.02)
         for s in "LR":
@@ -1064,7 +1064,18 @@ def build(variant):
             b.foot(s)
         b.necklace(pendant=True, r_scale=0.9)
 
-    build_axe(b)
-    build_hoe(b)
-    build_loads(b)
+    # props: children get smaller tools and loads (scaled about each prop's anchor)
+    k = prop_scale(P)
+    for fn in (build_axe, build_hoe, build_loads):
+        start = len(m.co)
+        fn(b)
+        if k < 1.0:
+            for i in range(start, len(m.co)):
+                bone = m.w[i][0][0]
+                anchor = b.sk.rest[bone]
+                m.co[i] = anchor + (m.co[i] - anchor) * k
     return b
+
+
+def prop_scale(P):
+    return min(1.0, max(0.72, P["leg"] / 0.9))

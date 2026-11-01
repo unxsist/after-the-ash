@@ -138,8 +138,9 @@ def cloth_fix(pos, m, S, sk, flare=0.0):
     caps_leg = []
     for s in "LR":
         hip, kn, an = (S.H[IDX[n + s]] for n in ("thigh_", "shin_", "foot_"))
-        caps_leg.append((hip, kn, P["thigh_r"] * 1.05 + 0.045))
-        caps_leg.append((kn, an, P["thigh_r"] * 0.72 + 0.04))
+        caps_leg.append((hip, kn, P["thigh_r"] * 1.05 + 0.06))
+        caps_leg.append((kn, an, P["thigh_r"] * 0.72 + 0.05))
+        caps_leg.append((kn, kn, P["thigh_r"] * 0.9 + 0.07))  # the knee
     caps_arm = []
     for s in "LR":
         sh, el, wr = (S.H[IDX[n + s]] for n in ("arm_", "fore_", "hand_"))

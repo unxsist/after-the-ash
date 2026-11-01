@@ -306,7 +306,8 @@ def carry_upper(p, ctx, t, sw):
             top = S.H[hb] + S.W[hb] @ np.array([0, -0.01, sk.P["head"] * 0.86])
             return rz(math.radians(10)), top, True
         p.props["load"] = load
-        p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", load(S)[1] + np.array([0.125, -0.02, 0.06])),
+        ps = min(1.0, max(0.72, ctx.scale))  # vbody.prop_scale
+        p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", load(S)[1] + np.array([0.125, -0.02, 0.06]) * ps),
                                     arm_pole("L", 1.0, 0.2, 0.6)))
         mul(p, "head", R(pitch=-2))
         mul(p, "neck", R(pitch=-2))
@@ -341,7 +342,8 @@ def chop(ctx, t):
     mul(p, "chest", R(pitch=12 * strike + 6 - 8 * wind))
     mul(p, "head", R(pitch=6 * strike - 10 * wind))
     p.local["pelvis"] = R(pitch=6 * strike, yaw=-6)
-    plant_feet(p, ctx, spread=1.9, fwd_L=0.14 * sc, fwd_R=-0.1 * sc, toe_out=14)
+    skirted = ctx.female or ctx.elder
+    plant_feet(p, ctx, spread=1.4 if skirted else 1.9, fwd_L=0.14 * sc, fwd_R=-0.1 * sc, toe_out=14)
     reach = (sk.P["upper_arm"] + sk.P["forearm"]) * 0.78
     hb = 0.0 if not ctx.child else 0.0
 
@@ -350,8 +352,11 @@ def chop(ctx, t):
         b = math.radians(beta)
         return np.array([0.0, -math.cos(b), math.sin(b)])
 
+    mid = (sk.r("arm_L") + sk.r("arm_R")) / 2 - sk.r("chest")
+
     def grip(S):
-        c = (S.H[IDX["arm_L"]] + S.H[IDX["arm_R"]]) / 2
+        # shoulder midpoint from the chest (the right arm isn't solved yet when the left one is)
+        c = S.pt("chest", mid)
         a_ = math.radians(alpha)
         return c + np.array([0.0, -math.cos(a_) * reach, math.sin(a_) * reach])
 
@@ -384,7 +389,7 @@ def farm(ctx, t):
     mul(p, "chest", R(pitch=8 + 8 * strike, yaw=-4))
     mul(p, "head", R(pitch=8))
     p.local["pelvis"] = R(yaw=-8)
-    plant_feet(p, ctx, spread=1.6, fwd_L=0.18 * sc, fwd_R=-0.12 * sc, toe_out=12)
+    plant_feet(p, ctx, spread=1.3 if (ctx.female or ctx.elder) else 1.6, fwd_L=0.18 * sc, fwd_R=-0.12 * sc, toe_out=12)
     g_rel = np.array([-0.05, gy, gz]) * np.array([1, sc, sc])
 
     def haft():
