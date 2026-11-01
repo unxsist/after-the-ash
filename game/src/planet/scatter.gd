@@ -131,6 +131,7 @@ class Kind:
 	var moist_hi := -1.0
 	var ash_ramp := PackedFloat32Array()  # [lo, hi, scale] overrides the role's ash factor
 	var life_end := PackedFloat32Array()  # [lo, hi]: dead flora fades out as life rises
+	var basalt_end := PackedFloat32Array()  # [lo, hi]: basalt tolerance
 	var h_min := LAND
 	var h_max := 1e9
 	var slope_min := 0.0
@@ -387,11 +388,14 @@ func _enqueue(tile: Tile) -> void:
 #   life     GROUND cover comes first, at low life (grass from 0.06, flowers from 0.2, ferns from 0.28).
 #            BUSHes need 0.4 and up. TREEs need high life (0.55 to 0.9), sustained: a spot must keep
 #            qualifying for `sustain` seconds (about 12) before a tree is born. STILLED (petrified)
-#            trees and CRYSTALs die back where life returns. ROCKs: half the spots, regardless.
-#   ash      Bloom kinds give way on deep ash (none above 0.92). STILLED trees and CRYSTALs need it deep.
+#            trees and CRYSTALs die back where life returns (dead shrubs and charred stumps hold on
+#            at the blight's edge, ECO "life_end"). ROCKs: half the spots, regardless (mossy boulders
+#            follow life, site rocks take 90%).
+#   ash      Bloom kinds give way on deep ash (none above 0.92). STILLED trees and CRYSTALs need it deep;
+#            charred stumps and dead shrubs from about 0.45 (ECO "ash").
 #   crystal  CRYSTALs follow the crystal channel.
 #   basalt   Fresh lava rock: no TREEs or BUSHes until it has weathered below about 0.1; GROUND cover
-#            only at its edges (below 0.5).
+#            only at its edges (below 0.5); moss cushions are the pioneers on it (up to ~0.8).
 #   moisture Kinds in ECO with a "moist" ramp: willows and reeds by water, ferns and moss in damp
 #            shade, olives, broom and cypress on dry ground.
 #   land     Everything needs ground above LAND (or ECO "h") and slopes up to the kind's slope_max;
@@ -422,6 +426,7 @@ const ROLE_SUSTAIN := {Role.BUSH: 4.0, Role.TREE: 12.0}
 ##   moist     [lo, hi] moisture ramp; lo > hi = the kind prefers dry ground
 ##   ash       [lo, hi, scale] ash ramp for dead flora (replaces the role's)
 ##   life_end  [lo, hi] dead flora gives way as life rises from lo to hi
+##   basalt    [lo, hi] tolerates basalt up to lo, none above hi (replaces the role's)
 ##   h         [min, max] ground height (m); min may be below sea level (sea stacks)
 ##   slope_min minimum slope (degrees)
 ##   site      Site: what the land around the spot must look like
@@ -448,7 +453,8 @@ const ECO := {
 	"bloom_tallgrass": {"life": [0.18, 0.55], "patch": 22.0},
 	"bloom_wildflowers": {"life": [0.28, 0.7], "patch": 16.0},
 	"bloom_ferns": {"moist": [0.38, 0.62]},
-	"bloom_moss": {"role": Role.GROUND, "moist": [0.48, 0.75], "life": [0.38, 0.8]},
+	# Moss cushions: damp shade, and the first green on weathering lava fields.
+	"bloom_moss": {"role": Role.GROUND, "moist": [0.48, 0.75], "life": [0.25, 0.7], "basalt": [0.65, 0.95]},
 	# Dead flora: charred stumps and dead shrubs at the blight's edge, bleached snags on deep ash.
 	"ash_stump_charred": {"role": Role.STILLED, "ash": [0.45, 0.8, 0.55], "life_end": [0.15, 0.42]},
 	"ash_shrub_dead": {"role": Role.STILLED, "ash": [0.5, 0.82, 0.7], "life_end": [0.12, 0.38]},
@@ -503,6 +509,8 @@ static func _factor(k: Kind, channel: int, x: float) -> float:
 			if k.role == Role.CRYSTAL:
 				return smoothstep(0.2, 0.7, x) * 0.9
 		CH_BASALT:
+			if k.basalt_end.size() == 2:
+				return 1.0 - smoothstep(k.basalt_end[0], k.basalt_end[1], x)
 			if k.role == Role.GROUND:
 				return 1.0 - smoothstep(0.3, 0.5, x)
 			if k.role == Role.BUSH or k.role == Role.TREE:
@@ -631,6 +639,8 @@ func _load_kind(entry: Dictionary) -> Kind:
 		k.ash_ramp = PackedFloat32Array(eco.ash)
 	if eco.has("life_end"):
 		k.life_end = PackedFloat32Array(eco.life_end)
+	if eco.has("basalt"):
+		k.basalt_end = PackedFloat32Array(eco.basalt)
 	if eco.has("h"):
 		k.h_min = eco.h[0]
 		k.h_max = eco.h[1]
