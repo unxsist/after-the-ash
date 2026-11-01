@@ -407,7 +407,7 @@ func _process(delta: float) -> void:
 		var dc: Decal = p.decal
 		var level: float
 		if p.fire:
-			level = (0.25 + 0.75 * flame) * (0.3 + 0.7 * glow) * flicker
+			level = (0.25 + 0.75 * flame) * glow * flicker
 		else:
 			var m: float = _t * 6.3 + p.seed
 			level = glow * _owner_lit(p.owner) * (0.9 + 0.06 * sin(m) + 0.04 * sin(m * 2.7 + 1.0))
