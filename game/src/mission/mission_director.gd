@@ -59,6 +59,7 @@ var _talking := false
 var _order_stamp := -1
 var _locked_note := -INF
 var _cam_restore := {}
+var _tooltip_for: StringName = &""
 
 
 func _ready() -> void:
@@ -371,7 +372,8 @@ func unlock_all(note := "") -> void:
 		celebrate(note)
 
 
-## Points the player at a spell on the bar (its highlight, or its tooltip on the current bar).
+## Points the player at a spell on the bar: its highlight, or (on the current bar) its tooltip for a
+## few seconds.
 func highlight_spell(id: StringName) -> void:
 	var bar: Object = caster.get("_bar") if caster else null
 	if bar == null:
@@ -380,12 +382,22 @@ func highlight_spell(id: StringName) -> void:
 		bar.call("highlight", id, true)
 	elif bar.has_method("show_tooltip"):
 		bar.call("show_tooltip", id)
+		_tooltip_for = id
+		await get_tree().create_timer(6.0, false).timeout
+		if _tooltip_for == id and is_instance_valid(bar):
+			bar.call("show_tooltip", &"")
+			_tooltip_for = &""
 
 
 func clear_highlight(id: StringName) -> void:
 	var bar: Object = caster.get("_bar") if caster else null
-	if bar and bar.has_method("highlight"):
+	if bar == null:
+		return
+	if bar.has_method("highlight"):
 		bar.call("highlight", id, false)
+	elif _tooltip_for == id and bar.has_method("show_tooltip"):
+		bar.call("show_tooltip", &"")
+		_tooltip_for = &""
 
 
 ## Locks show on the spell bar when it supports it, and the caster refuses them when it has the hook.
