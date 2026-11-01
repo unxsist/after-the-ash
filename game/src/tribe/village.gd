@@ -1017,8 +1017,8 @@ func _lawn_cover() -> void:
 				if height(p) < 0.9:
 					a = 0.0  # the sea
 				else:
-					# Not over running water (very wet ground), nor up steep rock.
-					a *= 1.0 - smoothstep(0.5, 0.8, data.surface2_at(dir_at(p)).g)
+					# Not over running water (soaked ground), nor up steep rock.
+					a *= 1.0 - smoothstep(0.82, 0.97, data.surface2_at(dir_at(p)).g)
 					var gx := height(p + Vector2(2.0, 0)) - height(p - Vector2(2.0, 0))
 					var gy := height(p + Vector2(0, 2.0)) - height(p - Vector2(0, 2.0))
 					var grad := Vector2(gx, gy).length() / 4.0
