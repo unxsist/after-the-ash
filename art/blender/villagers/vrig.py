@@ -186,7 +186,7 @@ class Skeleton:
             self.thumb_d = getattr(self, "thumb_d", {})
             self.thumb_d[s] = td
             # centre of a closed grip (where a tool haft passes through the curled fingers)
-            self.grip_off[s] = d * L * 0.6 + n * L * 0.17
+            self.grip_off[s] = d * L * 0.46 + n * L * 0.19
         hd = np.array(rest["head"])
         rest["braid1"] = tuple(hd + np.array([0, P["head_d"] * 0.52, P["head"] * 0.18]))
         rest["braid2"] = tuple(np.array(rest["braid1"]) + np.array([0, 0.03, -P["braid_len"] / 3]))
