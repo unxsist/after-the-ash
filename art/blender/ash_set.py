@@ -187,7 +187,7 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
     out_id = asset_id + "_far" if far else asset_id
     if far:
         min_radius = max(min_radius * 2.2, 0.08)
-        crystals = min(crystals, 2)
+        crystals = 0  # one surface (bark): half the draws for the most numerous trees on the planet
         roots = 0
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
@@ -398,12 +398,12 @@ def ash_shrub_dead():
     crown = vt.Crown([vt.Lobe((0, 0, 0.75), (0.9, 0.85, 0.65)), vt.Lobe((0.3, 0.2, 1.05), (0.5, 0.5, 0.35))])
     attractors = crown.sample(rng, 260, shell=0.6)
     trunk = [Vector((0, 0, -0.15)), Vector((0, 0, 0.04))]
-    nodes = vt.grow(trunk, attractors, 0.11, 0.8, 0.16, tropism=Vector((0, 0, 0.15)))
+    nodes = vt.grow(trunk, attractors, 0.13, 0.8, 0.2, tropism=Vector((0, 0, 0.15)))
     vt.wiggle(nodes, 0.06, 1.4, seed=7, keep=2)
-    vt.finish(nodes, 0.045, 0.006)
+    vt.finish(nodes, 0.07, 0.014, exponent=2.0)
     geo = vc.Geo(["bark"])
-    vt.build_bark(geo, nodes, 0, 2.0, 1.5, 0.0055, crown, bark_tile=0.3, flare=0.0, rng=rng,
-                  sides_for=lambda r: 4 if r > 0.02 else 3, ao_floor=0.5)
+    vt.build_bark(geo, nodes, 0, 2.0, 1.5, 0.013, crown, bark_tile=0.3, flare=0.0, rng=rng,
+                  sides_for=lambda r: 4 if r > 0.025 else 3, ao_floor=0.5)
     # Bark colours: no sway (the vertex R channel is the bend weight).
     for i, c in enumerate(geo.col):
         geo.col[i] = (0.0, c[1], c[2], c[3])
@@ -454,8 +454,8 @@ def ash_crystal_geode():
     rng = random.Random(181)
     geo = vc.Geo(["crystal", "ash"])
     R, rows, segs = 1.25, 9, 20
-    cut = 0.62  # the shell is cut by a tilted plane; the cavity opens on the +x, +z side
-    plane_n = Vector((0.55, 0.0, 0.84)).normalized()
+    cut = 0.5  # the shell is cut by a tilted plane; the cavity opens upward, a little to +x
+    plane_n = Vector((0.3, 0.0, 0.95)).normalized()
     outer, inner = [], []
     for i in range(rows + 1):
         th = math.pi * i / rows  # 0 = top
@@ -487,13 +487,13 @@ def ash_crystal_geode():
             j2 = (j + 1) % segs
             geo.face((ids[i][j], ids[i + 1][j], ids[i + 1][j2], ids[i][j2]), 1)
     # the cavity: a dark inner floor where the cut opened it
-    for k in range(26):
+    for k in range(30):
         a = rng.uniform(0, math.tau)
-        rr = R * 0.55 * math.sqrt(rng.uniform(0.0, 1.0))
-        base = Vector((rr * math.cos(a), rr * math.sin(a), 0.0)) + plane_n * 0.35
-        base.z = max(base.z, 0.25)
-        axis = (plane_n * 1.2 + vc.rand_unit(rng) * 0.6 - base * 0.4).normalized()
-        L = rng.uniform(0.35, 1.05)
+        rr = R * 0.7 * math.sqrt(rng.uniform(0.0, 1.0))
+        base = Vector((rr * math.cos(a), rr * math.sin(a), 0.0)) + plane_n * 0.5
+        base.z = max(base.z, 0.45)
+        axis = (plane_n * 1.2 + vc.rand_unit(rng) * 0.5 + Vector((base.x, base.y, 0)) * 0.5).normalized()
+        L = rng.uniform(0.5, 1.7) * (1.2 - 0.5 * rr / R)
         crystal(geo, base, axis, L, L * rng.uniform(0.14, 0.22), 0, rng, ao_base=0.3)
     shards(geo, rng, 0, 6, 1.9, (0.15, 0.4), z=0.15)
     done(geo, "ash", "ash_crystal_geode")

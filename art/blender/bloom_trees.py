@@ -246,7 +246,8 @@ def bloom_oak_giant():
              ((4.0, -5.0, 11.5), (5.0, 4.8, 3.4)), ((0.5, 1.5, 16.0), (5.0, 5.0, 3.0))]
     tree("bloom_oak_giant", 79, [Stem(trunk, 1.05, limbs=limbs, roots=8, flare=0.9)], lobes,
          n_attr=3600, n_cards=2300, card_size=(1.5, 2.2), leaf_mats=["leaves"], height=19.0,
-         step=0.45, influence=3.4, kill=0.8, tropism=0.12, min_radius=0.06, clumps=46,
+         step=0.45, influence=3.4, kill=0.8, tropism=0.12, min_radius=0.085, clumps=46,
+         bark_sides=lambda r: 14 if r > 0.6 else 10 if r > 0.3 else 7 if r > 0.16 else 5 if r > 0.1 else 4,
          clump_r=(1.8, 3.0), wiggle_amp=0.35, ridges=0.08, root_reach=(2.6, 4.2), far_cards=300,
          far_size=2.0, lobes_n=7, ao_floor=0.2)
 

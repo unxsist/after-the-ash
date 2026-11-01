@@ -466,6 +466,8 @@ const ECO := {
 ## Where trees switch to their far LOD (m), and the cross-fade around it.
 const FAR_BEGIN := 170.0
 const FAR_FADE := 30.0
+## Far LODs are drawn out to here (m); see terrain.gdshader's distant canopy.
+const FAR_REACH := 620.0
 
 
 static func _factor(k: Kind, channel: int, x: float) -> float:
@@ -594,9 +596,10 @@ func _load_kind(entry: Dictionary) -> Kind:
 	# A tile is about 157 m across: split short-range kinds so each MultiMesh is culled on its own.
 	k.chunks = 4 if k.view_range < 100.0 else 2 if k.view_range < 250.0 else 1
 	# Kinds with a far LOD switch per chunk (the visibility range measures to the chunk's centre),
-	# so their chunks are small (~40 m) for the switch to follow the distance closely.
+	# so their chunks are smaller (~80 m) for the switch to follow the distance (40 m chunks switch
+	# closer to the distance but cost four times the draws).
 	if entry.has("far_scene"):
-		k.chunks = 4
+		k.chunks = 2
 	# Scale range from the notes ("Scale 0.75-1.0"), else a default.
 	k.scale_min = 0.8
 	k.scale_max = 1.15
@@ -649,6 +652,9 @@ func _load_kind(entry: Dictionary) -> Kind:
 			k.far_begin = eco.get("far", FAR_BEGIN)
 			# Shadows from the far trees still shape the land at mid altitude; small kinds don't cast.
 			k.far_shadow = k.shadow if k.role == Role.TREE else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Cheap far meshes reach out to where the terrain's painted canopy (380-560 m) has taken
+			# over, so no species fades out before it; dead trees reach across the ash plains.
+			k.view_range = maxf(k.view_range, FAR_REACH if k.role == Role.TREE else FAR_REACH * 0.7)
 	k.sustain = ROLE_SUSTAIN.get(k.role, 0.0)
 	k.grow_min = GROW_SECONDS[k.role][0]
 	k.grow_max = GROW_SECONDS[k.role][1]

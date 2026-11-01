@@ -437,6 +437,8 @@ func _map_generated() -> void:
 				continue
 			var k = slot.kind
 			var r: Array = rows.get(k.id, [0, 0, 0, k, 0, 0])
+			if not "far_mesh" in k:
+				r[4] = -1
 			r[4] += slot.texel.size()
 			r[5] += slot.geo.count(1)
 			for ch in slot.chunks:
@@ -449,11 +451,13 @@ func _map_generated() -> void:
 	for id in rows:
 		var r: Array = rows[id]
 		var tris := _mesh_tris(r[3].mesh)
-		var far := _mesh_tris(r[3].far_mesh) if r[3].far_mesh else 0
+		var far := _mesh_tris(r[3].far_mesh) if "far_mesh" in r[3] and r[3].far_mesh else 0
 		total_tris += tris * r[0]
 		print("%-22s %8d %6d %7d %7d %12d  cand %d, unsuited %d" % [id, r[0], r[1], tris, far, tris * r[0], r[4], r[5]])
 	print("total instances %d, triangles if all drawn near %d" % [sc.instance_count(), total_tris])
 	_ground_stats()
+	for alt in [55.0, 95.0, 170.0, 520.0]:
+		_draw_cost(sc, alt)
 	_draw_map(sc)
 	OS.kill(OS.get_process_id())
 
@@ -481,6 +485,55 @@ func _ground_stats() -> void:
 	print("land life deciles: ", lf)
 	print("living land (life>0.3) moisture deciles: ", hm)
 	print("living land height (5 m bins): ", hh)
+
+
+## What a camera `alt` metres above the first oasis would draw (no frustum culling, so an upper
+## bound): instances, triangles and MultiMesh draws (one per surface; shadows not counted), near and
+## far LODs, from the chunks' visibility ranges (measured to each chunk's centre).
+func _draw_cost(sc: Scatter, alt: float) -> void:
+	var c := Vector3(_map_data.oases[0].x, _map_data.oases[0].y, _map_data.oases[0].z).normalized()
+	var cam := c * (_map_data.radius + maxf(_map_data.height_at(c), 0.0) + alt)
+	var inst := 0
+	var tris := 0
+	var draws := 0
+	var far_inst := 0
+	var tri_cache := {}
+	var per_kind := {}
+	for key in sc._tiles:
+		for slot in sc._tiles[key].slots:
+			if slot == null:
+				continue
+			var k = slot.kind
+			var has_far: bool = "far_mesh" in k and k.far_mesh != null
+			if not tri_cache.has(k.id):
+				tri_cache[k.id] = [_mesh_tris(k.mesh), _mesh_tris(k.far_mesh) if has_far else 0,
+						k.mesh.get_surface_count(), k.far_mesh.get_surface_count() if has_far else 0]
+			var tc: Array = tri_cache[k.id]
+			for ch in slot.chunks:
+				if ch == null or ch.cand.size() == 0:
+					continue
+				var n: int = ch.cand.size()
+				var mid := Vector3.ZERO
+				for i in n:
+					mid += Vector3(ch.buf[i * 16 + 3], ch.buf[i * 16 + 7], ch.buf[i * 16 + 11])
+				var d := cam.distance_to(mid / n)
+				var near_end: float = k.far_begin if has_far else k.view_range
+				if d < near_end:
+					inst += n
+					tris += n * int(tc[0])
+					draws += int(tc[2])
+					per_kind[k.id] = per_kind.get(k.id, 0) + int(tc[2])
+				elif has_far and d < k.view_range:
+					far_inst += n
+					tris += n * int(tc[1])
+					draws += int(tc[3])
+					per_kind[k.id] = per_kind.get(k.id, 0) + int(tc[3])
+	print("camera %4d m: %6d near + %5d far instances, %6.2f M triangles, %5d draws" % [
+			int(alt), inst, far_inst, tris / 1e6, draws])
+	if Shot.args.has("cost-kinds"):
+		var top := per_kind.keys()
+		top.sort_custom(func(a, b): return per_kind[a] > per_kind[b])
+		print("    draws by kind: ", top.slice(0, 8).map(func(id): return "%s %d" % [id, per_kind[id]]))
 
 
 static func _mesh_tris(m: Mesh) -> int:

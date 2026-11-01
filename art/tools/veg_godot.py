@@ -108,7 +108,7 @@ MATERIALS.update({
         "deciduous": 0.5, "card_variation": 0.06, "dry_color": (0.85, 0.75, 0.4, 1.0)}),
     "reeds": ("bloom", "foliage", {
         "albedo_tex": "tex:reeds_clump.png", "wind_bend": 0.3, "flutter": 0.02, "alpha_cut": 0.4,
-        "translucency": 0.7, "deciduous": 0.55, "hue_variation": 0.1}),
+        "translucency": 0.9, "deciduous": 0.55, "hue_variation": 0.1, "tint": (0.82, 1.0, 0.68, 1.0)}),
     "tallgrass": ("bloom", "foliage", {
         "albedo_tex": "tex:tallgrass_clump.png", "wind_bend": 0.22, "flutter": 0.02, "alpha_cut": 0.38,
         "translucency": 0.9, "deciduous": 0.6, "tint": (0.92, 0.96, 0.82, 1.0)}),
@@ -366,10 +366,25 @@ def write_material(name, folder, shader, params):
     return f"res://assets/models/{folder}/materials/{name}.tres"
 
 
+def glb_surfaces(path):
+    """Material slots used by the glb's mesh, in surface order (far LODs may drop some)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + length])
+    return [gltf["materials"][p["material"]]["name"] for p in gltf["meshes"][0]["primitives"]]
+
+
 def write_scene(asset_id, a, mat_paths, glb_id=None):
     cat = {"rock": "rocks"}.get(a["category"], a["category"])
     glb_id = glb_id or asset_id
     glb = f"res://assets/models/{cat}/{glb_id}.glb"
+    if glb_id != asset_id:
+        # A far LOD: keep the materials of the surfaces it still has (its slots are named like the
+        # near mesh's, in the same order).
+        near = glb_surfaces(os.path.join(GAME, "assets", "models", cat, asset_id + ".glb"))
+        far = glb_surfaces(os.path.join(GAME, "assets", "models", cat, glb_id + ".glb"))
+        a = dict(a, materials=[a["materials"][near.index(m)] for m in far])
     out = [f'[gd_scene load_steps={len(a["materials"]) + 2} format=3]', "",
            f'[ext_resource type="PackedScene" path="{glb}" id="1"]']
     for i, m in enumerate(a["materials"], 2):
