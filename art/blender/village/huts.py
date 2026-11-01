@@ -396,8 +396,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
     # ---- living roof: grass tufts, flower patches, small blossoms on the crown, trailing ivy
     area = math.pi * A * B * 1.25
-    n_grass = int(area * 2.0)
-    n_flow = int(area * 1.6)
+    n_grass = int(area * 2.6)
+    n_flow = int(area * 2.6)
     for k in range(n_grass + n_flow):
         flower = k >= n_grass
         th = rng.uniform(0, 2 * math.pi)
