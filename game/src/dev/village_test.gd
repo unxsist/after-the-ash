@@ -44,14 +44,16 @@ func _on_generated() -> void:
 		_probe()
 		get_tree().quit()
 		return
-	village = Village.new()
-	village.name = "Village"
-	add_child(village)
 	var o := data.oases[0]
-	var before := _trees_near(scatter, Vector3(o.x, o.y, o.z), 45.0)
-	village.build(data, Vector3(o.x, o.y, o.z), float(Shot.arg("radius", "60")), scatter)
-	print("village_test: scatter instances within 45 m: %d before, %d after" % [before,
-		_trees_near(scatter, village.center, 45.0)])
+	if main.get("village") is Village:
+		# Main builds the village (and the heroine) at the first oasis, like the real game.
+		village = main.village
+	else:
+		village = Village.new()
+		village.name = "Village"
+		add_child(village)
+		village.build(data, Vector3(o.x, o.y, o.z), float(Shot.arg("radius", "60")), scatter)
+	print("village_test: scatter instances within 45 m of the heart: %d" % _trees_near(scatter, village.center, 45.0))
 	_report()
 	if Shot.args.has("layout-only"):
 		get_tree().quit()
@@ -101,15 +103,16 @@ func _set_view(view: String, h: float) -> void:
 	var heading := deg_to_rad(float(Shot.arg("heading", "30")))
 	var north := (Vector3.UP - up * up.y).normalized().rotated(up, heading)
 	match view:
-		"overview":
-			# A three-quarter view from about 120 m, like the concept.
-			var dist := float(Shot.arg("dist", "118"))
-			var elev := deg_to_rad(float(Shot.arg("elev", "42")))
+		"overview", "high", "low":
+			# God-camera views: three-quarter from ~120 m like the concept, steep from 150 m, close at 60 m.
+			var preset: Array = {"overview": [118.0, 42.0], "high": [150.0, 60.0], "low": [62.0, 36.0]}[view]
+			var dist := float(Shot.arg("dist", str(preset[0])))
+			var elev := deg_to_rad(float(Shot.arg("elev", str(preset[1]))))
 			var eye := heart - north * cos(elev) * dist + up * sin(elev) * dist
-			var target := heart + north * 4.0
+			var target := heart + north * (4.0 if view != "low" else 2.0)
 			cam.fov = 45.0
 			cam.look_at_from_position(eye, target, up)
-			main.camera.look_from(c, 110.0, heading)
+			main.camera.look_from(c, dist, heading)
 		"street":
 			# Eye level on the way in, looking at the fire across the village.
 			var from := _street_spot(12.5)
