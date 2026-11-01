@@ -108,6 +108,9 @@ void vertex() {
 }
 
 void fragment() {
+	// Trunks right in front of the camera dissolve (dithered), like the leaves.
+	float near_k = smoothstep(2.0, 6.0, length(VERTEX));
+	if (near_k < 0.999 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) > near_k) discard;
 	vec4 tex = texture(albedo_tex, UV);
 	vec3 col = tex.rgb * tint.rgb * brightness;
 	col *= 1.0 + (v_seed - 0.5) * hue_variation * 2.0;

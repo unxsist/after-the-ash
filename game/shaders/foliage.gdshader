@@ -122,6 +122,8 @@ void fragment() {
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	ALPHA = tex.a * (1.0 + mip * alpha_mip_boost);
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	// Leaves right in front of the camera dissolve, so a low camera never sees only a wall of foliage.
+	ALPHA *= smoothstep(2.5, 7.0, length(VERTEX));
 	// Growing, the cards fill in from their opaque cores (on trees after the wood, in a varied order);
 	// withering, they drop one by one.
 	float card = COLOR.g;
