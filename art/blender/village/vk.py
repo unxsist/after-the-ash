@@ -375,7 +375,7 @@ def log_piece(geo, p0, p1, r, kit, rng, bark_mat="wood", tint=(1, 1, 1), sides=7
     nn = -up
     ids = [geo.vert(a, nn, (0, 0), C(end_tint)), geo.vert(b, nn, (2 * r, 0), C(end_tint)),
            geo.vert(c2, nn, (2 * r, L), C(end_tint)), geo.vert(d2, nn, (0, L), C(end_tint))]
-    geo.face(ids, kit.m("logend"))
+    geo.face(ids[::-1], kit.m("logend"))  # wound to face -up, like its normal
     for e, (c, nn) in enumerate(((p0, -t), (p1, t))):
         ids = [geo.vert(c + side * x * r + up * y * r, nn, (0.5 + 0.5 * x, 0.5 * y), C(end_tint)) for x, y in arc]
         center = geo.vert(c, nn, (0.5, 0.0), C(end_tint))

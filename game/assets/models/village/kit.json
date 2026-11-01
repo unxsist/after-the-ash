@@ -143,6 +143,15 @@
   ],
   "tris": 1218
  },
+ "firewood": {
+  "radius": 0.6,
+  "surfaces": [
+   "wattle",
+   "wood",
+   "logend"
+  ],
+  "tris": 526
+ },
  "hall": {
   "a": 7.300000000000001,
   "b": 4.5,
@@ -668,6 +677,17 @@
    "rope"
   ],
   "tris": 532
+ },
+ "planter": {
+  "radius": 0.38,
+  "surfaces": [
+   "earth",
+   "clay",
+   "flowers",
+   "ivy",
+   "herbs"
+  ],
+  "tris": 232
  },
  "shrine": {
   "canopy": 6.78,

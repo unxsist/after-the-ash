@@ -727,7 +727,7 @@ func _lantern_posts() -> void:
 
 
 func _clutter() -> void:
-	var items := ["jar", "jar_small", "basket", "basket_tall", "stool"]
+	var items := ["jar", "jar_small", "basket", "basket_tall", "stool", "planter", "planter", "jar_small"]
 	for rec in buildings.duplicate():
 		if not (rec.id in KIT_HUTS or rec.id == "hall"):
 			continue
@@ -743,11 +743,18 @@ func _clutter() -> void:
 					var at: Vector2 = door - out * 0.6 + along + out * _rng.randf_range(-0.1, 0.15)
 					var id: String = items[_rng.randi() % items.size()]
 					_place(id, at, out.rotated(_rng.randf_range(-1.0, 1.0)), 0.0, false)
-	# Stools and baskets around the plaza.
-	for k in 6:
-		var a := _rng.randf() * TAU
-		var at := Vector2(cos(a), sin(a)) * _rng.randf_range(4.7, 5.6)
-		_place(["stool", "basket", "jar_small"][k % 3], at, -at, 0.0, false)
+		# Firewood stacked against the wall round the side.
+		if rec.id in KIT_HUTS and _rng.randf() < 0.7:
+			var b: Basis = rec.basis
+			var side := _flat(b * Vector3(1.0 if _rng.randf() < 0.5 else -1.0, 0.0, 0.0))
+			var wall: float = float(info.get("wall", [3.0])[0])
+			var at: Vector2 = (rec.local as Vector2) + side * (wall + 0.32)
+			_place("firewood", at, side, 0.0, false)
+	# Stools, baskets and planters round the plaza.
+	for k in 8:
+		var a := TAU * (k + _rng.randf_range(0.2, 0.8)) / 8.0
+		var at := Vector2(cos(a), sin(a)) * _rng.randf_range(4.8, 5.6)
+		_place(["stool", "planter", "basket", "jar_small"][k % 4], at, -at, 0.0, false)
 
 
 func _grove() -> void:
