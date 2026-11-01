@@ -1423,9 +1423,9 @@ func _apply_exclusions() -> void:
 		return
 	# The clearing: the wild scatter keeps out of the whole village (it plants its own garden, see
 	# _garden()); buildings near the rim also keep the crowns of the wood beyond off their roofs.
-	scatter.add_exclusion(center, radius_m * 0.92)
+	_exclude(center, radius_m * 0.92)
 	for e in _excl:
-		scatter.add_exclusion(e[0], e[1])
+		_exclude(e[0], e[1])
 	print("village: %d exclusions, scatter has _tiles: %s" % [_excl.size(), "_tiles" in scatter])
 	# Scatter.add_exclusion only re-evaluates tiles whose data changed, so plants already growing in
 	# the village would stay. Make the touched tiles look again.
@@ -1452,6 +1452,16 @@ func _apply_exclusions() -> void:
 		scatter.time += Scatter.WITHER_SECONDS + 4.0
 		scatter.refresh_regions(regions.keys(), true)
 		scatter.update(INF)
+
+
+## Scatter.add_exclusion() four times, offset by half its sampling step: it steps through the disc
+## PI / 2 / FACE_SIZE radians at a time, but cube texels near a face's edge are only ~1 / FACE_SIZE
+## across, so a single call leaves every other row of texels unmarked there (and the plants in them).
+func _exclude(dir: Vector3, r: float) -> void:
+	var half := PI * 0.5 / PlanetData.FACE_SIZE * data.radius * 0.5
+	var p := local_of(dir)
+	for o: Vector2 in [Vector2.ZERO, Vector2(half, 0.0), Vector2(0.0, half), Vector2(half, half)]:
+		scatter.add_exclusion(dir_at(p + o), r)
 
 
 func _poi(type: int, p: Vector2, facing: Vector2, capacity: int, extra := {}) -> void:
