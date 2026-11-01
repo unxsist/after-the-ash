@@ -153,8 +153,8 @@ func _build_fireflies() -> void:
 	pm.turbulence_enabled = true
 	pm.turbulence_noise_strength = 0.5
 	pm.turbulence_noise_scale = 3.0
-	pm.scale_min = 0.07
-	pm.scale_max = 0.13
+	pm.scale_min = 0.035
+	pm.scale_max = 0.06
 	var blink := Gradient.new()
 	blink.offsets = PackedFloat32Array([0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 1.0])
 	blink.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.9),
@@ -175,7 +175,7 @@ func _build_fireflies() -> void:
 	mat.albedo_texture = load("res://assets/ui/fx/soft_glow.png")
 	mat.emission_enabled = true
 	mat.emission = Color(0.7, 1.0, 0.35)
-	mat.emission_energy_multiplier = 1.6
+	mat.emission_energy_multiplier = 0.9
 	mat.proximity_fade_enabled = true
 	mat.proximity_fade_distance = 0.6
 	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA

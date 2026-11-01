@@ -52,6 +52,7 @@ var _frame := 0
 var _rng := RandomNumberGenerator.new()
 var _grid := {}
 var _stat := {}
+var _village_ground := false
 
 
 class Agent:
@@ -102,6 +103,7 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 	village = p_village
 	if (village.get("pois") as Array).is_empty() and village.has_signal("built"):
 		await village.built
+	_village_ground = village.has_method("ground_h") and village.has_method("local_of")
 	crowd = Crowd.new()
 	crowd.name = "Crowd"
 	add_child(crowd)
@@ -854,7 +856,11 @@ func _plane_dir(xy: Vector2) -> Vector3:
 
 
 func _height(xy: Vector2) -> float:
-	return maxf(data.height_at(_plane_dir(xy)), 0.0)
+	var dir := _plane_dir(xy)
+	# The village raises terraces and a plaza above the terrain: stand on those, not under them.
+	if _village_ground:
+		return maxf(village.call("ground_h", village.call("local_of", dir)), 0.0)
+	return maxf(data.height_at(dir), 0.0)
 
 
 func _xform(a: Agent) -> Transform3D:
