@@ -142,7 +142,8 @@ def eyes():
         verts = verts + (q / D.EYE_R) * bulge[:, None]
         q = verts - c
         k = 0.30 / IRIS_R
-        uv = np.stack([0.5 - side * q[:, 0] * k, 0.5 + (q[:, 2] - IRIS_UP) * k], 1)
+        # Not mirrored: both eyes share one gaze offset in the shader (+u = her right, +v = up).
+        uv = np.stack([0.5 + q[:, 0] * k, 0.5 + (q[:, 2] - IRIS_UP) * k], 1)
         n = q / np.linalg.norm(q, axis=1, keepdims=True)
         ao = bake_ao(verts, n, 1.0, step=0.0022)
         p.add(verts, faces, uv, face_uv(verts), _cols(len(verts), ao=ao))

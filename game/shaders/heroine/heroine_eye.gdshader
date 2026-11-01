@@ -12,6 +12,9 @@ uniform float iris_depth : hint_range(0.0, 0.2) = 0.06;
 uniform float iris_bright : hint_range(0.5, 2.0) = 1.25;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 lid_color : source_color = vec4(0.56, 0.32, 0.19, 1.0);
+// Where the iris has turned to, in UV units (the heroine aims it at a nearby camera): +x = her right,
+// -y = up.
+uniform vec2 gaze = vec2(0.0);
 
 varying float v_ao;
 varying float v_lid;
@@ -23,10 +26,11 @@ void vertex() {
 void fragment() {
 	// Godot's UV.y grows downward: the top of the eye is at small y.
 	vec2 c = UV - 0.5;
-	float r = length(c);
+	vec2 ci = c - gaze;
+	float r = length(ci);
 	float iris = 1.0 - smoothstep(0.285, 0.31, r);
 	vec2 vt = vec2(dot(VIEW, TANGENT), dot(VIEW, BINORMAL));
-	vec2 uv = UV - vt * iris_depth * iris;
+	vec2 uv = UV - gaze - vt * iris_depth * iris;
 	vec3 col = texture(iris_tex, uv).rgb;
 	col *= mix(0.8, iris_bright, iris);
 	// The sclera: a soft warm off-white (never paper white), darker toward the corners.
