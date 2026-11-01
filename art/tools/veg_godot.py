@@ -301,13 +301,13 @@ ASSETS = {
         category="ash", materials=["bark_charred"], density_hint=0.004, slope_max_deg=18,
         notes="Fallen charred log with a snapped end. Flat ash ground. Scale 0.8-1.2."),
     "ash_crystal_geode": dict(
-        category="ash", materials=["crystal", "ash_mound"], density_hint=0.003, slope_max_deg=30,
+        category="ash", materials=["crystal", "ash_mound"], density_hint=0.007, slope_max_deg=30,
         notes="Split ash-crusted boulder with crystals inside. Crystal fields. Scale 0.8-1.3."),
     "ash_crystal_toppled": dict(
-        category="ash", materials=["crystal", "ash_mound"], density_hint=0.003, slope_max_deg=25,
+        category="ash", materials=["crystal", "ash_mound"], density_hint=0.006, slope_max_deg=25,
         notes="A fallen crystal spire lying broken in the ash. Crystal fields. Scale 0.8-1.2."),
     "ash_crystal_crown": dict(
-        category="ash", materials=["crystal", "ash_mound"], density_hint=0.004, slope_max_deg=30,
+        category="ash", materials=["crystal", "ash_mound"], density_hint=0.008, slope_max_deg=30,
         notes="Ring of outward-leaning crystal blades around a sunken crater. Scale 0.7-1.3."),
     "rock_sea_stack": dict(
         category="rock", materials=["rock_sea_stack"], density_hint=0.004, slope_max_deg=70,

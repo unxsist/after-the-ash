@@ -347,7 +347,7 @@
     "category": "ash",
     "height_m": 1.74,
     "radius_m": 1.74,
-    "density_hint": 0.003,
+    "density_hint": 0.007,
     "slope_max_deg": 30,
     "notes": "Split ash-crusted boulder with crystals inside. Crystal fields. Scale 0.8-1.3."
   },
@@ -357,7 +357,7 @@
     "category": "ash",
     "height_m": 1.05,
     "radius_m": 3.52,
-    "density_hint": 0.003,
+    "density_hint": 0.006,
     "slope_max_deg": 25,
     "notes": "A fallen crystal spire lying broken in the ash. Crystal fields. Scale 0.8-1.2."
   },
@@ -367,7 +367,7 @@
     "category": "ash",
     "height_m": 2.36,
     "radius_m": 2.34,
-    "density_hint": 0.004,
+    "density_hint": 0.008,
     "slope_max_deg": 30,
     "notes": "Ring of outward-leaning crystal blades around a sunken crater. Scale 0.7-1.3."
   },
