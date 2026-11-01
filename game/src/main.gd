@@ -17,9 +17,9 @@ const VIEWS := {
 	"mid": [170.0, 0.0],
 	"low": [55.0, 6.0],
 	"ground": [14.0, 10.0],
-	"village": [48.0, 6.0],
+	"village": [42.0, -22.0],
 	"plaza": [9.0, -14.0],
-	"village-far": [110.0, 2.0],
+	"village-far": [95.0, -14.0],
 }
 
 var data := PlanetData.new()
@@ -251,6 +251,31 @@ func _build_settlement() -> void:
 			site.connect("shake", func(v: float) -> void: camera.shake(v))
 		if site.has_signal("awakened"):
 			site.connect("awakened", _on_site_awakened)
+		if site.has_signal("state_changed"):
+			site.connect("state_changed", _on_site_state)
+		if site.get("state") == &"awake":
+			_on_site_state(&"awake")
+
+
+## The site's sound: the awakening, then a soft choir hum around it for as long as it is awake.
+func _on_site_state(state: StringName) -> void:
+	var at := site_dir * (data.radius + maxf(data.height_at(site_dir), 0.0) + 6.0)
+	if state == &"awakening":
+		Sfx.play(&"site_awaken", at, 3.0)
+	if state == &"awake" and site.get_node_or_null("Hum") == null and not Sfx.is_muted():
+		var hum := AudioStreamPlayer3D.new()
+		hum.name = "Hum"
+		var stream := load("res://assets/audio/ambience/site_awake.ogg") as AudioStreamOggVorbis
+		if stream:
+			stream.loop = true
+			hum.stream = stream
+			hum.bus = &"Ambience"
+			hum.unit_size = 35.0
+			hum.max_distance = 320.0
+			hum.volume_db = -2.0
+			site.add_child(hum)
+			hum.global_position = at
+			hum.play()
 
 
 ## The god's echo fades and life floods back over the hill: green spreads out from the site.
