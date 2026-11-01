@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode cull_back, depth_draw_always, specular_schlick_ggx;
 
 #include "res://shaders/include/planet_light.gdshaderinc"
+#include "res://shaders/terrain/terrain_common.gdshaderinc"
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
@@ -164,6 +165,12 @@ void fragment() {
 	float fn = texture(foam_noise, uv * 1.7 - fo * ph * 2.0).r * texture(foam_noise, uv * 0.9 + vec2(0.3) - fo * ph2 * 2.0).r;
 	float rapids = smoothstep(1.4, 3.5, speed) + (1.0 - smoothstep(0.004, 0.03, w)) * 0.35;
 	float foam = clamp(rapids * smoothstep(0.1, 0.35, fn * 1.7), 0.0, 1.0);
+	// A lacy line of foam along the banks, where the current brushes the shore.
+	float bank = 1.0 - smoothstep(0.006, 0.05, w);
+	if (bank > 0.01 && dist < 160.0) {
+		float lace = foam_lace(p * 1.4, TIME);
+		foam = max(foam, bank * lace * (0.2 + 0.45 * smoothstep(0.1, 1.5, speed)));
+	}
 
 	// Feather the shoreline so puddles don't end in hard edges.
 	float edge = smoothstep(0.004, 0.025, w) * smoothstep(0.0, 0.12, path + 0.05);

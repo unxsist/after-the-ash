@@ -38,6 +38,9 @@ const float albedo_scale[17] = {0.4, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0, 
 const float far_mult[17] = {4.0, 3.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 4.0, 3.0, 4.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0};
 const float NEAR_END = 26.0;
 const float FAR_START = 72.0;
+// Beyond VFAR_START the far tiles grow four times again (high and orbit views).
+const float VFAR_START = 220.0;
+const float VFAR_END = 420.0;
 // Stand-ins while a newer texture array (fewer slices) is loaded: cliff -> rock, wet sand -> sand, ...
 const int substitute[17] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 1, 4, 5, 1, 3, 6, 2, 7};
 
@@ -183,31 +186,33 @@ bool is_cliff_layer(int layer) {
 }
 
 // A layer at the scale(s) the distance calls for: near tiles close up, far tiles beyond FAR_START,
-// both in between.
-void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3 tw, float far_k,
+// very far tiles beyond VFAR_END, two of them blended in between.
+void layer_scale(int layer, bool cl, float s, float k, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3 tw,
+		inout vec4 a, inout vec3 nx, inout float r) {
+	vec4 a1;
+	vec3 n1;
+	float r1;
+	if (cl) layer_cliff(layer, s, p, up, n, dpdx, dpdy, a1, n1, r1);
+	else layer_tri(layer, s, p, dpdx, dpdy, tw, a1, n1, r1);
+	a += a1 * k;
+	nx += n1 * k;
+	r += r1 * k;
+}
+
+void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3 tw, vec3 kd,
 		out vec4 alb, out vec3 nrm, out float rough) {
 	vec4 a = vec4(0.0);
 	vec3 nx = vec3(0.0);
 	float r = 0.0;
 	bool cl = is_cliff_layer(layer);
 	float s = 1.0 / tile_m[layer];
-	if (far_k < 0.99) {
-		vec4 a1; vec3 n1; float r1;
-		if (cl) layer_cliff(layer, s, p, up, n, dpdx, dpdy, a1, n1, r1);
-		else layer_tri(layer, s, p, dpdx, dpdy, tw, a1, n1, r1);
-		a += a1 * (1.0 - far_k);
-		nx += n1 * (1.0 - far_k);
-		r += r1 * (1.0 - far_k);
-	}
-	if (far_k > 0.01) {
-		float sf = s / far_mult[layer];
-		vec4 a2; vec3 n2; float r2;
-		if (cl) layer_cliff(layer, sf, p, up, n, dpdx, dpdy, a2, n2, r2);
-		else layer_tri(layer, sf, p, dpdx, dpdy, tw, a2, n2, r2);
-		a += a2 * far_k;
-		nx += n2 * far_k;
-		r += r2 * far_k;
-	}
+	if (kd.x > 0.01) layer_scale(layer, cl, s, kd.x, p, up, n, dpdx, dpdy, tw, a, nx, r);
+	if (kd.y > 0.01) layer_scale(layer, cl, s / far_mult[layer], kd.y, p, up, n, dpdx, dpdy, tw, a, nx, r);
+	if (kd.z > 0.01) layer_scale(layer, cl, s / (far_mult[layer] * 4.0), kd.z, p, up, n, dpdx, dpdy, tw, a, nx, r);
+	float ks = max(kd.x + kd.y + kd.z, 1e-4);
+	a /= ks;
+	nx /= ks;
+	r /= ks;
 	alb = vec4(a.rgb * albedo_scale[layer], a.a);
 	if (layer == 0 || layer == 7) alb.rgb *= vec3(1.0, 0.97, 0.92); // ash is warm grey, never snow
 	nrm = normalize(n + nx);
@@ -276,11 +281,20 @@ void fragment() {
 	// Materials follow the broader shape of the land, not every 1 m erosion rill.
 	vec3 n3 = ground_normal(d, 3.0, h, lap3);
 	float slope = 1.0 - dot(n3, up);
+	// Distance inland from the waterline, estimated from height and slope (exact on a plane): the shore's
+	// bands (wet sand, swash, foam) keep their width on steep and flat coasts alike.
+	float cos3 = max(dot(n3, up), 0.2);
+	float grad3 = sqrt(max(1.0 - cos3 * cos3, 0.0)) / cos3;
+	float xs = h / max(grad3, 0.04);
+	float xs_px = fwidth(xs);
+	vec4 s2 = live ? texture(surface2_map, d) : vec4(0.0);   // basalt, wet, heat, lava cover
 	// Blurrier mips with distance: fine strata and ripples alias into moire far away.
 	float mip_bias = 1.0 + 1.2 * smoothstep(60.0, 300.0, view_d);
 	vec3 dpdx = dFdx(p) * mip_bias;
 	vec3 dpdy = dFdy(p) * mip_bias;
 	float far_k = smoothstep(NEAR_END, FAR_START, view_d);
+	float vfar_k = smoothstep(VFAR_START, VFAR_END, view_d);
+	vec3 kd = vec3(1.0 - far_k, far_k - vfar_k, vfar_k);   // weights of the near, far and very far tiles
 
 	// Break up every boundary with noise so blends never look like smooth gradients.
 	float bn = fbm3(p * 0.12);
@@ -294,8 +308,9 @@ void fragment() {
 	for (int i = 0; i < LAYERS; i++) w[i] = 0.0;
 	float rock = smoothstep(0.26, 0.42, slope + (bn - 0.5) * 0.12);
 	float sheer = smoothstep(0.34, 0.56, slope + (bn - 0.5) * 0.1);     // bare stratified cliff
-	float beach_top = 1.1 + bn * 1.9;
-	float beach = (1.0 - smoothstep(beach_top - 0.7, beach_top + 0.2, h)) * (1.0 - rock);
+	float beach_x = 5.0 + bn * 8.0;
+	float beach = max(1.0 - smoothstep(beach_x - 2.5, beach_x + 1.0, xs), 1.0 - smoothstep(0.5 + bn * 0.6, 0.9 + bn * 0.8, h));
+	beach *= (1.0 - smoothstep(2.6, 3.6, h)) * (1.0 - rock);
 	float under = 1.0 - smoothstep(-1.5, 0.2, h);
 	float flat_ground = (1.0 - rock) * (1.0 - beach);
 	float lush = smoothstep(0.25, 0.75, life + (bn2 - 0.5) * 0.35);
@@ -307,14 +322,15 @@ void fragment() {
 	// The shore: wet sand below the swash line, dry golden sand above, shingle on steeper or exposed
 	// stretches, dark weedy rock where cliffs and rocks meet the sea.
 	float shingle = smoothstep(0.09, 0.2, slope + (macro - 0.5) * 0.2);
-	float damp_line = 0.6 + (bn2 - 0.5) * 0.25 + macro * 0.3;
-	float wet_zone = 1.0 - smoothstep(damp_line - 0.12, damp_line + 0.1, h);
+	float damp_x = 3.0 + (bn2 - 0.5) * 1.2 + macro * 1.5;
+	float wet_zone = (1.0 - smoothstep(damp_x - 0.6, damp_x + 0.4, xs)) * (1.0 - smoothstep(1.4, 2.0, h));
 	float tide_rock = 1.0 - smoothstep(0.7, 2.4 + bn * 1.5, h);
 	float shore_sand = beach * (1.0 - under);
 	w[4] = shore_sand * (1.0 - shingle) * (1.0 - wet_zone);
 	w[10] = shore_sand * (1.0 - shingle) * wet_zone;
 	// Some stony stretches are flat rock platforms (tide pools) rather than loose shingle.
-	float platform = smoothstep(0.56, 0.7, fbm2o(p * 0.05 + 61.0)) * shingle;
+	float platform = 0.0;
+	if (shore_sand * shingle > 0.005) platform = smoothstep(0.56, 0.7, fbm2o(p * 0.05 + 61.0)) * shingle;
 	w[11] = shore_sand * shingle * (1.0 - platform);
 	w[12] = rock * tide_rock + shore_sand * platform;
 	float dry_rock = rock * (1.0 - tide_rock);
@@ -326,14 +342,26 @@ void fragment() {
 	w[5] = under * bed_patch * smoothstep(-6.0, -1.0, h);
 	w[4] += under * (1.0 - smoothstep(-6.0, -2.0, h)) * 0.6;
 
+	// Old watercourses: wet pebbles or dry gravel in the bed, dark mud at the rim where life or water is;
+	// on dead land the rim is dried, crusted silt and the gravel half buried in ash.
+	float bed = smoothstep(0.78, 0.97, moist) * flat_ground * (1.0 - under) * mix(1.2, 0.55, dead);
+	float rim = smoothstep(0.62, 0.8, moist) * (1.0 - smoothstep(0.86, 0.97, moist)) * flat_ground * (1.0 - under);
+	float wet_live = s2.g;
+	float alive = max(lush, edge);
+	float gravel = max(smoothstep(0.5, 0.68, bn2 + (macro - 0.5) * 0.3), dead * (1.0 - wet_live));
+
 	// The ash plains: soft powder in dune fields, crusted pans in the hollows and flats, rare burn scars
 	// drawn out along the wind.
-	float pan = smoothstep(0.5, 0.68, fbm2o(p * 0.018 + 3.0) + clamp(lap3 * 0.6, -0.15, 0.2));
-	float crust_k = max(pan, smoothstep(0.55, 0.8, bn2) * 0.6);
-	float sw = dot(p, PREVAILING_WIND);
-	vec3 q_scar = p - PREVAILING_WIND * sw * 0.75;
-	float scar = smoothstep(0.66, 0.72, fbm2o(q_scar * 0.022 + 77.0) + (bn - 0.5) * 0.08);
 	float ash_flat = flat_ground * ash_w;
+	float sw = dot(p, PREVAILING_WIND);
+	float pan = 0.0;
+	float scar = 0.0;
+	if (ash_flat > 0.005) {
+		pan = smoothstep(0.5, 0.68, fbm2o(p * 0.018 + 3.0) + clamp(lap3 * 0.6, -0.15, 0.2));
+		vec3 q_scar = p - PREVAILING_WIND * sw * 0.75;
+		scar = smoothstep(0.66, 0.72, fbm2o(q_scar * 0.022 + 77.0) + (bn - 0.5) * 0.08);
+	}
+	float crust_k = max(max(pan, smoothstep(0.55, 0.8, bn2) * 0.6), rim * dead * 0.75);
 	w[0] = ash_flat * (1.0 - crust_k) * (1.0 - scar);
 	w[7] = ash_flat * crust_k * (1.0 - scar);
 	w[16] = ash_flat * scar;
@@ -343,21 +371,21 @@ void fragment() {
 	// the woods (more of it in autumn), soil at the fringes.
 	float grass_base = flat_ground * lush * (1.0 - ash_w);
 	float damp = smoothstep(0.6, 0.95, moist) * 0.4;
-	float flowers = smoothstep(0.42, 0.62, fbm2o(p * 0.05 + 5.0)) * (1.0 - autumn_g * 0.7) * (1.0 - winter);
-	float forest = smoothstep(0.72, 0.92, life) * smoothstep(0.3, 0.55, moist)
-		* smoothstep(0.35, 0.55, fbm2o(p * 0.07 + 9.0) + autumn_g * 0.25);
+	float flowers = 0.0;
+	float forest = 0.0;
+	if (grass_base > 0.005) {
+		flowers = smoothstep(0.42, 0.62, fbm2o(p * 0.05 + 5.0)) * (1.0 - autumn_g * 0.7) * (1.0 - winter);
+		forest = smoothstep(0.72, 0.92, life) * smoothstep(0.3, 0.55, moist)
+			* smoothstep(0.35, 0.55, fbm2o(p * 0.07 + 9.0) + autumn_g * 0.25);
+	}
 	w[2] = grass_base * (1.0 - damp) * (1.0 - flowers) * (1.0 - forest);
 	w[15] = grass_base * (1.0 - damp) * flowers * (1.0 - forest);
 	w[6] = grass_base * damp * (1.0 - forest);
 	w[14] = grass_base * forest;
 	w[3] = flat_ground * edge * (1.0 - ash_w * 0.5) + flat_ground * (1.0 - ash_w) * (1.0 - lush) * (1.0 - edge) * 0.6;
-	// River banks: dark mud at the rim of old watercourses, wet pebbles and gravel bars in the bed.
-	float bed = smoothstep(0.78, 0.97, moist) * flat_ground * (1.0 - under);
-	float rim = smoothstep(0.62, 0.8, moist) * (1.0 - smoothstep(0.86, 0.97, moist)) * flat_ground * (1.0 - under);
-	float gravel = smoothstep(0.5, 0.68, bn2 + (macro - 0.5) * 0.3);
-	w[13] = rim * (1.0 - lush * 0.4) * 0.9;
-	w[5] += bed * 1.2 * (1.0 - gravel) + beach * lush * 0.35;
-	w[11] += bed * 1.2 * gravel;
+	w[13] = rim * max(alive * 0.9, wet_live) * 0.9;
+	w[5] += bed * (1.0 - gravel);
+	w[11] += bed * gravel;
 
 	// Normalize and sharpen with per-layer height (classic height blending).
 	vec3 tw = pow(abs(n), vec3(6.0));
@@ -375,7 +403,7 @@ void fragment() {
 		w[i] /= max(total, 1e-4);
 		if (w[i] > 0.015) {
 			if (use_textures) {
-				layer_sample(i, p, up, n, dpdx, dpdy, tw, far_k, sa[i], sn[i], sr[i]);
+				layer_sample(i, p, up, n, dpdx, dpdy, tw, kd, sa[i], sn[i], sr[i]);
 			} else {
 				sa[i] = fallback_albedo(i, p);
 				sn[i] = n;
@@ -396,7 +424,8 @@ void fragment() {
 	}
 	albedo /= max(wsum, 1e-4);
 	// Large-scale brightness and hue drift so tiles never repeat visibly.
-	albedo *= mix(0.86, 1.12, fbm3(p * 0.045)) * mix(vec3(1.0), vec3(1.04, 1.0, 0.95), fbm2o(p * 0.02 + 3.0));
+	albedo *= mix(0.86, 1.12, fbm3(p * 0.045)) * mix(0.9, 1.08, fbm2o(p * 0.008 + 17.0))
+		* mix(vec3(1.0), vec3(1.04, 1.0, 0.95), fbm2o(p * 0.02 + 3.0));
 	nrm = normalize(nrm / max(wsum, 1e-4));
 	rough /= max(wsum, 1e-4);
 	float cav_extra = 1.0;
@@ -504,12 +533,12 @@ void fragment() {
 
 	// The shore.
 	if (h < 2.8 && h > -2.5) {
-		// Dead shores are ash-grey sand, not golden beaches.
-		float sandy = w[4] + w[10] + w[11] * 0.6;
+		// Dead shores are ash: pale grey dry sand above a band of dark, wet ash sand.
 		float lum = dot(albedo, vec3(0.3, 0.59, 0.11));
-		albedo = mix(albedo, vec3(lum) * vec3(0.8, 0.81, 0.84), sandy * dead * 0.75);
-		// A wrack line of dark drift at the top of the wet sand (grey scum on dead shores).
-		float wrack = (1.0 - smoothstep(0.0, 0.07 + h_px, abs(h - damp_line - 0.08))) * smoothstep(0.45, 0.7, bn2) * (w[4] + w[10]);
+		albedo = mix(albedo, vec3(lum) * vec3(0.86, 0.87, 0.9) * 1.1, w[4] * dead * 0.8);
+		albedo = mix(albedo, vec3(lum) * vec3(0.6, 0.61, 0.64), (w[10] + w[11] * 0.5) * dead * 0.8 * (1.0 - under * 0.7));
+		// A wrack line of dark drift at the top of the wet sand.
+		float wrack = (1.0 - smoothstep(0.0, 0.25 + xs_px, abs(xs - damp_x - 0.4))) * smoothstep(0.45, 0.7, bn2) * (w[4] + w[10]);
 		albedo *= 1.0 - wrack * 0.45 * (1.0 - dead * 0.5);
 		// Wet rock near the waterline, with a band of dark weed at the tide line.
 		float rocky = w[1] + w[9] + w[12];
@@ -519,7 +548,7 @@ void fragment() {
 		float weed = (rocky + w[11] * 0.5) * smoothstep(-0.6, -0.25, h) * (1.0 - smoothstep(0.15, 0.42, h + (bn2 - 0.5) * 0.25));
 		albedo = mix(albedo, mix(vec3(0.03, 0.045, 0.02), vec3(0.06, 0.055, 0.04), dead), weed * 0.65);
 		// Tide pools in the rock platforms and shingle: still water mirroring the sky.
-		float pool = (w[12] + w[11] * 0.6) * smoothstep(-0.12, 0.02, h) * (1.0 - smoothstep(0.35, 0.7, h))
+		float pool = (w[12] + w[11] * 0.6) * smoothstep(-0.6, 0.0, xs) * (1.0 - smoothstep(2.0, 3.2, xs))
 			* smoothstep(0.6, 0.64, fbm2o(p * 0.45 + 31.0) + (bn2 - 0.5) * 0.1);
 		if (pool > 0.01) {
 			float fres = 0.02 + 0.98 * pow(1.0 - max(dot(up, V), 0.0), 5.0);
@@ -530,29 +559,29 @@ void fragment() {
 		}
 		// Swash: each wave runs up the beach behind a bright foam edge and drains back, leaving the sand
 		// glistening for a few seconds. In step with the breakers drawn by ocean.gdshader.
-		if (h < 0.9 && h > -0.4) {
+		float swash_k = (1.0 - smoothstep(1.1, 1.7, h)) * (1.0 - smoothstep(3.6, 4.6, xs));
+		if (swash_k > 0.0 && xs > -1.5) {
 			float x = surf_clock(p, TIME);
 			float nw = floor(x);
 			float u = fract(x);
 			float rmax = swash_max(p, nw);
-			float edge_h = swash_edge(u, rmax);
-			float film = edge_h - h;
+			float film = swash_edge(u, rmax) - xs;
 			float t_dry;
 			if (film > 0.0) t_dry = 0.0;
 			else {
-				float un = swash_uncover(h, rmax);
+				float un = swash_uncover(xs, rmax);
 				if (u > un) t_dry = (u - un) * SURF_PERIOD;
 				else {
-					float un_prev = swash_uncover(h, swash_max(p, nw - 1.0));
+					float un_prev = swash_uncover(xs, swash_max(p, nw - 1.0));
 					t_dry = un_prev > 1.5 ? 99.0 : (u + 1.0 - un_prev) * SURF_PERIOD;
 				}
 			}
-			float glisten = exp(-max(t_dry, 0.0) / 2.4) * (1.0 - smoothstep(0.55, 0.9, h));
+			float glisten = exp(-max(t_dry, 0.0) / 2.4) * swash_k;
 			albedo *= 1.0 - 0.2 * glisten;
 			rough = mix(rough, 0.07, glisten * 0.85);
-			float aa = max(h_px, 0.004);
-			float water = smoothstep(-aa, aa, film);
-			float depth = smoothstep(0.0, 0.25, film);
+			float aa = max(xs_px, 0.03);
+			float water = smoothstep(-aa, aa, film) * swash_k;
+			float depth = smoothstep(0.0, 1.6, film);
 			vec3 tint = mix(vec3(0.42, 0.56, 0.58), vec3(0.5, 0.52, 0.5), dead);
 			albedo = mix(albedo, albedo * tint, water * (0.35 + 0.45 * depth));
 			rough = mix(rough, 0.04, water);
@@ -560,13 +589,13 @@ void fragment() {
 			float fres = 0.02 + 0.98 * pow(1.0 - max(dot(up, V), 0.0), 5.0);
 			wet_sheen += sky_estimate(reflect(-V, up), up, sun_direction) * fres * water * 0.9;
 			// Foam: the leading edge of the uprush, lace trailing behind it, scraps left by the backwash.
-			float fw = max(0.03, h_px * 1.6);
+			float fw = max(0.16, xs_px * 1.6);
 			float front_line = water * (1.0 - smoothstep(fw * 0.4, fw * 2.2, film));
-			float trail = water * (1.0 - smoothstep(0.0, 0.2, film));
+			float trail = water * (1.0 - smoothstep(0.0, 1.3, film));
 			float lace = view_d < 140.0 ? foam_lace(p, TIME) : fbm2o(p * 1.7 + vec3(TIME * 0.1));
 			float strength = 1.0 - smoothstep(SWASH_RISE, 0.9, u) * 0.7;
 			float foam = clamp(front_line * (0.55 + 0.65 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength;
-			vec3 foam_col = mix(vec3(0.86, 0.88, 0.86), vec3(0.6, 0.585, 0.54), dead);
+			vec3 foam_col = mix(vec3(0.86, 0.88, 0.86), vec3(0.76, 0.76, 0.73), dead);
 			albedo = mix(albedo, foam_col, foam);
 			rough = mix(rough, 0.6, foam);
 			wet_sheen *= 1.0 - foam;
@@ -607,7 +636,6 @@ void fragment() {
 
 	v_cloud = cloud_shadow(p);
 	if (live) {
-		vec4 s2 = texture(surface2_map, d);
 		vec2 lava = texture(lava_map, d).rg;
 		// Fresh basalt: dark volcanic rock where lava set, weathering back as life returns.
 		float basalt = s2.r * (1.0 - lush * 0.8);
@@ -616,7 +644,7 @@ void fragment() {
 			vec3 bnm;
 			float br;
 			if (use_textures) {
-				layer_sample(8, p, up, n, dpdx, dpdy, tw, far_k, ba, bnm, br);
+				layer_sample(8, p, up, n, dpdx, dpdy, tw, kd, ba, bnm, br);
 			} else {
 				ba = fallback_albedo(8, p);
 				bnm = n;

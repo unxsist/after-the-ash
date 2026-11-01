@@ -95,16 +95,22 @@ float surf_clock(vec3 p, float t) {
 	return t / SURF_PERIOD + surf_phase(p);
 }
 
-// How high (m above sea level) a wave's swash reaches, for wave number `n`. Varies along the coast and
-// from wave to wave.
-float swash_max(vec3 p, float n) {
-	return mix(0.26, 0.62, vnoise(p * 0.045 + vec3(n * 3.71, n * 1.37, 0.0)));
+// How big wave number `n` is here (0..1). Varies along the coast and from wave to wave.
+float surf_strength(vec3 p, float n) {
+	return vnoise(p * 0.045 + vec3(n * 3.71, n * 1.37, 0.0));
 }
 
-const float SWASH_BASE = -0.08;  // where the swash starts and ends (just below the sea surface)
+// The swash is measured in meters inland from the waterline (terrain.gdshader estimates that distance
+// from height and slope), so it keeps its width on steep and flat beaches alike.
+// How far up the beach wave `n` runs.
+float swash_max(vec3 p, float n) {
+	return mix(1.4, 3.4, surf_strength(p, n));
+}
+
+const float SWASH_BASE = -0.6;   // where the swash starts and ends (just out in the water)
 const float SWASH_RISE = 0.3;    // fraction of a cycle spent running up the beach
 
-// The swash's edge at cycle position u (0..1) for a wave reaching up to rmax.
+// The swash's edge (meters inland) at cycle position u (0..1) for a wave reaching up to rmax.
 float swash_edge(float u, float rmax) {
 	if (u < SWASH_RISE) {
 		float k = 1.0 - u / SWASH_RISE;
@@ -113,10 +119,10 @@ float swash_edge(float u, float rmax) {
 	return mix(rmax, SWASH_BASE, (u - SWASH_RISE) / (1.0 - SWASH_RISE));
 }
 
-// When (cycle position) the retreating backwash uncovers height h; > 1 if never covered.
-float swash_uncover(float h, float rmax) {
-	if (h >= rmax) return 2.0;
-	return SWASH_RISE + (1.0 - SWASH_RISE) * (rmax - h) / max(rmax - SWASH_BASE, 1e-3);
+// When (cycle position) the retreating backwash uncovers the ground x meters inland; > 1 if never covered.
+float swash_uncover(float x, float rmax) {
+	if (x >= rmax) return 2.0;
+	return SWASH_RISE + (1.0 - SWASH_RISE) * (rmax - x) / max(rmax - SWASH_BASE, 1e-3);
 }
 
 #endif

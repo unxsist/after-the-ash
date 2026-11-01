@@ -94,7 +94,7 @@ void fragment() {
 		float dprof = -6.0 * back + 26.0 * face;
 		vec3 du = grad * (SURF_TRAVEL * 0.5 / cs);                  // how fast the wave phase changes per meter
 		float grow = smoothstep(7.5, 2.5, column) * (1.0 - smoothstep(0.9, 0.2, column) * 0.6);
-		float amp = 0.35 * grow * (0.7 + 0.6 * swash_max(v_world, floor(x)));
+		float amp = 0.35 * grow * (0.7 + 0.6 * surf_strength(v_world, floor(x)));
 		vec3 slope_v = du * dprof * amp;
 		slope_v /= max(1.0, length(slope_v) * 2.5);                  // keep it gentle
 		n = normalize(n - slope_v * (1.0 - far_k * 0.4));
