@@ -421,7 +421,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             vk.tuft(g, p - n * 0.05, up, kit.m("grass"), rng, h * 1.35, 0.6, cards=2, bend=0.2, ao0=0.55)
     # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
     placed = 0
-    for k in range(int(area * 5.0)):
+    for k in range(int(area * 8.0)):
         if placed >= int(area * 2.6) + 6:
             break
         th = rng.uniform(0, 2 * math.pi)
