@@ -5,7 +5,8 @@ extends Node3D
 ##   --loading=T          hold the loading screen at T (0..1); --loading-art=ridge|planet,
 ##                        --loading-text="Raising the land"
 ##   --loading-run        play Main's startup: stages with stalled frames (like world generation), then
-##                        finish() into the title (watch it in a window; for shots add --shot-frames)
+##                        finish() into the title (watch it in a window); add --loading-log to print the
+##                        vine every frame and quit after the fade (runs headless)
 ##   --pause[=settings|controls|audio|game]   the pause menu (handled by PauseMenu itself)
 ##   --settings[=display|audio|game|controls] the settings panel as the title shows it
 ##   --complete           the mission complete screen
@@ -15,7 +16,7 @@ extends Node3D
 
 const BGS := {
 	"world": "art/mockups/hud_b.png",
-	"green": "art/inbox/menu_mockups/menu5_complete.png",
+	"green": "art/inbox/village_v2_concept/village_v2_compound.png",
 	"key": "docs/art/key_ground.jpg",
 	"planet": "game/assets/ui/menus/loading_planet.jpg",
 }
@@ -97,3 +98,13 @@ func _loading_run() -> void:
 	var t := TitleScreen.new()
 	add_child(t)
 	Shot.release()
+	if Shot.args.has("loading-log"):
+		await LoadingScreen.faded_out
+		print("loading-log: faded out at %.2f s" % (Time.get_ticks_msec() / 1000.0))
+		get_tree().quit()
+
+
+func _process(_delta: float) -> void:
+	if Shot.args.has("loading-log") and LoadingScreen.is_covering():
+		print("loading-log: t=%.3f shown=%.3f target=%.2f stage=%s" % [Time.get_ticks_msec() / 1000.0,
+			LoadingScreen.get("_shown"), LoadingScreen.get("_target"), LoadingScreen.get("_stage_text")])

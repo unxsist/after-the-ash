@@ -35,6 +35,7 @@ static var subtitles := true
 static var text_speed := 1     ## index into TEXT_SPEED_NAMES
 
 static var _loaded := false
+static var _applied_quality := -1
 
 
 static func load_settings() -> void:
@@ -125,8 +126,12 @@ static func apply() -> void:
 	_bus_volume(VOICE_BUS, voices)
 
 
+## Rendering quality changes reallocate the shadow atlas, so they only apply when the preset changes.
 static func _apply_quality() -> void:
 	var q := clampi(quality, 0, 3)
+	if q == _applied_quality:
+		return
+	_applied_quality = q
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], true)
 	var soft: RenderingServer.ShadowQuality = [
 		RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,

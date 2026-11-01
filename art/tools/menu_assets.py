@@ -146,6 +146,12 @@ def main() -> None:
         im.save(OUT / f"{name}.png", optimize=True)
         print(f"{name}.png: {im.size}")
 
+    # The mission-complete light: softened so its wisps read as morning mist rather than flame.
+    mist = Image.open(INBOX / "menu_complete_mist/complete_mist.png").convert("RGBA")
+    mist = mist.resize((768, 1152), Image.LANCZOS).filter(ImageFilter.GaussianBlur(7))
+    mist.save(OUT / "complete_mist.png", optimize=True)
+    print("complete_mist.png: (768, 1152)")
+
     for name, shade in (("ridge", 0.3), ("planet", 0.15)):
         src = INBOX / f"menu_loading_art/loading_{name}_v2.png"
         if not src.exists():

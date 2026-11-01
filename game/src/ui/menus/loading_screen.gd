@@ -206,8 +206,10 @@ func _build() -> void:
 	_root.add_child(band)
 
 	_stage = M.label("", M.caps_spaced(), 29, Color(1.0, 0.88, 0.62))
-	_stage.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.02, 0.55))
-	_stage.add_theme_constant_override("outline_size", 6)
+	_stage.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.02, 0.6))
+	_stage.add_theme_constant_override("outline_size", 7)
+	_stage.add_theme_constant_override("shadow_outline_size", 14)
+	_stage.add_theme_color_override("font_shadow_color", Color(0.02, 0.015, 0.01, 0.45))
 	_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stage.position = Vector2(0, 16)
 	_stage.size = Vector2(1200, 46)

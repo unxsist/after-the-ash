@@ -398,7 +398,7 @@ func _process(_delta: float) -> void:
 ## Pins the sun flare to the planet's limb on the sun's side of the screen.
 func _place_flare() -> void:
 	var cam := Shot.view_camera()
-	if cam == null or _flare == null:
+	if cam == null or _flare == null or cam.global_position.length() < planet_radius:
 		return
 	var vp_size := cam.get_viewport().get_visible_rect().size
 	var ui_size: Vector2 = _fx.get_child(0).size if _fx.get_child_count() > 0 else vp_size

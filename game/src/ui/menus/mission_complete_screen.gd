@@ -17,11 +17,14 @@ signal return_pressed
 
 const M := preload("res://src/ui/menus/menu_style.gd")
 const HOVER := Color(0.66, 0.32, 0.04)
+const LIGHT := 0.45  ## the warm glow behind the text (additive)
+const MIST := 0.9    ## the cream mist that keeps the dark text readable over any world
 
 var _layer: CanvasLayer
 var _root: Control
 var _veil: ColorRect
 var _light: TextureRect
+var _mist: TextureRect
 var _rays: TextureRect
 var _emblem: TextureRect
 var _emblem_glow: TextureRect
@@ -106,6 +109,11 @@ void fragment() {
 	_light.material = M.additive()
 	_light.modulate = Color(1.0, 0.9, 0.72, 0.0)
 	center.add_child(_light)
+	_mist = M.image(M.MENUS + "complete_mist.png", Vector2(1040, 1060))
+	_mist.stretch_mode = TextureRect.STRETCH_SCALE
+	_mist.modulate.a = 0.0
+	center.add_child(_mist)
+	center.move_child(_mist, 0)  # under the rays and the warm glow
 	_motes = M.particles(M.FX + "embers.png", 30, 9.0, true)
 	var pm := _motes.process_material as ParticleProcessMaterial
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -225,6 +233,8 @@ func _layout() -> void:
 	y += _rows.size.y + 46.0
 	_menu.position = Vector2(960 - _menu.entry_width * 0.5, y)
 	_light.position = Vector2(960, (70.0 + y + 140.0) * 0.5 + 30.0) - _light.size * 0.5
+	_mist.position = Vector2(960 - _mist.size.x * 0.5, 40.0)
+	_mist.size.y = y + 190.0
 
 
 func _animate_in(quick: bool) -> void:
@@ -232,8 +242,9 @@ func _animate_in(quick: bool) -> void:
 	var vm := _veil.material as ShaderMaterial
 	if quick:
 		vm.set_shader_parameter("amount", 1.0)
-		_light.modulate.a = 0.9
-		_rays.modulate.a = 0.22
+		_light.modulate.a = LIGHT
+		_mist.modulate.a = MIST
+		_rays.modulate.a = 0.16
 		_emblem_glow.modulate.a = 0.55
 		_motes.modulate.a = 0.8
 		for it in items:
@@ -243,8 +254,9 @@ func _animate_in(quick: bool) -> void:
 	vm.set_shader_parameter("amount", 0.0)
 	var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	t.tween_method(func(v: float) -> void: vm.set_shader_parameter("amount", v), 0.0, 1.0, 1.6)
-	t.tween_property(_light, "modulate:a", 0.9, 2.2)
-	t.tween_property(_rays, "modulate:a", 0.22, 3.0).set_delay(0.6)
+	t.tween_property(_light, "modulate:a", LIGHT, 2.2)
+	t.tween_property(_mist, "modulate:a", MIST, 1.8).set_delay(0.2)
+	t.tween_property(_rays, "modulate:a", 0.16, 3.0).set_delay(0.6)
 	t.tween_property(_motes, "modulate:a", 0.8, 3.0).set_delay(0.4)
 	t.tween_property(_emblem_glow, "modulate:a", 0.55, 1.8).set_delay(0.6)
 	_emblem.scale = Vector2.ONE * 0.82

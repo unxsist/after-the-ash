@@ -5,7 +5,9 @@ extends CanvasLayer
 ## spell away; only an Esc nobody used reaches this menu, so the first Esc clears a spell, the next pauses.
 ##
 ## API: enabled (Main sets it true after the descent), open(), close(), is_open(), quit_to_title().
-## Dev flag for shots: --pause[=settings|controls] opens it on the first frames.
+## Dev flags for shots: --pause[=settings|controls|audio|game] opens it once the world has loaded;
+## --complete-screen shows the mission complete screen then (with sample lines). Give main.tscn shots
+## --shot-frames=40 or more so the menu is up before the picture is taken.
 
 ## Main sets this false on the title screen (the title has its own menu).
 var enabled := false
@@ -25,6 +27,7 @@ var _black: ColorRect
 var _open := false
 var _leaving := false
 var _muffles := {}
+var _sub_from := &"settings"
 
 
 func _ready() -> void:
@@ -35,6 +38,8 @@ func _ready() -> void:
 	if Shot.args.has("pause"):
 		enabled = true
 		_open_for_shot.call_deferred(StringName(Shot.arg("pause", "")))
+	if Shot.args.has("complete-screen"):
+		_complete_for_shot.call_deferred()
 
 
 func is_open() -> bool:
@@ -211,6 +216,7 @@ func _on_chosen(id: StringName) -> void:
 
 
 func _show_settings(tab: StringName) -> void:
+	_sub_from = &"controls" if tab == &"controls" else &"settings"
 	var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
 	t.tween_property(_panel, "modulate:a", 0.0, 0.2)
 	t.tween_property(_hint, "modulate:a", 0.0, 0.2)
@@ -226,7 +232,7 @@ func _on_settings_closed() -> void:
 	t.tween_property(_panel, "modulate:a", 1.0, 0.25)
 	t.tween_property(_hint, "modulate:a", 1.0, 0.4)
 	_menu.unlock()
-	_menu.focus(&"settings")
+	_menu.focus(_sub_from)
 
 
 ## Sound under the menu goes soft and far away (a low-pass on the game's buses while paused).
@@ -250,8 +256,23 @@ func _muffle(on: bool) -> void:
 					break
 
 
+## Waits until the loading screen has gone and the world has run a few frames.
+func _after_loading() -> void:
+	if LoadingScreen.is_covering():
+		await LoadingScreen.fading
+	for i in 6:
+		await get_tree().process_frame
+
+
+func _complete_for_shot() -> void:
+	await _after_loading()
+	MissionCompleteScreen.open("The First Rain", ["Time: 14 min", "Life restored: 23%", "People: 140"],
+		"Liora woke the hill of the fallen god.")
+
+
 func _open_for_shot(sub: StringName) -> void:
-	await get_tree().process_frame
+	await _after_loading()
+	enabled = true
 	open()
 	_panel.modulate.a = 1.0
 	_panel.scale = Vector2.ONE
