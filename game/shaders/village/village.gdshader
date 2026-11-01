@@ -5,14 +5,15 @@ render_mode depth_draw_opaque;
 #include "res://shaders/village/village_common.gdshaderinc"
 
 void vertex() {
-	village_vertex(VERTEX, NORMAL, COLOR, MODEL_MATRIX, TIME, INSTANCE_CUSTOM);
+	VILLAGE_VERTEX
 }
 
 void fragment() {
 	vec3 alb, em, nm;
 	float r, ao;
 	bool use_nm;
-	village_surface(UV, COLOR, NORMAL, INV_VIEW_MATRIX, TIME, alb, em, r, ao, nm, use_nm);
+	village_surface(UV, COLOR, NORMAL, INV_VIEW_MATRIX, TIME, v_world, v_obj, v_obj_n, v_var, v_flicker,
+			alb, em, r, ao, nm, use_nm);
 	ALBEDO = alb;
 	EMISSION = em;
 	ROUGHNESS = r;

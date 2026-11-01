@@ -76,17 +76,17 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             "wall": [a, b], "height": round(wall_h + roof_h, 3), "doors": [], "lights": [], "lanterns": []}
 
     # ---- walls: daub below, a recessed wattle band under the eaves, dark interior inside
-    daub_rows = [-0.4, 0.05, 0.45, 0.85, 1.2, 1.32]
-    wat_rows = [1.32, 1.65, wall_h + 0.1]
+    daub_rows = [-0.4, 0.05, 0.4, 0.75, 1.0, 1.08]
+    wat_rows = [1.08, 1.5, wall_h + 0.1]
 
     def daub_d(th, z):
         lump = 0.03 * vk.fbm((math.cos(th) * a, math.sin(th) * b, z), 0.9, sseed, 3)
-        return 0.06 - 0.025 * smoothstep(0.0, 1.3, z) + lump
+        return 0.06 - 0.025 * smoothstep(0.0, 1.08, z) + lump
 
     def daub_col(th, z):
         dirt = smoothstep(0.42, 0.05, z + 0.12 * vk.n3((th * 4, z, 0), 1.0, sseed))
         tint = tuple(lerp(daub_tint[k], (0.72, 0.62, 0.5)[k], dirt * 0.7) for k in range(3))
-        ao = lerp(0.62, 1.0, smoothstep(-0.3, 0.35, z)) * lerp(1.0, 0.78, smoothstep(0.9, 1.32, z))
+        ao = lerp(0.62, 1.0, smoothstep(-0.3, 0.35, z)) * lerp(1.0, 0.85, smoothstep(0.8, 1.08, z))
         return C(tint, ao)
 
     for t0, t1 in runs:
@@ -100,12 +100,12 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             daub_col(ths[j], daub_rows[i])), kit.m("daub"))
         # daub ledge (top of the daub, up to the recessed wattle)
         vk.grid(g, 1, segs, lambda i, j: (
-            fp.p(ths[j], daub_d(ths[j], 1.32) if i == 0 else -0.03, 1.32 + 0.03 * i), Vector((0, 0, 1)),
+            fp.p(ths[j], daub_d(ths[j], 1.08) if i == 0 else -0.03, 1.08 + 0.03 * i), Vector((0, 0, 1)),
             (us[j], 0.1 * i), C(daub_tint, 0.85)), kit.m("daub"))
         # wattle band
         vk.grid(g, len(wat_rows) - 1, segs, lambda i, j: (
             fp.p(ths[j], -0.03 + 0.008 * math.sin(ths[j] * 40), wat_rows[i] + (0.03 if i == 0 else 0)), fp.n(ths[j]),
-            (us[j], wat_rows[i]), C((1, 1, 1), lerp(0.75, 0.5, i / 2))), kit.m("wattle"))
+            (us[j], wat_rows[i]), C((1, 1, 1), lerp(0.9, 0.7, i / 2))), kit.m("wattle"))
         # interior (inside of the wall), facing inward
         vk.grid(g, 1, segs, lambda i, j: (
             fp.p(ths[segs - j], -0.2, -0.05 + i * (wall_h + 0.1)), -fp.n(ths[segs - j]),
@@ -140,11 +140,11 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         for sgn in (-1, 1):
             base = fp.p(th + sgn * half, 0.04, -0.4)
             top = base + Vector((0, 0, wall_h + 0.6))
-            vk.cylinder(g, base, top, 0.135, 0.12, 8, kit.m("carved"),
+            vk.cylinder(g, base, top, 0.17, 0.15, 8, kit.m("carved"),
                         col=lambda f, an: C((1, 0.96, 0.9), lerp(0.55, 1.0, smoothstep(0.0, 0.25, f))),
                         cap1=True, rings=3, frame=c_out)
             # a carved knob on top
-            vk.lathe(g, [(0.12, 0.0), (0.15, 0.06), (0.12, 0.14), (0.05, 0.2), (0.0, 0.22)], 8, kit.m("carved"),
+            vk.lathe(g, [(0.15, 0.0), (0.19, 0.07), (0.15, 0.17), (0.06, 0.24), (0.0, 0.26)], 8, kit.m("carved"),
                      lambda i, t, an: C((1, 0.95, 0.85), 0.9), center=top)
         lin0 = fp.p(th - half, 0.07, DOOR_H + 0.06) - tn * 0.25
         lin1 = fp.p(th + half, 0.07, DOOR_H + 0.06) + tn * 0.25
@@ -182,7 +182,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             base = fp.p(th, 0.07, -0.4)
             lean = fp.n(th) * rng.uniform(-0.02, 0.03) + fp.t(th) * rng.uniform(-0.03, 0.03)
             top = base + Vector((0, 0, wall_h + 0.5)) + lean
-            r = rng.uniform(0.085, 0.105)
+            r = rng.uniform(0.12, 0.14)
             tint = (rng.uniform(0.85, 1.0), rng.uniform(0.82, 0.95), rng.uniform(0.75, 0.9))
             vk.cylinder(g, base, top, r * 1.08, r, 7, kit.m("carved"),
                         col=lambda f, an, tint=tint: C(tint, lerp(0.5, 1.0, smoothstep(0.0, 0.3, f)) * lerp(1.0, 0.7, smoothstep(0.75, 1.0, f))),
@@ -206,8 +206,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             if rng.random() < 0.35:
                 continue
             s = rng.uniform(0.14, 0.27)
-            vk.stone(g, fp.p(th, 0.14 + s * 0.4, 0.0), (s * 1.3, s, s * 0.7), rng, kit.m("stone"), subdiv=1,
-                     sink=s * 0.25, half=True)
+            vk.stone(g, fp.p(th, 0.14 + s * 0.4, 0.0), (s * 1.3, s, s * 0.9), rng, kit.m("stone"), subdiv=1,
+                     sink=s * 0.2, half=True, flat=0.6, tint=(1.0, 0.95, 0.86))
 
     # ---- roof: straw thatch lip and soffit, then the living dome
     A, B = a + overhang, b + overhang
@@ -227,15 +227,15 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
     def lumps(th, s):
         p = dome_xy(th, s)
-        cush = vk.fbm((p.x, p.y, 0), 0.55, rseed, 3)
-        return 0.13 * cush + 0.05 * vk.n3((p.x, p.y, 0), 2.2, rseed + 1)
+        cush = vk.fbm((p.x, p.y, 0), 0.45, rseed, 3)
+        return 0.2 * cush + 0.06 * vk.n3((p.x, p.y, 0), 1.8, rseed + 1)
 
     # thatch: soffit (underside, from the wall top out to the lip) and the outer lip
     def jag(j):
         return 0.06 * math.sin(j * 2.7) + 0.04 * math.sin(j * 5.1 + 1.0)
-    thatch_rows = [  # (offset from the wall line, z, normal-ish)
-        (-0.1, wall_h + 0.2), (overhang * 0.5, z_e - 0.12), (overhang - 0.05, z_e - 0.2),
-        (overhang + 0.02, z_e - 0.05), (overhang - 0.02, z_e + 0.16),
+    thatch_rows = [  # (offset from the wall line, z): soffit, then the fat straw lip under the moss
+        (-0.1, wall_h + 0.2), (overhang * 0.55, z_e - 0.1), (overhang - 0.02, z_e - 0.3),
+        (overhang + 0.1, z_e - 0.05), (overhang + 0.07, z_e + 0.18),
     ]
 
     def thatch_fn(i, j):
@@ -246,7 +246,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         p = fp.p(th, d, z)
         n_out = fp.n(th)
         n = (Vector((0, 0, -1)) * (1.0 if i < 2 else 0.2) + n_out * (0.2 if i < 2 else 1.0)).normalized()
-        ao = [0.35, 0.45, 0.6, 0.85, 0.9][i]
+        ao = [0.42, 0.55, 0.8, 1.0, 0.95][i]
         return p, n, (fp.arc(0, th, 16) if j < seg else perim, i * 0.25), C((1, 0.96, 0.9), ao)
     vk.grid(g, len(thatch_rows) - 1, seg, thatch_fn, kit.m("thatch"))
 
@@ -262,16 +262,22 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         th = 2 * math.pi * j / seg
         s = s_of(i)
         if i == 0:
-            p = fp.p(th, overhang - 0.02, z_e + 0.16)
-            p = p + fp.n(th) * 0.03
+            p = fp.p(th, overhang + 0.06, z_e + 0.16)
         else:
             p = dome_xy(th, s)
             p.z = roof_z(s) + lumps(th, s) * smoothstep(0.0, 0.25, 1 - s + 0.1)
             if i == 1:
                 p = p + fp.n(th) * 0.06  # the moss cushion rolls over the lip
         u = A * math.cos(th), B * math.sin(th)
-        ao = lerp(0.8, 1.0, smoothstep(1.0, 0.6, s))
-        tint = (1.0, 1.0, 1.0)
+        ao = lerp(0.82, 1.0, smoothstep(1.0, 0.6, s))
+        q = dome_xy(th, s)
+        patch = vk.fbm((q.x, q.y, 3.0), 0.5, rseed + 9, 2)
+        moss = (0.72, 0.86, 0.6)
+        meadow = (1.12, 1.08, 0.78)
+        k = smoothstep(-0.25, 0.3, patch)
+        tint = tuple(lerp(moss[c], meadow[c], k) for c in range(3))
+        sun = smoothstep(0.6, 0.0, s) * 0.12  # the crown is a little sun-bleached
+        tint = (tint[0] + sun, tint[1] + sun * 0.8, tint[2] + sun * 0.2)
         return p, Vector((0, 0, 1)), (p.x, p.y), C(tint, ao)
     idx = vk.grid(g, rows, seg, roof_fn, kit.m("roof"))
     vk.smooth_normals(g, v0, f0)
@@ -317,7 +323,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     # ---- living roof: grass tufts, flower patches, small blossoms on the crown, trailing ivy
     area = math.pi * A * B * 1.25
     n_grass = int(area * 2.0)
-    n_flow = int(area * 0.8)
+    n_flow = int(area * 1.6)
     for k in range(n_grass + n_flow):
         flower = k >= n_grass
         th = rng.uniform(0, 2 * math.pi)
@@ -329,34 +335,37 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
                 continue
         p, n = roof_point(th, s)
         up = (n * 0.55 + Vector((0, 0, 0.45))).normalized()
+        if s > 0.84:
+            # shaggy grass hanging over the eave
+            up = (n * 0.5 + fp.n(th) * 0.6 - Vector((0, 0, 0.1))).normalized()
         if flower:
             vk.tuft(g, p - n * 0.04, up, kit.m("flowers"), rng, 0.34, 0.42, cards=2, bend=0.15, ao0=0.6)
         else:
-            h = lerp(0.42, 0.3, s) * rng.uniform(0.8, 1.2)
-            vk.tuft(g, p - n * 0.05, up, kit.m("grass"), rng, h, 0.55, cards=2, bend=0.2, ao0=0.55)
+            h = lerp(0.42, 0.32, s) * rng.uniform(0.8, 1.25) * (1.25 if s > 0.84 else 1.0)
+            vk.tuft(g, p - n * 0.05, up, kit.m("grass"), rng, h * 1.35, 0.6, cards=2, bend=0.2, ao0=0.55)
     # blossom clusters on the crown
-    for k in range(int(area * 0.12) + 2):
+    for k in range(int(area * 0.3) + 3):
         th = rng.uniform(0, 2 * math.pi)
         s = rng.uniform(0.15, 0.85)
         p, n = roof_point(th, s)
         for c in range(3):
             q = p + vk.vc.rand_unit(rng) * 0.15
-            vk.leaf_card(g, q + n * 0.12, (n + vk.vc.rand_unit(rng) * 0.5).normalized(), rng.uniform(0.3, 0.42),
+            vk.leaf_card(g, q + n * 0.1, (n + vk.vc.rand_unit(rng) * 0.5).normalized(), rng.uniform(0.32, 0.46),
                          kit.m("blossom"), rng, bend=0.1, ao=0.9, flutter=0.4)
     # ivy strands down over the eave (not in front of doors)
-    n_ivy = int(perim / 3.2)
+    n_ivy = int(perim / 2.2)
     for k in range(n_ivy):
         th = rng.uniform(0, 2 * math.pi)
         if any(g0 - 0.25 < th < g1 + 0.25 or g0 - 0.25 < th + 2 * math.pi < g1 + 0.25 for g0, g1 in gaps):
             continue
         top = fp.p(th, overhang + 0.06, z_e + 0.1)
-        length = rng.uniform(0.6, 1.4)
-        n_c = int(length / 0.16)
+        length = rng.uniform(0.6, 1.5)
+        n_c = int(length / 0.14)
         for c in range(n_c):
             f = c / max(n_c - 1, 1)
             q = top + fp.n(th) * (0.04 + 0.03 * math.sin(c)) + fp.t(th) * (0.06 * math.sin(c * 1.7 + k)) \
                 - Vector((0, 0, length * f))
-            vk.leaf_card(g, q, (fp.n(th) + vk.vc.rand_unit(rng) * 0.35).normalized(), rng.uniform(0.2, 0.3),
+            vk.leaf_card(g, q, (fp.n(th) + vk.vc.rand_unit(rng) * 0.35).normalized(), rng.uniform(0.3, 0.4),
                          kit.m("ivy"), rng, bend=0.15 + 0.3 * f, ao=lerp(0.85, 0.6, f), flutter=0.8,
                          up_hint=Vector((0, 0, 1)))
     meta["footprint"] = round(max(a, b) + 0.35, 3)

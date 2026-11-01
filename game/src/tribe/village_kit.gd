@@ -71,9 +71,9 @@ func mesh(id: String) -> ArrayMesh:
 
 ## Sets the village's light: lanterns and interiors glow with `glow` (0..1), embers with `embers`.
 func set_glow(glow: float, embers: float) -> void:
-	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 5.5 * glow)
+	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 3.2 * glow)
 	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 2.6 * glow)
-	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 3.5 * embers)
+	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 2.2 * embers)
 
 
 static func _find_mesh(n: Node) -> MeshInstance3D:
@@ -123,8 +123,8 @@ func _build_materials() -> void:
 	var fire := FIRE_COLOR
 	materials = {
 		# Daub: the GPT clay is orange; pull it toward the concept's pale cream-ochre.
-		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.45, brightness = 1.12,
-			tint = Color(1.0, 0.93, 0.8), roughness_value = 0.95, normal_strength = 0.8, hue_variation = 0.12}),
+		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.38, brightness = 1.2,
+			tint = Color(1.12, 1.0, 0.8), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.12}),
 		"wattle": _surface(TEX + "village_wattle", {uv_scale = 1.1, roughness_value = 0.9, normal_strength = 1.2,
 			saturation = 0.85}),
 		"wood": _surface(VEG + "bark_broadleaf", {uv_scale = 1.6, uv_scale2 = Vector2(1.0, 0.6),

@@ -8,7 +8,7 @@ render_mode depth_draw_opaque, cull_disabled;
 uniform float translucency = 0.35;
 
 void vertex() {
-	village_vertex(VERTEX, NORMAL, COLOR, MODEL_MATRIX, TIME, INSTANCE_CUSTOM);
+	VILLAGE_VERTEX
 }
 
 void fragment() {
@@ -16,7 +16,8 @@ void fragment() {
 	float r, ao;
 	bool use_nm;
 	// NORMAL is already flipped on back faces (cull_disabled).
-	village_surface(UV, COLOR, NORMAL, INV_VIEW_MATRIX, TIME, alb, em, r, ao, nm, use_nm);
+	village_surface(UV, COLOR, NORMAL, INV_VIEW_MATRIX, TIME, v_world, v_obj, v_obj_n, v_var, v_flicker,
+			alb, em, r, ao, nm, use_nm);
 	ALBEDO = alb;
 	EMISSION = em;
 	ROUGHNESS = r;

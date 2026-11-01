@@ -96,11 +96,11 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 	mp.scale_max = 1.5
 	mp.scale_curve = _curve([[0.0, 0.3], [0.4, 0.75], [1.0, 1.0]])
 	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.12, Color(1, 1, 1, 0.55)], [0.6, Color(1, 1, 1, 0.3)], [1.0, Color(1, 1, 1, 0)]])
-	_fire_smoke_mat = _mat(PUFF, {puff_tex = load(FX + "smoke.png"), albedo = Color(0.62, 0.6, 0.58),
-		albedo_base = Color(0.3, 0.28, 0.26), base_height = 3.0, origin = pos, axis = up, erode = 0.5,
-		glow_color = VillageKit.FIRE_COLOR, glow_energy = 0.0, glow_height = 2.5, ambient = 1.0,
-		soft_distance = 0.8, density_gamma = 1.2, opacity = 0.75})
-	_fire_smoke = _particles("Smoke", 46, 8.0, mp, _fire_smoke_mat, box, basis, pos + up * 1.3, true)
+	_fire_smoke_mat = _mat(PUFF, {puff_tex = load(FX + "smoke.png"), albedo = Color(0.6, 0.6, 0.6),
+		albedo_base = Color(0.34, 0.32, 0.3), base_height = 3.0, origin = pos, axis = up, erode = 0.6,
+		glow_color = VillageKit.FIRE_COLOR, glow_energy = 0.0, glow_height = 1.8, ambient = 1.0,
+		soft_distance = 0.8, density_gamma = 1.5, opacity = 0.42})
+	_fire_smoke = _particles("Smoke", 60, 8.0, mp, _fire_smoke_mat, box, basis, pos + up * 1.4, true)
 
 	_fire_light = OmniLight3D.new()
 	_fire_light.name = "FireLight"
@@ -189,7 +189,7 @@ func _process(delta: float) -> void:
 		_sparks.amount_ratio = clampf((flame - 0.35) * 1.6, 0.0, 1.0)
 		_sparks.emitting = flame > 0.36
 		_fire_smoke.amount_ratio = clampf(0.35 + smoke * 0.65, 0.0, 1.0)
-		_fire_smoke_mat.set_shader_parameter("glow_energy", 1.4 * flame * (0.4 + 0.6 * glow))
+		_fire_smoke_mat.set_shader_parameter("glow_energy", 0.55 * flame * (0.4 + 0.6 * glow))
 		_fire_light.light_energy = (0.6 + 4.2 * flame) * flicker * (0.35 + 0.65 * glow)
 		_fire_light.omni_range = 9.0 + 11.0 * flame
 		_fire_light.visible = glow > 0.02 or flame > 0.5

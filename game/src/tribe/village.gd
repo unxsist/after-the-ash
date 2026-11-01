@@ -545,7 +545,7 @@ func _clutter() -> void:
 					continue
 				var n := _rng.randi_range(1, 3)
 				for k in n:
-					var along := out.orthogonal() * sgn * (1.25 + 0.45 * k + _rng.randf_range(-0.1, 0.15))
+					var along: Vector2 = out.orthogonal() * float(sgn) * (1.25 + 0.45 * k + _rng.randf_range(-0.1, 0.15))
 					var at: Vector2 = door - out * 0.55 + along + out * _rng.randf_range(-0.15, 0.2)
 					var id: String = items[_rng.randi() % items.size()]
 					_place(id, at, out.rotated(_rng.randf_range(-1.0, 1.0)), 0.0, false)
