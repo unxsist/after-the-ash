@@ -580,7 +580,8 @@ func _build_hint() -> Control:
 	ribbon.offset_top = 36
 	ribbon.offset_bottom = 120
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := _caption("1 – 5 choose a spell, click to cast   ·   Drag to turn the world   ·   Scroll to descend   ·   Q / E turn   ·   [ ] time   ·   H help",
+	ribbon.add_to_group(&"hud")
+	var l := _caption("Click the land to walk   ·   1 – 5 choose a spell, click to cast   ·   Drag to turn   ·   Scroll to descend   ·   V cinematic   ·   H help",
 		SERIF, 26, STONE)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

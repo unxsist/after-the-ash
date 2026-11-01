@@ -38,6 +38,7 @@ var site_dir := Vector3.ZERO
 var _scatter: Node3D
 var weather: Weather
 var _wander_timer := 12.0
+var cinematic: Cinematic
 var caster: Caster
 ## Title screen: the camera rides with the sun so the planet turns beneath a fixed, dramatic light.
 var title_mode := false
@@ -739,6 +740,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F4:
 			if site and site.has_method("awaken"):
 				site.call("awaken")
+		KEY_V:
+			if not title_mode:
+				if cinematic == null:
+					cinematic = Cinematic.new()
+					cinematic.main = self
+					cinematic.camera = camera
+					cinematic.data = data
+					add_child(cinematic)
+				if not cinematic.active:
+					cinematic.start()
+					get_viewport().set_input_as_handled()
 		KEY_F2:
 			GameSettings.cloud_quality = (GameSettings.cloud_quality + 1) % 3
 			print("cloud steps: ", GameSettings.cloud_steps())
