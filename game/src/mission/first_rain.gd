@@ -27,8 +27,6 @@ const SLOPE_LIFE := 0.35
 ## Ground is damp enough for seeds above this moisture (or this wetness).
 const DAMP := 0.2
 const WET := 0.05
-## Spells introduced by the mission (in this order); the rest wake when it is done.
-const INTRODUCED: Array[StringName] = [&"rain", &"seed", &"spring"]
 
 ## key -> [speaker, fallback text]. Speakers: echo (the fallen god), keeper (the Shrine Keeper), elder, child.
 const LINES := {
@@ -132,18 +130,30 @@ func _find_places() -> void:
 			shrine_dir = rec.dir
 	if shrine_dir == Vector3.ZERO and not shrine_spots.is_empty():
 		shrine_dir = _mean(shrine_spots)
-	# Field spots in clusters (six per field).
+	# The terraced fields. FIELD spots also mark kitchen gardens and craft yards, so start from the
+	# village's own field centres when it has them, else keep clusters of four or more spots (a terraced
+	# field has six).
+	var spots: Array[Vector3] = []
 	for p in village.call("pois_of", TribeDefs.Poi.FIELD):
-		var at := (p.pos as Vector3).normalized()
-		var joined := false
-		for f in fields:
-			if (f.center as Vector3).angle_to(at) * data.radius < 9.0:
-				f.spots.append(at)
-				f.center = _mean(f.spots)
-				joined = true
-				break
-		if not joined:
-			fields.append({center = at, spots = [at]})
+		spots.append((p.pos as Vector3).normalized())
+	var centres: Variant = village.get("_field_spots")
+	if centres is Array and not (centres as Array).is_empty():
+		for c in centres:
+			var cd: Vector3 = village.call("dir_at", c)
+			var mine: Array = spots.filter(func(sp: Vector3) -> bool: return _dist(sp, cd) < 6.0)
+			fields.append({center = cd, spots = mine if not mine.is_empty() else [cd]})
+	else:
+		for at in spots:
+			var joined := false
+			for f in fields:
+				if (f.center as Vector3).angle_to(at) * data.radius < 7.0:
+					f.spots.append(at)
+					f.center = _mean(f.spots)
+					joined = true
+					break
+			if not joined:
+				fields.append({center = at, spots = [at]})
+		fields = fields.filter(func(f: Dictionary) -> bool: return (f.spots as Array).size() >= 4)
 	var best := INF
 	for f in fields:
 		var dist: float = (f.center as Vector3).angle_to(site_dir) * data.radius if site_dir != Vector3.ZERO else 0.0
@@ -376,7 +386,8 @@ func _arrival() -> MissionStep:
 				heroine.call("place", spot, shrine_dir * data.radius - spot * data.radius)
 		if heroine:
 			heroine.call("set_idle_spot", heroine.get("dir"))
-	s.intro = lines(["first_rain.arrival.1", "first_rain.arrival.2", "first_rain.arrival.3", "first_rain.arrival.4"])
+	# A breath after the descent to take in the village before the voice comes.
+	s.intro = [{wait = 1.5}] + lines(["first_rain.arrival.1", "first_rain.arrival.2", "first_rain.arrival.3", "first_rain.arrival.4"])
 	return s
 
 
