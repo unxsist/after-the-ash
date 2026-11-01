@@ -85,6 +85,9 @@ var _hold := -1.0
 func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Fullscreen (and the rest) from the very first frame, not after the world has been generated.
+	GameSettings.load_settings()
+	GameSettings.apply()
 	_hold = float(Shot.arg("loading", "-1"))
 	_art_id = StringName(Shot.arg("loading-art", "ridge"))
 	_line = randi() % LINES.size() if not Shot.active() else 0
