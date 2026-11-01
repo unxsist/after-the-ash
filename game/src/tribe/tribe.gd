@@ -60,6 +60,7 @@ class Agent:
 	var elder := false
 	var child := false
 	var speed := 1.0  # personal pace factor
+	var size := 1.0  # personal height factor
 	var home := -1  # HUT poi index
 	var xy := Vector2.ZERO
 	var heading := 0.0  # radians in the village plane (0 = +e1)
@@ -120,6 +121,7 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 		a.elder = String(v).begins_with("elder")
 		a.child = v == &"girl" or v == &"boy"
 		a.speed = _rng.randf_range(0.9, 1.12)
+		a.size = _rng.randf_range(0.94, 1.06)
 		a.h = crowd.spawn(v)
 		crowd.set_look(a.h, Crowd.random_look(v, _rng))
 		a.home = huts[i % huts.size()] if not huts.is_empty() else -1
@@ -844,4 +846,4 @@ func _xform(a: Agent) -> Transform3D:
 	var up := dir
 	var f3 := _e1 * cos(a.heading) + _e2 * sin(a.heading)
 	f3 = (f3 - up * f3.dot(up)).normalized()
-	return Transform3D(Basis(up.cross(f3), up, f3), dir * (data.radius + a.ground - 0.02))
+	return Transform3D(Basis(up.cross(f3), up, f3).scaled(Vector3.ONE * a.size), dir * (data.radius + a.ground - 0.02))
