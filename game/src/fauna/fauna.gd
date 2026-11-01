@@ -191,7 +191,7 @@ func _build_fireflies() -> void:
 
 func _update_fireflies(focus: Vector3, day: float, near: float) -> void:
 	var life := data.surface_at(focus).g
-	var on := (1.0 - day) * near * smoothstep(0.55, 0.85, life) * (1.0 - smoothstep(30.0, 80.0, camera.altitude))
+	var on := (1.0 - day) * near * smoothstep(0.55, 0.85, life) * (1.0 - smoothstep(14.0, 28.0, camera.altitude))
 	_fireflies.amount_ratio = clampf(on, 0.0, 1.0)
 	_fireflies.emitting = on > 0.02
 	if _fireflies.emitting:
