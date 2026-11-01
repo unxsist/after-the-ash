@@ -538,6 +538,17 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         else:
             h = lerp(0.42, 0.32, s) * rng.uniform(0.8, 1.25)
             vk.tuft(g, p - n * 0.05, up, kit.m("roof_grass"), rng, h * 1.35, 0.6, cards=2, bend=0.2, ao0=0.55)
+    # wildflowers in the roof meadow: daisies and buttercups in patches (the meadow's card atlas)
+    for k in range(int(area * 1.1)):
+        th = rng.uniform(0, 2 * math.pi)
+        s = math.sqrt(rng.uniform(0.0, 1.0)) * 0.92
+        p, n = roof_point(th, s)
+        patch = vk.n3((p.x, p.y, 2.0), 0.6, rseed + 13)
+        if patch < -0.1:
+            continue
+        up = (n * 0.5 + Vector((0, 0, 0.5))).normalized()
+        cell = 1 if patch > 0.15 or k % 3 else 2
+        vk.atlas_clump(g, kit, p - n * 0.04, cell, rng, rng.uniform(0.32, 0.44), 0.42, cards=2, bend=0.25, lean=0.2)
     # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
     placed = 0
     for k in range(int(area * 8.0)):

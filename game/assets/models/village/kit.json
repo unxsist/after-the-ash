@@ -376,9 +376,10 @@
    "daub_painted",
    "thatch_rim",
    "trim",
-   "herbs_dry"
+   "herbs_dry",
+   "meadow"
   ],
-  "tris": 13844,
+  "tris": 14648,
   "wall": [
    6.4,
    3.6
@@ -562,9 +563,10 @@
    "daub_painted",
    "thatch_rim",
    "trim",
-   "herbs_dry"
+   "herbs_dry",
+   "meadow"
   ],
-  "tris": 11311,
+  "tris": 11797,
   "wall": [
    3.4,
    3.4
@@ -732,9 +734,10 @@
    "daub_painted",
    "thatch_rim",
    "trim",
-   "herbs_dry"
+   "herbs_dry",
+   "meadow"
   ],
-  "tris": 11436,
+  "tris": 11872,
   "wall": [
    2.95,
    2.95
@@ -867,9 +870,10 @@
    "roof_grass",
    "thatch_rim",
    "trim",
-   "herbs_dry"
+   "herbs_dry",
+   "meadow"
   ],
-  "tris": 8980,
+  "tris": 9422,
   "wall": [
    3.6,
    3.6
@@ -991,9 +995,10 @@
    "daub_painted",
    "thatch_rim",
    "trim",
-   "herbs_dry"
+   "herbs_dry",
+   "meadow"
   ],
-  "tris": 7353,
+  "tris": 7629,
   "wall": [
    2.95,
    2.95
@@ -1141,9 +1146,10 @@
    "reed",
    "trim",
    "canopy",
-   "herbs_dry"
+   "herbs_dry",
+   "meadow"
   ],
-  "tris": 8516,
+  "tris": 8628,
   "wall": [
    3.15,
    3.15
@@ -1265,9 +1271,10 @@
    "daub_painted",
    "thatch_rim",
    "trim",
-   "herbs_dry"
+   "herbs_dry",
+   "meadow"
   ],
-  "tris": 6028,
+  "tris": 6202,
   "wall": [
    2.35,
    2.35
