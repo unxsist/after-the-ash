@@ -36,13 +36,15 @@ uniform float boost_start = 45.0;
 uniform float boost_end = 190.0;
 uniform float rim_strength = 0.45;
 uniform float wrap = 0.4;
+// 1 = palette by seed, 2 = atlas tint mask, 3 = per-instance colour data, 4 = instance custom data
+uniform int debug_view = 0;
 
-varying flat int v_slot;
 varying flat vec4 v_look;
 varying float v_ao;
 varying vec3 v_world;
 varying float v_cloud;
 varying float v_fade;
+varying vec3 v_dbg;
 
 void sample_clip(int vid, vec4 c, float phase, out vec3 p, out vec3 n, out float vis) {
 	float fr = fract(phase) * c.y;
@@ -105,8 +107,8 @@ void vertex() {
 		p = vec3(0.0);  // collapsed: nothing to rasterize
 	}
 	VERTEX = p * boost;
-	NORMAL = normalize(n);
-	v_slot = slot;
+	NORMAL = dot(n, n) > 1e-8 ? normalize(n) : vec3(0.0, 1.0, 0.0);
+	v_dbg = vec3(float(clip_a) / 7.0, fract(phase_a), blend);
 	v_look = COLOR;
 	// ground occlusion: feet and hems a little darker, plus the crook of the body
 	float h = clamp(p.y / height, 0.0, 1.0);
@@ -132,6 +134,7 @@ void fragment() {
 	}
 	vec4 tex = texture(atlas, UV);
 	vec3 col = tex.rgb;
+	int v_slot = int(mod(UV2.y + 0.5, 8.0));
 	float seed = v_look.a;
 	int cols = int(v_look.r + 0.5);
 	float skin = fract(v_look.g * 0.25) * 4.0;
@@ -157,6 +160,15 @@ void fragment() {
 		spec = 0.5;
 	} else if (v_slot == 6) {
 		rough = 0.7;
+	}
+	if (debug_view == 1) {
+		col = pal(int(seed * 16.0));
+	} else if (debug_view == 2) {
+		col = vec3(tex.a);
+	} else if (debug_view == 3) {
+		col = vec3(fract(v_look.r / 16.0), fract(v_look.g * 0.25), clamp(v_look.b / 8.0, 0.0, 1.0));
+	} else if (debug_view == 4) {
+		col = v_dbg;
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

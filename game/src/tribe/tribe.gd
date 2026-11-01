@@ -80,6 +80,9 @@ class Agent:
 	var night_owl := false
 	var glance := 0.0
 	var face := Vector2.ZERO  # direction to face on arrival (when not set by the place)
+	var dirty := true  # transform needs uploading
+	var base_speed := 1.0  # ground speed of the walk / carry clip at rate 1
+	var push := Vector2.ZERO  # cached separation (refreshed every other frame)
 	var prefs := {}  # work kind -> weight
 
 
@@ -167,7 +170,8 @@ func step(dt: float) -> void:
 		return
 	clock += dt
 	_frame += 1
-	_build_grid()
+	if _frame % 2 == 0 or _grid.is_empty():
+		_build_grid()
 	for i in _agents.size():
 		var a := _agents[i]
 		match a.state:
@@ -179,11 +183,16 @@ func step(dt: float) -> void:
 				a.timer -= dt
 				if a.timer <= 0.0:
 					_decide(a)
-		if a.state != State.INSIDE and (i + _frame) % HEIGHT_EVERY == 0:
+		if a.state == State.INSIDE:
+			continue
+		var moving := a.state == State.WALK or a.dancer
+		if moving and (i + _frame) % HEIGHT_EVERY == 0:
 			a.ground_goal = _height(a.xy)
+		var settled := absf(a.ground - a.ground_goal) < 0.002 and absf(wrapf(a.want_heading - a.heading, -PI, PI)) < 0.001
 		a.ground = lerpf(a.ground, a.ground_goal, minf(1.0, dt * 8.0))
-		if a.state != State.INSIDE:
+		if moving or not settled or a.dirty:
 			crowd.set_xform(a.h, _xform(a))
+			a.dirty = false
 
 
 # --- decisions ----------------------------------------------------------------------------------------
@@ -238,7 +247,7 @@ func _decide(a: Agent, warm := false) -> void:
 		&"work":
 			_go_work(a, warm)
 		&"worship":
-			_go_poi(a, Poi.SHRINE, &"pray", _rng.randf_range(25.0, 55.0), warm)
+			_go_poi(a, Poi.SHRINE, &"pray", _rng.randf_range(45.0, 100.0), warm)
 		&"gather":
 			_go_fire(a, warm)
 		_:
@@ -253,7 +262,10 @@ func _go_work(a: Agent, warm: bool) -> void:
 			kinds.append(k)
 			tot += a.prefs[k]
 	if kinds.is_empty():
-		_go_fire(a, warm)
+		if _rng.randf() < 0.5:
+			_go_fire(a, warm)
+		else:
+			_go_rest(a, warm)
 		return
 	var r := _rng.randf() * tot
 	var kind: int = kinds[0]
@@ -264,11 +276,11 @@ func _go_work(a: Agent, warm: bool) -> void:
 			break
 	match kind:
 		Poi.FIELD:
-			_go_poi(a, Poi.FIELD, &"farm", _rng.randf_range(25.0, 60.0), warm)
+			_go_poi(a, Poi.FIELD, &"farm", _rng.randf_range(60.0, 160.0), warm)
 		Poi.WOODPILE:
-			_go_poi(a, Poi.WOODPILE, &"chop", _rng.randf_range(18.0, 40.0), warm)
+			_go_poi(a, Poi.WOODPILE, &"chop", _rng.randf_range(40.0, 100.0), warm)
 		Poi.GROVE:
-			_go_poi(a, Poi.GROVE, &"chop", _rng.randf_range(15.0, 30.0), warm)
+			_go_poi(a, Poi.GROVE, &"chop", _rng.randf_range(30.0, 70.0), warm)
 		Poi.WATER:
 			_go_poi(a, Poi.WATER, &"idle", _rng.randf_range(4.0, 8.0), warm)
 
@@ -340,7 +352,7 @@ func _go_rest(a: Agent, warm: bool) -> void:
 		a.goal_poi = -1
 		a.face = _poi_f(a.home).rotated(_rng.randf_range(-0.6, 0.6))
 		a.clip = &"sit" if _rng.randf() < 0.6 else &"idle"
-		a.timer = _rng.randf_range(25.0, 70.0)
+		a.timer = _rng.randf_range(40.0, 110.0)
 		_travel(a, door + side + _poi_f(a.home) * _rng.randf_range(0.8, 2.0), &"act", warm)
 
 
@@ -358,7 +370,7 @@ func _travel(a: Agent, target: Vector2, then: StringName, warm: bool) -> void:
 			a.route_i = k
 			a.state = State.WALK
 			crowd.set_shown(a.h, true)
-			crowd.play(a.h, &"walk" if a.load == 0 else &"carry", 1.0)
+			_play_walk(a)
 			a.ground = _height(a.xy)
 			a.ground_goal = a.ground
 			return
@@ -375,6 +387,8 @@ func _travel(a: Agent, target: Vector2, then: StringName, warm: bool) -> void:
 
 func _arrive(a: Agent) -> void:
 	a.route = PackedVector2Array()
+	a.ground_goal = _height(a.xy)
+	a.dirty = true
 	match a.on_arrive:
 		&"inside":
 			a.state = State.INSIDE
@@ -433,8 +447,9 @@ func _act(a: Agent, dt: float) -> void:
 		var load := 0
 		match t:
 			Poi.FIELD:
-				load = 1
-				dest = a.home if _rng.randf() < 0.6 else _fire
+				if _rng.randf() < 0.5:
+					load = 1
+					dest = a.home if _rng.randf() < 0.6 else _fire
 			Poi.GROVE:
 				load = 3
 				dest = _first(Poi.WOODPILE)
@@ -473,15 +488,15 @@ func _walk(a: Agent, dt: float) -> void:
 			a.xy = target if last else a.xy
 			_arrive(a)
 		return
-	var clip := &"walk" if a.load == 0 else &"carry"
-	var base := crowd.clip_speed(a.variant, clip)
+	var base := a.base_speed
 	var v := base * a.speed
 	if last and d < 1.2:
 		v *= lerpf(0.55, 1.0, d / 1.2)  # slow down to stop
 	var dir := to / d
 	# separation from nearby walkers and people standing about
-	var push := _separation(a)
-	var mv := (dir * v + push).limit_length(v * 1.25)
+	if (a.h + _frame) % 2 == 0:
+		a.push = _separation(a)
+	var mv := (dir * v + a.push).limit_length(v * 1.25)
 	a.want_heading = mv.angle() if mv.length() > 0.05 else a.want_heading
 	_turn(a, dt)
 	# walk where we face (turns are arcs, never moonwalks)
@@ -493,6 +508,7 @@ func _walk(a: Agent, dt: float) -> void:
 
 func _play_walk(a: Agent) -> void:
 	var clip := &"walk" if a.load == 0 else &"carry"
+	a.base_speed = crowd.clip_speed(a.variant, clip)
 	crowd.play(a.h, clip, a.speed)
 
 
@@ -557,12 +573,25 @@ func _poi_f(i: int) -> Vector2:
 
 
 func _free_pois(type: int) -> Array:
-	return (_by_type.get(type, []) as Array).filter(func(i): return _pois[i].used.size() < maxi(int(_pois[i].capacity), 1))
+	return (_by_type.get(type, []) as Array).filter(func(i): return _pois[i].used.size() < _slot_cap(i))
+
+
+## How many people a place takes: capacity is a hint; gathering places take extra rows.
+func _slot_cap(pi: int) -> int:
+	var p: Dictionary = _pois[pi]
+	var cap := maxi(int(p.capacity), 1)
+	match int(p.type):
+		Poi.SHRINE:
+			return maxi(cap * 2, 20)
+		Poi.FIELD:
+			return cap + 2
+		_:
+			return cap + 1
 
 
 func _take_slot(pi: int, a: Agent) -> int:
 	var used: Dictionary = _pois[pi].used
-	var cap := maxi(int(_pois[pi].capacity), 1)
+	var cap := _slot_cap(pi)
 	var order := range(cap)
 	order.shuffle()
 	for s in order:

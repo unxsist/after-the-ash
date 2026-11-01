@@ -396,9 +396,12 @@ class Builder:
             ring.append(m.vert(p, uv_in(r, fu, fv), bone_w, MAT_FLOWER, g))
         for k in range(10):
             m.faces.append((c, ring[k], ring[(k + 1) % 10]))
-        # back side (seen from behind the head)
+        # back side (seen from behind the head): its own vertices, so normals don't cancel
+        g2 = m.new_group()
+        c2 = m.vert(pos - n * size * 0.05, uv_in(r, 0.5, 0.5), bone_w, MAT_FLOWER, g2)
+        ring2 = [m.vert(m.co[v] - n * 0.002, m.uv[v], bone_w, MAT_FLOWER, g2) for v in ring]
         for k in range(10):
-            m.faces.append((c, ring[(k + 1) % 10], ring[k]))
+            m.faces.append((c2, ring2[(k + 1) % 10], ring2[k]))
 
     def leaf_card(self, pos, d, side, length, width, bone_w):
         m = self.m
@@ -406,11 +409,14 @@ class Builder:
         d = norm(d)
         s = norm(side)
         g = m.new_group()
-        a = m.vert(pos, uv_in(r, 0.5, 1.0), bone_w, MAT_FLOWER, g)
-        b = m.vert(pos + d * length * 0.5 + s * width, uv_in(r, 0.05, 0.5), bone_w, MAT_FLOWER, g)
-        c = m.vert(pos + d * length, uv_in(r, 0.5, 0.0), bone_w, MAT_FLOWER, g)
-        e = m.vert(pos + d * length * 0.5 - s * width, uv_in(r, 0.95, 0.5), bone_w, MAT_FLOWER, g)
-        m.faces += [(a, b, c), (a, c, e), (a, c, b), (a, e, c)]
+        nrm = norm(np.cross(d, s))
+        for side_k, gg in ((1, g), (-1, m.new_group())):
+            off = nrm * 0.001 * side_k
+            a = m.vert(pos + off, uv_in(r, 0.5, 1.0), bone_w, MAT_FLOWER, gg)
+            b = m.vert(pos + d * length * 0.5 + s * width + off, uv_in(r, 0.05, 0.5), bone_w, MAT_FLOWER, gg)
+            c = m.vert(pos + d * length + off, uv_in(r, 0.5, 0.0), bone_w, MAT_FLOWER, gg)
+            e = m.vert(pos + d * length * 0.5 - s * width + off, uv_in(r, 0.95, 0.5), bone_w, MAT_FLOWER, gg)
+            m.faces += [(a, b, c), (a, c, e)] if side_k > 0 else [(a, c, b), (a, e, c)]
 
     def neck(self):
         P = self.P
@@ -475,7 +481,7 @@ class Builder:
                     outward=lambda p, i: p - np.array([0, 0.004, p[2]]))
         return grid
 
-    def skirt(self, z_top, z_hem, r_top, r_hem, r="cloth_skirt", mat=MAT_A, segs=14, n=6,
+    def skirt(self, z_top, z_hem, r_top, r_hem, r="cloth_skirt", mat=MAT_A, segs=16, n=6,
               thigh_follow=0.35, front_push=0.0, inner=True, sides=1.0):
         """A flared skirt / robe from z_top down to z_hem. The baker pushes it out of the legs."""
         P, j = self.P, self.j
@@ -513,46 +519,64 @@ class Builder:
                                  z_top=z_top, hang=True))
         return grid
 
-    def mantle(self, z_bottom, r="shawl", mat=MAT_B, segs=14, spread=1.0, length_back=0.0, fringe=True,
-               u_range=(0.0, 1.0), open_front=0.0):
-        """A cape / shawl around the shoulders, from the neck down to z_bottom, wider at the bottom."""
+    def mantle(self, z_bottom, r="shawl", mat=MAT_B, segs=12, spread=1.0, open_front=0.0, front_drop=0.0,
+               back_drop=0.0, side_lift=0.05):
+        """A shawl / stole over the shoulders: snug at the collar, rounding over the shoulders and upper
+        arms. open_front (radians) leaves a V opening at the front with two panels hanging down;
+        front_drop / back_drop lengthen the front panels and the back. Double sided."""
         P, j = self.P, self.j
         nk = j("neck")[2]
         sh_z = nk - 0.01
-        rings, vs = [], []
+        cover = (P["shoulder_w"] + P["arm_r"] * 1.15 + 0.014) * spread
+        dep = P["chest_d"] * 1.16 + P["bust"] * 0.8
         levels = [
-            (sh_z + 0.04, P["head_w"] * 0.5, P["head_w"] * 0.42),
-            (sh_z + 0.005, P["shoulder_w"] * 0.72, P["chest_d"] * 0.92),
-            (sh_z - 0.03, P["shoulder_w"] * 1.12 * spread, P["chest_d"] * 1.25),
-            (sh_z - 0.09, P["shoulder_w"] * 1.24 * spread, P["chest_d"] * 1.42),
+            # (z, half width, half depth, share of the hem shaping)
+            (sh_z + 0.04, P["head_w"] * 0.46, P["head_w"] * 0.4, 0.0),
+            (sh_z + 0.02, P["shoulder_w"] * 0.58, P["chest_d"] * 0.88, 0.0),
+            (sh_z - 0.008, P["shoulder_w"] * 0.84, P["chest_d"] * 1.0, 0.1),
+            (sh_z - 0.045, cover * 0.94, dep * 0.96, 0.25),
+            (sh_z - 0.095, cover, dep, 0.4),
         ]
-        zb = z_bottom
-        n_extra = 3
+        n_extra = 2
         last = levels[-1]
         for k in range(1, n_extra + 1):
             t = k / n_extra
-            levels.append((last[0] + (zb - last[0]) * t, last[1] * (1 + 0.08 * t * spread),
-                           last[2] * (1 + 0.12 * t)))
-        ztop = levels[0][0]
-        for z, rxx, ryy in levels:
-            def shp(th, z=z):
-                # longer at the back
-                if length_back and math.cos(th) > 0:
-                    return 1.0
-                return 1.0
-            rings.append(hring((0, 0.008, z), rxx, ryy, shp))
-            vs.append(0.03 + 0.95 * (ztop - z) / (ztop - zb))
+            levels.append((last[0] + (z_bottom - last[0]) * t, cover * (1.0 + 0.06 * t), dep * (1.0 + 0.08 * t),
+                           0.4 + 0.6 * t))
+        ztop, zb = levels[0][0], levels[-1][0]
+        u_range = (0.0, 1.0)
+        if open_front > 0:
+            g = open_front / TAU
+            u_range = (0.5 + g, 1.5 - g)
+
+        def ring(z, rxx, ryy, dk, inset=0.0):
+            def f(th):
+                side = abs(math.sin(th))
+                front = max(0.0, -math.cos(th))
+                back = max(0.0, math.cos(th))
+                zz = z + dk * (side_lift * side ** 1.5 - front_drop * front ** 0.7 - back_drop * back ** 2)
+                # the open edges of the front panels hang straight down
+                x = math.sin(th) * (rxx - inset)
+                y = math.cos(th) * (ryy - inset)
+                return np.array([x, 0.008 + y, zz])
+            return f
+        rings = [ring(*lv) for lv in levels]
+        inner = [ring(*lv, inset=0.007) for lv in levels]
+        vs = [0.03 + 0.95 * (ztop - lv[0]) / (ztop - zb) for lv in levels]
 
         def wfn(i, th, p):
             w = zblend(p[2], [(j("spine")[2], "spine"), (j("chest")[2], "chest"), (nk + 0.02, "neck")])
             side = math.sin(th)
-            k = 0.45 * max(0.0, abs(side) - 0.35) / 0.65 * min(1.0, max(0.0, (sh_z - p[2]) / 0.1))
+            k = 0.5 * max(0.0, abs(side) - 0.4) / 0.6 * min(1.0, max(0.0, (sh_z - p[2]) / 0.08))
             if k > 0:
                 w = merge((w, 1 - k), ([("clav_L" if side > 0 else "clav_R", 1.0)], k))
             return w
-        grid = loft(self.m, rings, segs, r, mat, wfn, vs=vs, u_range=u_range,
-                    outward=lambda p, i: p - np.array([0, 0.008, p[2]]))
+        axis = lambda p, i: p - np.array([0, 0.008, p[2]])
+        grid = loft(self.m, rings, segs, r, mat, wfn, vs=vs, u_range=u_range, outward=axis)
+        grid_in = loft(self.m, inner, segs, r, mat, wfn, vs=vs, u_range=u_range,
+                       outward=lambda p, i: -axis(p, i))
         self.m.cloth.append(dict(grid=grid, kind="mantle", inner=None, z_top=ztop, hang=False))
+        self.m.cloth.append(dict(grid=grid_in, kind="mantle", inner=None, z_top=ztop, hang=False))
         return grid
 
     def sash(self, z, width=0.06, grow=0.012, r="sash", mat=MAT_C, tails=True, segs=12, knot_side=1):
@@ -569,18 +593,19 @@ class Builder:
                 x = knot_side * (rr * 0.55 + dx * 0.4)
                 top = np.array([x, -ry * 0.98 - 0.01, z - width * 0.2])
                 bot = top + np.array([knot_side * 0.03 * k, -0.03, -ln * (P["leg"] / 0.9)])
-                g = self.m.new_group()
                 w0 = 0.022
-                vids = []
-                for t in np.linspace(0, 1, 4):
-                    p = top + (bot - top) * t
-                    wt = [("pelvis", 1 - 0.5 * t), ("thigh_L" if knot_side > 0 else "thigh_R", 0.5 * t)]
-                    for sgn in (-1, 1):
-                        q = p + np.array([sgn * w0, 0, 0])
-                        vids.append(self.m.vert(q, uv_in(r, 0.25 + 0.5 * (sgn > 0), 0.1 + 0.8 * t), wt, mat, g))
-                for t in range(3):
-                    a, b, c, d = vids[t * 2], vids[t * 2 + 1], vids[t * 2 + 3], vids[t * 2 + 2]
-                    self.m.faces += [(a, b, c, d), (d, c, b, a)]
+                for face_side in (1, -1):
+                    g = self.m.new_group()
+                    vids = []
+                    for t in np.linspace(0, 1, 4):
+                        p = top + (bot - top) * t + np.array([0, 0.002 * face_side, 0])
+                        wt = [("pelvis", 1 - 0.5 * t), ("thigh_L" if knot_side > 0 else "thigh_R", 0.5 * t)]
+                        for sgn in (-1, 1):
+                            q = p + np.array([sgn * w0, 0, 0])
+                            vids.append(self.m.vert(q, uv_in(r, 0.25 + 0.5 * (sgn > 0), 0.1 + 0.8 * t), wt, mat, g))
+                    for t in range(3):
+                        a, b, c, d = vids[t * 2], vids[t * 2 + 1], vids[t * 2 + 3], vids[t * 2 + 2]
+                        self.m.faces.append((a, b, c, d) if face_side < 0 else (d, c, b, a))
             # knot
             kc = np.array([knot_side * rr * 0.55, -ry - 0.012, z])
             self.bun(kc, 0.022, r, bone="spine", segs=6, rings=3)
@@ -738,7 +763,7 @@ class Builder:
                 return c + np.array([math.sin(th) * hw_, 0, max(z, -hh * 0.92 + 0.0)])
             rings.append(f)
         fw = [("foot_" + s, 1.0)]
-        loft(m, rings, 7, "skin", MAT_SKIN, lambda i, th, p: fw, vs=[0.1, 0.3, 0.45, 0.65, 0.8, 0.95],
+        loft(m, rings, 6, "skin", MAT_SKIN, lambda i, th, p: fw, vs=[0.1, 0.3, 0.45, 0.65, 0.8, 0.95],
              cap_start=(np.array([an[0], an[1] + 0.06 * k, hz * 0.35]), uv_in("skin", 0.5, 0.05)),
              cap_end=(np.array([an[0] + sx * 0.01, an[1] - 0.18 * k, hz * 0.18]), uv_in("skin", 0.5, 0.95)),
              outward=lambda p, i: np.array([p[0] - an[0], 0, p[2] - hz * 0.3]))
@@ -859,7 +884,7 @@ def build_loads(b):
     # basket: woven tub with greens heaped on top
     prof = [(0.0, 0.1), (0.02, 0.13), (0.11, 0.155), (0.14, 0.16)]
     rings = [tube_ring(o + np.array([0, 0, z]), (0, 0, 1), r) for z, r in prof]
-    loft(m, rings, 10, "wicker", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_BASKET,
+    loft(m, rings, 8, "wicker", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_BASKET,
          vs=[0.95, 0.85, 0.2, 0.05], cap_start=(o + np.array([0, 0, 0.0]), uv_in("wicker", 0.5, 0.95)))
     gr = [tube_ring(o + np.array([0, 0, z]), (0, 0, 1), r) for z, r in ((0.13, 0.152), (0.17, 0.13), (0.21, 0.08))]
     loft(m, gr, 8, "greens", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_BASKET,
@@ -867,21 +892,21 @@ def build_loads(b):
     # water jar: a lathe profile
     prof = [(0.0, 0.05), (0.03, 0.1), (0.1, 0.135), (0.18, 0.12), (0.25, 0.065), (0.28, 0.05), (0.3, 0.06), (0.31, 0.055)]
     rings = [tube_ring(o + np.array([0, 0, z]), (0, 0, 1), r) for z, r in prof]
-    loft(m, rings, 10, "clay", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_JAR,
+    loft(m, rings, 8, "clay", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_JAR,
          vs=[0.98, 0.85, 0.62, 0.42, 0.22, 0.12, 0.05, 0.02],
          cap_start=(o + np.array([0, 0, 0.0]), uv_in("clay", 0.5, 1.0)),
          cap_end=(o + np.array([0, 0, 0.29]), uv_in("clay", 0.5, 0.0)))
     # bundle of firewood: logs along X, tied twice
-    logs = [(-0.035, 0.03), (0.035, 0.03), (0.0, 0.085), (-0.07, 0.085), (0.07, 0.085), (-0.035, 0.14), (0.035, 0.14)]
+    logs = [(-0.05, 0.035), (0.05, 0.035), (0.0, 0.1), (-0.1, 0.1), (0.1, 0.1), (0.05, 0.16), (-0.05, 0.16)]
     for k, (yy, zz) in enumerate(logs):
         ln = 0.62 + 0.08 * ((k * 37) % 5) / 5
         off = 0.03 * (((k * 53) % 7) / 7 - 0.5)
         pts = [np.array([-ln / 2 + off, yy, zz]), np.array([ln / 2 + off, yy, zz])]
         prop_tube(m, "load", o, pts, [0.03, 0.028], "bark", MAT_NATURAL, segs=5, load=LOAD_WOOD, ref=(0, 0, 1))
     for xx in (-0.17, 0.17):
-        rings = [tube_ring(o + np.array([xx + dx, 0.0, 0.085]), (1, 0, 0), 0.115, ref=(0, 0, 1), squash=0.8)
+        rings = [tube_ring(o + np.array([xx + dx, 0.0, 0.1]), (1, 0, 0), 0.15, ref=(0, 0, 1), squash=0.75)
                  for dx in (-0.012, 0.012)]
-        loft(m, rings, 8, "wicker", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_WOOD)
+        loft(m, rings, 6, "wicker", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_WOOD)
 
 
 # ------------------------------------------------------------------------------------- outfits
@@ -903,7 +928,7 @@ def build(variant):
         b.torso("cloth_top", MAT_B, bottom=pel - 0.02, shoulder_cover=False)
         b.skirt(sp + 0.01, knee_z - 0.2, P["waist_w"] + 0.015, P["hip_r"] + 0.11, mat=MAT_A)
         b.sash(sp - 0.015, width=0.07, knot_side=1)
-        b.mantle(j("chest")[2] - 0.05, r="shawl", mat=MAT_C, spread=0.95)
+        b.mantle(j("chest")[2] - 0.02, r="shawl", mat=MAT_C, open_front=0.55, front_drop=0.16, back_drop=0.05)
         for s in "LR":
             b.arm(s)
             b.leg(s, top_t=0.45)
@@ -938,7 +963,7 @@ def build(variant):
         b.bun(center + np.array([0, hb * 0.78, hc * 0.35]), 0.05, "hair_grey", segs=7, rings=4)
         b.torso("cloth_top", MAT_B, bottom=pel - 0.02)
         b.skirt(sp + 0.01, ank + 0.04, P["waist_w"] + 0.02, P["hip_r"] + 0.12, mat=MAT_A, n=7)
-        b.mantle(sp + 0.02, r="shawl", mat=MAT_C, spread=1.05)
+        b.mantle(sp + 0.06, r="shawl", mat=MAT_C, spread=1.04, open_front=0.5, front_drop=0.12, back_drop=0.08)
         for s in "LR":
             b.arm(s, sleeve=("sleeve", MAT_B, 1.55, 0.25), bare=True)
             b.leg(s, top_t=0.7)
@@ -965,7 +990,7 @@ def build(variant):
         b.torso("cloth_top", MAT_B, bottom=pel - 0.02)
         b.skirt(sp + 0.01, ank + 0.03, P["waist_w"] + 0.02, P["hip_r"] + 0.09, r="cloth_skirt", mat=MAT_A, n=7)
         b.sash(sp - 0.01, width=0.06, knot_side=1)
-        b.mantle(j("spine")[2] - 0.04, r="shawl", mat=MAT_C, spread=1.1)
+        b.mantle(j("pelvis")[2] - 0.12, r="shawl", mat=MAT_C, spread=1.06, open_front=0.62, front_drop=0.18, back_drop=0.02)
         for s in "LR":
             b.arm(s, sleeve=("sleeve", MAT_A, 1.8, 0.35), bare=True)
             b.leg(s, top_t=0.75)

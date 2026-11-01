@@ -303,10 +303,10 @@ def carry_upper(p, ctx, t, sw):
         def load(S):
             hb = IDX["head"]
             # follow the head's position but only a damped share of its rotation
-            top = S.H[hb] + S.W[hb] @ np.array([0, -0.01, sk.P["head"] * 0.95])
+            top = S.H[hb] + S.W[hb] @ np.array([0, -0.01, sk.P["head"] * 0.86])
             return rz(math.radians(10)), top, True
         p.props["load"] = load
-        p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", load(S)[1] + np.array([0.13 * ctx.scale, -0.02, 0.07])),
+        p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", load(S)[1] + np.array([0.125, -0.02, 0.06])),
                                     arm_pole("L", 1.0, 0.2, 0.6)))
         mul(p, "head", R(pitch=-2))
         mul(p, "neck", R(pitch=-2))
@@ -342,7 +342,7 @@ def chop(ctx, t):
     mul(p, "head", R(pitch=6 * strike - 10 * wind))
     p.local["pelvis"] = R(pitch=6 * strike, yaw=-6)
     plant_feet(p, ctx, spread=1.9, fwd_L=0.14 * sc, fwd_R=-0.1 * sc, toe_out=14)
-    reach = (sk.P["upper_arm"] + sk.P["forearm"]) * 0.88
+    reach = (sk.P["upper_arm"] + sk.P["forearm"]) * 0.78
     hb = 0.0 if not ctx.child else 0.0
 
     def haft_dir():
@@ -353,10 +353,10 @@ def chop(ctx, t):
     def grip(S):
         c = (S.H[IDX["arm_L"]] + S.H[IDX["arm_R"]]) / 2
         a_ = math.radians(alpha)
-        return c + np.array([-0.02, -math.cos(a_) * reach, math.sin(a_) * reach])
+        return c + np.array([0.0, -math.cos(a_) * reach, math.sin(a_) * reach])
 
     p.ik["arm_R"] = (lambda S: (hand_target(S, sk, "R", grip(S)), arm_pole("R", 1.0, 0.2, -0.6)))
-    p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", grip(S) + haft_dir() * 0.16 * sc), arm_pole("L", 1.0, 0.2, -0.6)))
+    p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", grip(S) + haft_dir() * 0.1 * sc), arm_pole("L", 1.0, 0.2, -0.6)))
 
     def tool(S):
         g = palm_point(S, sk, "R")

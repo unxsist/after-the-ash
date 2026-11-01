@@ -54,12 +54,12 @@ var follow_camera := true
 var fps := 15.0
 var clip_names: Array = []
 
-var _variants: Array[Variant] = []
+var _variants: Array[Look] = []
 var _by_name := {}
 var _insts: Array[Inst] = []
 
 
-class Variant:
+class Look:
 	var name: StringName
 	var index: int
 	var mmi: MultiMeshInstance3D
@@ -72,7 +72,7 @@ class Variant:
 
 
 class Inst:
-	var variant: Variant
+	var variant: Look
 	var xform := Transform3D()
 	var clip_a := 0
 	var clip_b := 0
@@ -95,11 +95,11 @@ func setup(capacity := 256) -> void:
 		pal.append(Vector3(l.r, l.g, l.b))
 	for vname in TribeDefs.VARIANTS:
 		var info: Dictionary = meta.variants[String(vname)]
-		var v := Variant.new()
+		var v := Look.new()
 		v.name = vname
 		v.index = _variants.size()
 		v.height = float(info.height)
-		var clip_table := []
+		var clip_table := PackedVector4Array()
 		for i in clip_names.size():
 			var cname: String = clip_names[i]
 			var c: Dictionary = info.clips[cname]

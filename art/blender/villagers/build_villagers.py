@@ -61,7 +61,8 @@ def make_object(b, baked=None, frame=None):
     uvs = np.array(m.uv)[vidx]
     uv.data.foreach_set("uv", uvs.reshape(-1))
     slot = np.array(m.mat) + 8 * np.array(m.load)
-    vat_uv = np.stack([vidx.astype(float), slot[vidx].astype(float)], axis=1)
+    # glTF stores V flipped (v -> 1 - v); pre-flip so Godot reads the slot value as is
+    vat_uv = np.stack([vidx.astype(float), 1.0 - slot[vidx].astype(float)], axis=1)
     vat.data.foreach_set("uv", vat_uv.reshape(-1))
     if baked is not None:
         nrm = baked.nrm[frame if frame is not None else 0]

@@ -45,6 +45,9 @@ func _lineup() -> void:
 	add_child(crowd)
 	crowd.setup(64)
 	crowd.follow_camera = true
+	if Shot.args.has("debug-view"):
+		for v in crowd._variants:
+			v.mat.set_shader_parameter("debug_view", int(Shot.arg("debug-view")))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(Shot.arg("seed", "3"))
 	var clips: Array = crowd.clip_names

@@ -136,8 +136,8 @@ def cloth_fix(pos, m, S, sk, flare=0.0):
     caps_leg = []
     for s in "LR":
         hip, kn, an = (S.H[IDX[n + s]] for n in ("thigh_", "shin_", "foot_"))
-        caps_leg.append((hip, kn, P["thigh_r"] * 1.05 + 0.028))
-        caps_leg.append((kn, an, P["thigh_r"] * 0.72 + 0.026))
+        caps_leg.append((hip, kn, P["thigh_r"] * 1.05 + 0.045))
+        caps_leg.append((kn, an, P["thigh_r"] * 0.72 + 0.04))
     caps_arm = []
     for s in "LR":
         sh, el, wr = (S.H[IDX[n + s]] for n in ("arm_", "fore_", "hand_"))
@@ -184,8 +184,8 @@ def cloth_fix(pos, m, S, sk, flare=0.0):
             radial[:, 2] = 0
             rn = np.linalg.norm(radial, axis=1)
             radial = radial / np.maximum(rn, 1e-6)[:, None]
-            q[low, 2] = 0.012 + excess * 0.05
-            q[low] += radial * (excess * 0.6)[:, None]
+            q[low, 2] = 0.012 + excess * 0.08
+            q[low] += radial * (excess * 0.28)[:, None]
             pos[allids] = q
 
 
@@ -197,7 +197,9 @@ def normals(pos, tris, canon):
         np.add.at(acc, canon[tris[:, k]], fn)
     acc = acc[canon]
     n = np.linalg.norm(acc, axis=1)
-    return acc / np.maximum(n, 1e-12)[:, None]
+    out = acc / np.maximum(n, 1e-12)[:, None]
+    out[n < 1e-12] = (0.0, 0.0, 1.0)
+    return out
 
 
 def bake(builder, clips=None, fps=FPS, loops_warm=2):

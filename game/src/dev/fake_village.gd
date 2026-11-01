@@ -51,7 +51,7 @@ func build(p_data: PlanetData, p_center: Vector3, radius_m: float, scatter: Scat
 	# the shrine on one side, fields and the grove on the other
 	var shrine_dir := Vector2(cos(2.2), sin(2.2))
 	var shrine := _flattest(fire_xy + shrine_dir * radius * 0.92, 4.0)
-	_add(TribeDefs.Poi.SHRINE, shrine, -shrine_dir, 14)
+	_add(TribeDefs.Poi.SHRINE, shrine, -shrine_dir, 24)
 	_shrine_marker(shrine)
 	_add(TribeDefs.Poi.PATH, shrine - shrine_dir * 5.0, shrine_dir, 0)
 	var field_dir := Vector2(cos(-0.6), sin(-0.6))
@@ -60,18 +60,18 @@ func build(p_data: PlanetData, p_center: Vector3, radius_m: float, scatter: Scat
 	for row in 3:
 		for k in 5:
 			var p := field_c + side * (k - 2) * 3.4 + field_dir * (row - 1) * 3.0
-			_add(TribeDefs.Poi.FIELD, p, side, 1)
+			_add(TribeDefs.Poi.FIELD, p, side, 2)
 	_field_marker(field_c, field_dir, side)
 	_add(TribeDefs.Poi.PATH, field_c - field_dir * 7.0, field_dir, 0)
 	var wood := fire_xy + Vector2(cos(1.0), sin(1.0)) * radius * 0.85
-	_add(TribeDefs.Poi.WOODPILE, wood, Vector2(-cos(1.0), -sin(1.0)), 3)
+	_add(TribeDefs.Poi.WOODPILE, wood, Vector2(-cos(1.0), -sin(1.0)), 4)
 	_woodpile_marker(wood)
 	for k in 3:
 		var a := 0.6 + k * 0.4
 		var g := fire_xy + Vector2(cos(a), sin(a)) * radius * 1.25
-		_add(TribeDefs.Poi.GROVE, g, -Vector2(cos(a), sin(a)), 2)
+		_add(TribeDefs.Poi.GROVE, g, -Vector2(cos(a), sin(a)), 3)
 	var water := _find_water(fire_xy)
-	_add(TribeDefs.Poi.WATER, water, (water - fire_xy).normalized(), 3)
+	_add(TribeDefs.Poi.WATER, water, (water - fire_xy).normalized(), 4)
 	built.emit()
 
 
@@ -126,7 +126,7 @@ func _find_water(from: Vector2) -> Vector2:
 	for i in 64:
 		var a := TAU * i / 64.0
 		for r in [0.7, 1.0, 1.3, 1.6, 2.0]:
-			var p := from + Vector2.from_angle(a) * radius * r
+			var p: Vector2 = from + Vector2.from_angle(a) * radius * r
 			var h := data.height_at((center + (_e1 * p.x + _e2 * p.y) / data.radius).normalized())
 			if h < 1.2 and h > 0.0 and r < best_d:
 				best_d = r
