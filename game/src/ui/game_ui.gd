@@ -52,9 +52,7 @@ var _hud_visible := true
 var _line := 0          # the line being shown; each say() waits for its own to end
 var _ended := 0
 var _playing := false   # set_world_info has been called: the game is being played
-
-
-var _scene_id := 0
+var _scene_id := 0      # the current scene; a new one resets the HUD
 
 
 func _ready() -> void:
@@ -74,8 +72,6 @@ func _process(_delta: float) -> void:
 
 ## Clears everything: dialogue, bubbles, objectives, toasts, markers, the info cluster.
 func reset() -> void:
-	if _dialogue == null:
-		return
 	hide_say()
 	_bubbles.clear()
 	_objectives.clear()
