@@ -20,7 +20,9 @@ void vertex() {
 	float s = max(size, px);
 	v_dim = (size * size) / (s * s);
 	v_dim = mix(v_dim, sqrt(v_dim), 0.5);
-	v_dim *= smoothstep(near_fade * 0.5, near_fade, dist);
+	if (near_fade > 0.0) {
+		v_dim *= smoothstep(near_fade * 0.5, near_fade, dist);
+	}
 	vec3 r = INV_VIEW_MATRIX[0].xyz;
 	vec3 u = INV_VIEW_MATRIX[1].xyz;
 	vec3 p = c + (r * VERTEX.x + u * VERTEX.y) * s;
@@ -30,6 +32,6 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(tex, UV);
 	float l = max(t.r, max(t.g, t.b)) * t.a;
-	ALBEDO = color.rgb * l * energy * v_dim;
+	ALBEDO = max(color.rgb * l * energy * v_dim, vec3(0.0));
 	ALPHA = clamp(l * v_dim, 0.0, 1.0);
 }

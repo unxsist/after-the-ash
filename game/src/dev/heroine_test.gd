@@ -95,6 +95,9 @@ func _run_turntable() -> void:
 
 
 func _start(anim: String) -> void:
+	for n in get_children():
+		if n is HeroineStreak:
+			n.queue_free()
 	hero.place(Vector3.UP, Vector3.FORWARD)
 	await _frames(1)
 	_clock = 0.0
@@ -121,6 +124,16 @@ func _place_camera(cam_name: String, turn: float) -> void:
 		"side": [7.5, 1.3, 2.4, 0.0],
 		"far": [38.0, 0.9, 28.0, 0.0],
 	}
+	if cam_name == "arc":
+		# Across the cast's arc: her and the target both in frame.
+		var tg := _floats(String(Shot.arg("target", "-7,-13")))
+		var t3 := Vector3(tg[0], 0.0, tg[1])
+		var mid := t3 * 0.5
+		var side := Vector3(-t3.z, 0.0, t3.x).normalized().rotated(Vector3.UP, deg_to_rad(turn))
+		var d := t3.length()
+		cam.look_at_from_position(Vector3(0, R, 0) + mid + side * d * 1.25 + Vector3.UP * d * 0.35,
+			Vector3(0, R + 2.0, 0) + mid, Vector3.UP)
+		return
 	var p: Array = presets.get(cam_name, presets.close)
 	var a := deg_to_rad(turn)
 	var target := Vector3(0.0, R + p[1], 0.0)

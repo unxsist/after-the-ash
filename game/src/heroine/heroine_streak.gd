@@ -52,8 +52,8 @@ func _start(from: Vector3, to: Vector3, col: Color) -> void:
 	_halo_mat.shader = HALO
 	_halo_mat.set_shader_parameter("tex", load("res://assets/fx/soft_glow.png"))
 	_halo_mat.set_shader_parameter("color", bright)
-	_halo_mat.set_shader_parameter("size", 0.7)
-	_halo_mat.set_shader_parameter("min_pixels", 9.0)
+	_halo_mat.set_shader_parameter("size", 0.4)
+	_halo_mat.set_shader_parameter("min_pixels", 7.0)
 	_halo_mat.set_shader_parameter("energy", 3.0)
 	_halo = MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -104,9 +104,9 @@ func _build_ribbon(dist: float) -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = STREAK
 	_mat.set_shader_parameter("color", color)
-	_mat.set_shader_parameter("width", clampf(0.1 + dist * 0.004, 0.12, 0.6))
+	_mat.set_shader_parameter("width", clampf(0.32 + dist * 0.008, 0.35, 1.4))
 	_mat.set_shader_parameter("tail_length", clampf(6.0 / maxf(dist, 1.0), 0.18, 0.6))
-	_mat.set_shader_parameter("energy", 3.5)
+	_mat.set_shader_parameter("energy", 6.0)
 	mesh.surface_set_material(0, _mat)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -173,6 +173,8 @@ func _update(delta: float) -> void:
 	var e := 1.0 - pow(1.0 - k, 1.7)
 	var head := point(e)
 	_mat.set_shader_parameter("head", e)
+	if not _landed:
+		_halo_mat.set_shader_parameter("energy", 3.0 * smoothstep(0.0, 0.12, _t))
 	_halo.global_position = head
 	_light.global_position = head
 	_trail.global_position = head
