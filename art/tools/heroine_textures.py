@@ -8,6 +8,10 @@
 - kit.png: leaves and the flower, each turned upright (stem down) into its own quadrant, colour bled
   under the alpha for clean mipmaps
 - aura.png: the ground glow (additive, on black)
+From the polish pass (art/inbox/heroine_polish):
+- hair_cards.png: eight locks re-laid into columns of 1/8 of the width, root at the top (hero_geo.hair_ribbon)
+- iris.png, mantle_wool.png (+ _n), wrap.png (+ _n, the leather wrap), hem_mask.png (the torn hem, L)
+- motif.png: the back embroidery, its height filling hero_geo.MOTIF_H of the texture from the bottom
 --godot: after `godot --headless --import`, sets VRAM compression + mipmaps (normal maps as RG).
 """
 import os
@@ -20,11 +24,15 @@ from scipy import ndimage
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SRC = os.path.join(ROOT, "art", "inbox", "heroine_tex")
+POLISH = os.path.join(ROOT, "art", "inbox", "heroine_polish")
 DST = os.path.join(ROOT, "game", "assets", "textures", "heroine")
 
 
-def load(name, mode="RGB"):
-    return np.asarray(Image.open(os.path.join(SRC, f"heroine_{name}.png")).convert(mode)).astype(np.float32) / 255.0
+def load(name, mode="RGB", src=SRC, size=None):
+    im = Image.open(os.path.join(src, f"heroine_{name}.png")).convert(mode)
+    if size:
+        im = im.resize((size, size), Image.LANCZOS)
+    return np.asarray(im).astype(np.float32) / 255.0
 
 
 def save(arr, name, mode="RGB"):
@@ -177,14 +185,72 @@ def godot_settings():
     print("import settings written")
 
 
+def hair_cards():
+    src = load("hair_cards", "RGBA", POLISH)
+    h, w = src.shape[:2]
+    a = src[..., 3]
+    # Columns: runs of x where the alpha has any coverage, split at the emptiest gaps.
+    cov = ndimage.uniform_filter1d(a.mean(0), 9)
+    edges = np.linspace(0, w, 9).astype(int)
+    for k in range(1, 8):
+        lo, hi = edges[k] - w // 24, edges[k] + w // 24
+        edges[k] = lo + int(np.argmin(cov[lo:hi]))
+    out = np.zeros((1024, 1024, 4), np.float32)
+    for k in range(8):
+        lock = src[:, edges[k]:edges[k + 1]]
+        cols = np.nonzero(lock[..., 3].max(0) > 0.1)[0]
+        rows = np.nonzero(lock[..., 3].max(1) > 0.1)[0]
+        lock = lock[:rows.max() + 1, cols.min():cols.max() + 1]
+        im = Image.fromarray((lock * 255).astype(np.uint8), "RGBA").resize((128 - 6, 1024), Image.LANCZOS)
+        out[:, k * 128 + 3:(k + 1) * 128 - 3] = np.asarray(im).astype(np.float32) / 255.0
+    out = bleed(out, 30)
+    # Colour under zero alpha: the average hair colour (no fringes in the mipmaps).
+    save(out, "hair_cards", "RGBA")
+    print("hair card columns", edges)
+
+
+def motif():
+    src = load("vine_motif", "RGBA", POLISH)
+    a = src[..., 3]
+    rows = np.nonzero(a.max(1) > 0.05)[0]
+    cols = np.nonzero(a.max(0) > 0.05)[0]
+    crop = src[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+    H = 0.92 * 1024
+    W = H * crop.shape[1] / crop.shape[0]
+    im = Image.fromarray((crop * 255).astype(np.uint8), "RGBA").resize((int(W), int(H)), Image.LANCZOS)
+    out = np.zeros((1024, 1024, 4), np.float32)
+    x0 = (1024 - im.width) // 2
+    out[1024 - im.height:, x0:x0 + im.width] = np.asarray(im).astype(np.float32) / 255.0
+    out = bleed(out, 30)
+    save(out, "motif", "RGBA")
+    print(f"motif: MOTIF_W = {im.width / 1024:.3f}, MOTIF_H = {im.height / 1024:.3f}")
+
+
+def polish():
+    save(load("iris", "RGB", POLISH, 512), "iris")
+    wool = load("mantle_wool", "RGB", POLISH, 1024)
+    save(wool, "mantle_wool")
+    save(normal_map(wool, 4.0), "mantle_wool_n")
+    wrap = load("leather_wrap", "RGB", POLISH, 1024)
+    save(wrap, "wrap")
+    save(normal_map(wrap, 6.0, 1.2), "wrap_n")
+    hem = load("hem_mask", "L", POLISH, 1024)
+    save(hem, "hem_mask", "L")
+    hair_cards()
+    motif()
+
+
 if __name__ == "__main__":
     os.makedirs(DST, exist_ok=True)
     if "--godot" in sys.argv:
         godot_settings()
+    elif "--polish" in sys.argv:
+        polish()
     else:
         face_and_skin()
         tiles()
         trim()
         kit()
         aura()
+        polish()
         print("textures written to", DST)

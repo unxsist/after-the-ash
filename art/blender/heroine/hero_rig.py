@@ -19,10 +19,10 @@ import sdf_body as S
 
 FPS = 30
 TAU = 2 * math.pi
-SKIRT_CHAINS = 12
+SKIRT_CHAINS = 16
 SKIRT_Z = (0.98, 0.70, 0.42, 0.10)
 MANTLE_PHI = (105.0, 130.0, 155.0, 180.0, -155.0, -130.0, -105.0)
-MANTLE_Z = (1.28, 1.02, 0.74, 0.45)
+MANTLE_Z = (1.28, 1.00, 0.68, 0.33)
 BRAID_S = (0.0, 0.16, 0.34, 0.52, 0.72, 1.0)
 
 # Clip lengths (seconds) and the walk's speed (m/s): Godot moves her at WALK_SPEED.
@@ -126,14 +126,15 @@ def bone_specs(braid_paths):
         pts = [_surface(S.u_raw, phi, z) for z in SKIRT_Z]
         for j in range(3):
             B.append((f"Skirt{k}_{j + 1}", pts[j], pts[j + 1], "Hips" if j == 0 else f"Skirt{k}_{j}"))
-    knot = _surface(S.s_raw, math.degrees(-0.22), 1.045, 0.010)
+    knot = _surface(S.s_raw, math.degrees(G.SASH_KNOT_PHI), 1.045, 0.010)
     B += [("SashEnd1", knot, knot + np.array([0.0, 0.004, -0.18]), "Hips"),
           ("SashEnd2", knot + np.array([0.0, 0.004, -0.18]), knot + np.array([0.0, 0.008, -0.36]), "SashEnd1")]
     for k, phi in enumerate(MANTLE_PHI):
         pts = [_surface(S.m_raw, phi, z) for z in MANTLE_Z]
         for j in range(3):
             B.append((f"Mantle{k}_{j + 1}", pts[j], pts[j + 1], "UpperChest" if j == 0 else f"Mantle{k}_{j}"))
-    B += [("Hood", (0, -0.115, 1.42), (0, -0.165, 1.20), "UpperChest")]
+    B += [("Hood", (0, -0.128, 1.43), S.HOOD_TIP + np.array([0, 0.004, 0.02]), "UpperChest")]
+    B += [("HoodCharm", S.HOOD_TIP + np.array([0, -0.006, -0.004]), S.HOOD_TIP + np.array([0, -0.010, -0.11]), "Hood")]
     for tag, path in braid_paths.items():
         seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         s = seg / seg[-1]
@@ -346,7 +347,7 @@ def weights_garment(p, kind):
         _ring_weights(p, 1 - upper, phis, SKIRT_Z, "Skirt", lambda w: _add(p, "Hips", w))
         return
     if kind == "mantle":
-        hood = ((np.abs(v[:, 0]) < 0.13) & (v[:, 1] < -0.06)).astype(float) * ss(1.16, 1.24, z) * ss(1.47, 1.38, z)
+        hood = ss(0.16, 0.12, np.abs(v[:, 0])) * ss(-0.12, -0.15, v[:, 1]) * ss(1.10, 1.22, z) * ss(1.46, 1.40, z)
         upper = ss(1.22, 1.32, z) * (1 - hood)
         _upper_body(p, upper, v, arm_x=0.13)
         _add(p, "Hood", hood * 0.75)
@@ -797,6 +798,7 @@ def chains():
     for k in range(len(MANTLE_PHI)):
         out.append(Chain([f"Mantle{k}_{j}" for j in (1, 2, 3)], "UpperChest", 26.0, 5.0, drag=0.6, collide="back"))
     out.append(Chain(["Hood"], "UpperChest", 50.0, 7.0, drag=0.3))
+    out.append(Chain(["HoodCharm"], "Hood", 20.0, 2.4, drag=0.15, collide="back"))
     out.append(Chain(["SashEnd1", "SashEnd2"], "Hips", 30.0, 5.0, drag=0.3, collide="legs"))
     for tag in "LR":
         out.append(Chain([f"Braid{tag}{j}" for j in range(1, 6)], "Head", 45.0, 7.5, drag=0.15, collide="chest",
@@ -808,7 +810,7 @@ def chains():
 def _collide(kind, x, pose):
     if kind == "legs":
         for s, P in ((1, "Right"), (-1, "Left")):
-            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.115), (P + "LowerLeg", P + "Foot", 0.085)):
+            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.125), (P + "LowerLeg", P + "Foot", 0.105)):
                 a = pose.pos[a_b]
                 b = pose.pos[b_b]
                 ab = b - a
@@ -832,6 +834,44 @@ def _collide(kind, x, pose):
             g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
             local = local + g * np.maximum(need, 0)[:, None]
             x = (local - o0) @ Dw.T + o
+    return x
+
+
+def _seg_closest(p1, q1, p2, q2):
+    """Parameters (s, t) of the closest points between segments p1-q1 and p2-q2."""
+    d1, d2, r = q1 - p1, q2 - p2, p1 - p2
+    a, e, f = d1 @ d1, d2 @ d2, d2 @ r
+    c, b = d1 @ r, d1 @ d2
+    den = a * e - b * b
+    s = float(np.clip((b * f - c * e) / den, 0, 1)) if den > 1e-12 else 0.0
+    t = (b * s + f) / e
+    if t < 0:
+        t, s = 0.0, float(np.clip(-c / a, 0, 1))
+    elif t > 1:
+        t, s = 1.0, float(np.clip((b - c) / a, 0, 1))
+    return s, t
+
+
+def _collide_segments(x, pose):
+    """Pushes a skirt chain's segments (not only its joints) out of the legs, so a knee swinging
+    forward between two joints can't cut through the cloth. x[0] (the root) stays put."""
+    for P in ("Right", "Left"):
+        for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.120), (P + "LowerLeg", P + "Foot", 0.100)):
+            A, B = pose.pos[a_b], pose.pos[b_b]
+            for j in range(len(x) - 1):
+                s, t = _seg_closest(x[j], x[j + 1], A, B)
+                pc = x[j] + (x[j + 1] - x[j]) * s
+                d = pc - (A + (B - A) * t)
+                dist = np.linalg.norm(d)
+                if dist >= r or dist < 1e-9:
+                    continue
+                push = d / dist * (r - dist)
+                wa = (1.0 - s) if j > 0 else 0.0
+                wb = s
+                norm = max(wa * wa + wb * wb, 0.09)
+                if j > 0:
+                    x[j] = x[j] + push * wa / norm
+                x[j + 1] = x[j + 1] + push * wb / norm
     return x
 
 
@@ -923,7 +963,7 @@ def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
                 tg = prev_tgt * (1 - a) + tgt * a
                 acc = ch.k * (tg - x) - ch.c * vel
                 if wind_dir is not None:
-                    acc += wind_dir * ch.drag * 4.0
+                    acc += (wind_dir(t) if callable(wind_dir) else wind_dir) * ch.drag * 4.0
                 vel = vel + acc * dt
                 x = x + vel * dt
                 x[0] = root
@@ -933,6 +973,8 @@ def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
                     x[j] = x[j - 1] + d / max(np.linalg.norm(d), 1e-9) * lens[j - 1]
                 if ch.collide:
                     x[1:] = _collide(ch.collide, x[1:], pose)
+                    if ch.collide == "legs":
+                        x = _collide_segments(x, pose)
             vel[0] = 0
             state[key] = [x, vel]
             # Bone rotations from the simulated joints.
@@ -955,14 +997,24 @@ def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
     return out[:nframes + 1]
 
 
+def gusts(period, n):
+    """A breeze from her front left that rises and falls n times per clip (so the loop closes)."""
+    base = np.array([0.30, -0.55, 0.04])
+
+    def wind(t):
+        u = TAU * t / period
+        return base * (0.45 + 0.35 * math.sin(u * n) + 0.2 * math.sin(u * n * 2 + 1.3))
+    return wind
+
+
 def animate(rig):
     import bpy
     scene = bpy.context.scene
     scene.render.fps = FPS
     rig.animation_data_create()
     specs = {
-        "idle": (lambda t: pose_idle(t), 3, None),
-        "look": (lambda t: pose_idle(t, look=True), 3, None),
+        "idle": (lambda t: pose_idle(t), 3, gusts(CLIPS["idle"], 2)),
+        "look": (lambda t: pose_idle(t, look=True), 3, gusts(CLIPS["look"], 3)),
         "walk": (pose_walk, 5, np.array([0.0, -1.0, 0.0]) * 0.9),
         "cast": (pose_cast, 1, None),
         "channel": (pose_channel, 4, np.array([0.0, -0.3, 0.2])),

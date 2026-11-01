@@ -63,6 +63,16 @@ var _halo: MeshInstance3D
 var _halo_mat: ShaderMaterial
 var _aura: Decal
 var _motes: GPUParticles3D
+var _embers: GPUParticles3D
+var _embers_mat: ShaderMaterial
+var _blink_in := 3.0
+var _blink_t := -1.0
+var _blink_double := false
+var _head_bone := -1
+var _eye_local := Vector3.ZERO
+var _gaze := Vector2.ZERO
+var _saccade := Vector2.ZERO
+var _saccade_in := 1.0
 var _sky: TimeOfDay
 var _sky_search := 0.0
 
@@ -77,6 +87,9 @@ func _ready() -> void:
 	_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]
 	_skel = _model.find_children("*", "Skeleton3D", true, false)[0]
 	_tip_bone = _skel.find_bone("StaffTip")
+	_head_bone = _skel.find_bone("Head")
+	# Between the eyes, in the head bone's rest frame (model space: Blender's (0, 0.07, 1.589)).
+	_eye_local = _skel.get_bone_global_rest(_head_bone).affine_inverse() * Vector3(0.0, 1.589, -0.07)
 	for lib_name in _anim.get_animation_library_list():
 		var lib := _anim.get_animation_library(lib_name)
 		for n in lib.get_animation_list():
@@ -164,6 +177,8 @@ func _process(delta: float) -> void:
 			_idle(delta)
 	_update_transform(delta)
 	_update_glow(delta)
+	_update_blink(delta)
+	_update_gaze(delta)
 
 
 func _start_walk() -> void:
@@ -334,6 +349,8 @@ func _build_glow() -> void:
 	add_child(_aura)
 	_motes = _make_motes()
 	add_child(_motes)
+	_embers = _make_embers()
+	add_child(_embers)
 
 
 func _make_motes() -> GPUParticles3D:
@@ -383,6 +400,100 @@ func _make_motes() -> GPUParticles3D:
 	return p
 
 
+## A few tiny embers drifting up from the staff's crystal, like sparks from a banked fire.
+func _make_embers() -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.035
+	pm.direction = Vector3.UP
+	pm.spread = 35.0
+	pm.initial_velocity_min = 0.04
+	pm.initial_velocity_max = 0.16
+	pm.gravity = Vector3(0.0, 0.05, 0.0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	pm.turbulence_noise_scale = 1.6
+	pm.turbulence_influence_min = 0.03
+	pm.turbulence_influence_max = 0.08
+	pm.damping_min = 0.02
+	pm.damping_max = 0.05
+	pm.scale_min = 0.006
+	pm.scale_max = 0.014
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.12, 0.6, 1.0])
+	g.colors = PackedColorArray([Color(1.0, 0.85, 0.5, 0.0), Color(1.0, 0.7, 0.3, 1.0), Color(1.0, 0.42, 0.12, 0.7), Color(0.8, 0.2, 0.05, 0.0)])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	var p := GPUParticles3D.new()
+	p.amount = 9
+	p.lifetime = 2.6
+	p.preprocess = 2.6
+	p.local_coords = false
+	p.fixed_fps = 30
+	p.process_material = pm
+	p.visibility_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 3, 2))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_embers_mat = ShaderMaterial.new()
+	_embers_mat.shader = preload("res://shaders/fx/fx_glow.gdshader")
+	_embers_mat.set_shader_parameter("tex", load("res://assets/fx/sparkle.png"))
+	_embers_mat.set_shader_parameter("energy", 3.0)
+	_embers_mat.set_shader_parameter("min_pixels", 1.0)
+	_embers_mat.set_shader_parameter("soft_distance", 0.02)
+	var quad := QuadMesh.new()
+	quad.material = _embers_mat
+	p.draw_pass_1 = quad
+	p.emitting = true
+	return p
+
+
+## Her eyes find the camera when it is close and in front of her (portraits, the cinematic), with
+## small saccades; otherwise they rest straight ahead. Drawn by the eye shader (`gaze`).
+func _update_gaze(delta: float) -> void:
+	var want := Vector2.ZERO
+	var cam := get_viewport().get_camera_3d()
+	if cam and _head_bone >= 0:
+		var head := _skel.global_transform * _skel.get_bone_global_pose(_head_bone)
+		var rest := _skel.get_bone_global_rest(_head_bone)
+		# The head's frame in model terms: x = her right, y = up, -z = forward.
+		var basis := (head.basis * rest.basis.inverse()).orthonormalized()
+		var eye := head * _eye_local
+		var to_cam := cam.global_position - eye
+		var d := to_cam.length()
+		var g := basis.inverse() * (to_cam / maxf(d, 1e-4))
+		var yaw := atan2(g.x, -g.z)
+		var pitch := atan2(g.y, Vector2(g.x, g.z).length())
+		var on := (1.0 - smoothstep(4.0, 9.0, d)) * (1.0 - smoothstep(0.9, 1.3, absf(yaw)))
+		want = Vector2(clampf(yaw, -0.22, 0.22), clampf(pitch, -0.12, 0.12)) * on
+	_saccade_in -= delta
+	if _saccade_in <= 0.0:
+		_saccade_in = _rng.randf_range(0.6, 2.6)
+		_saccade = Vector2(_rng.randf_range(-0.03, 0.03), _rng.randf_range(-0.02, 0.02))
+	_gaze = _gaze.lerp(want + _saccade, 1.0 - exp(-delta * 14.0))
+	var eye_mat := HeroineLooks.materials()["eye"] as ShaderMaterial
+	eye_mat.set_shader_parameter(&"gaze", Vector2(sin(_gaze.x), -sin(_gaze.y)) * 0.572)
+
+
+## Blinks every few seconds (now and then twice), drawn by the eye shader.
+func _update_blink(delta: float) -> void:
+	var eye := HeroineLooks.materials()["eye"] as ShaderMaterial
+	if _blink_t < 0.0:
+		_blink_in -= delta
+		if _blink_in <= 0.0:
+			_blink_t = 0.0
+			_blink_double = _rng.randf() < 0.18
+		return
+	_blink_t += delta
+	# Shut fast (0.07 s), open a little slower (0.12 s).
+	var b := clampf(_blink_t / 0.07, 0.0, 1.0) if _blink_t < 0.07 else 1.0 - clampf((_blink_t - 0.07) / 0.12, 0.0, 1.0)
+	eye.set_shader_parameter(&"blink", b * b * (3.0 - 2.0 * b))
+	if _blink_t >= 0.19:
+		eye.set_shader_parameter(&"blink", 0.0)
+		_blink_t = -1.0
+		_blink_in = 0.12 if _blink_double else _rng.randf_range(2.5, 6.0)
+		_blink_double = false
+
+
 func _sun() -> Vector3:
 	if _sky == null and Time.get_ticks_msec() * 0.001 > _sky_search:
 		_sky_search = Time.get_ticks_msec() * 0.001 + 2.0
@@ -410,6 +521,8 @@ func _update_glow(_delta: float) -> void:
 	if pulse > 0.0:
 		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, pulse * 0.7)
 	_halo.global_position = tip
+	_embers.global_position = tip
+	_embers_mat.set_shader_parameter("energy", lerpf(4.0, 1.6, day) * (1.0 + pulse * 2.0))
 	_halo_mat.set_shader_parameter("energy", lerpf(2.2, 0.9, day) * (1.0 + pulse * 2.5) * (1.0 + far * 2.0))
 	_halo_mat.set_shader_parameter("min_pixels", lerpf(5.0, 10.0, far))
 	var near_e := lerpf(1.0, 0.07, day)

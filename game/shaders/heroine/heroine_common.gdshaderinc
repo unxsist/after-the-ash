@@ -39,11 +39,26 @@ vec3 hero_flutter(vec3 vertex, vec4 col, mat4 model, float time) {
 // Call in vertex() after any displacement (varyings can only be written there, not in functions).
 #define HERO_VERTEX_COMMON v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); v_cloud = cloud_shadow(v_world);
 
-// Sky light, the ember's glow and the rim, all as emission (space is black).
+// Sky light, the ember's glow, a warm bounce at dusk, moonlight at night and the rim, all as emission
+// (space is black).
 vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) {
 	vec3 wn = normalize((inv_view * vec4(n_view, 0.0)).xyz);
 	vec3 sky = sky_ambient(v_world, wn) * ambient_strength;
 	vec3 e = albedo * sky * ao;
+	vec3 up = normalize(v_world);
+	float sun_e = dot(up, sun_direction);
+	float day = daylight(v_world);
+	float ndu = dot(wn, up);
+	// Dusk: the low sun warms the land and the land warms her from below and from the sun's side.
+	float dusk = smoothstep(-0.16, 0.02, sun_e) * (1.0 - smoothstep(0.05, 0.35, sun_e));
+	vec3 sun_flat = normalize(sun_direction - up * sun_e + up * 0.05);
+	float toward_sun = clamp(dot(wn, sun_flat) * 0.5 + 0.5, 0.0, 1.0);
+	e += albedo * vec3(0.62, 0.34, 0.17) * dusk * (0.55 - 0.45 * ndu) * (0.35 + 0.65 * toward_sun) * 0.42 * ao;
+	// Night: a cool moon fill and a silver edge.
+	float night = 1.0 - smoothstep(-0.18, 0.05, sun_e);
+	float moon_up = smoothstep(-0.05, 0.3, dot(up, moon_direction));
+	float ndm = clamp((dot(wn, moon_direction) + 0.35) / 1.35, 0.0, 1.0);
+	e += albedo * vec3(0.10, 0.15, 0.27) * ndm * night * (0.35 + 0.65 * moon_up) * 0.55 * ao;
 	if (ember_pos.w > 0.0) {
 		vec3 d = ember_pos.xyz - v_world;
 		float r = length(d);
@@ -52,11 +67,13 @@ vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) 
 		e += albedo * ember_color.rgb * fall * ndl * mix(ao, 1.0, 0.5);
 	}
 	float f = pow(1.0 - clamp(dot(n_view, view), 0.0, 1.0), 3.0);
-	float day = daylight(v_world);
-	vec3 up = normalize(v_world);
-	float sun_up = clamp(dot(up, sun_direction) * 0.5 + 0.5, 0.0, 1.0);
-	vec3 rim = mix(vec3(0.16, 0.22, 0.38), rim_tint.rgb * (0.4 + 0.6 * sun_color.rgb), day) * (0.35 + 0.65 * sun_up);
-	e += rim * f * rim_strength * mix(0.6, 1.0, ao);
+	float sun_up = clamp(sun_e * 0.5 + 0.5, 0.0, 1.0);
+	vec3 rim_day = rim_tint.rgb * (0.4 + 0.6 * sun_color.rgb) * (0.35 + 0.65 * sun_up);
+	vec3 rim_night = vec3(0.22, 0.32, 0.55) * (0.45 + 0.55 * moon_up);
+	vec3 rim = mix(rim_night, rim_day, day) + vec3(1.0, 0.55, 0.28) * dusk * 0.5;
+	// The rim is light reflected by the surface, so it takes the surface's colour (dark wool stays
+	// green at grazing angles instead of turning beige).
+	e += rim * f * rim_strength * mix(0.6, 1.0, ao) * (albedo * 1.8 + 0.03);
 	return e;
 }
 
@@ -68,7 +85,10 @@ float hero_shade(float attenuation, bool directional, vec3 light_view, mat4 inv_
 	return shade;
 }
 
-float hero_ggx(vec3 n, vec3 l, vec3 v, float roughness) {
+// GGX with Schlick's Fresnel from `f0` (0.04 for cloth, skin and wood; 1.0 = the caller applies its own
+// Fresnel or colour, as metals do). Without the Fresnel term rough dielectrics get a white sheen many
+// times too strong (light() receives the light's specular in SPECULAR_AMOUNT, not the material's).
+float hero_ggx(vec3 n, vec3 l, vec3 v, float roughness, float f0) {
 	vec3 h = normalize(v + l);
 	float ndl = clamp(dot(n, l), 0.0, 1.0);
 	float ndh = clamp(dot(n, h), 0.0, 1.0);
@@ -79,7 +99,8 @@ float hero_ggx(vec3 n, vec3 l, vec3 v, float roughness) {
 	float D = a2 / (PI * dd * dd);
 	float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
 	float G = (ndl / (ndl * (1.0 - k) + k)) * (ndv / (ndv * (1.0 - k) + k));
-	return D * G / (4.0 * ndv) * ndl;
+	float F = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
+	return D * G * F / (4.0 * ndv) * ndl;
 }
 
 #endif

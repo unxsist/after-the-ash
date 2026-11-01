@@ -5,15 +5,19 @@ extends Node3D
 ## (a) Turntable on a patch of a 400 m sphere at (0, 400, 0) (up = +Y, like the gallery):
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- \
 ##       --shot=the working notes --shot-size=1280x720 \
-##       [--anim=idle|look|walk|cast|channel] [--time=day|dusk|night] [--cam=face|close|mid|far]
+##       [--anim=idle|look|walk|cast|channel] [--time=day|dusk|night]
+##       [--cam=portrait|face|bust|staff|feet|close|side|mid|far|vfar|arc, a comma list]
 ##       [--turn=0,120,240] [--at=1.2,1.8] [--fps=4] [--step=0.1]
+##   --sets="day:idle:portrait,close:-25,160:0.6;dusk:cast:arc:-20:0.8,1.1" renders several groups in one
+##   run (time:anim:cams:turns:ats per group).
 ##   --turn: camera angles around her (degrees, 0 = in front); --at: capture times (seconds after the
 ##   animation starts; the cast's light leaves the staff at 0.86 s). Files: <shot>_<anim>_<cam>_<turn>_<at>.jpg
 ##
 ## (b) --planet: the real planet, the heroine standing at the first oasis, seen from 20, 60 and 150 m:
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- --planet \
 ##       --shot=the working notes --shot-size=1280x720 [--dists=20,60,150]
-##       [--hours=16.5,18.6] [--cast] [--heading=DEG]
+##       [--hours=16.5,18.6] [--cast] [--heading=DEG] [--cine]
+##   --cine: frame like the cinematic's opening shot (--dists are then camera heights, e.g. 16).
 ##   She faces out over the ash from the edge of the oasis; --cast adds a cast at the first distance.
 ##
 ## Pass --fixed-fps 4 (before --): every frame then advances the clock by --step seconds (slowed with
@@ -50,7 +54,11 @@ func _ready() -> void:
 
 func _turntable() -> void:
 	var time_of_day := String(Shot.arg("time", "day"))
+	var before := get_children()
 	_lights(time_of_day)
+	for n in get_children():
+		if not before.has(n):
+			_light_nodes.append(n)
 	var ground := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = R
@@ -82,17 +90,45 @@ func _turntable() -> void:
 
 
 func _run_turntable() -> void:
-	var anim := String(Shot.arg("anim", "idle"))
-	var cam_name := String(Shot.arg("cam", "close"))
-	var turns := _floats(String(Shot.arg("turn", "20")))
-	var ats := _floats(String(Shot.arg("at", "1.0")))
 	await _frames(2)
-	for turn in turns:
-		_place_camera(cam_name, turn)
-		for at in ats:
-			await _start(anim)
-			await _wait_until(at)
-			await _capture("%s_%s_%s_%03d_%04.2f.jpg" % [_base, anim, cam_name, int(turn), at])
+	# --sets="time:anim:cams:turns:ats;..." renders several groups in one run (starting Godot and
+	# compiling the shaders is the slow part). Files: <shot>_<time>_<anim>_<cam>_<turn>_<at>.jpg
+	if Shot.args.has("sets"):
+		for group in String(Shot.arg("sets", "")).split(";", false):
+			var f := group.split(":")
+			_set_lights(f[0])
+			await _frames(2)
+			await _run_group(f[1], f[2], _floats(f[3]), _floats(f[4]), f[0] + "_")
+		return
+	# --cam takes a list.
+	await _run_group(String(Shot.arg("anim", "idle")), String(Shot.arg("cam", "close")),
+		_floats(String(Shot.arg("turn", "20"))), _floats(String(Shot.arg("at", "1.0"))), "")
+
+
+func _run_group(anim: String, cams: String, turns: Array[float], ats: Array[float], tag: String) -> void:
+	for cam_name in cams.split(","):
+		for turn in turns:
+			_place_camera(cam_name, turn)
+			for at in ats:
+				await _start(anim)
+				await _wait_until(at)
+				await _capture("%s_%s%s_%s_%03d_%04.2f.jpg" % [_base, tag, anim, cam_name, int(turn), at])
+
+
+var _light_nodes: Array[Node] = []
+
+
+## Swaps the lights and sky for another time of day (for --sets).
+func _set_lights(time_of_day: String) -> void:
+	for n in _light_nodes:
+		n.queue_free()
+	var before := get_children()
+	_lights(time_of_day)
+	_light_nodes.clear()
+	for n in get_children():
+		if not before.has(n):
+			_light_nodes.append(n)
+	hero.sun_direction = _dir(TIMES.get(time_of_day, TIMES.day).sun)
 
 
 func _start(anim: String) -> void:
@@ -120,6 +156,10 @@ func _start(anim: String) -> void:
 func _place_camera(cam_name: String, turn: float) -> void:
 	var presets := {
 		"face": [0.95, 1.58, 1.6, 0.0],
+		"portrait": [0.62, 1.575, 1.6, 0.0],
+		"bust": [1.6, 1.38, 1.5, 0.0],
+		"staff": [0.95, 1.84, 1.86, 0.0],
+		"feet": [1.3, 0.22, 0.55, 0.0],
 		"close": [3.6, 1.0, 1.25, 0.0],
 		"mid": [11.0, 0.9, 6.0, 0.0],
 		"side": [7.5, 1.3, 2.4, 0.0],
@@ -140,6 +180,10 @@ func _place_camera(cam_name: String, turn: float) -> void:
 	var a := deg_to_rad(turn)
 	var target := Vector3(0.0, R + p[1], 0.0)
 	var eye := Vector3(sin(a) * p[0], R + p[2], -cos(a) * p[0])
+	if cam_name == "staff":
+		# Around the staff's crown (the crystal between its leaves).
+		target = hero.staff_tip() + Vector3(0.0, -0.04, 0.0)
+		eye = target + Vector3(sin(a) * p[0], 0.05, -cos(a) * p[0])
 	cam.look_at_from_position(eye, target, Vector3.UP)
 
 
@@ -153,6 +197,7 @@ func _process(delta: float) -> void:
 
 
 var _cam_anchor := Vector3(0, R, 0)
+var _cine := false
 
 
 func _lights(time_of_day: String) -> void:
@@ -256,16 +301,21 @@ func _on_generated() -> void:
 	hero.place(spot, face)
 	hero.set_idle_spot(spot)
 	cam = Camera3D.new()
-	cam.fov = 45.0
+	cam.fov = 50.0 if Shot.args.has("cine") else 45.0
 	cam.near = 0.1
 	cam.far = 12000.0
 	add_child(cam)
 	cam.current = true
 	await _frames(4)
-	var dists := _floats(String(Shot.arg("dists", "20,60,150")))
+	# A distance with a "c" suffix (e.g. 16c) is framed like the cinematic's opening shot.
+	var dist_args := String(Shot.arg("dists", "20,60,150")).split(",", false)
+	var dists := _floats(String(Shot.arg("dists", "20,60,150")).replace("c", ""))
 	for hour in _floats(String(Shot.arg("hours", Shot.arg("hour", "16.5")))):
 		main.sky.set_local_hour(spot, hour)
-		for d in dists:
+		for di in dists.size():
+			var d := dists[di]
+			_cine = Shot.args.has("cine") or dist_args[di].ends_with("c")
+			cam.fov = 50.0 if _cine else 45.0
 			_frame_planet(spot, face, d)
 			if Shot.args.has("cast") and d == dists[0]:
 				var target := data.surface_point((spot + face * 16.0 / data.radius + face.cross(spot) * 6.0 / data.radius).normalized())
@@ -278,7 +328,7 @@ func _on_generated() -> void:
 			else:
 				await _frames(int(Shot.arg("frames", "6")))
 			_hide_ui()
-			await _capture("%s_%04.1fh_%03dm.jpg" % [_base, hour, int(d)])
+			await _capture("%s_%04.1fh_%03dm%s.jpg" % [_base, hour, int(d), "_cine" if _cine else ""])
 	get_tree().quit()
 
 
@@ -333,6 +383,11 @@ func _frame_planet(spot: Vector3, face: Vector3, dist: float) -> void:
 	var up := spot.normalized()
 	var base := hero.global_position
 	var pitch := deg_to_rad(lerpf(28.0, 55.0, clampf((dist - 20.0) / 130.0, 0.0, 1.0)))
+	if _cine:
+		# The cinematic's opening shot (Cinematic: alt 16, tilt 12): PlanetCamera pitches 5.1 degrees
+		# below the horizon at that altitude, so `dist` is the height and the camera stands far off.
+		pitch = deg_to_rad(5.1)
+		dist = dist / sin(pitch)
 	var fwd := face.rotated(up, deg_to_rad(28.0))
 	var eye := base + fwd * cos(pitch) * dist + up * sin(pitch) * dist
 	cam.look_at_from_position(eye, base + up * 0.9, up)
