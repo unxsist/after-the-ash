@@ -5,7 +5,8 @@ extends Node3D
 ## (a) Turntable on a patch of a 400 m sphere at (0, 400, 0) (up = +Y, like the gallery):
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- \
 ##       --shot=the working notes --shot-size=1280x720 \
-##       [--anim=idle|look|walk|cast|channel] [--time=day|dusk|night] [--cam=face|close|mid|far]
+##       [--anim=idle|look|walk|cast|channel] [--time=day|dusk|night]
+##       [--cam=portrait|face|bust|staff|feet|close|side|mid|far|vfar|arc, a comma list]
 ##       [--turn=0,120,240] [--at=1.2,1.8] [--fps=4] [--step=0.1]
 ##   --turn: camera angles around her (degrees, 0 = in front); --at: capture times (seconds after the
 ##   animation starts; the cast's light leaves the staff at 0.86 s). Files: <shot>_<anim>_<cam>_<turn>_<at>.jpg
@@ -83,16 +84,17 @@ func _turntable() -> void:
 
 func _run_turntable() -> void:
 	var anim := String(Shot.arg("anim", "idle"))
-	var cam_name := String(Shot.arg("cam", "close"))
 	var turns := _floats(String(Shot.arg("turn", "20")))
 	var ats := _floats(String(Shot.arg("at", "1.0")))
 	await _frames(2)
-	for turn in turns:
-		_place_camera(cam_name, turn)
-		for at in ats:
-			await _start(anim)
-			await _wait_until(at)
-			await _capture("%s_%s_%s_%03d_%04.2f.jpg" % [_base, anim, cam_name, int(turn), at])
+	# --cam takes a list (one run, several framings: shader compilation is the slow part).
+	for cam_name in String(Shot.arg("cam", "close")).split(","):
+		for turn in turns:
+			_place_camera(cam_name, turn)
+			for at in ats:
+				await _start(anim)
+				await _wait_until(at)
+				await _capture("%s_%s_%s_%03d_%04.2f.jpg" % [_base, anim, cam_name, int(turn), at])
 
 
 func _start(anim: String) -> void:
@@ -120,6 +122,10 @@ func _start(anim: String) -> void:
 func _place_camera(cam_name: String, turn: float) -> void:
 	var presets := {
 		"face": [0.95, 1.58, 1.6, 0.0],
+		"portrait": [0.62, 1.575, 1.6, 0.0],
+		"bust": [1.6, 1.38, 1.5, 0.0],
+		"staff": [0.95, 1.84, 1.86, 0.0],
+		"feet": [1.3, 0.22, 0.55, 0.0],
 		"close": [3.6, 1.0, 1.25, 0.0],
 		"mid": [11.0, 0.9, 6.0, 0.0],
 		"side": [7.5, 1.3, 2.4, 0.0],
@@ -140,6 +146,10 @@ func _place_camera(cam_name: String, turn: float) -> void:
 	var a := deg_to_rad(turn)
 	var target := Vector3(0.0, R + p[1], 0.0)
 	var eye := Vector3(sin(a) * p[0], R + p[2], -cos(a) * p[0])
+	if cam_name == "staff":
+		# Around the staff's crown (the crystal between its leaves).
+		target = hero.staff_tip() + Vector3(0.0, -0.04, 0.0)
+		eye = target + Vector3(sin(a) * p[0], 0.05, -cos(a) * p[0])
 	cam.look_at_from_position(eye, target, Vector3.UP)
 
 

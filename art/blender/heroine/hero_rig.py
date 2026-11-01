@@ -19,7 +19,7 @@ import sdf_body as S
 
 FPS = 30
 TAU = 2 * math.pi
-SKIRT_CHAINS = 12
+SKIRT_CHAINS = 16
 SKIRT_Z = (0.98, 0.70, 0.42, 0.10)
 MANTLE_PHI = (105.0, 130.0, 155.0, 180.0, -155.0, -130.0, -105.0)
 MANTLE_Z = (1.28, 1.00, 0.68, 0.33)
@@ -810,7 +810,7 @@ def chains():
 def _collide(kind, x, pose):
     if kind == "legs":
         for s, P in ((1, "Right"), (-1, "Left")):
-            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.115), (P + "LowerLeg", P + "Foot", 0.085)):
+            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.125), (P + "LowerLeg", P + "Foot", 0.105)):
                 a = pose.pos[a_b]
                 b = pose.pos[b_b]
                 ab = b - a

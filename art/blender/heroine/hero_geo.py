@@ -371,10 +371,13 @@ def mantle_motifs(mantle, normals):
     F = np.array([f_ for f_ in mantle.faces if len(f_) == 3])
     W = {b: w for b, w in mantle.weights.items()}
     part = M.Part("mantle_motif", "thread")
-    for phi_c, z0, height in ((math.pi, 0.42, 0.52), (math.pi - 0.66, 0.50, 0.36), (-math.pi + 0.66, 0.50, 0.36)):
+    for phi_c, z0, height in ((math.pi, 0.40, 0.54), (math.pi - 0.70, 0.50, 0.36), (-math.pi + 0.70, 0.50, 0.36)):
         cols, rows = 7, 17
         span = MOTIF_W + 0.10                  # the patch covers the motif plus a margin (texture units)
         tex_w = span * height / MOTIF_H        # metres
+        # Start just above the ragged hem under the whole patch.
+        phis = phi_c + np.linspace(-0.5, 0.5, 41) * tex_w / 0.24
+        z0 = max(z0, float(S.hem_m(phis).max()) + 0.012)
         o, d, uvs = [], [], []
         for r in range(rows):
             vv = r / (rows - 1)
@@ -388,9 +391,11 @@ def mantle_motifs(mantle, normals):
                 uvs.append([0.5 + uu * span, vv])
         hits = _ray_tris(np.array(o), np.array(d), V, F)
         verts, wts, cols_ = [], {b: [] for b in W}, []
+        misses = sum(h is None for h in hits)
+        if misses:
+            print(f"  mantle motif at {phi_c:.2f}: {misses} rays missed the mantle")
+            continue
         for h, oi, di in zip(hits, o, d):
-            if h is None:
-                return []
             t, k, bu, bv = h
             tri = F[k]
             bary = np.array([1 - bu - bv, bu, bv])
@@ -405,7 +410,8 @@ def mantle_motifs(mantle, normals):
             if b not in part.weights:
                 part.weights[b] = np.zeros(part.n)
             part.weights[b][base:] = wts[b]
-    return [part]
+    print(f"  mantle motifs: {part.n} verts")
+    return [part] if part.n else []
 
 
 def hood_charm():
@@ -562,17 +568,18 @@ def sandals():
         yaw = D.rot((0, 0, 1), -side * D.FOOT_YAW)
         fw = yaw @ np.array([0, 1.0, 0])
         sd = yaw @ np.array([side, 0, 0])
-        center = a + fw * 0.055
-        center[2] = 0.004
+        center = a + fw * 0.050
+        center[2] = 0.016   # inside the foot, so the outline's rays start from within it
         foot = lambda q, s=side: S.sd_foot(q, s)
-        # Sole: the foot's outline at the ground plus a margin, a thin slab.
+        # Sole: the foot's outline just above the ground plus a margin, a slab under it.
         n_out = 22
         outline = []
         for k in range(n_out):
             ang = TAU * k / n_out
             d = fw * math.cos(ang) + sd * math.sin(ang)
-            outline.append(_ray_out(foot, center, d, 0.004))
+            outline.append(_ray_out(foot, center, d, 0.005))
         outline = np.array(outline)
+        center[2] = 0.004
         verts = np.vstack([outline * [1, 1, 0] + [0, 0, 0.008], outline * [1, 1, 0] + [0, 0, -0.005],
                            [center * [1, 1, 0] + [0, 0, 0.008], center * [1, 1, 0] + [0, 0, -0.005]]])
         top_c, bot_c = 2 * n_out, 2 * n_out + 1
