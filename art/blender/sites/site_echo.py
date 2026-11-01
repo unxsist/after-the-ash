@@ -6,6 +6,11 @@ blender -b --python art/blender/sites/site_echo.py [-- --voxel=0.12 --tris=22000
 
 site_echo.glb: origin at the base of the chest, Y up in Godot, the face looking toward +Z. Vertex
 colour R = how far up the figure (0 at the dissolving base, 1 at the crown), G = hair.
+site_echo_hair.glb: long ribbons of light flowing back from the head (same origin and scale), two
+crossed strips per strand. UV.y runs along the strand (0 at the root); vertex colour R = along,
+G = strand phase.
+
+blender -b --python art/blender/sites/site_echo.py -- --hair-only   (just the ribbons)
 """
 import os
 import sys
@@ -90,5 +95,66 @@ def main():
     sc.export_glb(low, "site_echo")
 
 
+def hair():
+    """Strands rooted around the back of the head, flowing back, down and out in slow S curves."""
+    import bpy
+    import math
+    sc.reset()
+    rng = np.random.RandomState(9)
+    verts, faces, uvs, cols = [], [], [], []
+    for k in range(34):
+        phi = rng.uniform(-2.3, 2.3)                      # around the head, 0 = the face
+        if abs(phi) < 0.9:
+            phi = math.copysign(0.9 + rng.uniform(0, 0.4), phi)
+        el = rng.uniform(0.15, 0.85)
+        root = np.array([math.sin(phi) * 0.62 * math.cos(el), -0.12 + math.cos(phi) * 0.75 * math.cos(el),
+                         0.2 + 0.8 * math.sin(el)], np.float32)
+        length = rng.uniform(1.8, 3.4)
+        out = np.array([math.sin(phi), math.cos(phi), 0.0], np.float32)
+        back = np.array([0.0, -1.0, 0.0], np.float32)
+        phase = rng.uniform()
+        width = rng.uniform(0.07, 0.2)
+        pts = []
+        for i in range(25):
+            t = i / 24
+            p = root + (back * 0.55 + out * 0.35) * length * t + np.array([0, 0, -1.6], np.float32) * t * t * length * 0.45
+            p = p + out * math.sin(t * 5.0 + phase * 6.0) * 0.18 * t + np.array([0, 0, 1], np.float32) * math.sin(t * 3.0 + phase * 4.0) * 0.12 * t
+            pts.append(p)
+        pts = np.array(pts)
+        for cross in range(2):
+            base = len(verts)
+            for i, p in enumerate(pts):
+                t = i / 24
+                tang = pts[min(i + 1, 24)] - pts[max(i - 1, 0)]
+                tang /= np.linalg.norm(tang)
+                side = np.cross(tang, out if cross == 0 else np.cross(tang, out))
+                side /= max(np.linalg.norm(side), 1e-6)
+                w = width * (0.35 + 0.65 * math.sin(math.pi * min(t * 1.3, 1.0))) * (1.0 + t)
+                for sgn in (-1, 1):
+                    q = (p + side * w * 0.5 * sgn) * S
+                    verts.append((q[0], -q[1], q[2] - BASE * S))
+                    uvs.append(((sgn + 1) * 0.5, t))
+                    cols.append((t, phase, 0.0, 1.0))
+            for i in range(24):
+                a = base + i * 2
+                faces.append((a, a + 1, a + 3, a + 2))
+    me = bpy.data.meshes.new("mesh")
+    me.from_pydata(verts, [], faces)
+    uvl = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            uvl.data[li].uv = uvs[me.loops[li].vertex_index]
+    ca = me.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+    for i, c in enumerate(cols):
+        ca.data[i].color = c
+    me.color_attributes.active_color = ca
+    me.materials.append(bpy.data.materials.new("site_echo_hair"))
+    ob = bpy.data.objects.new("mesh", me)
+    bpy.context.scene.collection.objects.link(ob)
+    sc.export_glb(ob, "site_echo_hair")
+
+
 if __name__ == "__main__":
-    main()
+    if "--hair-only" not in sys.argv:
+        main()
+    hair()

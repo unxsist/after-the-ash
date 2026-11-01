@@ -32,6 +32,7 @@ const STONE_SHADER := preload("res://shaders/sites/site_stone.gdshader")
 const GROWTH_SHADER := preload("res://shaders/sites/site_growth.gdshader")
 const BEAM_SHADER := preload("res://shaders/sites/site_beam.gdshader")
 const ECHO_SHADER := preload("res://shaders/sites/site_echo.gdshader")
+const HAIR_SHADER := preload("res://shaders/sites/site_echo_hair.gdshader")
 const SWIRL_SHADER := preload("res://shaders/sites/site_swirl.gdshader")
 const GLOW_SHADER := preload("res://shaders/fx/fx_glow.gdshader")
 const PUFF_SHADER := preload("res://shaders/fx/fx_puff.gdshader")
@@ -95,6 +96,7 @@ var _beam: Node3D
 var _beam_mats: Array[ShaderMaterial] = []
 var _echo: MeshInstance3D
 var _echo_mat: ShaderMaterial
+var _hair_mat: ShaderMaterial
 var _echo_base := Vector3.ZERO
 var _center_light: OmniLight3D
 var _head_lights: Array[OmniLight3D] = []
@@ -131,7 +133,7 @@ func build(planet: PlanetData, dir: Vector3, scatter: Scatter = null) -> void:
 	_build_lights()
 	_build_fx()
 	if scatter:
-		scatter.add_exclusion(center, EXCLUSION_M)
+		_clear_scatter(scatter)
 	_built = true
 	set_state(state)
 
@@ -288,6 +290,8 @@ func _apply(t: float) -> void:
 	_echo.position = _echo_base + Vector3(0.0, lerpf(-9.0, 0.0, 1.0 - pow(1.0 - e_in, 3.0)) + e_dis * 2.5, 0.0)
 	_echo_mat.set_shader_parameter("intensity", e_in)
 	_echo_mat.set_shader_parameter("dissolve", e_dis)
+	_hair_mat.set_shader_parameter("intensity", _smooth(t, T_ECHO + 0.6, T_ECHO + 2.4))
+	_hair_mat.set_shader_parameter("dissolve", e_dis)
 	# growth ripples outward from the dais
 	for m in _growth_mats:
 		m.set_shader_parameter("grow_time", 1000.0 if awake else (t - T_GROW if t > 0.0 else -100.0))
@@ -319,6 +323,26 @@ func _rate(key: String, r: float) -> void:
 	var on := r > 0.003
 	if p.emitting != on:
 		p.emitting = on
+
+
+## Keeps scattered vegetation and rocks off the site. Scatter re-evaluates only cells whose surface
+## data changed, so plants already standing inside a new exclusion would stay: the touched tiles are
+## marked unseen to force a full pass (they wither away over Scatter.WITHER_SECONDS).
+func _clear_scatter(scatter: Scatter) -> void:
+	scatter.add_exclusion(center, EXCLUSION_M)
+	var regions := {}
+	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := center.cross(t)
+	for ring: float in [0.0, 0.5, 1.0]:
+		for i in 16:
+			var a := i * TAU / 16.0
+			var d := (center + (t * cos(a) + b * sin(a)) * EXCLUSION_M * ring / data.radius).normalized()
+			regions[PlanetData.region_of(d)] = true
+	for key in regions:
+		var tile: Variant = scatter._tiles.get(key)
+		if tile != null and "seen" in tile:
+			tile.seen = false
+	scatter.refresh_regions(regions.keys(), true)
 
 
 # --- Layout ---------------------------------------------------------------------------------------
@@ -736,8 +760,8 @@ func _build_beam() -> void:
 	var wisps: Texture2D = load(TEX + "site_echo_wisps.png")
 	var shafts: Texture2D = load(TEX + "site_light_shafts.png")
 	var specs := [
-		[0, 1.1, BEAM_HEIGHT, 0.0, 5.0],    # the bright core
-		[0, 3.2, BEAM_HEIGHT * 0.8, 0.0, 1.6],   # a softer sleeve
+		[0, 0.8, BEAM_HEIGHT, 0.0, 5.5],    # the bright core
+		[0, 2.2, BEAM_HEIGHT * 0.8, 0.0, 1.4],   # a softer sleeve
 		[1, 6.0, BEAM_HEIGHT * 0.55, 0.0, 0.8],
 		[1, 10.0, BEAM_HEIGHT * 0.3, 1.0, 0.45],
 		[1, 3.6, BEAM_HEIGHT * 0.7, 2.0, 1.2],
@@ -808,6 +832,15 @@ func _build_echo() -> void:
 	_echo.material_override = _echo_mat
 	_echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_echo)
+	_hair_mat = ShaderMaterial.new()
+	_hair_mat.shader = HAIR_SHADER
+	_hair_mat.set_shader_parameter("wisps", load(TEX + "site_echo_wisps.png"))
+	var hair := MeshInstance3D.new()
+	hair.name = "Hair"
+	hair.mesh = _mesh_of("site_echo_hair")
+	hair.material_override = _hair_mat
+	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_echo.add_child(hair)
 	# over the head, looking out over the dais and a little down
 	_echo_base = _head.position + Vector3(0.0, 5.0, 5.0)
 	_echo.position = _echo_base

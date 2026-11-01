@@ -118,7 +118,10 @@ func _frame(view: String) -> void:
 		cam.queue_free()
 		cam = null
 	if view == "orbit":
-		main.camera.look_from(site.center, float(Shot.arg("orbit-alt", "1300")), deg_to_rad(float(Shot.arg("heading", "25"))))
+		# look at a point beside the site, so the site sits near the limb and its column stands out
+		# against space instead of pointing at the camera
+		var focus := site.center.rotated(site.global_basis.z.normalized(), deg_to_rad(float(Shot.arg("limb", "48"))))
+		main.camera.look_from(focus, float(Shot.arg("orbit-alt", "1100")), deg_to_rad(float(Shot.arg("heading", "0"))))
 		main.camera.snap()
 		return
 	var v: Array = VIEWS.get(view, VIEWS["mid"])

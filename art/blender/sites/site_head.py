@@ -78,6 +78,7 @@ def nose(q):
     under = (-0.352 + 0.3 * (f - 0.80)) - z              # the underside, rising to the tip
     d = smax(d, under, 0.025)
     d = smax(d, z - (z_root + 0.08), 0.08)
+    d = smax(d, (f_d - 0.3) - f, 0.05)                    # the wedge ends inside the face
     d = smin(d, ellipsoid(q, (0, 0.872, -0.298), (0.056, 0.06, 0.058)), 0.03)          # tip
     qa = np.stack([ax, f, z], 1)
     d = smin(d, ellipsoid(qa, (0.07, 0.775, -0.333), (0.05, 0.06, 0.045)), 0.03)       # wings
@@ -198,7 +199,7 @@ def details(q, d):
     across = np.abs(pf - 0.5) * 2.0          # 0 at the plait's centre, 1 between plaits
     along = theta * 30.0 + across * 2.2 * np.sign(pf - 0.5)
     chevron = np.abs((along - np.floor(along)) - 0.5) * 2.0
-    hair_crest = across ** 3 * 0.012 + (1.0 - chevron) ** 4 * 0.0022 * (1.0 - across)
+    hair_crest = across ** 3 * 0.012 + (1.0 - chevron) ** 4 * 0.0 * (1.0 - across)  # chevrons ring at the crown
     # the plaits converge at the crown: fade them out there (no rings)
     fade_top = np.clip((0.78 - (z - 0.2)) / 0.3, 0.0, 1.0) * np.clip((rho - 0.12) / 0.25, 0.0, 1.0)
     d = np.where(above, d + hair_crest * fade_top, d)
