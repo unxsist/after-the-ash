@@ -79,6 +79,8 @@ static func materials() -> Dictionary:
 		"leaf": _mat("heroine_leaf", {kit_tex = _t("kit"), flutter = 0.015, rim_strength = 0.2}),
 		"amber": _mat("heroine_amber", {flutter = 0.02, rim_strength = 0.15}),
 		"thread": _mat("heroine_thread", {motif_tex = _t("motif"), flutter = 0.05, rim_strength = 0.3}),
+		# Plain gold (the thread shader without a motif): the earrings' wire.
+		"gold": _mat("heroine_thread", {thread_tint = Color(0.9, 0.66, 0.28), lift = 0.0, flutter = 0.02, rim_strength = 0.2}),
 		"ember": _mat("heroine_ember", {energy = 7.0, rim_strength = 0.0}),
 	}
 	return _cache

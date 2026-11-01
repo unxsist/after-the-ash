@@ -870,7 +870,32 @@ def hair_parts(sdf):
         p.weights["Head"] = np.ones(p.n)
         out.append(p)
     out += flower_and_circlet()
+    out += earrings()
     return out
+
+
+def earrings():
+    """Leaf earrings (as on the face study): a short gold wire from each lobe, an amber bead and a
+    small leaf that turns in the wind."""
+    wire = M.Part("earring_wire", "gold")
+    bead = M.Part("earring_bead", "amber")
+    leaf = M.Part("earring_leaf", "leaf")
+    for side in (1, -1):
+        lobe = np.array([side * 0.0765, -0.0035, 1.549])
+        lobe = push_out(lobe[None, :], S.sd_head, 0.0015)[0]
+        path = np.array([lobe + np.array([side * 0.002 * math.sin(u * 2.5), 0.0, -0.016 * u]) for u in np.linspace(0, 1, 6)])
+        verts, faces, uv = M.tube(path, 0.0007, 4, v_scale=1 / 0.02)
+        wire.add(verts, faces, uv, None, _cols(len(verts), sway=np.repeat(np.linspace(0, 0.5, 6), 5), ao=0.9))
+        verts, faces = sphere(path[-1] - np.array([0, 0, 0.004]), 0.0036, 8, 5)
+        bead.add(verts, faces, np.stack([verts[:, 0] / 0.03, verts[:, 2] / 0.03], 1), None,
+                 _cols(len(verts), sway=0.6, b=0.8))
+        up = D.norm(np.array([side * 0.15, 0.25, -1.0]))
+        verts, faces, uv = card(path[-1] - np.array([0, 0, 0.0075]), np.array([0.0, 1.0, 0.0]), up, 0.012, 0.024,
+                                "leaf_a", bend=0.002, rows=3, cols=3, fold=0.15)
+        leaf.add(verts, faces, uv, None, _cols(len(verts), sway=0.9, ao=0.95))
+    for q in (wire, bead, leaf):
+        q.weights["Head"] = np.ones(q.n)
+    return [wire, bead, leaf]
 
 
 def braid_tassel(end, d, tag):
@@ -1198,7 +1223,7 @@ def accessory_parts():
 # --- Preview materials (Workbench colours) ------------------------------------------------------
 
 PREVIEW = {
-    "hair_card": (0.07, 0.05, 0.04), "amber": (0.9, 0.45, 0.1), "thread": (0.85, 0.65, 0.25), "wrap": (0.3, 0.2, 0.12),
+    "hair_card": (0.07, 0.05, 0.04), "amber": (0.9, 0.45, 0.1), "gold": (0.9, 0.66, 0.28), "thread": (0.85, 0.65, 0.25), "wrap": (0.3, 0.2, 0.12),
     "skin": (0.55, 0.33, 0.21), "eye": (0.25, 0.16, 0.08), "robe": (0.86, 0.80, 0.66), "over": (0.30, 0.42, 0.20),
     "mantle": (0.22, 0.32, 0.16), "sash": (0.78, 0.53, 0.20), "leather": (0.40, 0.25, 0.14), "hair": (0.07, 0.05, 0.04),
     "wood": (0.62, 0.50, 0.36), "ember": (1.0, 0.5, 0.12), "leaf": (0.35, 0.55, 0.2),
