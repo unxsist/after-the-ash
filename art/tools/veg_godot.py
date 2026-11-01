@@ -105,7 +105,8 @@ MATERIALS.update({
         "albedo_tex": "tex:leaf_broad_b.png", "tint": (1.05, 1.1, 0.78, 1.0), "wind_bend": 0.4,
         "flutter": 0.09, "translucency": 1.8, "deciduous": 1.0, "autumn_pick": 0.95}),
     "leaves_broom": ("bloom", "foliage", {
-        "albedo_tex": "tex:blossom_broom.png", "wind_bend": 0.12, "flutter": 0.05,
+        "albedo_tex": "tex:blossom_broom.png", "wind_bend": 0.14, "flutter": 0.05,
+        "tint": (0.92, 0.95, 0.78, 1.0),
         "translucency_color": (0.95, 0.8, 0.2, 1.0), "translucency": 1.2, "ambient_strength": 1.2,
         "deciduous": 0.5, "card_variation": 0.06, "dry_color": (0.85, 0.75, 0.4, 1.0)}),
     "reeds": ("bloom", "foliage", {

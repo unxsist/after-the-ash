@@ -192,10 +192,11 @@ def bloom_wildflowers():
 
 def bloom_broom():
     # Golden flowering broom: a loose rounded shrub of thin switches, ~1.7 m.
+    # A loose vase of upright switches, open in the middle, flowering toward the tips.
     bush("bloom_broom", 67,
-         [((0, 0, 0.95), (1.0, 0.95, 0.75)), ((0.35, 0.25, 1.35), (0.6, 0.6, 0.4)),
-          ((-0.4, -0.25, 0.8), (0.7, 0.65, 0.55))],
-         n_cards=260, card_size=(0.45, 0.65), leaf_mats=["leaves"])
+         [((0.45, 0.1, 1.25), (0.5, 0.45, 0.6)), ((-0.3, 0.4, 1.15), (0.45, 0.5, 0.55)),
+          ((-0.2, -0.45, 1.3), (0.5, 0.45, 0.6)), ((0.1, 0.0, 1.75), (0.55, 0.55, 0.3))],
+         n_cards=190, card_size=(0.38, 0.55), leaf_mats=["leaves"])
 
 
 def bloom_moss():
