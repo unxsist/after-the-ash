@@ -176,9 +176,13 @@ def hud() -> None:
     if (src / "icons_b.png").exists():
         for name, im in zip(["pending", "info", "success", "warning"], cells(rgba(src / "icons_b.png"), 2, 2)):
             save(fit(square(trim(im)), 96), HUD / f"icon_{name}.png")
+    # The second take (hud_kit_progress) has a proper glass rail; kept at full resolution (it is drawn
+    # with uniform scaling so the bead caps keep their shape).
     for name in ["progress_track", "progress_fill"]:
-        if (src / f"{name}.png").exists():
-            save(fit(trim(rgba(src / f"{name}.png"), pad=2), 768), HUD / f"{name}.png")
+        for kit in ["hud_kit_progress", "hud_kit_hud"]:
+            if (INBOX / kit / f"{name}.png").exists():
+                save(trim(rgba(INBOX / kit / f"{name}.png"), pad=3, threshold=30), HUD / f"{name}.png")
+                break
     if (src / "objective_vine.png").exists():
         save(fit(trim(rgba(src / "objective_vine.png")), 512), HUD / "objective_vine.png")
     if (src / "toast_plate.png").exists():

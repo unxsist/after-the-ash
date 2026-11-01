@@ -189,6 +189,7 @@ class _Row extends Control:
 	var _track: NinePatchRect
 	var _fill: NinePatchRect
 	var _pct: Label
+	var _head: TextureRect
 	var _sweep: TextureRect
 	var _t := randf() * 10.0
 
@@ -223,6 +224,11 @@ class _Row extends Control:
 		add_child(_track)
 		_fill = _bar("progress_fill.png")
 		add_child(_fill)
+		# A soft glow at the head of the liquid light.
+		_head = Kit.sprite(Kit.FX + "soft_glow.png", Vector2.ZERO, Vector2(34, 22))
+		_head.material = Kit.additive()
+		_head.modulate = Color(1.0, 0.85, 0.5, 0.75)
+		add_child(_head)
 		_pct = Kit.soft_label("", Kit.numbers(), 22, Kit.GOLD)
 		_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(_pct)
@@ -230,10 +236,19 @@ class _Row extends Control:
 	func _bar(file: String) -> NinePatchRect:
 		var n := NinePatchRect.new()
 		n.texture = Kit.hud_tex(file)
-		n.patch_margin_left = 12
-		n.patch_margin_right = 12
+		n.patch_margin_left = 28
+		n.patch_margin_right = 28
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return n
+
+	## Lays a rail out at `pos`, `w` wide and `h` tall, scaling the texture uniformly (the caps keep
+	## their shape; the middle stretches).
+	static func _place_bar(n: NinePatchRect, pos: Vector2, w: float, h: float) -> void:
+		var th := float(n.texture.get_height()) if n.texture else h
+		var s := h / th
+		n.scale = Vector2(s, s)
+		n.size = Vector2(maxf(w / s, 60.0), th)
+		n.position = pos
 
 	func set_progress(p: float) -> void:
 		if p >= 0.0:
@@ -304,15 +319,17 @@ class _Row extends Control:
 		if bars:
 			var bx := ICON + 14
 			var bw := width - bx - 62
-			_track.position = Vector2(bx, h + 6)
-			_track.size = Vector2(bw, 14)
-			var fw := maxf(bw * _shown_progress, 26.0)
-			_fill.position = Vector2(bx, h + 7)
-			_fill.size = Vector2(fw, 12)
+			_place_bar(_track, Vector2(bx, h + 8), bw, 12.0)
+			var fw := maxf((bw - 10.0) * _shown_progress, 12.0)
+			_place_bar(_fill, Vector2(bx + 5.0, h + 12), fw, 4.0)
+			_head.position = Vector2(bx + 5.0 + fw, h + 14) - _head.size * 0.5
+			_head.visible = _fill.visible
 			_pct.text = "%d%%" % roundi(_shown_progress * 100.0)
-			_pct.position = Vector2(width - 60, h - 6)
-			_pct.size = Vector2(60, 30)
-			h += 26.0
+			_pct.position = Vector2(width - 56, h - 2)
+			_pct.size = Vector2(56, 30)
+			h += 28.0
+		else:
+			_head.visible = false
 		size = Vector2(width, h)
 
 	func _process(delta: float) -> void:
@@ -325,3 +342,4 @@ class _Row extends Control:
 		# The fill's head breathes a little.
 		if _fill.visible:
 			_fill.modulate = Color(1, 1, 1, 0.88 + 0.12 * sin(_t * 2.0))
+			_head.modulate.a = 0.55 + 0.25 * sin(_t * 2.0)

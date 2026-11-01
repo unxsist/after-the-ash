@@ -77,7 +77,9 @@ class _Toast extends Control:
 		text = t
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_label = Kit.soft_label(t, Kit.lining(Kit.SERIF_ITALIC), 30, Kit.STONE)
-		var tw := _label.get_minimum_size().x
+		# Measured with the font: the label has no size until it is in the tree.
+		var font: Font = _label.get_theme_font("font")
+		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 		# Room for the painted ends (a fifth of the plate's texture each, at its drawn scale).
 		var tex := Kit.hud_tex("toast_plate.png")
 		var ends := 2.0 * 0.2 * tex.get_width() * HEIGHT / tex.get_height() if tex else 200.0
@@ -110,7 +112,7 @@ class _Toast extends Control:
 		var x0 := w * 0.5 - (tw + 44.0) * 0.5
 		_icon = Kit.sprite(Kit.DIR + String(ICONS[kind]), Vector2(x0 + 15.0, HEIGHT * 0.5), Vector2(32, 32))
 		add_child(_icon)
-		_label.position = Vector2(x0 + 44.0, HEIGHT * 0.5 - _label.get_minimum_size().y * 0.5 - 1.0)
+		_label.position = Vector2(x0 + 44.0, HEIGHT * 0.5 - font.get_height(30) * 0.5 - 1.0)
 		add_child(_label)
 		if kind == &"success":
 			pulse()

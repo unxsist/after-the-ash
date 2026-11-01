@@ -368,9 +368,14 @@ class _Slot extends Control:
 			_gems.append(g)
 
 		# The tutorial pointer: a slender gold arrow hanging above the medallion, pointing down.
-		_hint = SpellBar.sprite("res://assets/ui/hud/edge_arrow.png", c + Vector2(0, -d * 0.98), Vector2(96, 22))
-		_hint.rotation = PI * 0.5
-		_hint.modulate.a = 0.0
+		_hint = SpellBar.sprite(SpellBar.FX + "soft_glow.png", c + Vector2(0, -d * 0.86), Vector2(70, 110))
+		_hint.material = SpellBar.additive()
+		_hint.modulate = Color(1.0, 0.8, 0.45, 0.0)
+		var arrow := SpellBar.sprite("res://assets/ui/hud/edge_arrow.png", _hint.size * 0.5, Vector2(92, 26))
+		arrow.rotation = PI * 0.5
+		arrow.use_parent_material = false
+		arrow.material = CanvasItemMaterial.new()
+		_hint.add_child(arrow)
 		add_child(_hint)
 
 		_bud = SpellBar.sprite(SpellBar.TITLE + "menu_bud.png", c + Vector2(0, -d * 0.57), Vector2(d, d) * 0.34)
@@ -470,17 +475,18 @@ void fragment() {
 		if _selected:
 			halo_a = 0.6 + 0.25 * pulse
 		elif _highlight:
-			halo_a = 0.25 + 0.6 * (0.5 + 0.5 * sin(_t * 3.2))
+			halo_a = 0.35 + 0.65 * (0.5 + 0.5 * sin(_t * 3.2))
 		elif _hover:
 			halo_a = 0.3
 		_halo.modulate.a = lerpf(_halo.modulate.a, halo_a, k)
-		_halo.scale = Vector2.ONE * (1.0 + (0.03 * pulse if _selected else 0.0))
+		_halo.scale = Vector2.ONE * (1.0 + (0.03 * pulse if _selected else 0.0)
+				+ (0.06 * (0.5 + 0.5 * sin(_t * 3.2)) if _highlight and not _selected else 0.0))
 		_bud.modulate.a = lerpf(_bud.modulate.a, 1.0 if _selected else 0.0, k)
 		_bud.position.y = _bud_y - 2.5 * pulse
 		# The pointer shows while highlighted and not yet chosen.
 		_hint_a = lerpf(_hint_a, 1.0 if _highlight and not _selected else 0.0, k)
-		_hint.modulate.a = _hint_a
-		_hint.position.y = -size.y * 0.48 - _hint.size.y * 0.5 - 8.0 * (0.5 + 0.5 * sin(_t * 3.2))
+		_hint.modulate.a = _hint_a * 0.8
+		_hint.position.y = -size.y * 0.26 - _hint.size.y * 0.5 - 9.0 * (0.5 + 0.5 * sin(_t * 3.2))
 
 		_pop = maxf(_pop - delta * 4.0, 0.0)
 		var pop := sin(_pop * PI) * 0.07

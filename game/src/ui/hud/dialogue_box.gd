@@ -23,7 +23,7 @@ const PLATE_X := 236.0
 const PLATE_W := 640.0
 const PLATE_BOTTOM := 254.0             # distance from the screen bottom
 const ECHO_W := 880.0
-const ECHO_BOTTOM := 282.0              # the echo's last line ends this far above the screen bottom
+const ECHO_BOTTOM := 322.0              # the echo's last line ends this far above the screen bottom
 const ECHO_FACE := 205.0
 
 var _style := &"villager"

@@ -289,7 +289,7 @@ func set_cursor(state: StringName) -> void:
 # --- Input -----------------------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _dialogue == null or not is_saying():
+	if _dialogue == null or not is_saying() or get_tree().paused:
 		return
 	var k := event as InputEventKey
 	if k and k.pressed and not k.echo and (k.physical_keycode == KEY_SPACE or k.keycode == KEY_SPACE):
