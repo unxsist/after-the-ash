@@ -315,6 +315,8 @@ func _layout() -> void:
 	_clutter()
 	_grove()
 	_lap("posts, clutter, grove")
+	_garden()
+	_lap("garden")
 
 
 ## A random index from weights.
@@ -398,7 +400,7 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 		_occupied.append(Vector3(p.x, p.y, maxf(r, rr)))
 	# Keep trees well clear of roofs (their crowns are wide); small props only need their footprint.
 	var foot: float = info.get("footprint", rr)
-	_excl.append([dir, (rr + 2.4) if r > 2.0 else maxf(foot, 0.6)])
+	_excl.append([dir, (rr + 5.0) if r > 2.0 else maxf(foot, 0.6)])
 	var rec := {id = id, pos = pos, dir = dir, basis = basis, radius = rr, node = mi, local = p}
 	buildings.append(rec)
 	# Lights and smoke that come with the asset.
@@ -734,6 +736,263 @@ func _grove() -> void:
 			break
 
 
+# --- The garden --------------------------------------------------------------------------------
+
+## Ground classes on the garden raster (1 m cells over the village disc).
+enum Cell { FREE, PATH, BUILT, FIELD, RIM, OUT }
+const GARDEN_STEP := 1.0
+
+var _cells := PackedByteArray()
+var _cells_n := 0
+
+
+## The village's own planting. The clearing is kept free of the wild scatter (see _apply_exclusions),
+## so the Bloom plant it themselves: grass and flower drifts along the paths and round the platforms,
+## shrubs at the foot of the retaining walls, blossom trees between the huts, cypresses flanking the
+## way in, young beeches where the clearing meets the wild wood.
+func _garden() -> void:
+	_raster()
+	var noise := FastNoiseLite.new()
+	noise.seed = _rng.randi()
+	noise.frequency = 0.07
+	noise.fractal_octaves = 3
+	var grass: Array = []
+	var flowers: Array = []
+	var ferns: Array = []
+	var R := radius_m
+	var n := _cells_n
+	for j in n:
+		for i in n:
+			var c := _cells[j * n + i]
+			if c == Cell.OUT or c == Cell.PATH or c == Cell.BUILT or c == Cell.FIELD:
+				continue
+			var p := _cell_center(i, j) + Vector2(_rng.randf_range(-0.45, 0.45), _rng.randf_range(-0.45, 0.45))
+			var d := p.length()
+			if d > R * 1.02:
+				continue
+			var drift := noise.get_noise_2d(p.x, p.y)
+			var edge := _cell_near(i, j, Cell.PATH) or _cell_near(i, j, Cell.BUILT) or _cell_near(i, j, Cell.FIELD)
+			if c == Cell.RIM:
+				# The turf ring round a hut, outside its wall: flowers against the daub.
+				if _rng.randf() < 0.55:
+					flowers.append(_veg_xf(p, 0.55, 0.95))
+				continue
+			# Flowers in drifts, thicker along the path edges and the platforms.
+			var f_chance := smoothstep(0.05, 0.45, drift) * 0.9 + (0.35 if edge else 0.0)
+			if _rng.randf() < f_chance:
+				flowers.append(_veg_xf(p, 0.6, 1.15))
+			elif _rng.randf() < 0.75:
+				grass.append(_veg_xf(p, 0.7, 1.25))
+			if d > R * 0.7 and drift < -0.25 and _rng.randf() < 0.35:
+				ferns.append(_veg_xf(p + Vector2(0.3, 0.2), 0.7, 1.2))
+	_plant("bloom_grass", grass, 120.0, false)
+	_plant("bloom_flowers", flowers, 200.0, false)
+	_plant("bloom_ferns", ferns, 130.0, false)
+
+	# Shrubs at the foot of the platforms, on the side away from the door.
+	var shrubs := {"bloom_bush_wide": [], "bloom_bush_round": []}
+	for rec in buildings:
+		if not (rec.id in KIT_HUTS or rec.id == "hall" or rec.id == "shrine"):
+			continue
+		var c: Vector2 = rec.local
+		var tr: float = TERRACE.get(rec.id, 7.6)
+		var door := _flat((rec.basis as Basis) * Vector3(0, 0, -1))
+		for k in _rng.randi_range(2, 4):
+			var a := door.angle() + PI + _rng.randf_range(-1.6, 1.6)
+			var q := c + Vector2(cos(a), sin(a)) * (tr + _rng.randf_range(0.7, 1.4))
+			if _garden_free(q, 0.8):
+				var id := "bloom_bush_wide" if _rng.randf() < 0.6 else "bloom_bush_round"
+				shrubs[id].append(_veg_xf(q, 0.55, 0.85))
+	# Blossom trees between the huts: well clear of the roofs and the paths.
+	var trees := {"bloom_blossom": [], "bloom_cypress": [], "bloom_beech": []}
+	var spots: Array[Vector2] = []
+	for k in 260:
+		if trees.bloom_blossom.size() >= 8:
+			break
+		var a := _rng.randf() * TAU
+		var q := Vector2(cos(a), sin(a)) * _rng.randf_range(11.0, R * 0.8)
+		if not _garden_free(q, 2.4) or not _tree_clear(q, 3.4, spots, 7.5):
+			continue
+		spots.append(q)
+		trees.bloom_blossom.append(_veg_xf(q, 0.62, 0.8, 0.12))
+	# Cypresses flanking the way in, beyond the totems, and a pair behind the shrine.
+	for rec in buildings:
+		if rec.id == "totem_round" or rec.id == "totem_plank":
+			var t: Vector2 = rec.local
+			var out := t.normalized()
+			for f: float in [3.0, 6.5]:
+				var q := t + out * f + (t - out * out.dot(t)).normalized() * 0.6
+				if _garden_free(q, 1.0):
+					trees.bloom_cypress.append(_veg_xf(q, 0.62, 0.8, 0.05))
+		if rec.id == "shrine":
+			var sh: Vector2 = rec.local
+			var back := sh.normalized()
+			for sgn: float in [-1.0, 1.0]:
+				var q := sh + back * 6.0 + back.orthogonal() * 3.6 * sgn
+				if _garden_free(q, 1.0):
+					trees.bloom_cypress.append(_veg_xf(q, 0.7, 0.85, 0.05))
+	# Young beeches where the clearing meets the wood.
+	for k in 120:
+		if trees.bloom_beech.size() >= 9:
+			break
+		var a := _rng.randf() * TAU
+		var q := Vector2(cos(a), sin(a)) * _rng.randf_range(R * 0.78, R * 1.0)
+		if not _garden_free(q, 1.8) or not _tree_clear(q, 3.0, spots, 6.0):
+			continue
+		spots.append(q)
+		trees.bloom_beech.append(_veg_xf(q, 0.55, 0.8, 0.1))
+	for id in shrubs:
+		_plant(id, shrubs[id], 320.0, true)
+	for id in trees:
+		_plant(id, trees[id], 900.0, true)
+	print("village: garden %d grass, %d flowers, %d ferns, %d shrubs, %d trees" % [grass.size(), flowers.size(),
+		ferns.size(), shrubs.bloom_bush_wide.size() + shrubs.bloom_bush_round.size(),
+		trees.bloom_blossom.size() + trees.bloom_cypress.size() + trees.bloom_beech.size()])
+
+
+## Rasterises the layout onto 1 m cells: paths, platforms (the turf ring outside a hut's wall is RIM),
+## fields, water and steep ground.
+func _raster() -> void:
+	var R := radius_m * 1.05
+	_cells_n = int(ceil(R * 2.0 / GARDEN_STEP))
+	var n := _cells_n
+	_cells = PackedByteArray()
+	_cells.resize(n * n)
+	for j in n:
+		for i in n:
+			var p := _cell_center(i, j)
+			if p.length() > R:
+				_cells[j * n + i] = Cell.OUT
+			elif height(p) < 0.9 or data.surface2_at(dir_at(p)).g > 0.35:
+				_cells[j * n + i] = Cell.OUT
+	for t in _terraces:
+		var c: Vector2 = t.center
+		var reach: float = t.reach
+		var wall := 0.0
+		for rec in buildings:
+			if (rec.local as Vector2).distance_to(c) < 0.05 and (rec.id in KIT_HUTS):
+				wall = float(kit.info(rec.id).get("wall", [0.0])[0]) + 0.45
+		var code := Cell.FIELD if t.kind == "tilled" else Cell.BUILT
+		var i0 := _cell_index(c - Vector2(reach, reach))
+		var i1 := _cell_index(c + Vector2(reach, reach))
+		for j in range(maxi(i0.y, 0), mini(i1.y + 1, n)):
+			for i in range(maxi(i0.x, 0), mini(i1.x + 1, n)):
+				var p := _cell_center(i, j)
+				if not _inside(t.outline, p):
+					continue
+				var k := j * n + i
+				_cells[k] = Cell.RIM if (wall > 0.0 and p.distance_to(c) > wall) else code
+	for pi in _path_local.size():
+		var pts: Array = _path_local[pi]
+		var hw: float = _path_widths[pi] * 0.5 + 0.35
+		for q: Vector2 in pts:
+			_stamp(q, hw, Cell.PATH)
+	# Small props and the fire ring's plaza.
+	for rec in buildings:
+		var r: float = rec.radius
+		if r < 1.0 and not rec.id.begins_with("fence"):
+			_stamp(rec.local, r + 0.2, Cell.BUILT)
+
+
+func _stamp(c: Vector2, r: float, code: int) -> void:
+	var n := _cells_n
+	var i0 := _cell_index(c - Vector2(r, r))
+	var i1 := _cell_index(c + Vector2(r, r))
+	for j in range(maxi(i0.y, 0), mini(i1.y + 1, n)):
+		for i in range(maxi(i0.x, 0), mini(i1.x + 1, n)):
+			if _cell_center(i, j).distance_to(c) <= r + GARDEN_STEP * 0.5:
+				var k := j * n + i
+				if _cells[k] != Cell.OUT:
+					_cells[k] = code
+
+
+func _cell_center(i: int, j: int) -> Vector2:
+	var half := _cells_n * GARDEN_STEP * 0.5
+	return Vector2((i + 0.5) * GARDEN_STEP - half, (j + 0.5) * GARDEN_STEP - half)
+
+
+func _cell_index(p: Vector2) -> Vector2i:
+	var half := _cells_n * GARDEN_STEP * 0.5
+	return Vector2i(int(floor((p.x + half) / GARDEN_STEP)), int(floor((p.y + half) / GARDEN_STEP)))
+
+
+func _cell_at(p: Vector2) -> int:
+	var c := _cell_index(p)
+	if c.x < 0 or c.y < 0 or c.x >= _cells_n or c.y >= _cells_n:
+		return Cell.OUT
+	return _cells[c.y * _cells_n + c.x]
+
+
+func _cell_near(i: int, j: int, code: int) -> bool:
+	for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var a := i + o.x
+		var b := j + o.y
+		if a >= 0 and b >= 0 and a < _cells_n and b < _cells_n and _cells[b * _cells_n + a] == code:
+			return true
+	return false
+
+
+## Open garden ground (no path, platform, field, water) everywhere within `r` of `p`.
+func _garden_free(p: Vector2, r: float) -> bool:
+	for k in 9:
+		var q := p if k == 0 else p + Vector2(cos(TAU * k / 8.0), sin(TAU * k / 8.0)) * r
+		if _cell_at(q) != Cell.FREE:
+			return false
+	return true
+
+
+## A tree at `p` keeps its crown (radius `crown`) clear of every roof and the other trees.
+func _tree_clear(p: Vector2, crown: float, others: Array[Vector2], spacing: float) -> bool:
+	for rec in buildings:
+		if rec.id in KIT_HUTS or rec.id == "hall" or rec.id == "shrine" or rec.id == "fire_ring":
+			var r: float = 7.0 if rec.id == "shrine" else float(rec.radius)
+			if p.distance_to(rec.local) < r + crown + 0.6:
+				return false
+	for q in others:
+		if p.distance_to(q) < spacing:
+			return false
+	return true
+
+
+## An upright plant at local `p` on the walking surface, random yaw and scale; `sink` metres into it.
+func _veg_xf(p: Vector2, s0: float, s1: float, sink := 0.04) -> Transform3D:
+	var d := dir_at(p)
+	var fwd := _flat3(Vector2.RIGHT.rotated(_rng.randf() * TAU))
+	var b := Basis.looking_at((fwd - d * d.dot(fwd)).normalized(), d).scaled(Vector3.ONE * _rng.randf_range(s0, s1))
+	return Transform3D(b, d * (data.radius + ground_h(p) - sink))
+
+
+## One MultiMesh of a Bloom vegetation model (materials and its node transform baked by VillageKit.veg).
+func _plant(id: String, xforms: Array, view_range: float, shadows: bool) -> void:
+	if xforms.is_empty():
+		return
+	var v := kit.veg(id)
+	if v.is_empty():
+		return
+	var local: Transform3D = v[1]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = v[0]
+	mm.instance_count = xforms.size()
+	var origin: Vector3 = (xforms[0] as Transform3D).origin
+	for i in xforms.size():
+		var xf: Transform3D = xforms[i]
+		xf.origin -= origin
+		mm.set_instance_transform(i, xf * local)
+		# Fully grown, alive, no ash (see foliage.gdshader): only the variation seed.
+		mm.set_instance_custom_data(i, Color(_rng.randf() * 0.999, 0.0, 0.0, 0.0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Garden_" + id
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = view_range
+	mmi.visibility_range_end_margin = view_range * 0.15
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	add_child(mmi)
+	mmi.global_position = origin
+
+
 # --- Paths -------------------------------------------------------------------------------------
 
 func _path_job(from: Vector2, to: Vector2, width: float) -> void:
@@ -896,6 +1155,9 @@ func _ground_node(node_name: String, mesh: ArrayMesh, origin: Vector3, shadows: 
 func _apply_exclusions() -> void:
 	if scatter == null or scatter.data == null:
 		return
+	# The clearing: the wild scatter keeps out of the whole village (it plants its own garden, see
+	# _garden()); buildings near the rim also keep the crowns of the wood beyond off their roofs.
+	scatter.add_exclusion(center, radius_m * 0.92)
 	for e in _excl:
 		scatter.add_exclusion(e[0], e[1])
 	print("village: %d exclusions, scatter has _tiles: %s" % [_excl.size(), "_tiles" in scatter])

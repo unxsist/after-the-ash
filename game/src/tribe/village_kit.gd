@@ -22,6 +22,7 @@ static var _shared: VillageKit
 var materials := {}
 var meta := {}
 var _meshes := {}
+var _veg := {}
 
 
 static func get_kit() -> VillageKit:
@@ -71,6 +72,37 @@ func mesh(id: String) -> ArrayMesh:
 	_meshes[id] = m
 	print("village kit: %s loaded in %.1f ms" % [id, (Time.get_ticks_usec() - t0) / 1000.0])
 	return m
+
+
+## A Bloom vegetation model (res://assets/models/bloom/<id>.tscn, as Scatter uses them) with its
+## materials and node transform baked in, for the village's own planting: [mesh, local Transform3D].
+func veg(id: String) -> Array:
+	if _veg.has(id):
+		return _veg[id]
+	var path := "res://assets/models/bloom/%s.tscn" % id
+	if not ResourceLoader.exists(path):
+		push_warning("village kit: missing " + path)
+		return []
+	var root := (load(path) as PackedScene).instantiate()
+	var mi := _find_mesh(root)
+	var out: Array = []
+	if mi:
+		var baked: Mesh = mi.mesh.duplicate()
+		for i in baked.get_surface_count():
+			var mat := mi.get_active_material(i)
+			if mat:
+				baked.surface_set_material(i, mat)
+		var local := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != root and n is Node3D:
+			local = (n as Node3D).transform * local
+			n = n.get_parent()
+		if root is Node3D and mi != root:
+			local = (root as Node3D).transform * local
+		out = [baked, local]
+	root.free()
+	_veg[id] = out
+	return out
 
 
 ## Sets the village's light: lanterns and interiors glow with `glow` (0..1), embers with `embers`.
