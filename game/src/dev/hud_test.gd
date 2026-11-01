@@ -9,12 +9,12 @@ extends Node3D
 ##   --bg=PATH              backdrop image (default the working notes; relative to
 ##                          the repo root)
 ##   --say=echo|villager|system   a line of dialogue (--text=..., --speaker=..., --portrait=keeper|elder|
-##                          child|gatherer)
+##                          child|gatherer|liora)
 ##   --objectives           the first mission's goals (one done, one in progress); --tick ticks them off
 ##                          one by one (live)
 ##   --toast                two toasts
 ##   --marker               a marker over the fields (--marker-at=X,Y screen fraction) and one off screen
-##   --info                 the info cluster (--hour=H, --season=S)
+##   --info                 the info cluster (--hour=H, --season=S, --info-tip=time|season|people|life)
 ##   --walk                 a walk marker (--walk-at=X,Y)
 ##   --bubble               villager chatter over the plaza
 ##   --bar                  the spell bar (with --select=ID, --mana=N)
@@ -55,6 +55,9 @@ func _start() -> void:
 	if _flag("info"):
 		GameUI.set_world_info({hour = float(Shot.arg("hour", "9.5")), season = float(Shot.arg("season", "0.1")),
 				people = 128, life = 0.34, mana = 60.0, mana_max = 100.0})
+		if Shot.args.has("info-tip"):
+			# What hovering a piece of the cluster shows (time, season, people, life).
+			(GameUI.get("_info") as Node).call("_show_tip", StringName(Shot.arg("info-tip", "time")))
 	if _flag("objectives"):
 		GameUI.set_objectives("The First Rain", [
 			{id = &"walk", text = "Walk to the shrine", progress = -1.0, done = true},
@@ -88,7 +91,7 @@ func _say(style: StringName) -> void:
 	if style == &"villager":
 		portrait = load("res://assets/ui/portraits/%s.png" % who)
 	var speaker := String(Shot.arg("speaker", {"keeper": "The Shrine Keeper", "elder": "The Elder",
-			"child": "Little Ama", "gatherer": "Seri the Gatherer"}.get(who, who)))
+			"child": "Little Ama", "gatherer": "Seri the Gatherer", "liora": "Liora"}.get(who, who)))
 	if style == &"system":
 		text = String(Shot.arg("text", "Click the land to send Liora walking."))
 	await GameUI.say(speaker if style == &"villager" else "", text, portrait, style, 600.0 if Shot.active() else 0.0)

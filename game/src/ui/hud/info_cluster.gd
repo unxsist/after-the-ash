@@ -30,6 +30,9 @@ var _life_target := 0.0
 var _people_n := -1
 var _season_i := -1
 var _shown := false
+var _tip: PanelContainer
+var _tip_label: Label
+var _tip_key := &""
 
 
 func _init() -> void:
@@ -86,6 +89,75 @@ func _init() -> void:
 	_life.position = Vector2(x + 132, 82)
 	_root.add_child(_life)
 
+	# Hovering a piece explains it in a small painted glass tooltip (the spell bar's).
+	_hover_zone(&"time", Rect2(Vector2.ZERO, Vector2(DIAL, DIAL)))
+	_hover_zone(&"season", Rect2(x, 28, 150, 44))
+	_hover_zone(&"people", Rect2(x, 80, 90, 40))
+	_hover_zone(&"life", Rect2(x + 94, 80, 100, 40))
+	_tip = PanelContainer.new()
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := Kit.tex(Kit.SPELLS + "tooltip.png")
+	if t:
+		var sb := StyleBoxTexture.new()
+		sb.texture = t
+		# One line of words: tall enough for the painted corners (48 px each).
+		sb.set_texture_margin_all(48)
+		sb.content_margin_left = 58
+		sb.content_margin_right = 46
+		sb.content_margin_top = 20
+		sb.content_margin_bottom = 22
+		_tip.add_theme_stylebox_override("panel", sb)
+	_tip.custom_minimum_size = Vector2(0, 98)
+	_tip_label = Kit.caption("", Kit.lining(Kit.SERIF_ITALIC), 25, Kit.STONE)
+	_tip_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tip.add_child(_tip_label)
+	_tip.position = Vector2(DIAL * 0.5, DIAL + 8.0)
+	_tip.visible = false
+	_root.add_child(_tip)
+
+
+func _hover_zone(key: StringName, r: Rect2) -> void:
+	var z := Control.new()
+	z.position = r.position
+	z.size = r.size
+	z.mouse_filter = Control.MOUSE_FILTER_PASS
+	z.mouse_entered.connect(func() -> void: _show_tip(key))
+	z.mouse_exited.connect(func() -> void: _show_tip(&""))
+	_root.add_child(z)
+
+
+func _show_tip(key: StringName) -> void:
+	_tip_key = key
+	_tip.visible = key != &""
+	_update_tip()
+	_tip.reset_size()
+
+
+func _update_tip() -> void:
+	match _tip_key:
+		&"time":
+			_tip_label.text = "%s, %d:%02d" % [_part_of_day(_hour), int(_hour), int(fposmod(_hour, 1.0) * 60.0)]
+		&"season":
+			_tip_label.text = "%s on this little world" % (SEASONS[_season_i] if _season_i >= 0 else "Spring")
+		&"people":
+			_tip_label.text = "%d of the Bloom live here" % maxi(_people_n, 0)
+		&"life":
+			_tip_label.text = "%d%% of the land lives again" % roundi(maxf(_life_shown, 0.0) * 100.0)
+
+
+static func _part_of_day(h: float) -> String:
+	if h < 5.0 or h >= 21.0:
+		return "Night"
+	if h < 7.0:
+		return "Dawn"
+	if h < 11.0:
+		return "Morning"
+	if h < 14.0:
+		return "Midday"
+	if h < 18.0:
+		return "Afternoon"
+	return "Dusk"
+
 
 func set_info(info: Dictionary) -> void:
 	var hour := float(info.get("hour", _hour_target))
@@ -119,6 +191,7 @@ func set_info(info: Dictionary) -> void:
 ## Hidden until the next set_info (back at the title).
 func reset() -> void:
 	_shown = false
+	_show_tip(&"")
 	_root.modulate.a = 0.0
 	_people_n = -1
 	_life_shown = -1.0
@@ -142,6 +215,8 @@ func _process(delta: float) -> void:
 	if _life_shown != old or _life.text == "":
 		_life.text = "%d%%" % roundi(_life_shown * 100.0)
 	_update_dial()
+	if _tip.visible:
+		_update_tip()
 
 
 ## The sky wheel has noon at the top, dawn at the left, dusk at the right and midnight at the bottom;
