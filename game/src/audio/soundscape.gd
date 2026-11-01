@@ -34,11 +34,15 @@ var _layers := {
 	"lava": {"path": "ambience/lava.ogg", "bus": BUS_AMBIENCE},
 	"ash_theme": {"path": "music/ash_theme.ogg", "bus": BUS_MUSIC},
 	"bloom_theme": {"path": "music/bloom_theme.ogg", "bus": BUS_MUSIC},
+	"tribe_theme": {"path": "music/tribe_theme.ogg", "bus": BUS_MUSIC},
+	"village_day": {"path": "ambience/village_day.ogg", "bus": BUS_AMBIENCE},
+	"village_fire": {"path": "ambience/village_fire.ogg", "bus": BUS_AMBIENCE},
 }
 var _altitude := 0.0
 var _night := 0.0
 var _coast := 0.0
 var _life := 0.0
+var _village := 0.0
 var _rain := 0.0
 var _river := 0.0
 var _lava := 0.0
@@ -100,6 +104,12 @@ func set_life(t: float) -> void:
 	_update_targets()
 
 
+## How close the camera is to the village (0..1): village life by day, the fire at night, the tribe theme.
+func set_village(t: float) -> void:
+	_village = clampf(t, 0.0, 1.0)
+	_update_targets()
+
+
 func set_rain(t: float) -> void:
 	_rain = clampf(t, 0.0, 1.0)
 	_update_targets()
@@ -144,8 +154,14 @@ func _update_targets() -> void:
 	# Music: equal-power blend from ash to bloom as life rises, a touch quieter close to the ground.
 	var bloom := smoothstep(0.15, 0.85, _life)
 	var music := lerpf(0.8, 1.0, _altitude)
-	_set_target("ash_theme", cos(bloom * PI * 0.5) * music)
-	_set_target("bloom_theme", sin(bloom * PI * 0.5) * music)
+	# Near the village its own theme takes over the music.
+	var home := smoothstep(0.2, 0.8, _village)
+	_set_target("ash_theme", cos(bloom * PI * 0.5) * music * (1.0 - home))
+	_set_target("bloom_theme", sin(bloom * PI * 0.5) * music * (1.0 - home))
+	_set_target("tribe_theme", home * music * 0.9)
+	var dusk := smoothstep(0.25, 0.7, _night)
+	_set_target("village_day", _village * near_ground * (1.0 - dusk) * (1.0 - 0.5 * _rain))
+	_set_target("village_fire", _village * near_ground * dusk * (1.0 - 0.6 * _rain))
 
 
 func _set_target(id: String, value: float) -> void:

@@ -17,6 +17,8 @@ const VIEWS := {
 	"mid": [170.0, 0.0],
 	"low": [55.0, 6.0],
 	"ground": [14.0, 10.0],
+	"village": [48.0, 6.0],
+	"village-far": [110.0, 2.0],
 }
 
 var data := PlanetData.new()
@@ -37,6 +39,8 @@ var site: Node3D
 var site_dir := Vector3.ZERO
 var _scatter: Node3D
 var weather: Weather
+var _wander_timer := 12.0
+var cinematic: Cinematic
 var caster: Caster
 ## Title screen: the camera rides with the sun so the planet turns beneath a fixed, dramatic light.
 var title_mode := false
@@ -178,7 +182,7 @@ func _on_generated() -> void:
 	var preset: Array = VIEWS.get(view, [1050.0, 0.0])
 	# Look at the oasis from a little to the side, so the view isn't dead center.
 	var heading := deg_to_rad(float(Shot.arg("heading", "25")))
-	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 else 0.0)
+	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not view.begins_with("village") else 0.0)
 	camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
 	camera.snap()
 	camera.auto_orbit = view == "" and not Shot.active()
@@ -212,7 +216,8 @@ func _build_settlement() -> void:
 			tribe = ts.new()
 			tribe.name = "Tribe"
 			add_child(tribe)
-			tribe.call("setup", data, village, int(Shot.arg("people", "120")))
+			tribe.call("set_hour", sky.local_hour(center))
+			tribe.call("setup", data, village, int(Shot.arg("people", "140")))
 	var hs := _maybe("res://src/heroine/heroine.gd")
 	if hs:
 		heroine = hs.new()
@@ -272,6 +277,36 @@ func _find_site_spot(center: Vector3) -> Vector3:
 			best_score = score
 			best = d
 	return best
+
+
+## Left alone, the heroine moves through her village: prayer at the shrine at dawn, the groves and the
+## water by day, the fire at dusk and night.
+func _heroine_wander(delta: float) -> void:
+	if heroine == null or village == null or not village.has_method("pois_of") or title_mode:
+		return
+	_wander_timer -= delta
+	if _wander_timer > 0.0:
+		return
+	_wander_timer = randf_range(18.0, 40.0)
+	if caster and Time.get_ticks_msec() - caster.last_order_msec < 60000:
+		return
+	if heroine.get("_state") != &"idle":
+		return
+	var hour := sky.local_hour(oasis_dir)
+	var kinds: Array = [TribeDefs.Poi.FIRE]
+	if hour >= 5.5 and hour < 8.0:
+		kinds = [TribeDefs.Poi.SHRINE]
+	elif hour >= 8.0 and hour < 17.5:
+		kinds = [TribeDefs.Poi.GROVE, TribeDefs.Poi.WATER, TribeDefs.Poi.SHRINE, TribeDefs.Poi.FIELD]
+	var spots: Array = village.call("pois_of", kinds[randi() % kinds.size()])
+	if spots.is_empty():
+		return
+	var p: Dictionary = spots[randi() % spots.size()]
+	# Stand a few metres off the spot, not on it.
+	var d := (p.pos as Vector3).normalized()
+	var t := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
+	var off := t.rotated(d, randf() * TAU) * randf_range(2.0, 5.0) / data.radius
+	heroine.call("walk_to", (d + off).normalized())
 
 
 ## Dev: fly the camera low across the mountains at 60 fps and report how smooth its height is.
@@ -541,8 +576,12 @@ func begin_descent() -> void:
 	camera.pitch_override = 0.0
 	var t := create_tween()
 	t.tween_property(camera, "frame_yaw", 0.0, 5.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	var off := oasis_dir.cross(Vector3.UP).normalized() * 0.05
-	camera.look_from((oasis_dir + off).normalized(), 160.0, deg_to_rad(25.0), 0.0)
+	if heroine:
+		# Come down to her: the heroine at the heart of her village.
+		camera.look_from(heroine.global_position.normalized(), 70.0, deg_to_rad(25.0), 4.0)
+	else:
+		var off := oasis_dir.cross(Vector3.UP).normalized() * 0.05
+		camera.look_from((oasis_dir + off).normalized(), 160.0, deg_to_rad(25.0), 0.0)
 	await get_tree().create_timer(6.5).timeout
 	camera.ease_rate = 7.0
 	camera.locked = false
@@ -628,6 +667,7 @@ func _process(_delta: float) -> void:
 		village.call("set_hour", hour)
 		if tribe and tribe.has_method("set_hour"):
 			tribe.call("set_hour", hour)
+	_heroine_wander(_delta)
 	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant":
 		# The site wakes when the land around it lives again.
 		var life := 0.0
@@ -683,6 +723,9 @@ func _feed_soundscape() -> void:
 		soundscape.set_rain(rain * (1.0 - camera.zoom_t() * 0.7))
 		soundscape.set_river(wet * near)
 		soundscape.set_lava(lava * near)
+	if soundscape.has_method("set_village") and village:
+		var dist := f.angle_to(oasis_dir) * data.radius
+		soundscape.set_village((1.0 - smoothstep(60.0, 220.0, dist)) * (1.0 - smoothstep(0.45, 0.8, camera.zoom_t())))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -703,6 +746,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F4:
 			if site and site.has_method("awaken"):
 				site.call("awaken")
+		KEY_V:
+			if not title_mode:
+				if cinematic == null:
+					cinematic = Cinematic.new()
+					cinematic.main = self
+					cinematic.camera = camera
+					cinematic.data = data
+					add_child(cinematic)
+				if not cinematic.active:
+					cinematic.start()
+					get_viewport().set_input_as_handled()
 		KEY_F2:
 			GameSettings.cloud_quality = (GameSettings.cloud_quality + 1) % 3
 			print("cloud steps: ", GameSettings.cloud_steps())

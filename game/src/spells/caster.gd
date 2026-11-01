@@ -20,6 +20,8 @@ var atmosphere: AtmosphereEffect
 var fx_parent: Node3D
 ## The heroine (optional): casts are animated through her.
 var hero: Node3D
+## When the player last sent the heroine somewhere (msec): she wanders on her own only after a while.
+var last_order_msec := -1000000
 var enabled := false:
 	set(v):
 		enabled = v
@@ -114,6 +116,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif mb.button_index == _press_button and mb.position.distance_to(_press_pos) < CLICK_SLOP:
 				if mb.button_index == MOUSE_BUTTON_LEFT and selected != &"":
 					try_cast(selected, _target)
+				elif mb.button_index == MOUSE_BUTTON_LEFT and hero and is_instance_valid(hero):
+					# No spell chosen: the heroine walks there (onto land only).
+					var hit := _ground_under_mouse()
+					if not hit.is_empty() and data.height_at(hit.pos.normalized()) > 0.4:
+						hero.call("walk_to", hit.pos.normalized())
+						last_order_msec = Time.get_ticks_msec()
+						_fx("cast", [fx_parent, hit.pos, hit.pos.normalized(), Color(1.0, 0.86, 0.55), 2.5])
 				elif mb.button_index == MOUSE_BUTTON_RIGHT and selected != &"":
 					select(&"")
 

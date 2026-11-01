@@ -1,0 +1,351 @@
+{
+ "fps": 15,
+ "variants": {
+  "woman": {
+   "vertices": 1940,
+   "triangles": 2902,
+   "frames": 291,
+   "height": 2.014,
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 36,
+     "duration": 3.6,
+     "speed": 0.0
+    },
+    "walk": {
+     "start": 36,
+     "frames": 15,
+     "duration": 1.0,
+     "speed": 1.0
+    },
+    "carry": {
+     "start": 51,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.8148
+    },
+    "chop": {
+     "start": 67,
+     "frames": 22,
+     "duration": 1.5,
+     "speed": 0.0
+    },
+    "farm": {
+     "start": 89,
+     "frames": 30,
+     "duration": 2.0,
+     "speed": 0.0
+    },
+    "pray": {
+     "start": 119,
+     "frames": 52,
+     "duration": 5.2,
+     "speed": 0.0
+    },
+    "dance": {
+     "start": 171,
+     "frames": 72,
+     "duration": 4.8,
+     "speed": 0.0
+    },
+    "sit": {
+     "start": 243,
+     "frames": 48,
+     "duration": 4.8,
+     "speed": 0.0
+    }
+   }
+  },
+  "man": {
+   "vertices": 1630,
+   "triangles": 2432,
+   "frames": 291,
+   "height": 2.087,
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 36,
+     "duration": 3.6,
+     "speed": 0.0
+    },
+    "walk": {
+     "start": 36,
+     "frames": 15,
+     "duration": 1.0,
+     "speed": 1.08
+    },
+    "carry": {
+     "start": 51,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.88
+    },
+    "chop": {
+     "start": 67,
+     "frames": 22,
+     "duration": 1.5,
+     "speed": 0.0
+    },
+    "farm": {
+     "start": 89,
+     "frames": 30,
+     "duration": 2.0,
+     "speed": 0.0
+    },
+    "pray": {
+     "start": 119,
+     "frames": 52,
+     "duration": 5.2,
+     "speed": 0.0
+    },
+    "dance": {
+     "start": 171,
+     "frames": 72,
+     "duration": 4.8,
+     "speed": 0.0
+    },
+    "sit": {
+     "start": 243,
+     "frames": 48,
+     "duration": 4.8,
+     "speed": 0.0
+    }
+   }
+  },
+  "elder_woman": {
+   "vertices": 1742,
+   "triangles": 2672,
+   "frames": 373,
+   "height": 1.916,
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 46,
+     "duration": 4.608,
+     "speed": 0.0
+    },
+    "walk": {
+     "start": 46,
+     "frames": 19,
+     "duration": 1.28,
+     "speed": 0.5469
+    },
+    "carry": {
+     "start": 65,
+     "frames": 21,
+     "duration": 1.3824,
+     "speed": 0.4456
+    },
+    "chop": {
+     "start": 86,
+     "frames": 29,
+     "duration": 1.92,
+     "speed": 0.0
+    },
+    "farm": {
+     "start": 115,
+     "frames": 38,
+     "duration": 2.56,
+     "speed": 0.0
+    },
+    "pray": {
+     "start": 153,
+     "frames": 67,
+     "duration": 6.656,
+     "speed": 0.0
+    },
+    "dance": {
+     "start": 220,
+     "frames": 92,
+     "duration": 6.144,
+     "speed": 0.0
+    },
+    "sit": {
+     "start": 312,
+     "frames": 61,
+     "duration": 6.144,
+     "speed": 0.0
+    }
+   }
+  },
+  "elder_man": {
+   "vertices": 1804,
+   "triangles": 2744,
+   "frames": 373,
+   "height": 2.03,
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 46,
+     "duration": 4.608,
+     "speed": 0.0
+    },
+    "walk": {
+     "start": 46,
+     "frames": 19,
+     "duration": 1.28,
+     "speed": 0.5938
+    },
+    "carry": {
+     "start": 65,
+     "frames": 21,
+     "duration": 1.3824,
+     "speed": 0.4838
+    },
+    "chop": {
+     "start": 86,
+     "frames": 29,
+     "duration": 1.92,
+     "speed": 0.0
+    },
+    "farm": {
+     "start": 115,
+     "frames": 38,
+     "duration": 2.56,
+     "speed": 0.0
+    },
+    "pray": {
+     "start": 153,
+     "frames": 67,
+     "duration": 6.656,
+     "speed": 0.0
+    },
+    "dance": {
+     "start": 220,
+     "frames": 92,
+     "duration": 6.144,
+     "speed": 0.0
+    },
+    "sit": {
+     "start": 312,
+     "frames": 61,
+     "duration": 6.144,
+     "speed": 0.0
+    }
+   }
+  },
+  "girl": {
+   "vertices": 1628,
+   "triangles": 2342,
+   "frames": 239,
+   "height": 1.415,
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 30,
+     "duration": 2.952,
+     "speed": 0.0
+    },
+    "walk": {
+     "start": 30,
+     "frames": 12,
+     "duration": 0.82,
+     "speed": 0.9024
+    },
+    "carry": {
+     "start": 42,
+     "frames": 13,
+     "duration": 0.8856,
+     "speed": 0.7353
+    },
+    "chop": {
+     "start": 55,
+     "frames": 18,
+     "duration": 1.23,
+     "speed": 0.0
+    },
+    "farm": {
+     "start": 73,
+     "frames": 25,
+     "duration": 1.64,
+     "speed": 0.0
+    },
+    "pray": {
+     "start": 98,
+     "frames": 43,
+     "duration": 4.264,
+     "speed": 0.0
+    },
+    "dance": {
+     "start": 141,
+     "frames": 59,
+     "duration": 3.936,
+     "speed": 0.0
+    },
+    "sit": {
+     "start": 200,
+     "frames": 39,
+     "duration": 3.936,
+     "speed": 0.0
+    }
+   }
+  },
+  "boy": {
+   "vertices": 1620,
+   "triangles": 2348,
+   "frames": 239,
+   "height": 1.483,
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 30,
+     "duration": 2.952,
+     "speed": 0.0
+    },
+    "walk": {
+     "start": 30,
+     "frames": 12,
+     "duration": 0.82,
+     "speed": 0.9756
+    },
+    "carry": {
+     "start": 42,
+     "frames": 13,
+     "duration": 0.8856,
+     "speed": 0.7949
+    },
+    "chop": {
+     "start": 55,
+     "frames": 18,
+     "duration": 1.23,
+     "speed": 0.0
+    },
+    "farm": {
+     "start": 73,
+     "frames": 25,
+     "duration": 1.64,
+     "speed": 0.0
+    },
+    "pray": {
+     "start": 98,
+     "frames": 43,
+     "duration": 4.264,
+     "speed": 0.0
+    },
+    "dance": {
+     "start": 141,
+     "frames": 59,
+     "duration": 3.936,
+     "speed": 0.0
+    },
+    "sit": {
+     "start": 200,
+     "frames": 39,
+     "duration": 3.936,
+     "speed": 0.0
+    }
+   }
+  }
+ },
+ "clips": [
+  "idle",
+  "walk",
+  "carry",
+  "chop",
+  "farm",
+  "pray",
+  "dance",
+  "sit"
+ ]
+}

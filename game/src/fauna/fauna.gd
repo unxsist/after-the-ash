@@ -138,23 +138,23 @@ func _step_flock(fl: Dictionary, delta: float) -> void:
 
 func _build_fireflies() -> void:
 	_fireflies = GPUParticles3D.new()
-	_fireflies.amount = 260
+	_fireflies.amount = 70
 	_fireflies.lifetime = 7.0
 	_fireflies.preprocess = 7.0
 	_fireflies.local_coords = false
-	_fireflies.visibility_aabb = AABB(Vector3(-120, -120, -120), Vector3(240, 240, 240))
+	_fireflies.visibility_aabb = AABB(Vector3(-60, -20, -60), Vector3(120, 40, 120))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(60, 4, 60)
+	pm.emission_box_extents = Vector3(28, 1.2, 28)
 	pm.gravity = Vector3.ZERO
-	pm.initial_velocity_min = 0.1
-	pm.initial_velocity_max = 0.5
+	pm.initial_velocity_min = 0.05
+	pm.initial_velocity_max = 0.25
 	pm.spread = 180.0
 	pm.turbulence_enabled = true
-	pm.turbulence_noise_strength = 1.2
+	pm.turbulence_noise_strength = 0.5
 	pm.turbulence_noise_scale = 3.0
-	pm.scale_min = 0.12
-	pm.scale_max = 0.24
+	pm.scale_min = 0.07
+	pm.scale_max = 0.13
 	var blink := Gradient.new()
 	blink.offsets = PackedFloat32Array([0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 1.0])
 	blink.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.9),
@@ -175,7 +175,12 @@ func _build_fireflies() -> void:
 	mat.albedo_texture = load("res://assets/ui/fx/soft_glow.png")
 	mat.emission_enabled = true
 	mat.emission = Color(0.7, 1.0, 0.35)
-	mat.emission_energy_multiplier = 3.0
+	mat.emission_energy_multiplier = 1.6
+	mat.proximity_fade_enabled = true
+	mat.proximity_fade_distance = 0.6
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 2.0
+	mat.distance_fade_max_distance = 6.0
 	mat.disable_receive_shadows = true
 	quad.material = mat
 	_fireflies.draw_pass_1 = quad
@@ -186,11 +191,11 @@ func _build_fireflies() -> void:
 
 func _update_fireflies(focus: Vector3, day: float, near: float) -> void:
 	var life := data.surface_at(focus).g
-	var on := (1.0 - day) * near * smoothstep(0.35, 0.7, life) * (1.0 - smoothstep(60.0, 140.0, camera.altitude))
+	var on := (1.0 - day) * near * smoothstep(0.55, 0.85, life) * (1.0 - smoothstep(30.0, 80.0, camera.altitude))
 	_fireflies.amount_ratio = clampf(on, 0.0, 1.0)
 	_fireflies.emitting = on > 0.02
 	if _fireflies.emitting:
 		var up := focus
 		var ground := maxf(data.height_at(focus), 0.0)
 		var fwd := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
-		_fireflies.global_transform = Transform3D(Basis.looking_at(fwd, up), focus * (data.radius + ground + 3.0))
+		_fireflies.global_transform = Transform3D(Basis.looking_at(fwd, up), focus * (data.radius + ground + 1.5))

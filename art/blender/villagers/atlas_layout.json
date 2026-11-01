@@ -1,0 +1,42 @@
+{
+  "size": 1024,
+  "note": "Villager texture atlas: rects are [x, y, w, h] in pixels, y from the top. Built by art/tools/villager_atlas.py from art/inbox/villager_textures; mapped by art/blender/villagers/vbody.py.",
+  "rects": {
+    "cloth_skirt": [0, 0, 512, 256],
+    "cloth_top": [512, 0, 512, 256],
+    "shawl": [0, 256, 512, 160],
+    "sash": [512, 256, 512, 64],
+    "sleeve": [512, 320, 512, 96],
+    "trouser": [0, 416, 512, 128],
+    "skin": [512, 416, 128, 128],
+    "ornament": [640, 416, 128, 128],
+    "wood": [768, 416, 128, 128],
+    "bark": [896, 416, 128, 128],
+    "face_woman": [0, 544, 128, 128],
+    "face_man": [128, 544, 128, 128],
+    "face_elder_woman": [256, 544, 128, 128],
+    "face_elder_man": [384, 544, 128, 128],
+    "face_girl": [512, 544, 128, 128],
+    "face_boy": [640, 544, 128, 128],
+    "wicker": [768, 544, 128, 128],
+    "clay": [896, 544, 128, 128],
+    "hair_dark": [0, 672, 320, 176],
+    "braid": [320, 672, 128, 176],
+    "hair_grey": [448, 672, 320, 176],
+    "stone": [768, 672, 128, 128],
+    "greens": [896, 672, 128, 128]
+  },
+  "borders": {
+    "cloth_skirt": [1, 0.22],
+    "cloth_top": [2, 0.2],
+    "shawl": [4, 0.34],
+    "sleeve": [3, 0.3],
+    "trouser": [3, 0.22]
+  },
+  "ornament_cells": {
+    "blossom_pink": [0, 0],
+    "blossom_white": [1, 0],
+    "leaf": [0, 1],
+    "bead": [1, 1]
+  }
+}

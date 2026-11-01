@@ -282,7 +282,7 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 		vec3 q = ro + rd * (t0 + dt * (float(i) + 0.5));
 		float r = length(q);
 		vec3 d = q / r;
-		float night = smoothstep(0.08, -0.25, dot(d, P.sun.xyz));
+		float night = smoothstep(-0.12, -0.35, dot(d, P.sun.xyz));
 		if (night <= 0.0) continue;
 		float lat = asin(clamp(d.y, -1.0, 1.0));
 		float lon = atan(d.z, d.x);
@@ -295,7 +295,11 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 		vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.6, 0.25, 0.9), smoothstep(0.35, 0.95, hf));
 		acc += c * curtain * oval * night * pow(1.0 - hf, 1.2) * smoothstep(0.0, 0.08, hf);
 	}
-	return acc * dt * 0.02;
+	// Seen from below, through the air: fainter and thinner than from orbit.
+	float inside = 1.0 - smoothstep(R + 60.0, R + 160.0, length(ro));
+	// From the ground only on a dark night sky (never in a twilight or day sky).
+	float cam_night = smoothstep(-0.1, -0.35, dot(normalize(ro), P.sun.xyz));
+	return acc * dt * 0.02 * mix(1.0, 0.3 * cam_night, inside);
 }
 
 vec3 hue_rgb(float h) {
