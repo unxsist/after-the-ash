@@ -137,6 +137,7 @@ class Kind:
 	var slope_min := 0.0
 	var site := Site.ANY
 	var patch := 0.0  # drift size (m): placement gathers in patches of about this size
+	var spacing := 1  # candidates only in every spacing-th cell each way, at most one
 	var downhill := false  # face the asset's front (+Z) down the slope
 	var steep_rule := false  # generic rocks: big ones on steep ground, small ones anywhere
 	var far_mesh: Mesh
@@ -433,10 +434,11 @@ const ROLE_SUSTAIN := {Role.BUSH: 4.0, Role.TREE: 12.0}
 ##   patch     drift size (m)
 ##   downhill  true: face down the slope (ledges jut out of the hillside)
 ##   far       distance (m) where the far LOD takes over (default FAR_BEGIN)
+##   spacing   N: at most one candidate per N x N cells (landmarks keep ~10 N metres apart)
 const ECO := {
 	# Trees: oak and beech groves on rich ground; the birch is the pioneer; willows by water;
 	# olives and thuja on dry, higher ground; the giant oak only where life has long been deep.
-	"bloom_oak_giant": {"life": [0.55, 0.85], "far": 230.0},
+	"bloom_oak_giant": {"life": [0.5, 0.8], "far": 230.0, "spacing": 3},
 	"bloom_birch": {"life": [0.42, 0.8]},
 	# Living ground is damp (moisture 0.5 and up, mostly above 0.9 in the oases), so "dry" means
 	# below about 0.8; willows and reeds also need water close by (Site.BANK).
@@ -649,6 +651,7 @@ func _load_kind(entry: Dictionary) -> Kind:
 	k.slope_min = deg_to_rad(eco.get("slope_min", 0.0))
 	k.site = eco.get("site", Site.ANY)
 	k.patch = eco.get("patch", 0.0)
+	k.spacing = eco.get("spacing", 1)
 	k.downhill = eco.get("downhill", false)
 	k.steep_rule = k.role == Role.ROCK and k.site == Site.ANY and k.life_hi <= k.life_lo
 	if k.downhill:
@@ -897,6 +900,11 @@ func _generate_cell(tile: Tile, slot: Slot, cell: int) -> void:
 	var n := PlanetData.FACE_SIZE
 	var k := slot.kind
 	var expect := k.density * density_scale * tile.cell_area
+	if k.spacing > 1:
+		# A lattice of cells (the same density overall, at most one candidate each).
+		var mid := k.spacing / 2
+		var on := (cell % CELLS) % k.spacing == mid and (cell / CELLS) % k.spacing == mid
+		expect = minf(expect * k.spacing * k.spacing, 1.0) if on else 0.0
 	var count := int(expect)
 	if (_cand_seed(slot, cell, 65535) & 65535) / 65536.0 < expect - count:
 		count += 1
@@ -969,6 +977,9 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 	var has_s2 := not s2.is_empty()
 	var has_excl := not _exclusion.is_empty()
 	var excl: PackedByteArray = _exclusion[tile.face] if has_excl else PackedByteArray()
+	# Wide crowns (the giant oak) also keep clear of cleared ground within half their radius, so they
+	# don't spread over huts and paths.
+	var wide := roundi(k.radius * 0.5 / 1.5) if k.radius > 8.0 else 0
 	# Read-only locals (packed arrays are shared until written, so these are not copies).
 	var texel := slot.texel
 	var gates := slot.gate
@@ -992,7 +1003,7 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 			chance = 0.0
 		var g := gates[c]
 		var i := slot.inst[c]
-		if has_excl and excl[ti] != 0:
+		if has_excl and (excl[ti] != 0 or (wide > 0 and _ring_hit(excl, ti, wide))):
 			# Cleared for a building, path or field: gone at once, no withering.
 			if i >= 0:
 				_remove(slot, ch, i)
@@ -1197,6 +1208,18 @@ func _site_ok(k: Kind, hgt: PackedFloat32Array, i: int, h: float, slope: float) 
 			var r := _ring(hgt, x, y, 6)
 			return h - r.z > 1.0
 	return true
+
+
+## Whether any of 8 mask texels in a ring `r` texels around texel i is set.
+static func _ring_hit(mask: PackedByteArray, i: int, r: int) -> bool:
+	var n := PlanetData.FACE_SIZE
+	var x := i % n
+	var y := i / n
+	for q in 8:
+		var a := q * PI * 0.25
+		if mask[clampi(y + roundi(sin(a) * r), 0, n - 1) * n + clampi(x + roundi(cos(a) * r), 0, n - 1)] != 0:
+			return true
+	return false
 
 
 ## Height samples in a ring `r` texels around (x, y) on a face: (min, max, mean).

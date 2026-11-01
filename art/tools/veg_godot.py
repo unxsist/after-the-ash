@@ -255,7 +255,7 @@ ASSETS = {
     # --- v2 (2026-11-01) ---
     "bloom_oak_giant": dict(
         category="bloom", materials=["bark_giant", "leaves_oak_giant"],
-        density_hint=0.0008, slope_max_deg=18,
+        density_hint=0.0006, slope_max_deg=18,
         notes="Ancient landmark oak, ~19 m tall and ~26 m across, huge roots. Very rare: a few per "
               "oasis, on flat, long-living ground. Scale 0.85-1.1, keep upright."),
     "bloom_willow": dict(

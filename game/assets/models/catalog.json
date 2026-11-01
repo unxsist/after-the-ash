@@ -212,7 +212,7 @@
     "category": "bloom",
     "height_m": 20.65,
     "radius_m": 13.77,
-    "density_hint": 0.0008,
+    "density_hint": 0.0006,
     "slope_max_deg": 18,
     "notes": "Ancient landmark oak, ~19 m tall and ~26 m across, huge roots. Very rare: a few per oasis, on flat, long-living ground. Scale 0.85-1.1, keep upright.",
     "far_scene": "res://assets/models/bloom/bloom_oak_giant_far.tscn"
