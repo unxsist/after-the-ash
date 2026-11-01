@@ -654,7 +654,7 @@ func begin_descent() -> void:
 	t.tween_property(camera, "frame_yaw", 0.0, 5.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if heroine:
 		# Come down to her: the heroine at the heart of her village.
-		camera.look_from(heroine.global_position.normalized(), 70.0, deg_to_rad(25.0), 4.0)
+		camera.look_from(heroine.global_position.normalized(), 45.0, deg_to_rad(25.0), -20.0)
 	else:
 		var off := oasis_dir.cross(Vector3.UP).normalized() * 0.05
 		camera.look_from((oasis_dir + off).normalized(), 160.0, deg_to_rad(25.0), 0.0)

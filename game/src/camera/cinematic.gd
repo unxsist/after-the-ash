@@ -58,6 +58,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var s: Dictionary = _shots[_i]
 	_heading += delta * float(s.spin)
+	camera.pitch_override = float(s.get("pitch", 0.0))
 	camera.look_from(_focus_of(s), float(s.alt), _heading, float(s.tilt))
 	if _t > float(s.secs):
 		_next()
@@ -84,17 +85,19 @@ func _build_shots() -> void:
 	var village: Node3D = main.get("village")
 	var site: Node3D = main.get("site")
 	var oasis: Vector3 = main.get("oasis_dir")
+	# Explicit pitches: at low altitude the automatic pitch is so shallow the camera ends up far away.
 	if hero:
-		_shots.append({node = hero, alt = 16.0, tilt = 12.0, secs = 14.0, spin = 0.05, heading = randf() * TAU})
+		_shots.append({node = hero, alt = 4.0, tilt = 0.0, pitch = -14.0, secs = 14.0, spin = 0.05, heading = randf() * TAU})
 	if village:
-		_shots.append({dir = oasis, alt = 75.0, tilt = 4.0, secs = 16.0, spin = 0.04, heading = randf() * TAU})
+		var vc: Vector3 = village.get("center")
+		_shots.append({dir = vc.normalized(), alt = 40.0, tilt = 0.0, pitch = -32.0, secs = 16.0, spin = 0.04, heading = randf() * TAU})
 	if site:
-		_shots.append({node = site, alt = 45.0, tilt = 10.0, secs = 15.0, spin = -0.05, heading = randf() * TAU})
+		_shots.append({node = site, alt = 22.0, tilt = 0.0, pitch = -20.0, secs = 15.0, spin = -0.05, heading = randf() * TAU})
 	# A stretch of coast, and the living land seen from a hawk's height.
-	_shots.append({dir = _coast_near(oasis), alt = 40.0, tilt = 14.0, secs = 13.0, spin = 0.03, heading = randf() * TAU})
+	_shots.append({dir = _coast_near(oasis), alt = 16.0, tilt = 0.0, pitch = -16.0, secs = 13.0, spin = 0.03, heading = randf() * TAU})
 	_shots.append({dir = oasis, alt = 1500.0, tilt = 0.0, secs = 16.0, spin = 0.015, heading = 0.0, ease = 0.25})
 	if hero:
-		_shots.append({node = hero, alt = 38.0, tilt = 6.0, secs = 12.0, spin = -0.06, heading = randf() * TAU})
+		_shots.append({node = hero, alt = 14.0, tilt = 0.0, pitch = -34.0, secs = 12.0, spin = -0.06, heading = randf() * TAU})
 
 
 func _coast_near(center: Vector3) -> Vector3:
