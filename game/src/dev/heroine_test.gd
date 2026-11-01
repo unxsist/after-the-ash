@@ -8,6 +8,8 @@ extends Node3D
 ##       [--anim=idle|look|walk|cast|channel] [--time=day|dusk|night]
 ##       [--cam=portrait|face|bust|staff|feet|close|side|mid|far|vfar|arc, a comma list]
 ##       [--turn=0,120,240] [--at=1.2,1.8] [--fps=4] [--step=0.1]
+##   --sets="day:idle:portrait,close:-25,160:0.6;dusk:cast:arc:-20:0.8,1.1" renders several groups in one
+##   run (time:anim:cams:turns:ats per group).
 ##   --turn: camera angles around her (degrees, 0 = in front); --at: capture times (seconds after the
 ##   animation starts; the cast's light leaves the staff at 0.86 s). Files: <shot>_<anim>_<cam>_<turn>_<at>.jpg
 ##
@@ -52,7 +54,11 @@ func _ready() -> void:
 
 func _turntable() -> void:
 	var time_of_day := String(Shot.arg("time", "day"))
+	var before := get_children()
 	_lights(time_of_day)
+	for n in get_children():
+		if not before.has(n):
+			_light_nodes.append(n)
 	var ground := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = R
@@ -84,18 +90,45 @@ func _turntable() -> void:
 
 
 func _run_turntable() -> void:
-	var anim := String(Shot.arg("anim", "idle"))
-	var turns := _floats(String(Shot.arg("turn", "20")))
-	var ats := _floats(String(Shot.arg("at", "1.0")))
 	await _frames(2)
-	# --cam takes a list (one run, several framings: shader compilation is the slow part).
-	for cam_name in String(Shot.arg("cam", "close")).split(","):
+	# --sets="time:anim:cams:turns:ats;..." renders several groups in one run (starting Godot and
+	# compiling the shaders is the slow part). Files: <shot>_<time>_<anim>_<cam>_<turn>_<at>.jpg
+	if Shot.args.has("sets"):
+		for group in String(Shot.arg("sets", "")).split(";", false):
+			var f := group.split(":")
+			_set_lights(f[0])
+			await _frames(2)
+			await _run_group(f[1], f[2], _floats(f[3]), _floats(f[4]), f[0] + "_")
+		return
+	# --cam takes a list.
+	await _run_group(String(Shot.arg("anim", "idle")), String(Shot.arg("cam", "close")),
+		_floats(String(Shot.arg("turn", "20"))), _floats(String(Shot.arg("at", "1.0"))), "")
+
+
+func _run_group(anim: String, cams: String, turns: Array[float], ats: Array[float], tag: String) -> void:
+	for cam_name in cams.split(","):
 		for turn in turns:
 			_place_camera(cam_name, turn)
 			for at in ats:
 				await _start(anim)
 				await _wait_until(at)
-				await _capture("%s_%s_%s_%03d_%04.2f.jpg" % [_base, anim, cam_name, int(turn), at])
+				await _capture("%s_%s%s_%s_%03d_%04.2f.jpg" % [_base, tag, anim, cam_name, int(turn), at])
+
+
+var _light_nodes: Array[Node] = []
+
+
+## Swaps the lights and sky for another time of day (for --sets).
+func _set_lights(time_of_day: String) -> void:
+	for n in _light_nodes:
+		n.queue_free()
+	var before := get_children()
+	_lights(time_of_day)
+	_light_nodes.clear()
+	for n in get_children():
+		if not before.has(n):
+			_light_nodes.append(n)
+	hero.sun_direction = _dir(TIMES.get(time_of_day, TIMES.day).sun)
 
 
 func _start(anim: String) -> void:
