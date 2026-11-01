@@ -40,9 +40,16 @@ var casts: Array[Dictionary] = []
 var locked := {}
 ## While true, Main's idle wandering leaves the heroine where the player put her.
 var hold_heroine := false
+## The mission wakes the sacred site itself (with the camera framed first); Main can skip its own
+## life check while this is true (see the hooks in the working notes).
+var owns_site := true
 var finished := false
 ## "[t] step event" lines, for tests and reports.
 var history: PackedStringArray = []
+## True while the current step's objective is up and its condition is being polled.
+var active := false
+## The mission complete screen while it is shown.
+var complete_screen: Object
 
 var _shown: Array[Dictionary] = []  # objectives on screen: {id, text, progress, done}
 var _hint_fired := {}  # hint index -> step_clock when it fired
@@ -51,7 +58,6 @@ var _last_hint := -INF
 var _talking := false
 var _order_stamp := -1
 var _locked_note := -INF
-var _active := false
 var _cam_restore := {}
 
 
@@ -125,7 +131,7 @@ func _run() -> void:
 
 func _run_step(s: MissionStep) -> void:
 	current = s
-	_active = false
+	active = false
 	step_clock = 0.0
 	_hint_fired.clear()
 	note(s.id, "start")
@@ -144,7 +150,7 @@ func _run_step(s: MissionStep) -> void:
 		marker_at = s.marker.call()
 		if marker_at != Vector3.INF:
 			GameUI.world_marker(s.id, marker_at, s.marker_label)
-	_active = true
+	active = true
 	if s.on_active.is_valid():
 		s.on_active.call()
 	var shown_progress := -1.0
@@ -166,10 +172,7 @@ func _run_step(s: MissionStep) -> void:
 			if m != Vector3.INF and m.distance_to(marker_at) > 1.0:
 				marker_at = m
 				GameUI.world_marker(s.id, m, s.marker_label)
-	_active = false
-	# A hint still being spoken finishes first.
-	while _talking:
-		await get_tree().process_frame
+	active = false
 	if marker_at != Vector3.INF:
 		GameUI.clear_marker(s.id)
 	if s.objective != "":
@@ -183,6 +186,7 @@ func _run_step(s: MissionStep) -> void:
 		celebrate(s.toast)
 	if s.on_done.is_valid():
 		s.on_done.call()
+	# The outro waits for a hint that is still being spoken (say() never overlaps lines).
 	await say(s.outro)
 
 
@@ -195,6 +199,7 @@ func _finish() -> void:
 	_shown.clear()
 	unlock_all(info.get("unlock_note", ""))
 	hold_heroine = false
+	owns_site = false
 	mission_completed.emit()
 
 
@@ -233,7 +238,7 @@ func _hints(s: MissionStep) -> void:
 
 ## Fires a hint now (an event: a seed on dry ash, a missed rain), unless one was just given.
 func hint_now(key: String, h: Dictionary, gap := 10.0) -> void:
-	if _talking or not _active or clock - float(_event_fired.get(key, -INF)) < gap:
+	if _talking or not active or clock - float(_event_fired.get(key, -INF)) < gap:
 		return
 	_event_fired[key] = clock
 	note(current.id if current else &"", "event %s" % key)
@@ -467,10 +472,12 @@ static func heading_toward(from_dir: Vector3, to_dir: Vector3) -> float:
 func show_complete(heading: String, lines: Array) -> void:
 	var scr := _complete_screen()
 	if scr and scr.has_method("show_complete"):
+		complete_screen = scr
 		scr.call("show_complete", heading, lines)
 		note("mission", "complete screen")
 		if scr.has_signal("continue_pressed"):
 			await scr.continue_pressed
+		complete_screen = null
 		return
 	celebrate("%s: complete" % heading)
 	for l in lines:

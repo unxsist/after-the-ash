@@ -235,7 +235,7 @@ func is_damp(pos: Vector3) -> bool:
 
 ## Mean of a surface channel (0 ash, 1 life, 2 moisture) over a small disc.
 func mean_around(dir: Vector3, radius_m: float, channel: int) -> float:
-	var acc := data.surface_at(dir)[channel]
+	var acc: float = data.surface_at(dir)[channel]
 	var tt := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b := dir.cross(tt)
 	for k in 8:
@@ -440,11 +440,9 @@ func _green_hill() -> MissionStep:
 		_best_progress = site_progress()
 		_best_at = d.clock
 		d.highlight_spell(&"seed")
-	s.done = func() -> bool:
-		if site_state() == &"dormant" and site_life() >= SITE_THRESHOLD:
-			d.note(&"green_hill", "site life %.2f: the site awakens" % site_life())
-			site.call("awaken")
-		return site_state() != &"dormant"
+	# Done at the threshold; the awakening step frames the site first, then wakes it (unless Main's own
+	# check got there first).
+	s.done = func() -> bool: return site_state() != &"dormant" or site_life() >= SITE_THRESHOLD
 	s.on_update = func(_dt: float) -> void:
 		var p := site_progress()
 		if p > _best_progress + 0.02:
@@ -482,6 +480,12 @@ func _awakening() -> MissionStep:
 		d.caster.enabled = false
 		GameUI.set_hud_visible(false)
 		GameUI.notify("The fallen god awakens", &"success")
+	# A breath for the camera to settle on the stones before they wake.
+	s.intro = [{wait = 2.5}]
+	s.on_active = func() -> void:
+		if site_state() == &"dormant":
+			d.note(&"awakening", "site life %.2f: the site awakens" % site_life())
+			site.call("awaken")
 	s.done = func() -> bool: return site_state() == &"awake"
 	s.on_done = func() -> void:
 		d.release_camera()
