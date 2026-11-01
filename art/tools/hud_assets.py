@@ -134,7 +134,8 @@ def portraits() -> None:
 def talk() -> None:
     src = INBOX / "hud_kit_talk"
     if (src / "talk_plate.png").exists():
-        save(fit(rgba(src / "talk_plate.png"), (1024, 256)), HUD / "talk_plate.png")
+        # Sliced in the game with margins (40, 50, 70, 50): the ornaments sit in the right-hand corners.
+        save(fit(trim(rgba(src / "talk_plate.png"), pad=2, threshold=40), 1024), HUD / "talk_plate.png")
     if (src / "portrait_frame.png").exists():
         im = rgba(src / "portrait_frame.png")
         cx, cy, r = ring_center(np.asarray(im.getchannel("A")))
@@ -143,7 +144,7 @@ def talk() -> None:
         half = r / 0.80
         save(fit(centred_on(im, cx, cy, half), (512, 512)), HUD / "portrait_frame.png")
     if (src / "name_rule.png").exists():
-        save(fit(trim(rgba(src / "name_rule.png")), 512), HUD / "name_rule.png")
+        save(fit(trim(rgba(src / "name_rule.png"), pad=3), 512), HUD / "name_rule.png")
     if (src / "echo_flourish.png").exists():
         save(black_floor(fit(trim_dark(Image.open(src / "echo_flourish.png").convert("RGB")), 768)), HUD / "echo_flourish.png")
     if (src / "echo_haze.png").exists():
@@ -177,11 +178,12 @@ def hud() -> None:
             save(fit(square(trim(im)), 96), HUD / f"icon_{name}.png")
     for name in ["progress_track", "progress_fill"]:
         if (src / f"{name}.png").exists():
-            save(fit(trim(rgba(src / f"{name}.png"), pad=2), (512, 24)), HUD / f"{name}.png")
+            save(fit(trim(rgba(src / f"{name}.png"), pad=2), 768), HUD / f"{name}.png")
     if (src / "objective_vine.png").exists():
         save(fit(trim(rgba(src / "objective_vine.png")), 512), HUD / "objective_vine.png")
     if (src / "toast_plate.png").exists():
-        save(fit(trim(rgba(src / "toast_plate.png"), pad=2), 768), HUD / "toast_plate.png")
+        # Sliced in the game: the painted ends (a fifth of the width each) keep their shape.
+        save(fit(trim(rgba(src / "toast_plate.png"), pad=2, threshold=40), 768), HUD / "toast_plate.png")
 
 
 def world() -> None:

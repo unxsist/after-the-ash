@@ -55,6 +55,8 @@ var _hover_sfx: AudioStreamPlayer
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name = "SpellBar"
+	# GameUI fades the bar with the rest of the HUD and points tutorials at it.
+	add_to_group(&"spell_bar")
 	_build()
 
 
@@ -128,6 +130,13 @@ func show_tooltip(id: StringName) -> void:
 
 func selected() -> StringName:
 	return _selected
+
+
+## Draws the eye to a medallion (tutorials): its halo pulses gold and a small gold arrow bobs above
+## it, until the spell is chosen or `&""` clears it.
+func set_highlight(id: StringName) -> void:
+	for sid in _slots:
+		(_slots[sid] as _Slot).set_highlight(sid == id)
 
 
 # --- Input -----------------------------------------------------------------------------------------
@@ -318,6 +327,9 @@ class _Slot extends Control:
 	var _bud_y := 0.0
 	var _lift := 0.0
 	var _pop := 0.0
+	var _highlight := false
+	var _hint: TextureRect
+	var _hint_a := 0.0
 
 	func setup(spell: StringName, center: Vector2, d: float) -> void:
 		id = spell
@@ -327,6 +339,7 @@ class _Slot extends Control:
 		_base = position
 		pivot_offset = size * 0.5
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		focus_mode = Control.FOCUS_NONE
 		var c := size * 0.5
 
@@ -353,6 +366,12 @@ class _Slot extends Control:
 					c + Vector2(off, d * 0.43), Vector2(gem, gem))
 			add_child(g)
 			_gems.append(g)
+
+		# The tutorial pointer: a slender gold arrow hanging above the medallion, pointing down.
+		_hint = SpellBar.sprite("res://assets/ui/hud/edge_arrow.png", c + Vector2(0, -d * 0.98), Vector2(96, 22))
+		_hint.rotation = PI * 0.5
+		_hint.modulate.a = 0.0
+		add_child(_hint)
 
 		_bud = SpellBar.sprite(SpellBar.TITLE + "menu_bud.png", c + Vector2(0, -d * 0.57), Vector2(d, d) * 0.34)
 		_bud.modulate.a = 0.0
@@ -403,6 +422,9 @@ void fragment() {
 	func set_hover(on: bool) -> void:
 		_hover = on
 
+	func set_highlight(on: bool) -> void:
+		_highlight = on
+
 	func set_affordable(ok: bool) -> void:
 		if ok == _affordable:
 			return
@@ -447,12 +469,18 @@ void fragment() {
 		var halo_a := 0.0
 		if _selected:
 			halo_a = 0.6 + 0.25 * pulse
+		elif _highlight:
+			halo_a = 0.25 + 0.6 * (0.5 + 0.5 * sin(_t * 3.2))
 		elif _hover:
 			halo_a = 0.3
 		_halo.modulate.a = lerpf(_halo.modulate.a, halo_a, k)
 		_halo.scale = Vector2.ONE * (1.0 + (0.03 * pulse if _selected else 0.0))
 		_bud.modulate.a = lerpf(_bud.modulate.a, 1.0 if _selected else 0.0, k)
 		_bud.position.y = _bud_y - 2.5 * pulse
+		# The pointer shows while highlighted and not yet chosen.
+		_hint_a = lerpf(_hint_a, 1.0 if _highlight and not _selected else 0.0, k)
+		_hint.modulate.a = _hint_a
+		_hint.position.y = -size.y * 0.48 - _hint.size.y * 0.5 - 8.0 * (0.5 + 0.5 * sin(_t * 3.2))
 
 		_pop = maxf(_pop - delta * 4.0, 0.0)
 		var pop := sin(_pop * PI) * 0.07
