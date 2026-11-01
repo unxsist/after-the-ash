@@ -325,14 +325,19 @@ func _rate(key: String, r: float) -> void:
 		p.emitting = on
 
 
-## Keeps scattered vegetation and rocks off the site. Scatter re-evaluates only cells whose surface
-## data changed, so plants already standing inside a new exclusion would stay: the touched tiles are
-## marked unseen to force a full pass (they wither away over Scatter.WITHER_SECONDS).
+## Keeps scattered vegetation and rocks off the site. Two Scatter quirks are worked around here:
+## add_exclusion() samples its disc at the texel spacing of a cube face's centre, so toward the face
+## edges (smaller texels) it leaves holes: it is called on a 3x3 grid of sub-texel offsets. And Scatter
+## re-evaluates only cells whose surface data changed, so plants already standing inside the exclusion
+## would stay: the touched tiles are marked unseen to force a full pass (they die like any plant).
 func _clear_scatter(scatter: Scatter) -> void:
-	scatter.add_exclusion(center, EXCLUSION_M)
-	var regions := {}
 	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b := center.cross(t)
+	var step := PI * 0.5 / PlanetData.FACE_SIZE
+	for oy in 3:
+		for ox in 3:
+			scatter.add_exclusion((center + (t * ox + b * oy) * step / 3.0).normalized(), EXCLUSION_M)
+	var regions := {}
 	for ring: float in [0.0, 0.5, 1.0]:
 		for i in 16:
 			var a := i * TAU / 16.0
