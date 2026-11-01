@@ -31,7 +31,7 @@ Influences: **Terra Nil** (restoring dead land), **Black & White** (followers wh
 | Mode | Single-player campaign |
 | Platform | PC desktop; first tested on a **Mac with an M-series chip** |
 | Engine | Godot 4.7, Forward+ renderer (Metal on Mac) |
-| You are | **The Shaman**, a single avatar on the ground. A fixed heroine with a face and story. She can fall and reincarnate. |
+| You are | **Liora** ("my light"), a Bloom shaman: a single avatar on the ground, a fixed heroine with a face and story. She can fall and reincarnate. The fallen god's echo calls her "little flame". |
 | Control | **Indirect influence.** Followers live on their own; you nudge them with totems, blessings and signs. |
 | Pace | **Slow and contemplative.** Long stretches of shaping and nurturing, with climactic moments in between. |
 | Victory | **World harmony**: the world is restored, the elements are in balance, the sacred sites are awake, the ecosystem lives |
@@ -125,7 +125,7 @@ One estranged tribe per world, worlds growing larger:
 
 ## Open questions
 
-- The heroine: name, look, what she is to the fallen god
+- The heroine (Liora, named 2026-11-01): what she is to the fallen god
 - Which element she starts with (proposal: Bloom, since it fits "restoring life")
 - The cultures of the four tribes: names, architecture, clothing, rituals
 - What a sacred site looks like and what wakes it, per element
