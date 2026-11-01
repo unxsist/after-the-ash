@@ -121,6 +121,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					var hit := _ground_under_mouse()
 					if not hit.is_empty() and data.height_at(hit.pos.normalized()) > 0.4:
 						hero.call("walk_to", hit.pos.normalized())
+						GameUI.walk_marker(hit.pos)
 						last_order_msec = Time.get_ticks_msec()
 						_fx("cast", [fx_parent, hit.pos, hit.pos.normalized(), Color(1.0, 0.86, 0.55), 2.5])
 				elif mb.button_index == MOUSE_BUTTON_RIGHT and selected != &"":

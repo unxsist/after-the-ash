@@ -91,3 +91,7 @@ wind={
 [autoload]
 
 Shot="*res://src/dev/shot.gd"
+LoadingScreen="*res://src/ui/menus/loading_screen.gd"
+GameUI="*res://src/ui/game_ui.gd"
+Dialogue="*res://src/narrative/dialogue.gd"
+PauseMenu="*res://src/ui/menus/pause_menu.gd"

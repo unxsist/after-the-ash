@@ -70,6 +70,7 @@ func _ready() -> void:
 	camera.make_current()
 	add_child(soundscape)
 	data.generated.connect(_on_generated)
+	LoadingScreen.set_progress(0.05, "Shaping the world")
 	data.generate()
 	GameSettings.load_settings()
 	GameSettings.apply.call_deferred()
@@ -128,6 +129,8 @@ func _build_environment() -> void:
 
 
 func _on_generated() -> void:
+	LoadingScreen.set_progress(0.4, "Raising the land")
+	await get_tree().process_frame
 	RenderingServer.global_shader_parameter_set("weather_map", atmosphere.weather_texture)
 	RenderingServer.global_shader_parameter_set("cloud_shape", atmosphere.shape_texture)
 	var mat := ShaderMaterial.new()
@@ -158,7 +161,10 @@ func _on_generated() -> void:
 	add_child(scatter)
 	scatter.setup(data)
 	_scatter = scatter
+	LoadingScreen.set_progress(0.65, "Waking the village")
+	await get_tree().process_frame
 	_build_settlement()
+	LoadingScreen.set_progress(0.9, "Lighting the hearths")
 	var fauna := Fauna.new()
 	fauna.name = "Fauna"
 	fauna.data = data
@@ -179,6 +185,7 @@ func _on_generated() -> void:
 	var view := String(Shot.arg("view", ""))
 	if view == "" or Shot.args.has("title"):
 		_start_title()
+		LoadingScreen.finish()
 		Shot.release()
 		return
 	var preset: Array = VIEWS.get(view, [1050.0, 0.0])
@@ -204,6 +211,8 @@ func _on_generated() -> void:
 		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
 		camera.snap()
 	_populate_tribe()
+	LoadingScreen.finish()
+	PauseMenu.enabled = true
 	Shot.release()
 
 
@@ -586,6 +595,21 @@ func _demo_spot(id: StringName) -> Vector3:
 	return best * (data.radius + maxf(data.height_at(best), 0.0))
 
 
+## The first mission (the plan of milestone 5): started after the descent when its script exists.
+var mission: Node
+
+
+func _start_mission() -> void:
+	if mission or Shot.args.has("no-mission"):
+		return
+	var ms := _maybe("res://src/mission/mission_director.gd")
+	if ms:
+		mission = ms.new()
+		mission.name = "Mission"
+		add_child(mission)
+		mission.call("start", self)
+
+
 func _start_title() -> void:
 	title_mode = true
 	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
@@ -663,6 +687,8 @@ func begin_descent() -> void:
 	camera.locked = false
 	if caster:
 		caster.enabled = true
+	PauseMenu.enabled = true
+	_start_mission()
 
 
 func _build_ocean() -> void:
@@ -744,6 +770,13 @@ func _process(_delta: float) -> void:
 		if tribe and tribe.has_method("set_hour"):
 			tribe.call("set_hour", hour)
 	_heroine_wander(_delta)
+	if Engine.get_process_frames() % 30 == 0 and not title_mode and sky and data.is_ready():
+		GameUI.set_world_info({
+			hour = sky.local_hour(oasis_dir), season = sky.season,
+			people = (tribe.get("_agents") as Array).size() if tribe else 0,
+			life = data.life_fraction,
+			mana = caster.mana if caster else 0.0, mana_max = SpellDefs.MANA_MAX,
+		})
 	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant":
 		# The site wakes when the land around it lives again.
 		var life := 0.0
