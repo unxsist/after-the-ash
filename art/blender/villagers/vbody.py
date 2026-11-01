@@ -725,7 +725,7 @@ class Builder:
             for k, (dz, grow) in enumerate(((0.07, 1.075), (0.0, 1.11), (-0.065, 1.08))):
                 def ring(th, dz=dz, grow=grow):
                     f = 0.5 - 0.5 * math.cos(th)  # 0 back .. 1 front
-                    z = (0.4 * f - 0.08 * (1 - f) + dz) * c
+                    z = (0.56 * f - 0.02 * (1 - f) + dz) * c
                     zz = max(-0.95, min(0.95, z / c))
                     kk = math.sqrt(max(0.0, 1 - zz * zz)) * grow
                     return center + np.array([math.sin(th) * a * kk, math.cos(th) * b * kk * (0.92 if math.cos(th) < 0 else 1.04), z])

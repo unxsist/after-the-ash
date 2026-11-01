@@ -40,16 +40,16 @@ const DYES: Array[Color] = [
 ## Dye choices per variant for cloth slots A (main garment), B (top / second layer), C (sash, shawl,
 ## stole, accents) and D (apron, headwrap, sling).
 const OUTFITS := {
-	&"woman": [[1, 0, 3, 4, 9, 10, 13, 14, 15], [2, 12, 2, 7, 9], [3, 6, 2, 4, 7, 11, 10], [11, 4, 3, 14, 2, 10]],
-	&"man": [[0, 8, 13, 15, 3, 1], [2, 12, 12, 2, 9], [4, 11, 5, 3, 13], [11, 0, 4, 6, 8]],
-	&"elder_woman": [[4, 3, 11, 14, 0, 13], [2, 12, 9], [2, 6, 12, 3, 9], [4, 11, 0, 3]],
-	&"elder_man": [[0, 8, 13, 4, 11], [2, 12, 9, 2], [2, 12, 6, 3], [11, 4, 6]],
-	&"girl": [[3, 10, 1, 7, 14, 15, 6], [2, 12], [4, 0, 11, 2, 1], [7, 2, 10, 14]],
-	&"boy": [[1, 0, 15, 13, 3, 4], [2, 12], [4, 11, 3, 5], [11, 0, 10]],
+	&"woman": [[1, 3, 4, 10, 14, 11, 0, 6, 15], [2, 12, 2, 7, 12], [3, 6, 2, 4, 7, 11, 10], [11, 4, 3, 14, 2, 10, 7]],
+	&"man": [[2, 12, 3, 4, 0, 13, 11], [2, 12, 12, 2, 9], [4, 11, 14, 3, 6], [11, 0, 4, 6, 10]],
+	&"elder_woman": [[4, 3, 11, 14, 0, 6], [2, 12, 9], [2, 6, 12, 3, 10], [4, 11, 0, 3, 7]],
+	&"elder_man": [[0, 4, 11, 2, 3], [2, 12, 9, 2], [2, 12, 6, 3], [11, 4, 6]],
+	&"girl": [[3, 10, 7, 14, 6, 1, 4], [2, 12], [4, 0, 11, 2, 1], [7, 2, 10, 14, 11]],
+	&"boy": [[1, 3, 10, 4, 0, 11], [2, 12], [4, 11, 3, 14], [11, 0, 10, 6]],
 	&"keeper": [[2, 12], [2, 12, 2], [0, 8, 15, 0], [2, 12, 6]],
-	&"gatherer": [[3, 10, 6, 13], [2, 12, 9], [11, 4, 5], [1, 0, 15, 8]],
-	&"mother": [[1, 0, 15, 13, 9, 3], [2, 12, 2], [3, 6, 10, 4], [11, 4, 14, 3]],
-	&"toddler": [[2, 12, 7, 10, 9], [2, 12], [3, 10, 6, 4], [2, 12]],
+	&"gatherer": [[3, 10, 6, 11, 4], [2, 12, 9], [11, 4, 14, 3], [1, 0, 15, 11, 10]],
+	&"mother": [[1, 3, 10, 14, 4, 0], [2, 12, 2], [3, 6, 10, 4], [11, 4, 14, 3, 6]],
+	&"toddler": [[2, 12, 7, 10, 3], [2, 12], [3, 10, 6, 4], [2, 12]],
 }
 ## Idle variants: "idle" plays one of these per villager (clip, weight). Toddlers point and reach instead.
 const IDLE_VARIANTS := [[&"idle", 0.5], [&"talk", 0.3], [&"stretch", 0.2]]
@@ -322,6 +322,13 @@ func play(h: int, clip: StringName, rate := 1.0, phase := -1.0) -> void:
 	_touch(inst)
 
 
+## Ends every running cross-fade at once (stills, tests).
+func settle() -> void:
+	for inst in _insts:
+		inst.blend_start = -100.0
+		_touch(inst)
+
+
 ## Changes the playback rate keeping the phase continuous.
 func set_rate(h: int, rate: float) -> void:
 	var inst := _insts[h]
@@ -344,7 +351,7 @@ static func random_look(variant: StringName, rng: RandomNumberGenerator) -> Colo
 		if k >= 2 and d == dyes[0]:
 			d = choices[(choices.find(d) + 1) % choices.size()]
 		dyes.append(d)
-	var skin := rng.randf_range(0.82, 1.3)
+	var skin := rng.randf_range(0.85, 1.25)
 	var elder := String(variant).begins_with("elder") or variant == &"keeper"
 	var hair := float(rng.randi_range(0, 4) if elder else rng.randi_range(0, 9))
 	var flags := 1 if rng.randf() < 0.15 and variant != &"keeper" else 0

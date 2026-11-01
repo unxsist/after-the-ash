@@ -12,7 +12,8 @@ extends Node3D
 ## Lineup mode: every variant playing every clip (or one clip) on a patch of a 400 m planet at
 ## (0, 400, 0), standalone and quick.
 ##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
-##       [--variants=woman,man] [--cam=x,height,z --look=x,height,z --fov=DEG] [--still] [--debug-view=N]
+##       [--variants=woman,man] [--cam=x,height,z --look=x,height,z --fov=DEG] [--sun=ELEV,AZI] [--still]
+##       [--debug-view=N]
 ##
 ##   --bench   time the tribe's update for --count agents over 600 steps and quit
 ## Flat mode (headless, no GPU): a stand-in planet and the fake village; prints what people do at
@@ -107,6 +108,7 @@ func _lineup() -> void:
 	crowd.time = float(Shot.arg("t", "0"))
 	if Shot.args.has("still"):
 		crowd.clock_running = false
+		crowd.settle()
 
 
 ## Variants in the lineup: --variants=a,b,... or all the crowd has.
@@ -151,6 +153,9 @@ func _sky_and_lights(tod: String) -> void:
 	var times := {"day": [Vector2(40, -125), Vector2(-30, 200)], "dusk": [Vector2(5, -150), Vector2(-10, 250)],
 		"night": [Vector2(-35, 120), Vector2(42, 20)]}
 	var t: Array = times.get(tod, times.day)
+	if Shot.args.has("sun"):  # --sun=elevation,azimuth (degrees)
+		var se := String(Shot.arg("sun")).split_floats(",")
+		t = [Vector2(se[0], se[1]), t[1]]
 	var sun_dir := _dir(t[0])
 	var moon_dir := _dir(t[1])
 	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)

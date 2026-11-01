@@ -227,6 +227,7 @@ def edge_skin(a):
 fa_arr = {k: arr(v) for k, v in faces.items()}
 skins = {k: edge_skin(v) for k, v in fa_arr.items()}
 ref = np.mean([skins[k] for k in ("woman", "man", "girl", "boy", "mother", "keeper")], axis=0)
+ref = np.clip(ref * 1.14, 0, 1)  # a little lighter: features and paint read better at a distance
 
 
 def skin_mask(a):
