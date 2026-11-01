@@ -716,7 +716,7 @@ def _field_normal(fn, p, eps=0.0012):
     return g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-12)
 
 
-def trace_lock(root, length, clearance, fn, step=0.008, target=HAIR_GATHER, droop=0.0, wave=0.0, seed=0.0):
+def trace_lock(root, length, clearance, fn, step=0.008, target=HAIR_GATHER, droop=0.0, wave=0.0, seed=0.0, part=0.0):
     """Follows the scalp from `root` toward `target` (the gather at the back), `clearance` (a value or
     a function of s) above the surface field `fn`. Returns the path and the surface normals."""
     n = max(int(length / step), 3)
@@ -730,6 +730,10 @@ def trace_lock(root, length, clearance, fn, step=0.008, target=HAIR_GATHER, droo
         k = float(ss(0.03, -0.03, p0[1] - target[1] - 0.04))
         d = np.array([0.0, -1.0, -0.12]) * (1.0 - k) + to_t * k
         d = d + np.array([0.0, 0.0, -droop])
+        # The centre part: near the front of the crown the hair first falls away to its side.
+        if part:
+            d = d + np.array([part * 0.9 * float(ss(0.045, 0.0, abs(p0[0]))) * float(ss(-0.03, 0.04, p0[1]))
+                              * float(ss(1.63, 1.665, p0[2])), 0.0, 0.0])
         d = d - nr * np.dot(d, nr)
         d /= max(np.linalg.norm(d), 1e-9)
         side = np.cross(nr, d)
@@ -773,7 +777,8 @@ def hair_cards(cap_v):
                 continue
             length = min(dist * 1.15, 0.15) * rng.uniform(0.85, 1.1)
             clr = lambda u, a=lift: a[0] + (a[1] - a[0]) * u
-            path, nrm = trace_lock(r, length, clr, fn, step=0.012, wave=0.10 * rng.uniform(-1, 1), seed=k)
+            path, nrm = trace_lock(r, length, clr, fn, step=0.012, wave=0.10 * rng.uniform(-1, 1), seed=k,
+                                   part=1.0 if r[0] > 0.002 else (-1.0 if r[0] < -0.002 else float(rng.choice([-1, 1]))))
             if len(path) < 3:
                 continue
             w = rng.uniform(0.017, 0.025) * (1.0 if layer == 0 else 0.8)
@@ -783,10 +788,11 @@ def hair_cards(cap_v):
             cards.add(verts, faces, uv, None, _cols(len(verts), ao=0.75 + 0.25 * sl))
             n_cards += 1
     # Flyaways: short wisps lifting off the hairline and the crown.
-    for k, r in enumerate(edge_roots[1::4] + roots[2::7]):
-        length = rng.uniform(0.04, 0.075)
-        clr = lambda u: 0.003 + 0.007 * u
-        path, nrm = trace_lock(r, length, clr, fn, step=0.011, wave=0.3 * rng.uniform(-1, 1), seed=k * 3.1)
+    for k, r in enumerate(edge_roots[::2] + roots[1::4]):
+        length = rng.uniform(0.045, 0.085)
+        clr = lambda u: 0.004 + 0.010 * u
+        path, nrm = trace_lock(r, length, clr, fn, step=0.012, wave=0.3 * rng.uniform(-1, 1), seed=k * 3.1,
+                               part=1.0 if r[0] >= 0 else -1.0)
         if len(path) < 3:
             continue
         width = rng.uniform(0.012, 0.018) * np.linspace(1.0, 0.7, len(path))
