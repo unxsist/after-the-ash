@@ -158,7 +158,7 @@ def write_vat(baked, path, nrm_path, reps):
     return err
 
 
-def vertex_ao(b, samples=40, max_d=0.22):
+def vertex_ao(b, samples=40, max_d=0.3):
     """Ambient occlusion per vertex at the rest pose (short rays against the always-present body and
     clothes; props, loads and optional garments don't occlude)."""
     from mathutils import Vector
@@ -198,7 +198,7 @@ def vertex_ao(b, samples=40, max_d=0.22):
                 hit += k * (1.0 - dist / md) ** 0.6
         ao[i] = 1.0 - hit / samples
     # skirts' and robes' insides, under the hems: never brighter than the ground occlusion suggests
-    return np.clip(ao, 0.0, 1.0) ** 1.15
+    return np.clip(ao, 0.0, 1.0) ** 1.4
 
 
 def preview(builds, specs, out):

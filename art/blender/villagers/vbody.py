@@ -1285,7 +1285,7 @@ class Builder:
         for yy, wk, hk in prof:
             y = an[1] + yy * k
             c = np.array([an[0] + sx * 0.008 * (-yy / 0.15), y, hz * hk * 0.55])
-            hw_ = 0.042 * k * wk
+            hw_ = 0.038 * k * wk
             hh = hz * hk * 0.6
 
             def f(th, c=c, hw_=hw_, hh=hh):
