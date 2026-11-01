@@ -427,7 +427,7 @@
     "category": "rock",
     "height_m": 0.22,
     "radius_m": 2.22,
-    "density_hint": 0.03,
+    "density_hint": 0.02,
     "slope_max_deg": 38,
     "notes": "Patch of angular scree. Gathers at the feet of steep slopes and cliffs. Scale 0.7-1.4."
   },

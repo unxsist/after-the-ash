@@ -325,7 +325,7 @@ ASSETS = {
         category="rock", materials=["rock_boulder_moss"], density_hint=0.012, slope_max_deg=35,
         notes="Mossy forest boulder. Under trees on living ground. Scale 0.6-1.4."),
     "rock_scree": dict(
-        category="rock", materials=["rock_scree"], density_hint=0.03, slope_max_deg=38,
+        category="rock", materials=["rock_scree"], density_hint=0.02, slope_max_deg=38,
         notes="Patch of angular scree. Gathers at the feet of steep slopes and cliffs. Scale 0.7-1.4."),
     "rock_pebbles": dict(
         category="rock", materials=["rock_pebbles"], density_hint=0.02, slope_max_deg=25,

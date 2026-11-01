@@ -126,6 +126,11 @@ class Kind:
 	var f_crystal := PackedFloat32Array()
 	var f_basalt := PackedFloat32Array()
 	var f_moist := PackedFloat32Array()
+	# Whether a cell whose average is this byte could hold a spot where the factor is above zero (the
+	# factor's maximum within CELL_MARGIN): cells that can't are not generated yet.
+	var may_ash := PackedByteArray()
+	var may_life := PackedByteArray()
+	var may_moist := PackedByteArray()
 	# v2 ecology (see ECO).
 	var moist_lo := -1.0  # moisture ramp; lo > hi = prefers dry ground; -1 = any
 	var moist_hi := -1.0
@@ -539,6 +544,10 @@ static func _may_grow(ash: int, life: int, crystal: int, h: float) -> int:
 	return mask
 
 
+## Spots in a cell differ from its average by up to about this much (bytes), see Kind.may_*.
+const CELL_MARGIN := 48
+
+
 static func _build_tables(k: Kind) -> void:
 	k.f_ash.resize(256)
 	k.f_life.resize(256)
@@ -552,7 +561,20 @@ static func _build_tables(k: Kind) -> void:
 		k.f_crystal[v] = _factor(k, CH_CRYSTAL, x)
 		k.f_basalt[v] = _factor(k, CH_BASALT, x)
 		k.f_moist[v] = _factor(k, CH_MOIST, x)
+	k.may_ash = _may_table(k.f_ash)
+	k.may_life = _may_table(k.f_life)
+	k.may_moist = _may_table(k.f_moist)
 
+
+static func _may_table(f: PackedFloat32Array) -> PackedByteArray:
+	var may := PackedByteArray()
+	may.resize(256)
+	for v in 256:
+		for u in range(maxi(v - CELL_MARGIN, 0), mini(v + CELL_MARGIN, 255) + 1):
+			if f[u] > 0.0:
+				may[v] = 1
+				break
+	return may
 
 # --- Kinds ---------------------------------------------------------------------------------------
 
@@ -827,13 +849,16 @@ func _run_tile(tile: Tile, deadline: int) -> bool:
 			if not changed and hot_kinds & (1 << k.index) == 0:
 				continue  # only the kinds with something due
 			var slot: Slot = tile.slots[k.index]
+			# Cells far outside the kind's height range (by their average) never qualify.
+			var fits := may & (1 << k.role) != 0 and h > k.h_min - 4.0 and h < k.h_max + 4.0 \
+					and k.may_ash[ash] != 0 and k.may_life[life] != 0 and k.may_moist[avg[o + 2]] != 0
 			if slot == null:
-				if may & (1 << k.role) == 0:
+				if not fits:
 					continue
 				slot = _new_slot(tile, k)
 				tile.slots[k.index] = slot
 			if slot.cell_start[cell] < 0:
-				if may & (1 << k.role) == 0:
+				if not fits:
 					continue
 				_generate_cell(tile, slot, cell)
 			elif moved:
