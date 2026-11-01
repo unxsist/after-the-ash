@@ -8,6 +8,7 @@ extends Node3D
 ##       --shot=the working notes --shot-size=1280x720 [--count=150] [--hour=18.5]
 ##       [--age=90] [--view=close|mid|far] [--heading=DEG] [--dist=M] [--pitch=DEG] [--sun-elev=DEG] [--tribe-hour=H]
 ##       [--real-village] [--bench]
+##   or several shots from one planet load: --shots=NAME:VIEW:HOUR[:SUN_ELEV[:TRIBE_HOUR[:HEADING]]],...
 ## Lineup mode: every variant playing every clip (or one clip) on a patch of a 400 m planet at
 ## (0, 400, 0), standalone and quick.
 ##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
@@ -224,6 +225,7 @@ func _on_generated() -> void:
 	var center := Vector3(o.x, o.y, o.z).normalized()
 	if not Shot.args.has("oasis-center"):
 		center = _pick_site(o)
+	_center = center
 	var scatter: Scatter = main.get_node_or_null("Scatter")
 	if Shot.args.has("real-village") and ResourceLoader.exists("res://src/tribe/village.gd"):
 		village = (load("res://src/tribe/village.gd") as GDScript).new()
@@ -234,43 +236,84 @@ func _on_generated() -> void:
 	village.build(data, center, 38.0, scatter)
 	if scatter:
 		_clear_vegetation(scatter, center, 52.0)
-	var hour := float(Shot.arg("hour", "18.5"))
-	main.sky.set_local_hour(center, hour)
+	main.sky.paused = true
+	var specs := _shot_specs()
+	for spec in specs:
+		await _prepare(spec)
+		if Shot.args.has("bench"):
+			_bench()
+			get_tree().quit()
+			return
+		if Shot.active():
+			await _capture(spec.path)
+	if Shot.active():
+		# exit hard: the planet scene can hang while shutting down (RD errors in a loop at 5+ GB),
+		# which would hold the machine's heavy-job lock
+		OS.kill(OS.get_process_id())
+	else:
+		Shot.release()
+
+
+var _center := Vector3.UP
+
+
+## One shot per entry of --shots=NAME:VIEW:HOUR[:SUN_ELEV[:TRIBE_HOUR[:HEADING]]],... (one planet load
+## for all of them; files are <--shot base>_NAME.<ext>), or a single shot from --view, --hour, ...
+func _shot_specs() -> Array:
+	var base := String(Shot.arg("shot", "art/work/villagers/tribe.png"))
+	var out := []
+	if Shot.args.has("shots"):
+		for item in String(Shot.arg("shots")).split(",", false):
+			var f := item.split(":")
+			var spec := {"view": f[1] if f.size() > 1 else "mid", "hour": float(f[2]) if f.size() > 2 else 12.0,
+				"path": "%s_%s.%s" % [base.get_basename(), f[0], base.get_extension()]}
+			if f.size() > 3 and f[3] != "":
+				spec.sun_elev = float(f[3])
+			if f.size() > 4 and f[4] != "":
+				spec.tribe_hour = float(f[4])
+			spec.heading = float(f[5]) if f.size() > 5 else float(Shot.arg("heading", "200"))
+			out.append(spec)
+		return out
+	var spec := {"view": String(Shot.arg("view", "mid")), "hour": float(Shot.arg("hour", "18.5")), "path": base,
+		"heading": float(Shot.arg("heading", "200"))}
 	if Shot.args.has("sun-elev"):
-		# golden light: the sun this many degrees above the horizon, the evening hour that gives it
-		main.sky.set_sun_elevation(center, float(Shot.arg("sun-elev")))
-		hour = main.sky.local_hour(center)
+		spec.sun_elev = float(Shot.arg("sun-elev"))
 	if Shot.args.has("tribe-hour"):
-		hour = float(Shot.arg("tribe-hour"))  # the tribe's rhythm, independent of the light
-	print("tribe_test: hour %.2f" % hour)
+		spec.tribe_hour = float(Shot.arg("tribe-hour"))
+	return [spec]
+
+
+## Sets the light and the hour, starts a fresh tribe at that hour, simulates --age seconds of its day,
+## and frames the view.
+func _prepare(spec: Dictionary) -> void:
+	var hour: float = spec.hour
+	main.sky.set_local_hour(_center, hour)
+	if spec.has("sun_elev"):
+		# golden light: the sun this many degrees above the horizon, the evening hour that gives it
+		main.sky.set_sun_elevation(_center, spec.sun_elev)
+		hour = main.sky.local_hour(_center)
+	if spec.has("tribe_hour"):
+		hour = spec.tribe_hour  # the tribe's rhythm, independent of the light
+	print("tribe_test: %s: %s view, hour %.2f" % [spec.path.get_file(), spec.view, hour])
+	if village.has_method("set_hour"):
+		village.set_hour(hour)
+	if tribe:
+		tribe.queue_free()
+		await get_tree().process_frame
 	tribe = Tribe.new()
 	tribe.name = "Tribe"
 	tribe.manual = true
 	main.add_child(tribe)
 	tribe.set_hour(hour)
 	tribe.setup(data, village, int(Shot.arg("count", "150")))
-	main.sky.paused = true
-	if village.has_method("set_hour"):
-		village.set_hour(hour)
-	tribe.set_hour(hour)
-	if Shot.args.has("bench"):
-		_bench()
-		get_tree().quit()
-		return
-	# simulate the tribe's day before the shot
 	var age := float(Shot.arg("age", "90"))
-	var steps := int(age / 0.1)
 	var us := Time.get_ticks_usec()
-	for i in steps:
+	for i in int(age / 0.1):
 		tribe.step(0.1)
-	print("tribe_test: simulated %.0f s in %.0f ms (%d agents)" % [age, (Time.get_ticks_usec() - us) / 1000.0, tribe.agent_count()])
-	print("tribe_test: ", tribe.stats())
-	_frame_view(center)
+	print("tribe_test: simulated %.0f s in %.0f ms (%d agents): %s" % [age, (Time.get_ticks_usec() - us) / 1000.0,
+		tribe.agent_count(), tribe.stats()])
+	_frame_view(_center, spec.view, spec.heading)
 	tribe.manual = false
-	if Shot.active():
-		await _capture_and_exit()
-	else:
-		Shot.release()
 
 
 ## Keeps the village clear of vegetation. Scatter.add_exclusion re-queues the tiles, but tiles whose
@@ -296,14 +339,12 @@ func _clear_vegetation(scatter: Scatter, center: Vector3, radius_m: float) -> vo
 		scatter.update(INF)
 
 
-## Saves the shot itself and exits hard: the planet scene can hang while shutting down (RD errors in
-## a loop at 5+ GB), which would hold the machine's heavy-job lock.
-func _capture_and_exit() -> void:
+## Saves a frame of the shot viewport (relative paths: repo root).
+func _capture(path: String) -> void:
 	for i in int(Shot.arg("shot-frames", "6")):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img: Image = Shot._vp.get_texture().get_image()
-	var path := String(Shot.arg("shot"))
 	if not path.is_absolute_path():
 		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
@@ -312,7 +353,6 @@ func _capture_and_exit() -> void:
 	else:
 		img.save_png(path)
 	print("Saved screenshot to ", path)
-	OS.kill(OS.get_process_id())
 
 
 ## Open, gentle, dry ground at the edge of the oasis' green (its heart is forest): the flattest spot on
@@ -350,10 +390,9 @@ func _pick_site(o: Vector4) -> Vector3:
 const VIEWS := {"close": [15.0, -20.0], "mid": [60.0, -30.0], "far": [150.0, -40.0]}
 
 
-func _frame_view(center: Vector3) -> void:
+func _frame_view(center: Vector3, view: String, heading_deg: float) -> void:
 	var cam: PlanetCamera = main.camera
-	var view := String(Shot.arg("view", "mid"))
-	var heading := deg_to_rad(float(Shot.arg("heading", "200")))
+	var heading := deg_to_rad(heading_deg)
 	var fire: Vector3 = center
 	var fires: Array = village.pois_of(TribeDefs.Poi.FIRE)
 	if not fires.is_empty():
