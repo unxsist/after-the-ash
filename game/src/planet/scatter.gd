@@ -528,7 +528,7 @@ static func _may_grow(ash: int, life: int, crystal: int, h: float) -> int:
 	if h < -9.0:
 		return 0
 	var mask := 1 << Role.ROCK
-	if h < -1.0:
+	if h < -3.0:
 		return mask  # only sea stacks stand in the water
 	if life >= 1:
 		mask |= (1 << Role.GROUND) | (1 << Role.BUSH) | (1 << Role.TREE)
