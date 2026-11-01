@@ -196,7 +196,9 @@ func add_exclusion(dir: Vector3, radius_m: float) -> void:
 			_exclusion.append(b)
 	var center := dir.normalized()
 	var ang := radius_m / data.radius
-	var texel := PI * 0.5 / n
+	# Half the texel spacing at a face's centre: texels near face edges are smaller, and a coarser
+	# walk would leave holes in the mask there.
+	var texel := PI * 0.25 / n
 	var steps := int(ceil(ang / texel)) + 1
 	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b2 := center.cross(t)

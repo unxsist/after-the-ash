@@ -241,7 +241,7 @@ func _build_settlement() -> void:
 		heroine.call("set_idle_spot", spot)
 	var ss := _maybe("res://src/sites/sacred_site.gd")
 	if ss:
-		site_dir = _find_site_spot(center)
+		site_dir = ss.pick_spot(data) if ss.has_method("pick_spot") else _find_site_spot(center)
 		site = ss.new()
 		site.name = "SacredSite"
 		add_child(site)
@@ -249,6 +249,15 @@ func _build_settlement() -> void:
 		site.call("set_state", StringName(Shot.arg("site", "dormant")))
 		if site.has_signal("shake"):
 			site.connect("shake", func(v: float) -> void: camera.shake(v))
+		if site.has_signal("awakened"):
+			site.connect("awakened", _on_site_awakened)
+
+
+## The god's echo fades and life floods back over the hill: green spreads out from the site.
+func _on_site_awakened() -> void:
+	if world:
+		world.add_effect(WorldSim.Brush.WATER, site_dir, 55.0, 0.004, 12.0)
+		world.add_effect(WorldSim.Brush.LIFE, site_dir, 50.0, 0.85, 0.6)
 
 
 static func _maybe(path: String) -> Script:

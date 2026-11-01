@@ -1065,3 +1065,48 @@ static func _glow_mat(tex: Texture2D, frames: Vector2, energy: float, emissive: 
 	m.set_shader_parameter("min_pixels", 1.5)
 	m.set_shader_parameter("soft_distance", 0.3)
 	return m
+
+
+## A gentle, ashen hilltop 90-160 m from the first oasis, away from the water (soft scores only, so
+## some spot is always found).
+static func pick_spot(planet: PlanetData) -> Vector3:
+	var o := planet.oases[0]
+	var c := Vector3(o.x, o.y, o.z)
+	var t := c.cross(Vector3.UP).normalized()
+	var b := c.cross(t)
+	var best := Vector3.ZERO
+	var best_score := -INF
+	var best_info := ""
+	for dist in range(90, 161, 10):
+		for i in 48:
+			var a := i * TAU / 48.0
+			var d := c.rotated((t * cos(a) + b * sin(a)).normalized(), dist / planet.radius)
+			var h := planet.height_at(d)
+			if h < 1.5:
+				continue
+			var tt := d.cross(Vector3.UP).normalized()
+			var bb := d.cross(tt)
+			var rough := 0.0
+			var ring := 0.0
+			var wet := 0.0
+			for k in 12:
+				var ka := k * TAU / 12.0
+				var off := (tt * cos(ka) + bb * sin(ka))
+				var hn := planet.height_at((d + off * 12.0 / planet.radius).normalized())
+				var hr := planet.height_at((d + off * 30.0 / planet.radius).normalized())
+				var hw := planet.height_at((d + off * 45.0 / planet.radius).normalized())
+				rough = maxf(rough, absf(hn - h))
+				ring += hr / 12.0
+				if hw < 0.5:
+					wet += 1.0
+			var prominence := h - ring
+			var score := prominence * 0.8 + minf(h, 20.0) * 0.08 - maxf(rough - 1.0, 0.0) * 1.2 - wet * 0.6 \
+					- absf(dist - 125.0) * 0.02 - planet.surface_at(d).g * 4.0
+			if score > best_score:
+				best_score = score
+				best = d
+				best_info = "h %.1f, prominence %.1f, roughness %.1f, wet %d" % [h, prominence, rough, wet]
+	if best == Vector3.ZERO:
+		best = c.rotated(t, 125.0 / planet.radius)
+	print("site_test: spot %.0f m from the oasis, score %.2f (%s)" % [best.angle_to(c) * planet.radius, best_score, best_info])
+	return best
