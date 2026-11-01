@@ -102,9 +102,10 @@ func _process(delta: float) -> void:
 	if caster.last_order_msec != _order_stamp:
 		_order_stamp = caster.last_order_msec
 		idle_clock = 0.0
-	if hold_heroine and Engine.get_process_frames() % 30 == 0:
-		# Main lets the heroine wander a minute after the last order; keep that from happening. And she
-		# stays where the player sent her instead of drifting back to her old idle spot.
+	if hold_heroine:
+		# Main lets the heroine wander a minute (wall clock) after the last order; keep that from
+		# happening, every frame since frames can be slow. And she stays where the player sent her
+		# instead of drifting back to her old idle spot.
 		caster.last_order_msec = Time.get_ticks_msec()
 		_order_stamp = caster.last_order_msec
 		var h: Node = main.get("heroine")
