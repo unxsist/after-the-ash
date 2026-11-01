@@ -1,0 +1,1008 @@
+class_name SacredSite
+extends Node3D
+## A sacred site of the fallen god (the plan of milestone 3, "Sacred site"): a colossal stone head lying
+## half buried in the ash, a ring of glyph-carved standing stones (two fallen, one broken) around a
+## cracked dais, ash crystals in the cracks, rubble. It sleeps under ash (`dormant`), wakes in a
+## cinematic `awaken()` and stays `awake`: glyphs breathing gold-white light, moss and pale flowers,
+## a column of light that reads from orbit.
+##
+## Site frame: Y = up (the planet's normal at the plaza), +Z = toward the nearest oasis (the head lies
+## behind the dais at -Z and gazes that way). 1 unit = 1 m. Models and textures are built from source:
+## art/blender/sites/ (Blender, SDF sculpts baked high to low) and art/tools/site_textures.py (GPT image).
+##
+## The awakening (about 8 s, then the echo of the god holds and fades; `awakened` at ~11 s):
+##   0.0  the ground trembles (`shake`), dust lifts off the ash
+##   0.8  the stones kindle one by one around the ring: ash crumbles off, glyphs ignite from the foot up
+##   2.6  the dais design lights from its rim inward
+##   4.2  the head's cracks blaze outward from the jewel on its brow, its crystals flare
+##   5.0  a column of light climbs into the sky, motes swirl up around it
+##   5.4  the echo rises over the head, holds, and dissolves into motes (to ~10.8)
+##   6.0  moss and flowers grow in, rippling outward; the glyphs settle into a slow breathing glow
+
+signal shake(strength: float)
+## Emitted when the awakening has finished (the site is `awake`).
+signal awakened
+signal state_changed(state: StringName)
+
+const MODELS := "res://assets/models/sites/"
+const TEX := "res://assets/textures/sites/"
+const VEG := "res://assets/textures/vegetation/"
+const FXTEX := "res://assets/fx/"
+const STONE_SHADER := preload("res://shaders/sites/site_stone.gdshader")
+const GROWTH_SHADER := preload("res://shaders/sites/site_growth.gdshader")
+const BEAM_SHADER := preload("res://shaders/sites/site_beam.gdshader")
+const ECHO_SHADER := preload("res://shaders/sites/site_echo.gdshader")
+const SWIRL_SHADER := preload("res://shaders/sites/site_swirl.gdshader")
+const GLOW_SHADER := preload("res://shaders/fx/fx_glow.gdshader")
+const PUFF_SHADER := preload("res://shaders/fx/fx_puff.gdshader")
+const CRYSTAL_SHADER := preload("res://shaders/crystal.gdshader")
+
+const GOLD := Color(1.0, 0.74, 0.40)
+const AWAKEN_SECONDS := 11.0
+## Seconds into the awakening at which each part starts.
+const T_STONES := 0.8
+const STONE_STEP := 0.36
+const T_DAIS := 2.6
+const T_HEAD := 4.2
+const T_BEAM := 5.0
+const T_ECHO := 5.4
+const T_GROW := 6.0
+
+const RING_RADIUS := 17.5
+const HEAD_POS := Vector3(0.0, 0.0, -24.5)
+const DAIS_TOP := 0.55
+## Radius kept free of scattered vegetation and rocks.
+const EXCLUSION_M := 40.0
+const BEAM_HEIGHT := 340.0
+
+## Stones around the ring: [model, angle (deg, 0 = +Z, the open side), radius offset, yaw jitter,
+## lean (deg), pose]. pose: "" standing, "fallen" lying with its glyphs to the sky, "broken" (stone d,
+## its top piece e lies beside it). The head fills the gap around 180 degrees.
+const RING := [
+	["site_stone_a", -142.0, 0.4, 6.0, 4.0, ""],
+	["site_stone_c", -101.0, -0.6, -8.0, 7.0, ""],
+	["site_stone_b", -60.0, 0.3, 4.0, 3.0, ""],
+	["site_stone_d", -20.0, 0.0, -5.0, 2.0, "broken"],
+	["site_stone_a", 20.0, 0.8, 9.0, 0.0, "fallen"],
+	["site_stone_b", 60.0, -0.3, -6.0, 9.0, ""],
+	["site_stone_c", 101.0, 0.5, 5.0, 3.0, ""],
+	["site_stone_a", 142.0, -0.4, -9.0, 11.0, ""],
+]
+
+var data: PlanetData
+var state: StringName = &"dormant"
+## Seconds into the awakening (the timeline position; AWAKEN_SECONDS once awake).
+var time := 0.0
+## Unit direction of the plaza centre.
+var center := Vector3.UP
+## Advance the awakening by itself (off: a test harness steps `time`).
+var running := true
+
+var _plaza_h := 0.0
+var _stones: Array[Dictionary] = []
+var _head: MeshInstance3D
+var _head_mat: ShaderMaterial
+var _dais_mat: ShaderMaterial
+var _crystal_mat: ShaderMaterial
+var _head_crystal_mat: ShaderMaterial
+var _growth_mats: Array[ShaderMaterial] = []
+var _beam: Node3D
+var _beam_mats: Array[ShaderMaterial] = []
+var _echo: MeshInstance3D
+var _echo_mat: ShaderMaterial
+var _echo_base := Vector3.ZERO
+var _center_light: OmniLight3D
+var _head_lights: Array[OmniLight3D] = []
+var _fx: FxEffect
+var _emit: Dictionary = {}  # name -> GPUParticles3D
+var _rng := RandomNumberGenerator.new()
+var _built := false
+var _shaking := false
+
+
+# --- Public API -----------------------------------------------------------------------------------
+
+## Builds the site on the planet around the unit direction `dir` (on gentle ground; the dais is set
+## level at the mean height around it) and keeps the scatter clear of it.
+func build(planet: PlanetData, dir: Vector3, scatter: Scatter = null) -> void:
+	data = planet
+	center = dir.normalized()
+	_rng.seed = 1337
+	_plaza_h = _mean_height(center, 8.0)
+	var pos := center * (data.radius + _plaza_h)
+	var xf := Transform3D(_site_basis(), pos)
+	if is_inside_tree():
+		global_transform = xf
+	else:
+		transform = xf
+	_build_dais()
+	_build_head()
+	_build_stones()
+	_build_crystals()
+	_build_rubble()
+	_build_growth()
+	_build_beam()
+	_build_echo()
+	_build_lights()
+	_build_fx()
+	if scatter:
+		scatter.add_exclusion(center, EXCLUSION_M)
+	_built = true
+	set_state(state)
+
+
+## Jumps to a state: &"dormant", &"awake", or &"awakening" (starts awaken()).
+func set_state(s: StringName) -> void:
+	if s == &"awakening":
+		awaken()
+		return
+	state = s
+	time = AWAKEN_SECONDS if s == &"awake" else 0.0
+	if _built:
+		_apply(time)
+		_set_emitters(time)
+	state_changed.emit(state)
+
+
+## The cinematic awakening (see the class docs). Does nothing once awake.
+func awaken() -> void:
+	if state != &"dormant":
+		return
+	state = &"awakening"
+	time = 0.0
+	state_changed.emit(state)
+	if _built:
+		_apply(0.0)
+
+
+## Moves the awakening to `t` seconds (screenshots, tests). Particles start from there.
+func seek(t: float) -> void:
+	if state == &"dormant":
+		state = &"awakening"
+	time = t
+	_apply(time)
+	_set_emitters(time)
+
+
+## The world position of the dais centre (on its top).
+func plaza_point() -> Vector3:
+	return to_global(Vector3(0.0, DAIS_TOP, 0.0))
+
+
+## The world position of the head (its crown).
+func head_point() -> Vector3:
+	return to_global(HEAD_POS + Vector3(0.0, 12.0, 0.0))
+
+
+# --- Timeline -------------------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if not _built or state != &"awakening" or not running:
+		return
+	advance(delta)
+
+
+## Steps the awakening by `delta` seconds (called every frame while it runs).
+func advance(delta: float) -> void:
+	time += delta
+	_apply(time)
+	_set_emitters(time)
+	if time >= AWAKEN_SECONDS:
+		state = &"awake"
+		time = AWAKEN_SECONDS
+		_apply(time)
+		if _shaking:
+			_shaking = false
+			shake.emit(0.0)
+		state_changed.emit(state)
+		awakened.emit()
+
+
+## 0 before a, rising to 1 at b.
+static func _ramp(t: float, a: float, b: float) -> float:
+	return clampf((t - a) / maxf(b - a, 0.001), 0.0, 1.0)
+
+
+static func _smooth(t: float, a: float, b: float) -> float:
+	return smoothstep(a, b, t)
+
+
+## A pulse that rises from a to b and falls back by c.
+static func _bump(t: float, a: float, b: float, c: float) -> float:
+	return smoothstep(a, b, t) * (1.0 - smoothstep(b, c, t))
+
+
+## Every material, light and transform is a pure function of the timeline position.
+func _apply(t: float) -> void:
+	var awake := state == &"awake"
+	var settle := _smooth(t, 7.0, 10.5)
+	# tremor
+	var tremor := _bump(t, 0.0, 0.7, 6.5) * (1.0 + 0.6 * _bump(t, 4.6, 5.0, 5.8))
+	if state == &"awakening":
+		if tremor > 0.01 or _shaking:
+			_shaking = tremor > 0.01
+			shake.emit(clampf(tremor * 0.55, 0.0, 1.0))
+	# stones, one by one around the ring
+	for st in _stones:
+		var t0: float = st.t0
+		var m: ShaderMaterial = st.mat
+		var k := _ramp(t, t0, t0 + 1.1)
+		m.set_shader_parameter("ignite", 1.0 - pow(1.0 - k, 2.0))
+		var flash := _bump(t, t0 + 0.6, t0 + 1.2, t0 + 3.0)
+		m.set_shader_parameter("glyph_glow", _smooth(t, t0, t0 + 0.3) * (0.75 + flash * 1.6 - settle * 0.15))
+		m.set_shader_parameter("crack_glow", _smooth(t, t0 + 0.5, t0 + 1.5) * 0.45)
+		m.set_shader_parameter("ash", 1.0 - _smooth(t, t0 - 0.2, t0 + 1.8))
+		m.set_shader_parameter("moss", _smooth(t, T_GROW + 0.5, T_GROW + 4.5) * 0.85)
+		m.set_shader_parameter("pulse", settle)
+		var light: OmniLight3D = st.light
+		light.light_energy = _smooth(t, t0 + 0.1, t0 + 0.8) * (1.4 + flash * 2.0 - settle * 0.3)
+		light.visible = light.light_energy > 0.01
+	# the dais, from its rim inward
+	var kd := _ramp(t, T_DAIS, T_DAIS + 2.0)
+	_dais_mat.set_shader_parameter("ignite", 1.0 - pow(1.0 - kd, 1.6))
+	var dflash := _bump(t, T_DAIS + 1.6, T_BEAM, T_BEAM + 2.5)
+	_dais_mat.set_shader_parameter("glyph_glow", _smooth(t, T_DAIS, T_DAIS + 0.3) * (0.7 + dflash * 1.4))
+	_dais_mat.set_shader_parameter("crack_glow", _smooth(t, T_DAIS + 1.0, T_DAIS + 2.5) * (0.6 + dflash))
+	_dais_mat.set_shader_parameter("ash", 1.0 - _smooth(t, T_DAIS - 0.5, T_DAIS + 2.6))
+	_dais_mat.set_shader_parameter("moss", _smooth(t, T_GROW, T_GROW + 4.0) * 0.8)
+	_dais_mat.set_shader_parameter("pulse", settle)
+	# the head: cracks blaze outward from the brow jewel, crystals flare
+	var kh := _ramp(t, T_HEAD, T_HEAD + 1.8)
+	_head_mat.set_shader_parameter("ignite", 1.0 - pow(1.0 - kh, 1.5))
+	var hflash := _bump(t, T_HEAD + 0.6, T_HEAD + 1.4, T_HEAD + 4.0)
+	_head_mat.set_shader_parameter("crack_glow", _smooth(t, T_HEAD, T_HEAD + 0.3) * (0.9 + hflash * 1.8 - settle * 0.2))
+	_head_mat.set_shader_parameter("glyph_glow", _smooth(t, T_HEAD + 0.4, T_HEAD + 1.6) * (0.8 + hflash))
+	_head_mat.set_shader_parameter("ash", 1.0 - _smooth(t, T_HEAD - 0.6, T_HEAD + 2.4))
+	_head_mat.set_shader_parameter("moss", _smooth(t, T_GROW + 1.0, T_GROW + 5.0) * 0.7)
+	_head_mat.set_shader_parameter("pulse", settle)
+	var cry := _smooth(t, T_HEAD + 0.3, T_HEAD + 1.2)
+	_head_crystal_mat.set_shader_parameter("glow_day", 0.05 + cry * (1.6 + hflash * 4.0 - settle * 0.4))
+	_head_crystal_mat.set_shader_parameter("glow_night", 1.2 + cry * (2.6 + hflash * 4.0 - settle * 0.6))
+	_head_crystal_mat.set_shader_parameter("ash_base", 0.55 * (1.0 - _smooth(t, T_HEAD, T_HEAD + 2.0)))
+	_crystal_mat.set_shader_parameter("glow_day", 0.05 + _smooth(t, T_STONES, T_DAIS + 2.0) * (0.5 + dflash * 1.5))
+	_crystal_mat.set_shader_parameter("glow_night", 1.2 + _smooth(t, T_STONES, T_DAIS + 2.0) * (1.2 + dflash * 1.5))
+	_crystal_mat.set_shader_parameter("ash_base", 0.5 * (1.0 - _smooth(t, T_STONES, T_DAIS + 2.0)))
+	for i in _head_lights.size():
+		_head_lights[i].light_energy = cry * (2.2 + hflash * 4.0 - settle * 0.8)
+		_head_lights[i].visible = _head_lights[i].light_energy > 0.01
+	# the column of light
+	var rise := _smooth(t, T_BEAM, T_BEAM + 1.3)
+	var bflash := _bump(t, T_BEAM, T_BEAM + 0.8, T_BEAM + 3.0)
+	_beam.visible = rise > 0.0
+	for m in _beam_mats:
+		m.set_shader_parameter("rise", rise)
+		m.set_shader_parameter("intensity", (0.55 + bflash * 1.4) * (1.0 - settle * 0.35))
+	_center_light.light_energy = _smooth(t, T_DAIS + 1.0, T_BEAM) * 1.6 + rise * (1.4 + bflash * 5.0) * (1.0 - settle * 0.3)
+	_center_light.visible = _center_light.light_energy > 0.01
+	# the echo
+	var e_in := _smooth(t, T_ECHO, T_ECHO + 1.6)
+	var e_dis := _ramp(t, T_ECHO + 3.8, T_ECHO + 5.4)
+	_echo.visible = e_in > 0.0 and e_dis < 1.0 and not awake
+	_echo.position = _echo_base + Vector3(0.0, lerpf(-7.0, 0.0, 1.0 - pow(1.0 - e_in, 3.0)) + e_dis * 2.0, 0.0)
+	_echo_mat.set_shader_parameter("intensity", e_in)
+	_echo_mat.set_shader_parameter("dissolve", e_dis)
+	# growth ripples outward from the dais
+	for m in _growth_mats:
+		m.set_shader_parameter("grow_time", 1000.0 if awake else (t - T_GROW if t > 0.0 else -100.0))
+		m.set_shader_parameter("glow", _smooth(t, T_GROW, T_GROW + 4.0))
+
+
+## Particle rates along the timeline (the awake state keeps a few going).
+func _set_emitters(t: float) -> void:
+	if _emit.is_empty():
+		return
+	var awake := state == &"awake"
+	_rate("tremor", _bump(t, 0.1, 0.8, 4.5) * 1.0)
+	for i in _stones.size():
+		var t0: float = _stones[i].t0
+		_rate("dust_%d" % i, _bump(t, t0 - 0.1, t0 + 0.4, t0 + 2.2))
+		_rate("glyph_%d" % i, _smooth(t, t0 + 0.4, t0 + 1.0) * (0.25 if awake else 1.0 - _smooth(t, 7.0, 10.0) * 0.6))
+	_rate("head_dust", _bump(t, T_HEAD - 0.4, T_HEAD + 0.6, T_HEAD + 2.8))
+	_rate("head_sparks", _bump(t, T_HEAD + 0.2, T_HEAD + 1.0, T_HEAD + 4.0) + (0.2 if awake else 0.0))
+	_rate("swirl", _smooth(t, T_BEAM - 0.2, T_BEAM + 0.6) * (1.0 - _smooth(t, 8.5, 11.0) * 0.6))
+	_rate("echo_motes", _bump(t, T_ECHO + 0.5, T_ECHO + 2.0, T_ECHO + 5.6) + _bump(t, T_ECHO + 3.8, T_ECHO + 4.6, T_ECHO + 6.5) * 1.5)
+	_rate("beam_sparks", _smooth(t, T_BEAM, T_BEAM + 0.5) * (1.0 - _smooth(t, 8.0, 11.0) * 0.5))
+
+
+func _rate(key: String, r: float) -> void:
+	var p: GPUParticles3D = _emit.get(key)
+	if p == null:
+		return
+	p.amount_ratio = clampf(r, 0.0, 1.0)
+	var on := r > 0.003
+	if p.emitting != on:
+		p.emitting = on
+
+
+# --- Layout ---------------------------------------------------------------------------------------
+
+## Y = up; Z = toward the nearest oasis on the ground plane (the head gazes that way).
+func _site_basis() -> Basis:
+	var up := center
+	var toward := Vector3.ZERO
+	var best := INF
+	for o in data.oases:
+		var od := Vector3(o.x, o.y, o.z)
+		var ang := od.angle_to(up)
+		if ang > 0.001 and ang < best:
+			best = ang
+			toward = od
+	var z := toward - up * toward.dot(up)
+	if z.length() < 0.01:
+		z = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD)
+	z = z.normalized()
+	var x := up.cross(z).normalized()
+	return Basis(x, up, z)
+
+
+## Ground height (site-local Y) under a site-local horizontal point (curvature included).
+func _ground_y(local: Vector3) -> float:
+	var p := transform * Vector3(local.x, 0.0, local.z)
+	var d := p.normalized()
+	var g := d * (data.radius + data.height_at(d))
+	return (g - transform.origin).dot(transform.basis.y)
+
+
+func _mean_height(dir: Vector3, radius_m: float) -> float:
+	var t := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := dir.cross(t)
+	var sum := data.height_at(dir)
+	var n := 1
+	for ring: float in [0.5, 1.0]:
+		for i in 8:
+			var a := i * TAU / 8.0
+			var d := (dir + (t * cos(a) + b * sin(a)) * radius_m * ring / data.radius).normalized()
+			sum += data.height_at(d)
+			n += 1
+	return sum / n
+
+
+func _ground_range(points: Array) -> Vector2:
+	var lo := INF
+	var hi := -INF
+	for p in points:
+		var y := _ground_y(p)
+		lo = minf(lo, y)
+		hi = maxf(hi, y)
+	return Vector2(lo, hi)
+
+
+# --- Materials ------------------------------------------------------------------------------------
+
+func _stone_material(model: String, seed_v: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = STONE_SHADER
+	m.set_shader_parameter("stone_tex", load(TEX + "site_stone.png"))
+	m.set_shader_parameter("stone_normal", load(TEX + "site_stone_n.png"))
+	m.set_shader_parameter("baked_normal", load(MODELS + model + "_n.png"))
+	m.set_shader_parameter("mask_tex", load(MODELS + model + "_mask.png"))
+	m.set_shader_parameter("ash_tex", load(VEG + "ash_dust.png"))
+	m.set_shader_parameter("ash_normal", load(VEG + "ash_dust_n.png"))
+	m.set_shader_parameter("moss_tex", load(VEG + "moss_surface.png"))
+	m.set_shader_parameter("glow_color", GOLD)
+	m.set_shader_parameter("seed", seed_v)
+	return m
+
+
+func _mesh_of(model: String) -> Mesh:
+	var scene: PackedScene = load(MODELS + model + ".glb")
+	var root := scene.instantiate()
+	var mi := _find_mesh(root)
+	var mesh := mi.mesh if mi else null
+	root.free()
+	return mesh
+
+
+static func _find_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D:
+		return n
+	for c in n.get_children():
+		var f := _find_mesh(c)
+		if f:
+			return f
+	return null
+
+
+func _mesh_node(model: String, mat: Material, node_name: String) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = _mesh_of(model)
+	mi.material_override = mat
+	add_child(mi)
+	return mi
+
+
+# --- Parts ----------------------------------------------------------------------------------------
+
+func _build_dais() -> void:
+	var pts := [Vector3.ZERO]
+	for i in 12:
+		var a := i * TAU / 12.0
+		pts.append(Vector3(sin(a), 0, cos(a)) * 8.5)
+	var gr := _ground_range(pts)
+	_dais_mat = _stone_material("site_dais", 0.3)
+	_dais_mat.set_shader_parameter("ignite_mode", 2)
+	_dais_mat.set_shader_parameter("ignite_origin", Vector3.ZERO)
+	_dais_mat.set_shader_parameter("ignite_extent", 8.0)
+	_dais_mat.set_shader_parameter("ignite_band", 1.4)
+	_dais_mat.set_shader_parameter("upright", 0.0)
+	_dais_mat.set_shader_parameter("glow_energy", 6.0)
+	var dais := _mesh_node("site_dais", _dais_mat, "Dais")
+	# level, its rim at least a little proud of the highest ground and never floating over the lowest
+	dais.position.y = clampf((gr.x + gr.y) * 0.5, gr.y - 0.4, gr.x + 0.9)
+
+
+func _build_head() -> void:
+	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MODELS + "site_head.json"))
+	var pts := []
+	for z in [-12.0, -6.0, 0.0, 6.0, 12.0]:
+		for x in [-7.0, 0.0, 7.0]:
+			pts.append(HEAD_POS + Vector3(x, 0, z))
+	var gr := _ground_range(pts)
+	_head_mat = _stone_material("site_head", 0.7)
+	_head_mat.set_shader_parameter("ignite_mode", 1)
+	_head_mat.set_shader_parameter("ignite_extent", 22.0)
+	_head_mat.set_shader_parameter("ignite_band", 2.5)
+	_head_mat.set_shader_parameter("upright", 0.0)
+	_head_mat.set_shader_parameter("tex_scale", 0.3)
+	var jewel: Array = info.get("jewel", [0, 12, 0])
+	_head_mat.set_shader_parameter("ignite_origin", Vector3(jewel[0], jewel[1], jewel[2]))
+	_head = _mesh_node("site_head", _head_mat, "Head")
+	_head.position = HEAD_POS + Vector3(0.0, clampf(gr.x + 0.3, gr.y - 1.3, gr.y), 0.0)
+	_head.set_meta("crystals", info.get("crystals", []))
+
+
+func _build_stones() -> void:
+	for i in RING.size():
+		var spec: Array = RING[i]
+		var model: String = spec[0]
+		var ang := deg_to_rad(spec[1])
+		var r: float = RING_RADIUS + spec[2]
+		var pos := Vector3(sin(ang), 0.0, cos(ang)) * r
+		var pose: String = spec[5]
+		var to_center := -Vector3(pos.x, 0.0, pos.z).normalized()
+		# +Z (the glyph face) toward the centre, then jitter, then lean
+		var b := Basis.looking_at(-to_center, Vector3.UP).rotated(Vector3.UP, deg_to_rad(spec[3]))
+		var lean_axis := Vector3(cos(ang * 3.1 + i), 0.0, sin(ang * 3.1 + i)).normalized()
+		var sink := 0.25 + 0.1 * (i % 3)
+		if pose == "fallen":
+			b = b * Basis(Vector3.RIGHT, deg_to_rad(-84.0))
+			sink = 0.18
+		else:
+			b = Basis(lean_axis, deg_to_rad(spec[4])) * b
+		var mat := _stone_material(model, float(i) * 0.137)
+		mat.set_shader_parameter("ignite_mode", 0)
+		mat.set_shader_parameter("ignite_extent", 7.6 if model == "site_stone_c" else 6.6)
+		mat.set_shader_parameter("upright", 0.0 if pose == "fallen" else 1.0)
+		var node := _mesh_node(model, mat, "Stone%d" % i)
+		node.transform = Transform3D(b, pos + Vector3(0.0, _ground_y(pos) - sink, 0.0))
+		var st := {node = node, mat = mat, t0 = T_STONES + i * STONE_STEP, fallen = pose == "fallen", model = model}
+		_stones.append(st)
+		if pose == "broken":
+			var top_mat := _stone_material("site_stone_e", float(i) * 0.137 + 0.05)
+			top_mat.set_shader_parameter("ignite_mode", 1)
+			top_mat.set_shader_parameter("ignite_origin", Vector3(0, 0, -2.2))
+			top_mat.set_shader_parameter("ignite_extent", 4.5)
+			top_mat.set_shader_parameter("upright", 0.0)
+			var top := _mesh_node("site_stone_e", top_mat, "Stone%dTop" % i)
+			var side := b.x * 2.6 - to_center * 1.2
+			var tp := pos + side
+			top.transform = Transform3D(Basis(Vector3.UP, ang + 0.9) * Basis(Vector3.RIGHT, 0.04), tp + Vector3(0.0, _ground_y(tp) - 0.12, 0.0))
+			_stones.append({node = top, mat = top_mat, t0 = st.t0 + 0.15, fallen = true, model = "site_stone_e"})
+	# lights in front of each stone's glyphs, warm and soft
+	for st in _stones:
+		var node: MeshInstance3D = st.node
+		var l := OmniLight3D.new()
+		l.light_color = GOLD
+		l.omni_range = 9.0
+		l.omni_attenuation = 1.4
+		l.light_energy = 0.0
+		l.shadow_enabled = false
+		l.light_specular = 0.3
+		l.position = Vector3(0.0, 0.9, 1.4) if st.fallen else Vector3(0.0, 2.6, 1.3)
+		node.add_child(l)
+		st.light = l
+
+
+func _crystal_material(glow: Color) -> ShaderMaterial:
+	var base: ShaderMaterial = load("res://assets/models/ash/materials/crystal.tres")
+	var m: ShaderMaterial = base.duplicate()
+	m.set_shader_parameter("glow_color", glow)
+	m.set_shader_parameter("transmit_color", Color(1.0, 0.92, 0.8))
+	m.set_shader_parameter("deep_color", Color(0.78, 0.74, 0.7))
+	return m
+
+
+func _build_crystals() -> void:
+	_crystal_mat = _crystal_material(Color(1.0, 0.82, 0.55))
+	_head_crystal_mat = _crystal_material(Color(1.0, 0.8, 0.5))
+	var kinds := ["ash_crystal_cluster", "ash_crystal_spire", "ash_crystal_small"]
+	var head_xf: Array = [[], [], []]
+	var site_xf: Array = [[], [], []]
+	# along the head's cracks and its crown
+	for c in _head.get_meta("crystals", []):
+		var p := Vector3(c.pos[0], c.pos[1], c.pos[2])
+		var n := Vector3(c.normal[0], c.normal[1], c.normal[2]).normalized()
+		var size: float = c.size
+		var k := 1 if c.kind == "crown" else (0 if size > 1.0 else 2)
+		if c.kind == "jewel":
+			k = 1
+			size = 1.6
+		var up := (n * 0.75 + Vector3.UP * 0.25).normalized() if c.kind != "jewel" else n
+		head_xf[k].append(_crystal_xf(_head.transform * p, _head.transform.basis * up, size * (0.55 if k == 0 else 0.8)))
+	# at the feet of the stones
+	for st in _stones:
+		var node: MeshInstance3D = st.node
+		for j in 3:
+			var a := _rng.randf() * TAU
+			var off := Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.9, 1.6)
+			var p := node.position + off
+			p.y = _ground_y(p) - 0.15
+			site_xf[_rng.randi() % 3].append(_crystal_xf(p, Vector3.UP.slerp(off.normalized(), 0.3), _rng.randf_range(0.6, 1.3)))
+	# in the dais cracks and the gaps of missing slabs (Blender x, y -> site x, -y)
+	var spots := [[-4.9, 1.9], [-3.4, 2.4], [-1.6, 1.2], [2.0, -5.6], [3.1, -4.2], [4.6, 3.8], [4.9, 2.6], [-3.5, -5.2],
+		[-6.8, 2.6], [2.4, -7.3], [5.6, 4.9], [0.3, 1.2]]
+	for s in spots:
+		var p := Vector3(s[0], DAIS_TOP - 0.15, -s[1])
+		p.y += _dais_y()
+		site_xf[_rng.randi() % 3].append(_crystal_xf(p, Vector3.UP.slerp(Vector3(s[0], 0, -s[1]).normalized(), 0.25), _rng.randf_range(0.5, 1.0)))
+	var mound: Material = load("res://assets/models/ash/materials/ash_mound.tres")
+	for i in kinds.size():
+		var mesh := _mesh_of_scene("res://assets/models/ash/%s.glb" % kinds[i])
+		_multimesh("Crystals%d" % i, mesh, site_xf[i], _crystal_mat, [], [mound])
+		_multimesh("HeadCrystals%d" % i, mesh, head_xf[i], _head_crystal_mat, [], [mound])
+
+
+func _dais_y() -> float:
+	var d := get_node_or_null("Dais") as Node3D
+	return d.position.y if d else 0.0
+
+
+func _crystal_xf(p: Vector3, up: Vector3, s: float) -> Transform3D:
+	var y := up.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	var z := x.cross(y)
+	var b := Basis(x, y, z).rotated(y, _rng.randf() * TAU)
+	return Transform3D(b.scaled(Vector3.ONE * s), p)
+
+
+func _mesh_of_scene(path: String) -> Mesh:
+	var scene: PackedScene = load(path)
+	var root := scene.instantiate()
+	var mi := _find_mesh(root)
+	var mesh := mi.mesh
+	root.free()
+	return mesh
+
+
+## A MultiMesh of `xfs` (site-local); surface 0 gets `mat`, the rest keep the mesh's own materials
+## unless `mats` gives them. INSTANCE_CUSTOM from `custom` (Colors) or zeros.
+func _multimesh(node_name: String, mesh: Mesh, xfs: Array, mat: Material, custom: Array = [], mats: Array = []) -> MultiMeshInstance3D:
+	if xfs.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_custom_data(i, custom[i] if i < custom.size() else Color(0, 0, 0, 0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	if mesh.get_surface_count() > 1:
+		# no per-surface overrides on a MultiMeshInstance3D: a copy of the mesh carries the materials
+		var m2: Mesh = mesh.duplicate()
+		m2.surface_set_material(0, mat)
+		for s in range(1, m2.get_surface_count()):
+			if s - 1 < mats.size():
+				m2.surface_set_material(s, mats[s - 1])
+		mm.mesh = m2
+	else:
+		mmi.material_override = mat
+	add_child(mmi)
+	return mmi
+
+
+func _build_rubble() -> void:
+	var kinds := ["rock_medium_a", "rock_medium_b", "rock_boulder_round"]
+	var xfs: Array = [[], [], []]
+	var custom: Array = [[], [], []]
+	for st in _stones:
+		var node: MeshInstance3D = st.node
+		for j in 4:
+			var a := _rng.randf() * TAU
+			var p := node.position + Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(1.2, 3.4)
+			p.y = _ground_y(p) - 0.12
+			var k := 0 if j < 2 else 1
+			var s := _rng.randf_range(0.35, 0.9)
+			xfs[k].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), p))
+			custom[k].append(Color(_rng.randf(), 0.55, 0.0, 0.0))
+	for i in 10:
+		var a := _rng.randf() * TAU
+		var p := Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(9.6, 13.0)
+		p.y = _ground_y(p) - 0.15
+		var k := _rng.randi() % 3
+		var s := _rng.randf_range(0.25, 0.6) if k == 2 else _rng.randf_range(0.4, 1.0)
+		xfs[k].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), p))
+		custom[k].append(Color(_rng.randf(), 0.6, 0.0, 0.0))
+	for i in kinds.size():
+		var scene: PackedScene = load("res://assets/models/rocks/%s.tscn" % kinds[i])
+		var root := scene.instantiate()
+		var mi := _find_mesh(root)
+		var mat: Material = mi.get_surface_override_material(0)
+		var mesh := mi.mesh
+		root.free()
+		_multimesh("Rubble%d" % i, mesh, xfs[i], mat, custom[i])
+
+
+func _build_growth() -> void:
+	var moss_mat := _growth_material(0, load(VEG + "moss_surface.png"))
+	var card_mat := _growth_material(1, load(TEX + "site_flowers.png"))
+	var sets := {"site_moss": [[], []], "site_flowers_star": [[], []], "site_flowers_bell": [[], []], "site_moss_tuft": [[], []]}
+	var dy := _dais_y()
+
+	var add := func(model: String, p: Vector3, s: float, delay: float, yaw := -1.0) -> void:
+		var b := Basis(Vector3.UP, _rng.randf() * TAU if yaw < 0.0 else yaw).scaled(Vector3(s, s * _rng.randf_range(0.8, 1.2), s))
+		sets[model][0].append(Transform3D(b, p))
+		sets[model][1].append(Color(delay + _rng.randf() * 0.6, _rng.randf(), 0.0, 0.0))
+
+	# the dais: in the ring joints and at its rim
+	for ring: float in [3.12, 4.78, 7.18, 8.05]:
+		var n := int(ring * 2.2)
+		for i in n:
+			var a := (i + _rng.randf() * 0.6) * TAU / n
+			var p := Vector3(sin(a), 0.0, cos(a)) * (ring + _rng.randf_range(-0.12, 0.12))
+			p.y = dy + (DAIS_TOP - 0.06 if ring < 8.0 else 0.22)
+			var delay := ring * 0.07
+			if _rng.randf() < 0.55:
+				add.call("site_moss_tuft", p, _rng.randf_range(0.7, 1.2), delay)
+			else:
+				add.call("site_flowers_star" if _rng.randf() < 0.7 else "site_flowers_bell", p, _rng.randf_range(0.6, 1.0), delay)
+	# around the foot of each stone and the head: moss cushions, then flowers
+	var feet: Array = []
+	for st in _stones:
+		feet.append([(st.node as Node3D).position, 1.0 if not st.fallen else 1.8])
+	for k in 9:
+		var a := deg_to_rad(-60.0 + k * 15.0)
+		feet.append([_head.position + Vector3(sin(a) * 10.5, 0.0, cos(a) * 12.5 + 1.5), 1.6])
+	for f in feet:
+		var c: Vector3 = f[0]
+		var spread: float = f[1]
+		for j in 7:
+			var a := _rng.randf() * TAU
+			var p := c + Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.7, 2.6) * spread
+			p.y = _ground_y(p) - 0.04
+			var delay := Vector2(p.x, p.z).length() * 0.07
+			if j < 3:
+				add.call("site_moss", p, _rng.randf_range(0.6, 1.5), delay)
+			elif j < 6:
+				add.call("site_flowers_star", p, _rng.randf_range(0.7, 1.2), delay + 0.3)
+			else:
+				add.call("site_flowers_bell", p, _rng.randf_range(0.7, 1.1), delay + 0.3)
+	# a meadow of flowers between the stones, thickest near the dais
+	for i in 140:
+		var a := _rng.randf() * TAU
+		var r := lerpf(8.9, 24.0, pow(_rng.randf(), 1.4))
+		var p := Vector3(sin(a), 0.0, cos(a)) * r
+		if (p - _head.position).length() < 12.0:
+			continue
+		p.y = _ground_y(p) - 0.04
+		var pick := _rng.randf()
+		var model := "site_flowers_star" if pick < 0.5 else ("site_moss_tuft" if pick < 0.8 else "site_moss")
+		add.call(model, p, _rng.randf_range(0.6, 1.3), r * 0.07)
+	for model in sets:
+		var mat := moss_mat if model == "site_moss" else card_mat
+		var mmi := _multimesh("Growth_" + model, _mesh_of(model), sets[model][0], mat, sets[model][1])
+		if mmi:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if model != "site_moss" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func _growth_material(mode: int, tex: Texture2D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = GROWTH_SHADER
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("glow_color", GOLD)
+	if mode == 0:
+		m.set_shader_parameter("tint", Color(0.85, 1.0, 0.75))
+	_growth_mats.append(m)
+	return m
+
+
+func _build_beam() -> void:
+	_beam = Node3D.new()
+	_beam.name = "Beam"
+	_beam.position = Vector3(0.0, _dais_y() + DAIS_TOP - 0.05, 0.0)
+	add_child(_beam)
+	var wisps: Texture2D = load(TEX + "site_echo_wisps.png")
+	var shafts: Texture2D = load(TEX + "site_light_shafts.png")
+	var specs := [
+		[0, 1.1, BEAM_HEIGHT, 0.0, 5.0],    # the bright core
+		[0, 3.2, BEAM_HEIGHT * 0.8, 0.0, 1.6],   # a softer sleeve
+		[1, 9.0, BEAM_HEIGHT * 0.55, 0.0, 1.3],
+		[1, 16.0, BEAM_HEIGHT * 0.35, 1.0, 0.9],
+		[1, 5.5, BEAM_HEIGHT * 0.7, 2.0, 1.6],
+	]
+	for s in specs:
+		var m := ShaderMaterial.new()
+		m.shader = BEAM_SHADER
+		m.set_shader_parameter("mode", s[0])
+		m.set_shader_parameter("width", s[1])
+		m.set_shader_parameter("height", s[2])
+		m.set_shader_parameter("shaft_index", s[3])
+		m.set_shader_parameter("energy", s[4])
+		m.set_shader_parameter("wisps", wisps)
+		m.set_shader_parameter("shafts", shafts)
+		m.set_shader_parameter("glow_color", GOLD)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _tube_mesh() if s[0] == 0 else _card_mesh()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, BEAM_HEIGHT + 2, 40))
+		mi.extra_cull_margin = 20.0
+		_beam.add_child(mi)
+		_beam_mats.append(m)
+
+
+## An open cylinder of radius 1 from Y = 0 to 1 (the beam shader scales it).
+static func _tube_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 24
+	var rows := 24
+	for j in rows:
+		for i in n:
+			var quad := [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				var a: float = float(quad[idx][0]) / n * TAU
+				var y: float = pow(float(quad[idx][1]) / rows, 2.0)
+				st.set_uv(Vector2(float(quad[idx][0]) / n, y))
+				st.set_normal(Vector3(cos(a), 0.0, sin(a)))
+				st.add_vertex(Vector3(cos(a), y, sin(a)))
+	return st.commit()
+
+
+## A quad from X = -0.5..0.5, Y = 0..1 (turned to the camera by the beam shader).
+static func _card_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := 16
+	for j in rows:
+		var y0 := pow(float(j) / rows, 2.0)
+		var y1 := pow(float(j + 1) / rows, 2.0)
+		for v in [[-0.5, y0, 0.0], [0.5, y0, 1.0], [0.5, y1, 1.0], [-0.5, y0, 0.0], [0.5, y1, 1.0], [-0.5, y1, 0.0]]:
+			st.set_uv(Vector2(v[2], v[1]))
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(Vector3(v[0], v[1], 0.0))
+	return st.commit()
+
+
+func _build_echo() -> void:
+	_echo_mat = ShaderMaterial.new()
+	_echo_mat.shader = ECHO_SHADER
+	_echo_mat.set_shader_parameter("wisps", load(TEX + "site_echo_wisps.png"))
+	_echo = MeshInstance3D.new()
+	_echo.name = "Echo"
+	_echo.mesh = _mesh_of("site_echo")
+	_echo.material_override = _echo_mat
+	_echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_echo)
+	# over the head, looking out over the dais and a little down
+	_echo_base = _head.position + Vector3(0.0, 8.0, 3.0)
+	_echo.position = _echo_base
+	_echo.basis = Basis(Vector3.RIGHT, deg_to_rad(12.0)).scaled(Vector3.ONE * 0.62)
+	_echo.visible = false
+
+
+func _build_lights() -> void:
+	_center_light = OmniLight3D.new()
+	_center_light.name = "BeamLight"
+	_center_light.light_color = Color(1.0, 0.82, 0.55)
+	_center_light.omni_range = 34.0
+	_center_light.omni_attenuation = 1.2
+	_center_light.shadow_enabled = true
+	_center_light.light_energy = 0.0
+	_center_light.position = Vector3(0.0, _dais_y() + DAIS_TOP + 2.2, 0.0)
+	add_child(_center_light)
+	for p in [Vector3(-3.0, 9.0, 6.0), Vector3(4.0, 7.0, 9.0)]:
+		var l := OmniLight3D.new()
+		l.light_color = GOLD
+		l.omni_range = 16.0
+		l.omni_attenuation = 1.3
+		l.light_energy = 0.0
+		l.position = _head.position + p
+		add_child(l)
+		_head_lights.append(l)
+
+
+# --- Particles ------------------------------------------------------------------------------------
+
+func _build_fx() -> void:
+	_fx = FxEffect.new()
+	_fx.name = "Fx"
+	_fx.duration = -1.0
+	_fx.fade_in = 0.0
+	add_child(_fx)
+	var ash_puffs: Texture2D = load(FXTEX + ("ash_puffs.png" if ResourceLoader.exists(FXTEX + "ash_puffs.png") else "smoke.png"))
+	var sparkle: Texture2D = load(FXTEX + "sparkle.png")
+	var glyphs: Texture2D = load(TEX + "site_glyph_sheet.png")
+	var dy := _dais_y()
+	var up := Vector3.UP
+
+	# dust lifting off the ash all over the site as the ground trembles
+	var pm := _pm(up, 25.0, 0.4, 1.4)
+	_ring(pm, 26.0, 6.0, 0.5)
+	pm.gravity = Vector3(0.0, -0.15, 0.0)
+	pm.scale_min = 2.5
+	pm.scale_max = 5.5
+	pm.color_ramp = _alpha_ramp(0.15, 0.6)
+	_emitter("tremor", 180, 3.5, pm, _puff_mat(ash_puffs, Color(0.72, 0.70, 0.68), 0.45), Vector3.ZERO, false, true)
+	# per stone: dust sloughing off, glyphs drifting up off the light
+	for i in _stones.size():
+		var st: Dictionary = _stones[i]
+		var node: MeshInstance3D = st.node
+		var h := 1.5 if st.fallen else 3.4
+		var dp := _pm(Vector3.DOWN, 30.0, 0.2, 0.8)
+		dp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		dp.emission_box_extents = Vector3(0.9, h, 0.6) if not st.fallen else Vector3(0.9, 0.5, 2.2)
+		dp.gravity = Vector3(0.0, -2.2, 0.0)
+		dp.damping_min = 0.4
+		dp.damping_max = 0.8
+		dp.scale_min = 0.7
+		dp.scale_max = 1.8
+		dp.scale_curve = _curve([[0.0, 0.4], [1.0, 1.0]])
+		dp.color_ramp = _alpha_ramp(0.08, 0.5)
+		_emitter("dust_%d" % i, 70, 2.6, dp, _puff_mat(ash_puffs, Color(0.8, 0.78, 0.75), 0.5),
+			node.position + Vector3(0.0, h * 0.9 if not st.fallen else 0.6, 0.0), false, true)
+		var gp := _pm(up, 12.0, 0.25, 0.7)
+		gp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		gp.emission_box_extents = Vector3(0.5, h * 0.8, 0.5) if not st.fallen else Vector3(0.6, 0.3, 1.8)
+		gp.gravity = Vector3(0.0, 0.12, 0.0)
+		gp.angle_min = -12.0
+		gp.angle_max = 12.0
+		gp.scale_min = 0.22
+		gp.scale_max = 0.42
+		gp.color = Color(GOLD.r, GOLD.g, GOLD.b, 1.0)
+		gp.color_ramp = _alpha_ramp(0.15, 0.55)
+		var front := node.basis.z.normalized() * (0.55 if not st.fallen else 0.0) + (Vector3.UP * 0.5 if st.fallen else Vector3.ZERO)
+		_emitter("glyph_%d" % i, 26, 5.0, gp, _glow_mat(glyphs, Vector2(4, 4), 3.0, 1.0), node.position + front + Vector3(0.0, h * 0.85 if not st.fallen else 0.4, 0.0))
+	# the head: dust off its brow and sparks from its cracks
+	var hp := _pm(Vector3.DOWN, 40.0, 0.3, 1.2)
+	hp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	hp.emission_box_extents = Vector3(7.0, 3.0, 9.0)
+	hp.gravity = Vector3(0.0, -2.0, 0.0)
+	hp.scale_min = 1.5
+	hp.scale_max = 3.5
+	hp.color_ramp = _alpha_ramp(0.1, 0.5)
+	_emitter("head_dust", 160, 3.0, hp, _puff_mat(ash_puffs, Color(0.8, 0.78, 0.75), 0.45), _head.position + Vector3(0, 9.0, 2.0), false, true)
+	var sp := _pm(up, 25.0, 0.8, 2.4)
+	sp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	sp.emission_box_extents = Vector3(6.0, 2.0, 8.0)
+	sp.gravity = Vector3(0.0, 0.3, 0.0)
+	sp.damping_min = 0.3
+	sp.damping_max = 0.6
+	sp.scale_min = 0.18
+	sp.scale_max = 0.45
+	sp.color = Color(1.0, 0.85, 0.6)
+	sp.color_ramp = _alpha_ramp(0.05, 0.6)
+	_emitter("head_sparks", 120, 3.5, sp, _glow_mat(sparkle, Vector2(2, 2), 4.0, 1.0), _head.position + Vector3(0, 9.0, 3.0))
+	# motes swirling up around the column (a particle shader: deterministic spirals)
+	var sw := ShaderMaterial.new()
+	sw.shader = SWIRL_SHADER
+	sw.set_shader_parameter("radius_min", 1.5)
+	sw.set_shader_parameter("radius_max", 16.0)
+	sw.set_shader_parameter("height_max", 3.0)
+	sw.set_shader_parameter("rise_speed", 2.6)
+	sw.set_shader_parameter("tint", Color(1.0, 0.86, 0.58, 1.0))
+	_emitter("swirl", 420, 9.0, sw, _glow_mat(sparkle, Vector2(2, 2), 4.0, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0), true)
+	# motes falling off the echo as it dissolves, drifting up
+	var ep := _pm(up, 60.0, 0.4, 1.6)
+	ep.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	ep.emission_box_extents = Vector3(7.0, 9.0, 4.0)
+	ep.gravity = Vector3(0.0, 0.5, 0.0)
+	ep.damping_min = 0.2
+	ep.damping_max = 0.4
+	ep.scale_min = 0.25
+	ep.scale_max = 0.6
+	ep.color = Color(0.9, 0.92, 1.0)
+	ep.color_ramp = _alpha_ramp(0.1, 0.55)
+	_emitter("echo_motes", 260, 4.5, ep, _glow_mat(sparkle, Vector2(2, 2), 3.5, 1.0), _echo_base + Vector3(0.0, 12.0, 0.0))
+	# sparks climbing the column
+	var bp := _pm(up, 4.0, 6.0, 16.0)
+	_ring(bp, 1.2, 0.0, 0.5)
+	bp.scale_min = 0.25
+	bp.scale_max = 0.6
+	bp.color = Color(1.0, 0.92, 0.75)
+	bp.color_ramp = _alpha_ramp(0.05, 0.4)
+	_emitter("beam_sparks", 160, 6.0, bp, _glow_mat(sparkle, Vector2(2, 2), 5.0, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0))
+
+
+func _emitter(key: String, amount: int, lifetime: float, process: Material, mat: Material, local_pos: Vector3,
+		local_coords := false, sort := false) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.name = key
+	p.amount = amount
+	p.lifetime = lifetime
+	p.fixed_fps = 30
+	p.local_coords = local_coords
+	p.process_material = process
+	p.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH if sort else GPUParticles3D.DRAW_ORDER_INDEX
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 120, 80))
+	var quad := QuadMesh.new()
+	quad.material = mat
+	p.draw_pass_1 = quad
+	p.position = local_pos
+	p.emitting = false
+	p.amount_ratio = 0.0
+	_fx.add_child(p)
+	_fx.add_emitter(p, 1.0, false)
+	_emit[key] = p
+	return p
+
+
+static func _pm(dir: Vector3, spread: float, v_min: float, v_max: float) -> ParticleProcessMaterial:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = dir
+	pm.spread = spread
+	pm.initial_velocity_min = v_min
+	pm.initial_velocity_max = v_max
+	pm.gravity = Vector3.ZERO
+	pm.anim_offset_max = 1.0
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	return pm
+
+
+static func _ring(pm: ParticleProcessMaterial, radius: float, inner: float, height: float) -> void:
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_radius = radius
+	pm.emission_ring_inner_radius = inner
+	pm.emission_ring_height = height
+
+
+static func _alpha_ramp(fade_in: float, fade_out_from: float) -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, fade_in, fade_out_from, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	return t
+
+
+static func _curve(points: Array) -> CurveTexture:
+	var c := Curve.new()
+	for p in points:
+		c.add_point(Vector2(p[0], p[1]))
+	var t := CurveTexture.new()
+	t.curve = c
+	return t
+
+
+static func _puff_mat(tex: Texture2D, col: Color, opacity: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = PUFF_SHADER
+	m.set_shader_parameter("puff_tex", tex)
+	m.set_shader_parameter("albedo", col)
+	m.set_shader_parameter("albedo_base", col * 0.8)
+	m.set_shader_parameter("base_height", 2.0)
+	m.set_shader_parameter("opacity", opacity)
+	m.set_shader_parameter("erode", 0.55)
+	m.set_shader_parameter("ambient", 1.1)
+	m.set_shader_parameter("soft_distance", 1.5)
+	return m
+
+
+static func _glow_mat(tex: Texture2D, frames: Vector2, energy: float, emissive: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = GLOW_SHADER
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("frames", frames)
+	m.set_shader_parameter("energy", energy)
+	m.set_shader_parameter("emissive", emissive)
+	m.set_shader_parameter("min_pixels", 1.5)
+	m.set_shader_parameter("soft_distance", 0.3)
+	return m

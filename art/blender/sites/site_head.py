@@ -55,30 +55,33 @@ CRACKS = [
 
 def band_z(f):
     """Centre height of the circlet around the head (local units)."""
-    return 0.43 + 0.22 * f
+    return 0.42 + 0.10 * f
 
 
 BAND_HALF = 0.085
 
 
 def nose(q):
-    """A wedge with sloping side planes from the root between the eyes to the tip, with a rounded tip,
-    wings and nostrils."""
+    """A trapezoid wedge (a narrow dorsum, sloping side planes) from the root between the eyes to the
+    tip, with a rounded tip, wings and nostrils."""
     x, f, z = q[:, 0], q[:, 1], q[:, 2]
     ax = np.abs(x)
-    z_root, z_tip = 0.14, -0.29
+    z_root, z_tip = 0.15, -0.30
     t = np.clip((z_root - z) / (z_root - z_tip), 0.0, 1.0)
-    f_d = 0.655 + (0.915 - 0.655) * t ** 1.15          # the dorsum line
-    w = 0.036 + 0.05 * t ** 1.3                          # half-width at the face
-    h = 0.26
-    side = (ax * h + (f - f_d) * w) / np.sqrt(h * h + w * w)
-    under = (-0.355 + 0.32 * (f - 0.80)) - z           # the underside, rising to the tip
-    d = smax(side, under, 0.025)
-    d = smax(d, z - (z_root + 0.06), 0.06)
-    d = smin(d, ellipsoid(q, (0, 0.885, -0.302), (0.07, 0.068, 0.066)), 0.035)          # tip
+    f_d = 0.66 + 0.25 * t ** 1.1                         # the dorsum line
+    w_top = 0.02 + 0.016 * t                              # half-width of the dorsum
+    w_base = 0.06 + 0.05 * t                              # half-width 0.2 behind it
+    h = 0.2
+    nf = w_base - w_top
+    side = ((ax - w_top) * h + (f - f_d) * nf) / np.sqrt(h * h + nf * nf)
+    d = smax(side, f - f_d, 0.03)
+    under = (-0.352 + 0.3 * (f - 0.80)) - z              # the underside, rising to the tip
+    d = smax(d, under, 0.025)
+    d = smax(d, z - (z_root + 0.08), 0.08)
+    d = smin(d, ellipsoid(q, (0, 0.872, -0.298), (0.056, 0.06, 0.058)), 0.03)          # tip
     qa = np.stack([ax, f, z], 1)
-    d = smin(d, ellipsoid(qa, (0.074, 0.79, -0.333), (0.058, 0.066, 0.052)), 0.025)    # wings
-    d = smax(d, -ellipsoid(qa, (0.041, 0.83, -0.372), (0.025, 0.042, 0.017)), 0.012)   # nostrils
+    d = smin(d, ellipsoid(qa, (0.07, 0.775, -0.333), (0.05, 0.06, 0.045)), 0.03)       # wings
+    d = smax(d, -ellipsoid(qa, (0.04, 0.82, -0.368), (0.022, 0.04, 0.016)), 0.012)     # nostrils
     return d
 
 
@@ -90,7 +93,7 @@ def base_head(q):
     d = smin(d, ellipsoid(q, (0, 0.17, -0.30), (0.50, 0.56, 0.68)), 0.28)        # face mass
     d = smin(d, ellipsoid(qa, (0.36, -0.02, -0.62), (0.13, 0.22, 0.16)), 0.18)   # jaw angles
     d = smin(d, ellipsoid(q, (0, 0.30, -0.74), (0.34, 0.40, 0.26)), 0.18)        # jaw
-    d = smin(d, ellipsoid(q, (0, 0.50, -0.88), (0.17, 0.15, 0.13)), 0.12)        # chin
+    d = smin(d, ellipsoid(q, (0, 0.56, -0.87), (0.17, 0.13, 0.13)), 0.12)        # chin
     d = smin(d, capsule(q, (0, -0.10, -0.70), (0, -0.12, -2.2), 0.40), 0.15)     # neck
     # hair: a fuller crown and locks falling behind the ears
     d = smin(d, ellipsoid(q, (0, -0.20, 0.24), (0.67, 0.80, 0.86)), 0.08)
@@ -102,20 +105,19 @@ def base_head(q):
     d = smin(d, ellipsoid(q, (0, 0.45, 0.42), (0.40, 0.22, 0.25)), 0.12)
     d = smin(d, ellipsoid(qa, (0.33, 0.45, -0.07), (0.19, 0.19, 0.13)), 0.12)    # cheekbones
     d = smax(d, -ellipsoid(qa, (0.52, 0.30, 0.16), (0.08, 0.18, 0.15)), 0.08)    # temples
-    d = smax(d, -ellipsoid(qa, (0.30, 0.52, -0.33), (0.10, 0.12, 0.10)), 0.10)   # under the cheekbones
     # brow ridge, arched
     d = smin(d, capsule(qa, (0.0, 0.64, 0.205), (0.22, 0.615, 0.22), 0.065), 0.08)
     d = smin(d, capsule(qa, (0.22, 0.615, 0.22), (0.42, 0.47, 0.15), 0.055), 0.08)
     # deep sockets and full closed lids over the eyeballs
     d = smax(d, -ellipsoid(qa, (0.245, 0.75, 0.035), (0.20, 0.18, 0.125)), 0.07)
-    d = smin(d, ellipsoid(qa, (0.245, 0.495, 0.035), (0.155, 0.16, 0.10)), 0.035)
+    d = smin(d, ellipsoid(qa, (0.245, 0.50, 0.032), (0.168, 0.16, 0.112)), 0.035)
     d = smin(d, nose(q), 0.04)
     # the mouth: a forward muzzle, cupid's bow, full lips, the hollow under the lower lip
-    d = smin(d, ellipsoid(q, (0, 0.57, -0.55), (0.24, 0.16, 0.17)), 0.08)
-    d = smin(d, ellipsoid(q, (0, 0.728, -0.508), (0.185, 0.082, 0.048)), 0.03)
-    d = smin(d, ellipsoid(qa, (0.048, 0.742, -0.494), (0.06, 0.06, 0.036)), 0.02)
-    d = smin(d, ellipsoid(q, (0, 0.712, -0.598), (0.152, 0.082, 0.054)), 0.03)
-    d = smax(d, -ellipsoid(q, (0, 0.735, -0.672), (0.12, 0.045, 0.026)), 0.03)
+    d = smin(d, ellipsoid(q, (0, 0.55, -0.55), (0.24, 0.15, 0.17)), 0.08)
+    d = smin(d, ellipsoid(q, (0, 0.70, -0.508), (0.185, 0.075, 0.048)), 0.03)
+    d = smin(d, ellipsoid(qa, (0.048, 0.712, -0.494), (0.06, 0.055, 0.036)), 0.02)
+    d = smin(d, ellipsoid(q, (0, 0.69, -0.598), (0.152, 0.078, 0.054)), 0.03)
+    d = smax(d, -ellipsoid(q, (0, 0.72, -0.675), (0.12, 0.045, 0.026)), 0.03)
     d = smax(d, -ellipsoid(qa, (0.2, 0.70, -0.555), (0.03, 0.05, 0.03)), 0.02)   # mouth corners
     # long-lobed ears
     ear = ellipsoid(qa, (0.60, -0.02, -0.10), (0.07, 0.17, 0.34))
@@ -172,9 +174,6 @@ def details(q, d):
     lid_z = 0.022 - 1.4 * (ax - 0.245) ** 2 - 0.06 * (ax - 0.245)
     lid = np.where((np.abs(ax - 0.245) < 0.15) & (f > 0.45), np.abs(z - lid_z), 1.0)
     d = groove(d, lid, 0.009, 0.026)
-    # the fold above the lid
-    fold = np.where((np.abs(ax - 0.245) < 0.13) & (f > 0.45), np.abs(z - (lid_z + 0.075 - 1.0 * (ax - 0.245) ** 2)), 1.0)
-    d = groove(d, fold, 0.007, 0.01)
     # the lower lid fold, softer
     low_lid = np.where((np.abs(ax - 0.245) < 0.12) & (f > 0.45), np.abs(z - (lid_z - 0.05 + 0.6 * (ax - 0.245) ** 2)), 1.0)
     d = groove(d, low_lid, 0.006, 0.008)

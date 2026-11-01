@@ -448,3 +448,83 @@ def export_glb(ob, asset_id, extra=()):
 def to_godot(v):
     """Blender (x, y, z) Z-up -> glTF / Godot (x, z, -y)."""
     return [round(float(v[0]), 4), round(float(v[2]), 4), round(float(-v[1]), 4)]
+
+
+# ---------------------------------------------------------------- images as masks
+
+def load_gray(path, blur_px=0):
+    """A grayscale image as a float array [row, col] with row 0 at the BOTTOM (Blender's order)."""
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    bpy.data.images.remove(img)
+    g = px.reshape(h, w, 4)[..., :3].mean(-1)
+    for _ in range(int(blur_px)):
+        g = (g + np.roll(g, 1, 0) + np.roll(g, -1, 0) + np.roll(g, 1, 1) + np.roll(g, -1, 1)) / 5.0
+    return g
+
+
+def sample(img, u, v):
+    """Bilinear sample of a [row, col] array at u, v in 0..1 (v = 0 at the bottom row); 0 outside."""
+    h, w = img.shape
+    x = u * (w - 1)
+    y = v * (h - 1)
+    inside = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
+    x = np.clip(x, 0, w - 1.001)
+    y = np.clip(y, 0, h - 1.001)
+    x0 = np.floor(x).astype(np.int64)
+    y0 = np.floor(y).astype(np.int64)
+    tx = (x - x0).astype(np.float32)
+    ty = (y - y0).astype(np.float32)
+    a = img[y0, x0] * (1 - tx) + img[y0, x0 + 1] * tx
+    b = img[y0 + 1, x0] * (1 - tx) + img[y0 + 1, x0 + 1] * tx
+    return np.where(inside, a * (1 - ty) + b * ty, 0.0).astype(np.float32)
+
+
+# ---------------------------------------------------------------- one sculpted asset, end to end
+
+def build_asset(asset_id, sdf, masks, lo, hi, voxel, tris, bake, extrusion, ray, ao_steps=(0.05, 0.12, 0.3, 0.6),
+                ao_strength=1.4, ground_ao=None, uv_angle=66.0, smooth_iters=25, keep_below=None, export=True):
+    """sdf(P) -> metres; masks(P) -> (crack, glyph) arrays in 0..1. Writes <id>.glb, <id>_n.png and
+    <id>_mask.png (R crack glow, G ambient occlusion, B cavity, A glyphs). Returns the low object."""
+    import bmesh
+    verts, quads = sdf_to_mesh(sdf, lo, hi, voxel)
+    high = mesh_object("high", verts, quads)
+    nrm = vert_normals(high)
+    crack, glyph = masks(verts)
+    ao = sdf_ao(sdf, verts, nrm, steps=ao_steps, strength=ao_strength)
+    if ground_ao is not None:
+        ao *= np.clip(ground_ao[0] + verts[:, 2] / ground_ao[1], 0.0, 1.0) ** 0.5
+    e = ao_steps[1] * 1.5
+    lap = np.zeros(len(verts), np.float32)
+    for k in range(3):
+        o = np.zeros(3, np.float32)
+        o[k] = e
+        lap += sdf(verts + o) + sdf(verts - o)
+    cav = np.clip(lap / 6.0 / e * 2.5, 0.0, 1.0)
+    one = np.ones_like(ao)
+    set_point_colors(high, "mask_a", np.stack([crack, ao, cav, one], 1))
+    set_point_colors(high, "mask_b", np.stack([glyph, glyph, glyph, one], 1))
+    low = decimate_copy(high, "mesh", tris)
+    if keep_below is not None:
+        bm = bmesh.new()
+        bm.from_mesh(low.data)
+        bm.normal_update()
+        dead = [fc for fc in bm.faces if fc.calc_center_median().z < keep_below and fc.normal.z < -0.7]
+        bmesh.ops.delete(bm, geom=dead, context="FACES")
+        bm.to_mesh(low.data)
+        bm.free()
+    triangulate(low)
+    low.data.materials.append(bpy.data.materials.new("site_stone"))
+    smart_uv(low, uv_angle, 0.004, smooth_iters=smooth_iters)
+    baked = bake_set(low, high, bake, extrusion=extrusion, ray=ray, emit_attr=["mask_a", "mask_b"], ao=False)
+    save_png(os.path.join(MODELS, asset_id + "_n.png"), baked["normal"], "RGB")
+    a, b = baked["mask_a"], baked["mask_b"]
+    save_png(os.path.join(MODELS, asset_id + "_mask.png"), np.stack([a[..., 0], a[..., 1], a[..., 2], b[..., 0]], -1))
+    me = high.data
+    bpy.data.objects.remove(high)
+    bpy.data.meshes.remove(me)
+    if export:
+        export_glb(low, asset_id)
+    return low
