@@ -184,7 +184,9 @@ class Tile:
 var _exclusion: Array[PackedByteArray] = []
 
 
-## Keeps a disc of ground clear of vegetation (and clears what grows there now).
+## Keeps a disc of ground clear of vegetation (and clears what grows there now). Cheap to call many
+## times in a row: the mask is set at once, and the touched tiles are refreshed together once, at the end
+## of the frame (or call flush_exclusions() to do it right away).
 func add_exclusion(dir: Vector3, radius_m: float) -> void:
 	var n := PlanetData.FACE_SIZE
 	if _exclusion.is_empty():
@@ -194,22 +196,36 @@ func add_exclusion(dir: Vector3, radius_m: float) -> void:
 			_exclusion.append(b)
 	var center := dir.normalized()
 	var ang := radius_m / data.radius
-	var regions := {}
-	# Walk texels around the centre on every face the disc can touch.
-	var steps := int(ceil(ang / (PI * 0.5 / n))) + 2
+	var texel := PI * 0.5 / n
+	var steps := int(ceil(ang / texel)) + 1
 	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b2 := center.cross(t)
+	var cos_ang := cos(ang)
 	for j in range(-steps, steps + 1):
 		for i in range(-steps, steps + 1):
-			var d := (center + (t * i + b2 * j) * (PI * 0.5 / n)).normalized()
-			if d.angle_to(center) > ang:
+			var d := (center + (t * i + b2 * j) * texel).normalized()
+			if d.dot(center) < cos_ang:
 				continue
 			var f := PlanetData.face_st(d)
-			var x := clampi(int(f.y * n), 0, n - 1)
-			var y := clampi(int(f.z * n), 0, n - 1)
-			_exclusion[int(f.x)][y * n + x] = 1
-			regions[PlanetData.region_of(d)] = true
-	refresh_regions(regions.keys(), true)
+			_exclusion[int(f.x)][clampi(int(f.z * n), 0, n - 1) * n + clampi(int(f.y * n), 0, n - 1)] = 1
+	_pending_exclusion[PlanetData.region_of(center)] = true
+	if not _exclusion_flush_queued:
+		_exclusion_flush_queued = true
+		flush_exclusions.call_deferred()
+
+
+## Refreshes the tiles touched by add_exclusion() since the last flush.
+func flush_exclusions() -> void:
+	_exclusion_flush_queued = false
+	if _pending_exclusion.is_empty():
+		return
+	var regions := _pending_exclusion.keys()
+	_pending_exclusion.clear()
+	refresh_regions(regions, true)
+
+
+var _pending_exclusion := {}
+var _exclusion_flush_queued := false
 
 
 func setup(planet_data: PlanetData) -> void:
