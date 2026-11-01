@@ -106,6 +106,44 @@ func _report() -> void:
 		if d > 0.05 or d < -0.6:
 			print("village_test: %s sits %.2f m off the ground" % [b.id, d])
 	print("village_test: worst base offset %.2f m" % worst)
+	_census()
+
+
+## Triangles and draw surfaces the village adds (MultiMeshes count instances x mesh), by kind.
+func _census() -> void:
+	var by := {}
+	var total := 0
+	var surfaces := 0
+	var instances := 0
+	for n in village.find_children("*", "GeometryInstance3D", true, false):
+		var mesh: Mesh = null
+		var count := 1
+		var key := String(n.name).get_slice("_", 0)
+		if n is MeshInstance3D:
+			mesh = (n as MeshInstance3D).mesh
+			key = String(n.name).rsplit("_", true, 1)[0]
+		elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
+			mesh = (n as MultiMeshInstance3D).multimesh.mesh
+			count = (n as MultiMeshInstance3D).multimesh.instance_count
+			key = String(n.name)
+			instances += count
+		if mesh == null:
+			continue
+		var tris := 0
+		for i in mesh.get_surface_count():
+			var arr := mesh.surface_get_arrays(i)
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			tris += (idx.size() if idx.size() > 0 else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+		surfaces += mesh.get_surface_count()
+		by[key] = by.get(key, 0) + tris * count
+		total += tris * count
+	var keys := by.keys()
+	keys.sort_custom(func(a, b) -> bool: return by[a] > by[b])
+	var top := []
+	for k in keys.slice(0, 14):
+		top.append("%s %dk" % [k, by[k] / 1000])
+	print("village_test: census %d k triangles, %d draw surfaces, %d multimesh instances; %s" % [total / 1000,
+		surfaces, instances, ", ".join(top)])
 
 
 ## Camera for a named view at local hour `h`.
