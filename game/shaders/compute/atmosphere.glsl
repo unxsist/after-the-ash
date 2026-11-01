@@ -295,7 +295,9 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 		vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.6, 0.25, 0.9), smoothstep(0.35, 0.95, hf));
 		acc += c * curtain * oval * night * pow(1.0 - hf, 1.2) * smoothstep(0.0, 0.08, hf);
 	}
-	return acc * dt * 0.02;
+	// Seen from below, through the air: fainter and thinner than from orbit.
+	float inside = 1.0 - smoothstep(R + 60.0, R + 160.0, length(ro));
+	return acc * dt * 0.02 * mix(1.0, 0.35, inside);
 }
 
 vec3 hue_rgb(float h) {
