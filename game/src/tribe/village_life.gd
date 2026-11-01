@@ -132,7 +132,7 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 
 	# Firelight on the ground: the bright ring around the fire and a wide soft halo over the plaza
 	# and the nearest walls.
-	for spec in [["fire", 13.0, 2.2, 5.0], ["glow", 30.0, 0.55, 9.0]]:
+	for spec in [["fire", 12.0, 0.85, 5.0], ["glow", 28.0, 0.2, 9.0]]:
 		var d := add_pool(pos + up * 0.4, up, basis.z, spec[0], spec[1], spec[2], -1, spec[3])
 		_pools[_pools.size() - 1].fire = true
 		_fire_pools.append(d)
@@ -212,17 +212,19 @@ func add_fireflies(points: PackedVector3Array, center_pos: Vector3, up: Vector3)
 	pm.turbulence_noise_speed_random = 0.4
 	pm.turbulence_influence_min = 0.05
 	pm.turbulence_influence_max = 0.15
-	pm.scale_min = 0.05
-	pm.scale_max = 0.08
+	pm.scale_min = 0.035
+	pm.scale_max = 0.055
 	pm.lifetime_randomness = 0.4
 	# Blink: two soft pulses over a life.
 	pm.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 1)], [0.3, Color(1, 1, 1, 0.15)],
 		[0.45, Color(1, 1, 1, 0.0)], [0.62, Color(1, 1, 1, 0.9)], [0.8, Color(1, 1, 1, 0.1)], [1.0, Color(1, 1, 1, 0)]])
-	_firefly_mat = _mat(GLOW, {tex = load(FX + "sparkle.png"), orient = 0, tex_color = 0.0, energy = 6.0,
-		min_pixels = 1.6, soft_distance = 0.05})
+	_firefly_mat = _mat(GLOW, {tex = load(FX + "sparkle.png"), orient = 0, tex_color = 0.0, energy = 2.6,
+		min_pixels = 0.9, soft_distance = 0.05})
 	_firefly_mat.set_shader_parameter("intensity", 1.0)
 	var box := AABB(Vector3(-70, -12, -70), Vector3(140, 30, 140))
-	_fireflies = _particles("Fireflies", mini(points.size(), 220), 6.0, pm, _firefly_mat, box, basis, center_pos)
+	_fireflies = _particles("Fireflies", mini(points.size(), 90), 5.0, pm, _firefly_mat, box, basis, center_pos)
+	# (they hover; the wind _particles() adds would carry them out over the sea)
+	pm.gravity = up * 0.02
 	(_fireflies.draw_pass_1 as QuadMesh).material = _firefly_mat
 	_fireflies.process_material = pm
 	# (the quads tint from the colour ramp's alpha; their colour is the firefly's)
@@ -258,9 +260,10 @@ func add_pool(pos: Vector3, up: Vector3, forward: Vector3, kind: String, size: f
 	return d
 
 
-## A soft glow around a light seen from afar (a lantern, a lamp, a lit doorway): `size` in metres.
-func add_halo(pos: Vector3, size: float, owner := -1) -> void:
-	_halo_list.append({pos = pos, size = size, owner = owner, seed = _rng.randf()})
+## A soft glow around a light seen from afar (a lantern, a lamp, a lit doorway): `size` in metres,
+## `strength` 0..1.
+func add_halo(pos: Vector3, size: float, owner := -1, strength := 1.0) -> void:
+	_halo_list.append({pos = pos, size = size, owner = owner, seed = _rng.randf(), strength = strength})
 
 
 ## A real light (only the shrine and a few hearths: everything else is pools and halos).
@@ -302,7 +305,7 @@ func finish() -> void:
 		var h: Dictionary = _halo_list[i]
 		var p: Vector3 = h.pos - origin
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, p))
-		mm.set_instance_custom_data(i, Color(1.0 if int(h.owner) < 0 else 0.0, h.size, h.seed, 0.0))
+		mm.set_instance_custom_data(i, Color(1.0 if int(h.owner) < 0 else 0.0, h.size, h.seed, h.strength))
 		aabb = AABB(p, Vector3.ZERO) if i == 0 else aabb.expand(p)
 	_halos = MultiMeshInstance3D.new()
 	_halos.name = "Halos"

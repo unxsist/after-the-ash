@@ -1,7 +1,7 @@
 // Soft glows around the village's lanterns, lamps and lit doorways: one MultiMesh of camera-facing
 // quads, drawn additively, so the lights read as warm points from the god camera (30-150 m) without
 // a light each. INSTANCE_CUSTOM: r = how lit (0..1, per building, VillageLife), g = size in metres,
-// b = flicker seed. `energy` follows the village's glow through the evening.
+// b = flicker seed, a = strength. `energy` follows the village's glow through the evening.
 shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled;
 
@@ -30,7 +30,7 @@ void vertex() {
 			vec4(INV_VIEW_MATRIX[1].xyz * g, 0.0), vec4(INV_VIEW_MATRIX[2].xyz, 0.0), vec4(base, 1.0));
 	float h = INSTANCE_CUSTOM.b * 61.0;
 	float fl = 0.86 + 0.08 * sin(TIME * 7.3 + h) + 0.06 * sin(TIME * 12.9 + h * 1.7);
-	v_lit = INSTANCE_CUSTOM.r * fl;
+	v_lit = INSTANCE_CUSTOM.r * INSTANCE_CUSTOM.a * fl;
 }
 
 void fragment() {

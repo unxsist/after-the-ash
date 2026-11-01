@@ -268,7 +268,7 @@ func _layout() -> void:
 	# Huts in loose rings, doors facing the fire.
 	var count := clampi(int(r / 5.0), 8, 14)
 	var placed := 0
-	for rr: float in [17.5, 27.0, 36.0, 44.0]:
+	for rr: float in [17.5, 27.0, 36.0, 44.0, 51.0]:
 		var slots := int(TAU * rr / 10.0)
 		var a0 := _rng.randf() * TAU
 		for k in slots:
@@ -276,7 +276,7 @@ func _layout() -> void:
 				break
 			var id: String = KIT_HUTS[_pick([0.38, 0.42, 0.2])]
 			var tr: float = TERRACE[id]
-			for attempt in 10:
+			for attempt in 16:
 				var a := a0 + TAU * (k + _rng.randf_range(-0.4, 0.4)) / slots
 				var p := Vector2(cos(a), sin(a)) * (rr + _rng.randf_range(-3.5, 3.5))
 				if p.length() + tr > r * 0.95 or not _site_ok(p, tr, 1.2):
@@ -418,8 +418,8 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 			# Hearth light through the lattice, and a little of it on the ground outside.
 			var wp: Vector3 = pos + basis * _v3(w.pos)
 			var wo: Vector3 = basis * _v3(w.out)
-			life.add_halo(wp + wo * 0.05, 0.9, rec.owner)
-			life.add_pool(pos + wo.normalized() * (_v3(w.pos).length() + 1.1), up, wo, "window", 2.6, 0.55, rec.owner, 3.0)
+			life.add_halo(wp + wo * 0.05, 0.8, rec.owner, 0.5)
+			life.add_pool(pos + wo.normalized() * (_v3(w.pos).length() + 1.1), up, wo, "window", 2.6, 0.4, rec.owner, 3.0)
 	if id == "lantern_post":
 		rec.owner = life.add_owner([mi], _rng.randf_range(23.8, 25.2))
 		for l in info.get("lanterns", []):
@@ -427,12 +427,12 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 	if id == "fire_ring":
 		life.add_fire(pos + up * 0.05, up, float(_v3(info.get("light", [0, 0.75, 0])).y))
 		# The bonfire's glow seen from afar (through its own smoke).
-		life.add_halo(pos + up * 1.0, 4.2)
+		life.add_halo(pos + up * 1.0, 2.4, -1, 0.4)
 	if id == "shrine":
 		# The sacred tree's lanterns and the offering lamps never go out: one soft light under the
 		# crown, a glow on the dais, halos on every lamp.
 		life.add_light(pos + up * 2.6, 2.2, 12.0)
-		life.add_pool(pos + up * 0.6, up, basis.z, "glow", 13.0, 0.5, -1, 5.0)
+		life.add_pool(pos + up * 0.6, up, basis.z, "glow", 13.0, 0.35, -1, 5.0)
 		for l in info.get("lanterns", []):
 			life.add_halo(pos + basis * _v3(l), 0.8)
 		for l in info.get("lamps", []):
@@ -498,16 +498,16 @@ func _hut_pois(rec: Dictionary, id: String) -> void:
 		# Hearth light spilling out of the doorway onto the ground, and the doorway's glow from afar.
 		var up: Vector3 = rec.dir
 		var doorway := wp - out * 0.9
-		life.add_pool(doorway + out * 1.75, up, out, "door", 5.2, 1.3, rec.owner, 3.2)
-		life.add_halo(doorway + up * 0.95 + out * 0.15, 2.0, rec.owner)
+		life.add_pool(doorway + out * 1.75, up, out, "door", 5.2, 0.85, rec.owner, 3.2)
+		life.add_halo(doorway + up * 0.95 + out * 0.15, 1.5, rec.owner, 0.55)
 		_path_job(local_of(wp) + _flat(out) * 0.3, Vector2.ZERO, 1.3)
 
 
 ## A hanging lantern at `at` (world): a halo, and a small pool of light on the ground under it.
 func _lantern(at: Vector3, up: Vector3, owner: int, pool := 1.0) -> void:
-	life.add_halo(at, 0.85, owner)
+	life.add_halo(at, 0.8, owner)
 	var g := at.normalized() * (data.radius + ground_h(local_of(at)))
-	life.add_pool(g, up, _t, "lantern", 3.2 * pool, 0.9 * pool, owner, 3.0)
+	life.add_pool(g, up, _t, "lantern", 3.2 * pool, 0.6 * pool, owner, 3.0)
 
 
 func _fields() -> void:
@@ -831,7 +831,7 @@ func _garden() -> void:
 	var ff := PackedVector3Array()
 	for k in mini(flowers.size(), 400):
 		var xf: Transform3D = flowers[_rng.randi() % flowers.size()]
-		ff.append(xf.origin + xf.origin.normalized() * _rng.randf_range(0.5, 2.2))
+		ff.append(xf.origin + xf.origin.normalized() * _rng.randf_range(0.35, 1.5))
 	life.add_fireflies(ff, center * (data.radius + height(Vector2.ZERO)), center)
 	_plant("bloom_grass", grass, 120.0, false)
 	_plant("bloom_flowers", flowers, 200.0, false)
