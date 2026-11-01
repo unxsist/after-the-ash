@@ -747,3 +747,18 @@ def cone_roof(geo, kit, center, radius, height, rng, mat="thatch", sides=20, lip
         for k in range(5):
             tuft(geo, top + vc.rand_unit(rng) * 0.08, Vector((0, 0, 1)) + vc.rand_unit(rng) * 0.3,
                  kit.m("roof_grass"), rng, 0.32, 0.4, cards=2, bend=0.2, ao0=0.6)
+
+
+def straw_roll(geo, kit, p0, p1, r, rng, segs=None):
+    """A bound straw roll from p0 to p1 (roof edges): stalks run along it, twine rings round it (the
+    thatch_rim texture: v along the roll, u around)."""
+    L = (p1 - p0).length
+    t = (p1 - p0).normalized()
+    p0 = p0 - t * r * 0.6
+    p1 = p1 + t * r * 0.6
+    n = segs or max(3, int(L / 0.35))
+    seed = rng.uniform(0, 30)
+    pts = [p0.lerp(p1, k / n) for k in range(n + 1)]
+    radii = [r * (0.82 + 0.18 * math.sin(math.pi * k / n)) * (1 + 0.06 * n3((k, 0, 0), 0.9, seed)) for k in range(n + 1)]
+    vc.tube(geo, pts, radii, 8, kit.m("thatch_rim"), lambda i, tt: C((1, 0.96, 0.88), 0.9), uv_scale_v=1.0,
+            u_tiles=1.0, cap_end=True)

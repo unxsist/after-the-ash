@@ -148,7 +148,7 @@
    "reed",
    "herbs_dry"
   ],
-  "tris": 1532,
+  "tris": 2188,
   "work": [
    [
     0.3,
@@ -1528,6 +1528,7 @@
   "height": 1.9,
   "radius": 2.1,
   "surfaces": [
+   "daub",
    "wood",
    "roof",
    "thatch",
@@ -1541,7 +1542,7 @@
    "pottery",
    "thatch_rim"
   ],
-  "tris": 5097,
+  "tris": 5457,
   "work": [
    [
     0.85,
@@ -1919,7 +1920,7 @@
    "trim",
    "canopy"
   ],
-  "tris": 1828,
+  "tris": 2372,
   "work": [
    [
     0.0,
@@ -1966,7 +1967,7 @@
    "thatch_rim",
    "trim"
   ],
-  "tris": 1744,
+  "tris": 2304,
   "water": [
    0.0,
    0.0,

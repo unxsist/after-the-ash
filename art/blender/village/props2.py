@@ -19,7 +19,7 @@ RIBBON_TINTS = [PAL["cream"], PAL["ochre"], PAL["moss"], PAL["clay"], PAL["leaf"
 
 
 def slab(g, kit, corners, thick, mat, ao_top=1.0, ao_under=0.45, tint=(1, 0.96, 0.88), uv_axes=None,
-         top_mat=None, rng=None, tufts=0):
+         top_mat=None, rng=None, tufts=0, ridge_open=True):
     """A thick quad (roof panel): corners counter-clockwise seen from above; UVs in metres along the
     first edge (u) and the second (v, down the slope for roofs). `top_mat="roof"`: a living top (moss
     and grass, planar UVs like the huts' domes) over straw edges, with `tufts` grass tufts on it."""
@@ -46,6 +46,20 @@ def slab(g, kit, corners, thick, mat, ao_top=1.0, ao_under=0.45, tint=(1, 0.96, 
         g.face(top, kit.m(mat))
     bot = [g.vert(p - n * thick, -n, uv(p), C(tint, ao_under)) for p in corners]
     g.face(bot[::-1], kit.m(mat))
+    if mat == "thatch" and rng is not None:
+        # fat straw rolls along the eave and the sides (not along a ridge, where two panels meet)
+        ctr = (a + b + c + d) * 0.25
+        ridge = max(range(4), key=lambda k: corners[k].z + corners[(k + 1) % 4].z)
+        for k in range(4):
+            if k == ridge and ridge_open:
+                continue
+            p, q = corners[k], corners[(k + 1) % 4]
+            mid = (p + q) * 0.5
+            e = (q - p).normalized()
+            out = mid - ctr
+            out = (out - e * out.dot(e) - n * out.dot(n)).normalized()
+            off = out * thick * 0.25 - n * thick * 0.45
+            vk.straw_roll(g, kit, p + off, q + off, thick * 0.8, rng)
     for k in range(4):
         p, q = corners[k], corners[(k + 1) % 4]
         side = (q - p).cross(n).normalized()
@@ -255,11 +269,13 @@ def potter_yard():
     g = kit.geo
     kc = Vector((-0.95, -0.35, 0))
     prof = [(0.98, -0.3), (0.95, 0.15), (0.86, 0.5), (0.62, 0.85), (0.3, 1.05), (0.22, 1.08)]
-    vk.lathe(g, prof, 18, kit.m("clay"), lambda i, t, a: C((0.95, 0.72, 0.56), lerp(0.55, 1.0, t)), center=kc,
-             rfn=lambda i, a, p: 0.03 * vk.n3(p, 3.0, 2.0))
+    # (fired clay plastered with daub, smoke-darkened toward the flue)
+    vk.lathe(g, prof, 18, kit.m("daub"), lambda i, t, a: C((1.0, lerp(0.9, 0.72, t), lerp(0.8, 0.62, t)),
+                                                           lerp(0.55, 1.0, t) * lerp(1.0, 0.7, smoothstep(0.6, 1.0, t))),
+             center=kc, rfn=lambda i, a, p: 0.03 * vk.n3(p, 3.0, 2.0))
     # the flue
-    vk.lathe(g, [(0.22, 1.0), (0.2, 1.35), (0.24, 1.4), (0.17, 1.42), (0.15, 1.2)], 10, kit.m("clay"),
-             lambda i, t, a: C((0.8, 0.6, 0.48), 0.8), center=kc)
+    vk.lathe(g, [(0.22, 1.0), (0.2, 1.35), (0.24, 1.4), (0.17, 1.42), (0.15, 1.2)], 10, kit.m("daub"),
+             lambda i, t, a: C((0.7, 0.6, 0.52), 0.65), center=kc)
     # the stoking mouth: a dark arch with embers, ringed by stones
     mouth = kc + Vector((0, 0.9, 0.0))
     vk.lathe(g, [(0.0, 0.32), (0.26, 0.3), (0.32, 0.0)], 10, kit.m("ember"), lambda i, t, a: C((1, 1, 1), 1.0),
@@ -297,7 +313,7 @@ def potter_yard():
                    rng, sides=10, rot=rng.uniform(0, 6.28))
     slab(g, kit, [Vector((sx0 - 0.35, sy + 0.75, 1.42)), Vector((sx1 + 0.35, sy + 0.75, 1.42)),
                   Vector((sx1 + 0.35, sy - 0.55, 1.85)), Vector((sx0 - 0.35, sy - 0.55, 1.85))], 0.2, "thatch",
-         top_mat="roof", rng=rng, tufts=14)
+         top_mat="roof", rng=rng, tufts=14, ridge_open=False)
     # finished pots and a heap of clay
     for k, (p, shape, h) in enumerate([(Vector((0.1, 1.15, 0)), "amphora", 0.7), (Vector((0.55, 1.35, 0)), "round", 0.42),
                                        (Vector((-0.25, 1.4, 0)), "storage", 0.5), (Vector((1.55, 0.2, 0)), "jug", 0.45)]):
@@ -323,7 +339,7 @@ def weaver_shed():
         pole(g, kit, Vector((x, 0.95, -0.35)), Vector((x, 0.95, 1.95)), 0.07)
         vk.log_piece(g, Vector((x, -1.05, 2.35)), Vector((x, 1.05, 1.92)), 0.05, kit, rng)
     slab(g, kit, [Vector((-1.65, 1.35, 1.88)), Vector((1.65, 1.35, 1.88)), Vector((1.65, -1.25, 2.48)),
-                  Vector((-1.65, -1.25, 2.48))], 0.22, "thatch", top_mat="roof", rng=rng, tufts=20)
+                  Vector((-1.65, -1.25, 2.48))], 0.22, "thatch", top_mat="roof", rng=rng, tufts=20, ridge_open=False)
     # the loom: uprights, beams, the cloth growing up from the bottom beam, warp threads above it
     ly = -0.35
     for x in (-0.7, 0.7):

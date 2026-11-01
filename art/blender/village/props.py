@@ -453,6 +453,13 @@ def well():
             lip = [lip[1], lip[0], lip[3], lip[2]]
         ids = [g.vert(c, side, (c.x, (c - lip[0]).length), C((1, 0.96, 0.88), 0.85)) for c in lip]
         g.face(ids, kit.m("thatch_rim"))
+        # straw rolls along the eave and down both gable edges
+        drop = -n * 0.1 + side * 0.04
+        vk.straw_roll(g, kit, e0 + drop, e1 + drop, 0.15, rng)
+        hi = sorted(corners, key=lambda c: c.z)[2:]
+        for lo_c in (e0, e1):
+            hi_c = min(hi, key=lambda c: (c - lo_c).length)
+            vk.straw_roll(g, kit, lo_c + drop, hi_c - n * 0.1, 0.13, rng)
     vk.log_piece(g, Vector((-1.8, 0.1, 2.66)), Vector((1.8, 0.1, 2.66)), 0.08, kit, rng, tint=(0.9, 0.84, 0.74))
     for k in range(8):
         vk.tuft(g, Vector((rng.uniform(-1.6, 1.6), 0.1 + rng.uniform(-0.08, 0.08), 2.68)), Vector((0, 0, 1)),

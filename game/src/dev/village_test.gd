@@ -220,6 +220,9 @@ func _upright(pos: Vector3, yaw: float) -> Transform3D:
 	return Transform3D(b, pos)
 
 
+var _row_z: Array[Vector2] = []
+
+
 func _kit_gallery() -> void:
 	var h := float(Shot.arg("hour", "15"))
 	_kit_sky(h)
@@ -235,6 +238,7 @@ func _kit_gallery() -> void:
 		var total: float = widths.reduce(func(a, b): return a + b, 0.0)
 		var x := -total * 0.5
 		var depth: float = widths.max()
+		_row_z.append(Vector2(z, z + depth))
 		z += depth * 0.5
 		for i in row.size():
 			var id: String = row[i]
@@ -261,11 +265,21 @@ func _kit_gallery() -> void:
 		var d := size * 1.3 + 1.5
 		cam.look_at_from_position(xf.origin + Vector3(d * 0.45, size * 0.45 + d * 0.25, d),
 			xf.origin + Vector3(0, size * 0.35, 0), Vector3.UP)
+	elif Shot.args.has("kit-rows"):
+		# Frame a range of rows: --kit-rows=FIRST,LAST (z extent recorded while laying them out).
+		var rr := String(Shot.arg("kit-rows", "0,1")).split(",")
+		var z0: float = _row_z[int(rr[0])].x
+		var z1: float = _row_z[int(rr[1])].y
+		var w := maxf(z1 - z0, 12.0)
+		cam.fov = 50.0
+		cam.look_at_from_position(_surface(0, z1 + w * 0.55) + Vector3.UP * w * 0.6,
+			_surface(0, (z0 + z1) * 0.5) + Vector3.UP * 0.8, Vector3.UP)
 	else:
 		cam.fov = 55.0
 		cam.look_at_from_position(_surface(0, 26) + Vector3.UP * 13.0, _surface(0, -6) + Vector3.UP * 1.0, Vector3.UP)
 	var base := String(Shot.arg("shot", "the working notes")).get_basename()
-	await _capture("%s_kit%s_%s.jpg" % [base, ("_" + focus) if focus != "" else "", String(Shot.arg("hour", "15")).replace(".", "")])
+	var tag := ("_" + focus) if focus != "" else (("_rows" + String(Shot.arg("kit-rows", "")).replace(",", "-")) if Shot.args.has("kit-rows") else "")
+	await _capture("%s_kit%s_%s.jpg" % [base, tag, String(Shot.arg("hour", "15")).replace(".", "")])
 	_exit()
 
 
