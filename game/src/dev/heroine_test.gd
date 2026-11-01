@@ -124,6 +124,7 @@ func _place_camera(cam_name: String, turn: float) -> void:
 		"mid": [11.0, 0.9, 6.0, 0.0],
 		"side": [7.5, 1.3, 2.4, 0.0],
 		"far": [38.0, 0.9, 28.0, 0.0],
+		"vfar": [90.0, 0.9, 100.0, 0.0],
 	}
 	if cam_name == "arc":
 		# Across the cast's arc: her and the target both in frame.
