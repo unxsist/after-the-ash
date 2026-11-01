@@ -197,6 +197,7 @@ func _process(delta: float) -> void:
 
 
 var _cam_anchor := Vector3(0, R, 0)
+var _cine := false
 
 
 func _lights(time_of_day: String) -> void:
@@ -306,10 +307,15 @@ func _on_generated() -> void:
 	add_child(cam)
 	cam.current = true
 	await _frames(4)
-	var dists := _floats(String(Shot.arg("dists", "20,60,150")))
+	# A distance with a "c" suffix (e.g. 16c) is framed like the cinematic's opening shot.
+	var dist_args := String(Shot.arg("dists", "20,60,150")).split(",", false)
+	var dists := _floats(String(Shot.arg("dists", "20,60,150")).replace("c", ""))
 	for hour in _floats(String(Shot.arg("hours", Shot.arg("hour", "16.5")))):
 		main.sky.set_local_hour(spot, hour)
-		for d in dists:
+		for di in dists.size():
+			var d := dists[di]
+			_cine = Shot.args.has("cine") or dist_args[di].ends_with("c")
+			cam.fov = 50.0 if _cine else 45.0
 			_frame_planet(spot, face, d)
 			if Shot.args.has("cast") and d == dists[0]:
 				var target := data.surface_point((spot + face * 16.0 / data.radius + face.cross(spot) * 6.0 / data.radius).normalized())
@@ -322,7 +328,7 @@ func _on_generated() -> void:
 			else:
 				await _frames(int(Shot.arg("frames", "6")))
 			_hide_ui()
-			await _capture("%s_%04.1fh_%03dm.jpg" % [_base, hour, int(d)])
+			await _capture("%s_%04.1fh_%03dm%s.jpg" % [_base, hour, int(d), "_cine" if _cine else ""])
 	get_tree().quit()
 
 
@@ -377,7 +383,7 @@ func _frame_planet(spot: Vector3, face: Vector3, dist: float) -> void:
 	var up := spot.normalized()
 	var base := hero.global_position
 	var pitch := deg_to_rad(lerpf(28.0, 55.0, clampf((dist - 20.0) / 130.0, 0.0, 1.0)))
-	if Shot.args.has("cine"):
+	if _cine:
 		# The cinematic's opening shot (Cinematic: alt 16, tilt 12): PlanetCamera pitches 5.1 degrees
 		# below the horizon at that altitude, so `dist` is the height and the camera stands far off.
 		pitch = deg_to_rad(5.1)
