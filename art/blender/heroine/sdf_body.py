@@ -602,6 +602,11 @@ def m_raw(p):
     z = p[:, 2]
     phi = azim(p)
     top = smax(o_raw(p) - 0.0125, 1.12 - z, 0.06)
+    # Capped just under the collar roll: inside the roll the cloak would otherwise follow the neck up and
+    # be cut open by the neck hole, and from above you would look down into it.
+    t = np.clip(np.abs(phi) / np.pi / 0.55, 0.0, 1.0)
+    z_cap = 1.388 + (1.452 - 1.388) * t * t * (3 - 2 * t) - 0.006
+    top = smax(top, z - z_cap, 0.012)
     for sd in (1, -1):
         s_ = D.SHOULDER[sd]
         e_ = D.ELBOW[sd]
@@ -624,7 +629,7 @@ def clip_m(p):
     # The cowl survives the front opening and the neck hole, with a margin of cloth around it (so no
     # gap opens between the roll and the shoulders).
     keep_cowl = sd_cowl(p) - 0.009
-    return _keep(z - 1.50, np.minimum(neck_hole(p, 0.078, 1.38), keep_cowl), hem_m(phi) - z,
+    return _keep(z - 1.50, np.minimum(neck_hole(p, 0.064, 1.38), keep_cowl), hem_m(phi) - z,
                  np.minimum(front, sd_cowl(p) - 0.0015))
 
 
