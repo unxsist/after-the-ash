@@ -6,7 +6,8 @@ extends Node3D
 ## --hour before the shot.
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/tribe_test.tscn -- \
 ##       --shot=the working notes --shot-size=1280x720 [--count=150] [--hour=18.5]
-##       [--age=90] [--view=close|mid|far] [--heading=DEG] [--real-village] [--bench]
+##       [--age=90] [--view=close|mid|far] [--heading=DEG] [--dist=M] [--pitch=DEG] [--sun-elev=DEG]
+##       [--real-village] [--bench]
 ## Lineup mode: every variant playing every clip (or one clip) on a patch of a 400 m planet at
 ## (0, 400, 0), standalone and quick.
 ##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
@@ -230,13 +231,18 @@ func _on_generated() -> void:
 	main.add_child(village)
 	village.build(data, center, 38.0, scatter)
 	var hour := float(Shot.arg("hour", "18.5"))
+	main.sky.set_local_hour(center, hour)
+	if Shot.args.has("sun-elev"):
+		# golden light: the sun this many degrees above the horizon, the evening hour that gives it
+		main.sky.set_sun_elevation(center, float(Shot.arg("sun-elev")))
+		hour = main.sky.local_hour(center)
+	print("tribe_test: hour %.2f" % hour)
 	tribe = Tribe.new()
 	tribe.name = "Tribe"
 	tribe.manual = true
 	main.add_child(tribe)
 	tribe.set_hour(hour)
 	tribe.setup(data, village, int(Shot.arg("count", "150")))
-	main.sky.set_local_hour(center, hour)
 	main.sky.paused = true
 	if village.has_method("set_hour"):
 		village.set_hour(hour)
@@ -258,6 +264,10 @@ func _on_generated() -> void:
 	Shot.release()
 
 
+## close: ~15 m from the people at the fire, mid: ~60 m, far: ~150 m (distance and pitch exact).
+const VIEWS := {"close": [15.0, -20.0], "mid": [60.0, -30.0], "far": [150.0, -40.0]}
+
+
 func _frame_view(center: Vector3) -> void:
 	var cam: PlanetCamera = main.camera
 	var view := String(Shot.arg("view", "mid"))
@@ -266,14 +276,18 @@ func _frame_view(center: Vector3) -> void:
 	var fires: Array = village.pois_of(TribeDefs.Poi.FIRE)
 	if not fires.is_empty():
 		fire = (fires[0].pos as Vector3).normalized()
-	match view:
-		"close":
-			cam.look_from(fire, 15.0, heading, 16.0)
-		"far":
-			cam.look_from(center, 150.0, heading, 0.0)
-		_:
-			cam.look_from(fire, 60.0, heading, 6.0)
+	var v: Array = VIEWS.get(view, VIEWS.mid)
+	var dist := float(Shot.arg("dist", str(v[0])))
+	var pitch := float(Shot.arg("pitch", str(v[1])))
+	cam.pitch_override = pitch
+	cam.look_from(fire if view != "far" else center, dist * sin(deg_to_rad(-pitch)), heading, 0.0)
 	cam.snap()
+
+
+func _process(_delta: float) -> void:
+	# no spell bar in tribe shots (unless --ui)
+	if main and main.get("caster") and not Shot.args.has("ui"):
+		main.caster.enabled = false
 
 
 func _bench() -> void:

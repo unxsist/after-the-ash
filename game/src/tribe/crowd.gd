@@ -242,7 +242,7 @@ static func random_look(variant: StringName, rng: RandomNumberGenerator) -> Colo
 	var c: int = o[2][rng.randi() % o[2].size()]
 	if c == a:
 		c = o[2][(o[2].find(c) + 1) % o[2].size()]
-	var skin := rng.randf_range(0.72, 1.22)
+	var skin := rng.randf_range(0.82, 1.3)
 	var hair := float(rng.randi_range(0, 9))
 	var flags := 1 if rng.randf() < 0.15 else 0
 	return Color(a + 16 * b + 256 * c, skin + 4.0 * hair, 4.0 * flags, rng.randf())

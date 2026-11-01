@@ -579,7 +579,7 @@ func _free_pois(type: int) -> Array:
 ## How many people a place takes: capacity is a hint; gathering places take extra rows.
 func _slot_cap(pi: int) -> int:
 	var p: Dictionary = _pois[pi]
-	var cap := maxi(int(p.capacity), 1)
+	var cap := maxi(int(p.get("capacity", 1)), 1)
 	match int(p.type):
 		Poi.SHRINE:
 			return maxi(cap * 2, 20)

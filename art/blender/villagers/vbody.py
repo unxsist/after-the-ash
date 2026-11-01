@@ -342,6 +342,16 @@ class Builder:
                     cap_end=(center + np.array([0, 0.005, cc]), uv_in(hair_rect, 0.5, 0.0)),
                     outward=lambda p, i: p - center)
 
+    def locks(self, hair_rect, length=0.11, z0=0.25, n=1, spread=0.0):
+        """Loose locks of hair falling at the temples, in front of the ears."""
+        center, a, b, c = self.head_geom()
+        for sx in (1, -1):
+            for k in range(n):
+                top = center + np.array([sx * a * (1.0 + 0.02 * k), -b * (0.42 - spread * k), c * z0])
+                pts = [top, top + np.array([sx * 0.012, -0.004, -length * 0.5]), top + np.array([sx * 0.006, 0.006, -length])]
+                prop_tube(self.m, "head", np.zeros(3), pts, [0.018, 0.014, 0.004], hair_rect, MAT_HAIR, segs=4,
+                          cap=False, ref=(0, 1, 0))
+
     def bun(self, pos, r, hair_rect, bone="head", segs=8, rings=5):
         m = self.m
         pos = np.asarray(pos, float)
@@ -503,7 +513,9 @@ class Builder:
             z = z_top - dz * t
             rr = r_top + (r_hem - r_top) * (t ** 0.8)
             ry = rr * (0.8 + 0.12 * t)
-            rings.append(hring((0, 0.01, z), rr * sides, ry, front=front_push * t))
+            # soft folds that deepen toward the hem
+            fold = lambda th, t=t: 1.0 + 0.045 * t ** 1.3 * math.sin(7 * th + 0.6) + 0.02 * t * math.sin(13 * th + 2.0)
+            rings.append(hring((0, 0.01, z), rr * sides, ry, shape=fold, front=front_push * t))
             vs.append(0.02 + 0.96 * t)
         if inner:
             # a rolled hem: back up on the inside, so low views never look into a paper-thin tube
@@ -566,8 +578,9 @@ class Builder:
                 back = max(0.0, math.cos(th))
                 zz = z + dk * (side_lift * side ** 1.5 - front_drop * front ** 0.7 - back_drop * back ** 2)
                 # the open edges of the front panels hang straight down
-                x = math.sin(th) * (rxx - inset)
-                y = math.cos(th) * (ryy - inset)
+                fold = 1.0 + 0.04 * dk * math.sin(9 * th + 1.3)
+                x = math.sin(th) * (rxx * fold - inset)
+                y = math.cos(th) * (ryy * fold - inset)
                 return np.array([x, 0.008 + y, zz])
             return f
         rings = [ring(*lv) for lv in levels]
@@ -935,6 +948,7 @@ def build(variant):
     if variant == "woman":
         b.hair_cap("hair_dark", front=0.6, side=0.05, back=-0.5)
         b.braid()
+        b.locks("hair_dark", length=0.13)
         b.torso("cloth_top", MAT_B, bottom=pel - 0.02, shoulder_cover=False)
         b.skirt(sp + 0.01, knee_z - 0.2, P["waist_w"] + 0.015, P["hip_r"] + 0.11, mat=MAT_A)
         b.sash(sp - 0.015, width=0.07, knot_side=1)
@@ -971,6 +985,7 @@ def build(variant):
     elif variant == "elder_woman":
         b.hair_cap("hair_grey", front=0.6, side=0.12, back=-0.35)
         b.bun(center + np.array([0, hb * 0.78, hc * 0.35]), 0.05, "hair_grey", segs=7, rings=4)
+        b.locks("hair_grey", length=0.07, z0=0.3)
         b.torso("cloth_top", MAT_B, bottom=pel - 0.02)
         b.skirt(sp + 0.01, ank + 0.04, P["waist_w"] + 0.02, P["hip_r"] + 0.12, mat=MAT_A, n=7)
         b.mantle(sp + 0.06, r="shawl", mat=MAT_C, spread=1.04, open_front=0.5, front_drop=0.12, back_drop=0.08)
@@ -1009,6 +1024,7 @@ def build(variant):
     elif variant == "girl":
         b.hair_cap("hair_dark", front=0.62, side=0.05, back=-0.5)
         b.braid(r0=0.028)
+        b.locks("hair_dark", length=0.09)
         b.torso("cloth_top", MAT_A, bottom=pel - 0.02)
         b.skirt(sp + 0.005, knee_z - 0.04, P["waist_w"] + 0.012, P["hip_r"] + 0.09, mat=MAT_A, segs=12, n=5,
                 thigh_follow=0.5)

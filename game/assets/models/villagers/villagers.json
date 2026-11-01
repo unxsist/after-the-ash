@@ -2,8 +2,8 @@
  "fps": 15,
  "variants": {
   "woman": {
-   "vertices": 1876,
-   "triangles": 2806,
+   "vertices": 1906,
+   "triangles": 2838,
    "frames": 359,
    "height": 2.024,
    "clips": {
@@ -114,8 +114,8 @@
    }
   },
   "elder_woman": {
-   "vertices": 1678,
-   "triangles": 2576,
+   "vertices": 1708,
+   "triangles": 2608,
    "frames": 460,
    "height": 1.941,
    "clips": {
@@ -226,8 +226,8 @@
    }
   },
   "girl": {
-   "vertices": 1598,
-   "triangles": 2310,
+   "vertices": 1628,
+   "triangles": 2342,
    "frames": 294,
    "height": 1.504,
    "clips": {
