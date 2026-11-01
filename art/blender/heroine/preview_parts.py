@@ -72,7 +72,7 @@ FOCUS = {
     "hands": (Vector((0, 0.08, 1.0)), 0.9),
     "feet": (Vector((0, 0.05, 0.15)), 0.5),
     "knees": (Vector((0, 0.05, 0.42)), 0.6),
-    "staff": (Vector((0.33, 0.24, 1.6)), 0.7),
+    "staff": (Vector((0.36, 0.25, 1.80)), 0.42),
 }
 target, span = FOCUS[opts.get("focus", "head")]
 VIEWS = {"front": 0.0, "q34": 35.0, "side": 90.0, "back": 180.0, "q34l": -35.0, "sidel": -90.0}

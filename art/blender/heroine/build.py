@@ -39,7 +39,7 @@ def opt(name, default=None):
 # Triangle budgets of the SDF parts after decimation (the whole figure stays near 25k).
 TARGETS = {
     "head": 4400, "arm_r": 960, "arm_l": 960, "foot_r": 360, "foot_l": 360,
-    "robe": 1700, "over": 1900, "sash": 600, "mantle": 3400, "hair": 900,
+    "robe": 1400, "over": 1900, "sash": 600, "mantle": 3400, "hair": 900,
 }
 GRID = {"robe": 0.0030, "over": 0.0030, "sash": 0.0020, "mantle": 0.0032}
 RAW = {"robe": S.u_raw, "over": S.o_raw, "sash": S.s_raw, "mantle": S.m_raw}
@@ -49,6 +49,17 @@ def covered(v):
     under_robe = (S.u_raw(v) < -0.003) & (S.clip_u(v) < -0.014)
     under_hair = S.sd_hair(v) < -0.0032
     return under_robe | under_hair
+
+
+def robe_covered(v):
+    return S.clip_o(v) < -0.02
+
+
+def over_covered(v):
+    return (v[:, 2] > 1.16) & (S.clip_m(v) < -0.025)
+
+
+COVERED = {"head": covered, "robe": robe_covered, "over": over_covered}
 
 
 def processed(name):
@@ -64,9 +75,11 @@ def processed(name):
     if name in RAW:
         raw = np.concatenate([RAW[name](v[i:i + 200000]) for i in range(0, len(v), 200000)])
         v, f = M.keep_faces(v, f, raw > -GRID[name] * 0.4)
-    if name == "head":
-        # Skin that is never seen (under the robe, under the hair) goes, so the face keeps the detail.
-        hidden = np.concatenate([covered(v[i:i + 200000]) for i in range(0, len(v), 200000)])
+    if name in COVERED:
+        # Surfaces that are never seen (skin under the robe and the hair, the robe under the over-robe,
+        # the over-robe under the mantle's shoulders) go: the triangles go where they show, and two
+        # layers a few mm apart can't poke through each other after decimation.
+        hidden = np.concatenate([COVERED[name](v[i:i + 200000]) for i in range(0, len(v), 200000)])
         v, f = M.keep_faces(v, f, ~hidden)
     v, f = M.largest_components(v, f)
     v, f = M.decimate(v, f, TARGETS[name], name, symmetric=name in ("head", "hair", "robe", "over", "mantle"))

@@ -963,7 +963,7 @@ def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
                 tg = prev_tgt * (1 - a) + tgt * a
                 acc = ch.k * (tg - x) - ch.c * vel
                 if wind_dir is not None:
-                    acc += wind_dir * ch.drag * 4.0
+                    acc += (wind_dir(t) if callable(wind_dir) else wind_dir) * ch.drag * 4.0
                 vel = vel + acc * dt
                 x = x + vel * dt
                 x[0] = root
@@ -997,14 +997,24 @@ def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
     return out[:nframes + 1]
 
 
+def gusts(period, n):
+    """A breeze from her front left that rises and falls n times per clip (so the loop closes)."""
+    base = np.array([0.30, -0.55, 0.04])
+
+    def wind(t):
+        u = TAU * t / period
+        return base * (0.45 + 0.35 * math.sin(u * n) + 0.2 * math.sin(u * n * 2 + 1.3))
+    return wind
+
+
 def animate(rig):
     import bpy
     scene = bpy.context.scene
     scene.render.fps = FPS
     rig.animation_data_create()
     specs = {
-        "idle": (lambda t: pose_idle(t), 3, None),
-        "look": (lambda t: pose_idle(t, look=True), 3, None),
+        "idle": (lambda t: pose_idle(t), 3, gusts(CLIPS["idle"], 2)),
+        "look": (lambda t: pose_idle(t, look=True), 3, gusts(CLIPS["look"], 3)),
         "walk": (pose_walk, 5, np.array([0.0, -1.0, 0.0]) * 0.9),
         "cast": (pose_cast, 1, None),
         "channel": (pose_channel, 4, np.array([0.0, -0.3, 0.2])),

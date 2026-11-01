@@ -121,7 +121,8 @@ def skin_parts(sdf):
     return out
 
 
-IRIS_R = 0.0059      # iris radius on the eyeball (m); heroine_iris.png's iris spans 60% of the image
+IRIS_R = 0.0064      # iris radius on the eyeball (m); heroine_iris.png's iris spans 60% of the image
+IRIS_UP = 0.0011     # the iris sits a little high, so the upper lid covers its top (a calm gaze)
 
 
 def eyes():
@@ -141,7 +142,7 @@ def eyes():
         verts = verts + (q / D.EYE_R) * bulge[:, None]
         q = verts - c
         k = 0.30 / IRIS_R
-        uv = np.stack([0.5 - side * q[:, 0] * k, 0.5 + q[:, 2] * k], 1)
+        uv = np.stack([0.5 - side * q[:, 0] * k, 0.5 + (q[:, 2] - IRIS_UP) * k], 1)
         n = q / np.linalg.norm(q, axis=1, keepdims=True)
         ao = bake_ao(verts, n, 1.0, step=0.0022)
         p.add(verts, faces, uv, face_uv(verts), _cols(len(verts), ao=ao))
@@ -236,7 +237,7 @@ def garment_parts(sdf):
     d_open = np.where(z < 1.04, (np.abs(phi) - S.open_o(z)) * rho, 9.0)
     d_v = np.where((v[:, 1] > 0) & (z > 1.06), np.abs(v[:, 0]) - 0.25 * (z - 1.105), 9.0)
     along_hem = phi * rho
-    d = np.minimum(np.minimum(d_hem, d_open), d_v)
+    d = np.minimum(np.minimum(d_hem, np.maximum(d_open, 0.0)), np.maximum(d_v, 0.0))
     along = np.where(d == d_hem, along_hem, z)
     uv1 = _trim_uv(d, along)
     col = _cols(len(v), sway=ss(0.9, 0.25, z) * 0.8, ao=bake_ao(v, n), b=ss(0.4, 0.2, z) * 0.35, a=1.0)
@@ -269,7 +270,7 @@ def garment_parts(sdf):
     # is a min of distances, so it stays continuous across faces.
     d_edge = (np.abs(phi) - S.mantle_edge(z)) * rho
     d_hem = z - (S.hem_m_smooth(phi) + 0.045)
-    d = np.minimum(d_edge, np.where(d_hem > -0.08, d_hem, 9.0))
+    d = np.minimum(np.maximum(d_edge, 0.0), np.where(d_hem > -0.08, d_hem, 9.0))
     along = np.where(d == d_edge, z, phi * rho)
     uv1 = _trim_uv(d, along)
     trim_vis = ss(1.34, 1.26, z)
@@ -774,10 +775,10 @@ def hair_cards(cap_v):
             path, nrm = trace_lock(r, length, clr, fn, step=0.012, wave=0.10 * rng.uniform(-1, 1), seed=k)
             if len(path) < 3:
                 continue
-            w = rng.uniform(0.020, 0.030) * (1.0 if layer == 0 else 0.8)
+            w = rng.uniform(0.017, 0.025) * (1.0 if layer == 0 else 0.8)
             width = w * np.linspace(1.0, 0.55, len(path))
             col = int(rng.integers(0, 5)) if layer == 0 or k % 3 else int(rng.integers(5, 8))
-            verts, faces, uv, sl = hair_ribbon(path, nrm, width, col, cols=3 if layer == 0 else 2)
+            verts, faces, uv, sl = hair_ribbon(path, nrm, width, col, lift_curl=0.4, cols=3 if layer == 0 else 2)
             cards.add(verts, faces, uv, None, _cols(len(verts), ao=0.75 + 0.25 * sl))
             n_cards += 1
     # Flyaways: short wisps lifting off the hairline and the crown.
@@ -941,8 +942,8 @@ def braid_ornaments(path, side, tag):
     out = []
     t, n1, n2 = M.frames_along(path, (0, 0, 1))
     amber = M.Part(f"amber_beads_{tag}", "amber")
-    beads_wood = M.Part(f"wood_beads_{tag}", "wood")
-    clay = M.Part(f"clay_beads_{tag}", "leather")
+    beads_wood = M.Part(f"wood_beads_{tag}", "leather")
+    clay = M.Part(f"clay_beads_{tag}", "wood")
     leaves = M.Part(f"braid_leaves_{tag}", "leaf")
     chain = _braid_chain(tag)
     out_dir = lambda i: D.norm(np.array([path[i][0], path[i][1] - S.AXIS_Y + 0.05, 0.0]))
@@ -1105,14 +1106,15 @@ def staff_parts():
         a = math.radians(18 + 72 * k + 9 * math.sin(k * 2.3))
         d = e1 * math.cos(a) + e2 * math.sin(a)
         tw = D.norm(np.cross(A, d))
-        h = 0.012 * math.sin(k * 1.7)
-        ctrl = [B + A * (STAFF_SHAFT - 0.06) + d * 0.010,
-                B + A * (STAFF_SHAFT + 0.03 + h) + d * 0.026 + tw * 0.004,
-                B + A * (STAFF_SHAFT + 0.10 + h) + d * 0.036 + tw * 0.006,
-                B + A * (STAFF_SHAFT + 0.155 + h) + d * 0.034,
-                B + A * (STAFF_SHAFT + 0.19 + h) + d * 0.048 - tw * 0.004]
+        h = 0.010 * math.sin(k * 1.7)
+        # Gnarled fingers: out from the shaft, up around the crystal's base, tips curling outward.
+        ctrl = [B + A * (STAFF_SHAFT - 0.05) + d * 0.010,
+                B + A * (STAFF_SHAFT + 0.02 + h) + d * 0.026 + tw * 0.005,
+                B + A * (STAFF_SHAFT + 0.075 + h) + d * 0.034 + tw * 0.007,
+                B + A * (STAFF_SHAFT + 0.120 + h) + d * 0.033,
+                B + A * (STAFF_SHAFT + 0.150 + h) + d * 0.046 - tw * 0.005]
         path = catmull(ctrl, 14)
-        verts, faces, uv = M.tube(path, np.linspace(0.0080, 0.0018, 14), 5, cap1=True, v_scale=1 / 0.45)
+        verts, faces, uv = M.tube(path, np.linspace(0.0105, 0.0026, 14), 5, cap1=True, v_scale=1 / 0.45)
         wood.add(verts, faces, uv * [0.35, 1], None, _cols(len(verts), ao=0.95))
     wood.weights["Staff"] = np.ones(wood.n)
     out.append(wood)

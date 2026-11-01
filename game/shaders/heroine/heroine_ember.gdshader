@@ -8,10 +8,10 @@ render_mode cull_back;
 
 #include "res://shaders/heroine/heroine_common.gdshaderinc"
 
-uniform vec4 core_color : source_color = vec4(1.0, 0.80, 0.42, 1.0);
-uniform vec4 glow_color : source_color = vec4(1.0, 0.36, 0.06, 1.0);
+uniform vec4 core_color : source_color = vec4(1.0, 0.66, 0.24, 1.0);
+uniform vec4 glow_color : source_color = vec4(0.95, 0.26, 0.03, 1.0);
 uniform float energy : hint_range(0.0, 40.0) = 7.0;
-uniform float day_energy : hint_range(0.0, 1.0) = 0.38;
+uniform float day_energy : hint_range(0.0, 1.0) = 0.24;
 uniform float pulse : hint_range(0.0, 4.0) = 0.0;
 uniform vec4 spell_color : source_color = vec4(1.0, 0.55, 0.2, 1.0);
 

@@ -29,9 +29,11 @@ void fragment() {
 	vec2 uv = UV - vt * iris_depth * iris;
 	vec3 col = texture(iris_tex, uv).rgb;
 	col *= mix(0.8, iris_bright, iris);
-	// The sclera: off-white, a touch warmer and darker toward the corners.
-	float corner = smoothstep(0.32, 0.75, abs(c.x));
-	col = mix(col, col * vec3(0.84, 0.70, 0.66), corner * (1.0 - iris));
+	// The sclera: a soft warm off-white (never paper white), darker toward the corners.
+	float corner = smoothstep(0.30, 0.70, abs(c.x));
+	col = mix(col, col * vec3(0.80, 0.72, 0.68), (0.35 + 0.65 * corner) * (1.0 - iris));
+	// The upper lid's shadow across the top of the eyeball.
+	col *= mix(0.42, 1.0, smoothstep(0.15, 0.40, UV.y));
 	float ao = COLOR.g;
 	// The lid sweeping down: a gently curved edge with a dark lash line.
 	float lid_y = mix(0.10, 0.80, blink) - 0.18 * c.x * c.x * (1.0 - blink);

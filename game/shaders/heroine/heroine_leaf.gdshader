@@ -7,7 +7,7 @@ render_mode cull_disabled, depth_draw_opaque;
 
 uniform sampler2D kit_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float alpha_cut : hint_range(0.05, 0.95) = 0.5;
-uniform vec4 translucency_color : source_color = vec4(0.7, 0.85, 0.25, 1.0);
+uniform vec4 translucency_color : source_color = vec4(0.42, 0.72, 0.18, 1.0);
 uniform float translucency : hint_range(0.0, 3.0) = 1.0;
 
 void vertex() {

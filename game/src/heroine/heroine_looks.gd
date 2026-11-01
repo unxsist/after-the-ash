@@ -14,8 +14,8 @@ static func materials() -> Dictionary:
 		return _cache
 	var skin := _mat("heroine_skin", {
 		face_tex = _t("face"), skin_tex = _t("skin"), skin_normal = _t("skin_n"), tile_scale = Vector2(1.0, 1.0),
-		tint = Color(0.97, 0.92, 0.9), saturation = 0.92, sss = 0.35, sss_color = Color(0.9, 0.36, 0.22),
-		wrap_rgb = Vector3(0.48, 0.24, 0.16), roughness = 0.55, specular = 0.4, blush = 0.5, ao_direct = 0.6,
+		tint = Color(0.95, 0.9, 0.88), saturation = 0.8, sss = 0.28, sss_color = Color(0.9, 0.36, 0.22),
+		wrap_rgb = Vector3(0.45, 0.24, 0.17), roughness = 0.6, specular = 0.28, blush = 0.4, ao_direct = 0.65,
 		rim_strength = 0.2,
 	})
 	var eye := _mat("heroine_eye", {iris_tex = _t("iris"), rim_strength = 0.0})
@@ -34,7 +34,7 @@ static func materials() -> Dictionary:
 		}),
 		"over": cloth.call({
 			albedo_tex = _t("mantle_wool"), normal_tex = _t("mantle_wool_n"), uv_scale = Vector2(1.6, 1.6),
-			tint = Color(1.28, 1.3, 1.12), normal_depth = 0.6, roughness = 0.92, sheen = 0.7,
+			tint = Color(1.05, 1.1, 0.9), normal_depth = 0.6, roughness = 0.92, sheen = 0.7,
 			sheen_tint = Color(0.8, 0.95, 0.7), wrap = 0.3, lining = Color(0.55, 0.6, 0.5),
 			trim_tex = _t("trim"), trim = 1.0, trim_tint = Color(1.25, 1.06, 0.78), ash = 0.75,
 			ash_color = Color(0.42, 0.43, 0.4), flutter = 0.02, rim_strength = 0.35,
@@ -70,11 +70,11 @@ static func materials() -> Dictionary:
 		}),
 		"hair": _mat("heroine_hair", {
 			hair_tex = _t("hair"), hair_normal = _t("hair_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(0.55, 0.5, 0.47), spec_strength = 0.32, gloss1 = 60.0, flutter = 0.02, rim_strength = 0.25,
+			tint = Color(0.46, 0.41, 0.38), spec_strength = 0.24, gloss1 = 60.0, flutter = 0.02, rim_strength = 0.15,
 		}),
 		"hair_card": _mat("heroine_hair_card", {
-			hair_tex = _t("hair_cards"), tint = Color(0.82, 0.76, 0.72), spec_strength = 0.6, flutter = 0.03,
-			rim_strength = 0.3,
+			hair_tex = _t("hair_cards"), tint = Color(0.62, 0.56, 0.52), spec_strength = 0.35, flutter = 0.03,
+			alpha_cut = 0.5, rim_strength = 0.2,
 		}),
 		"leaf": _mat("heroine_leaf", {kit_tex = _t("kit"), flutter = 0.015, rim_strength = 0.2}),
 		"amber": _mat("heroine_amber", {flutter = 0.02, rim_strength = 0.15}),
