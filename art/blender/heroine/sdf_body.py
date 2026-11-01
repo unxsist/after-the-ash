@@ -305,8 +305,9 @@ def sd_foot(p, side):
     yaw = D.rot((0, 0, 1), -side * D.FOOT_YAW)
     fw = yaw @ np.array([0, 1.0, 0])
     sd = yaw @ np.array([side, 0, 0])  # toward the little toe
-    d = cone(p, a + (k - a) * 0.75, a + (k - a) * 0.12, 0.045, 0.030)  # calf to ankle
-    d = smin(d, ell(p, a + (k - a) * 0.72 - fw * 0.012, (0.048, 0.050, 0.075)), 0.04)  # calf muscle
+    # The shin ends well under the robe (a longer one swung its cut top through the cloth mid-stride).
+    d = cone(p, a + (k - a) * 0.58, a + (k - a) * 0.12, 0.042, 0.030)  # calf to ankle
+    d = smin(d, ell(p, a + (k - a) * 0.50 - fw * 0.010, (0.042, 0.044, 0.062)), 0.04)  # calf muscle
     d = smin(d, sphere(p, a + sd * 0.016 - np.array([0, 0, 0.004]), 0.020), 0.012)  # outer ankle bone
     d = smin(d, sphere(p, a - sd * 0.014 + np.array([0, 0, 0.002]), 0.019), 0.012)
     heel = a - fw * 0.035 + np.array([0, 0, -0.045])
@@ -323,7 +324,7 @@ def sd_foot(p, side):
         d = smin(d, cone(p, b, tip, r * 1.05, r * 0.85), 0.006)
     # Flatten the sole.
     d = smax(d, 0.0015 - p[:, 2], 0.004)
-    d = smax(d, p[:, 2] - (a + (k - a) * 0.85)[2], 0.01)
+    d = smax(d, p[:, 2] - (a + (k - a) * 0.54)[2], 0.01)
     return d
 
 

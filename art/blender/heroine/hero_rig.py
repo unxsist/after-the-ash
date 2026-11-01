@@ -837,6 +837,44 @@ def _collide(kind, x, pose):
     return x
 
 
+def _seg_closest(p1, q1, p2, q2):
+    """Parameters (s, t) of the closest points between segments p1-q1 and p2-q2."""
+    d1, d2, r = q1 - p1, q2 - p2, p1 - p2
+    a, e, f = d1 @ d1, d2 @ d2, d2 @ r
+    c, b = d1 @ r, d1 @ d2
+    den = a * e - b * b
+    s = float(np.clip((b * f - c * e) / den, 0, 1)) if den > 1e-12 else 0.0
+    t = (b * s + f) / e
+    if t < 0:
+        t, s = 0.0, float(np.clip(-c / a, 0, 1))
+    elif t > 1:
+        t, s = 1.0, float(np.clip((b - c) / a, 0, 1))
+    return s, t
+
+
+def _collide_segments(x, pose):
+    """Pushes a skirt chain's segments (not only its joints) out of the legs, so a knee swinging
+    forward between two joints can't cut through the cloth. x[0] (the root) stays put."""
+    for P in ("Right", "Left"):
+        for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.120), (P + "LowerLeg", P + "Foot", 0.100)):
+            A, B = pose.pos[a_b], pose.pos[b_b]
+            for j in range(len(x) - 1):
+                s, t = _seg_closest(x[j], x[j + 1], A, B)
+                pc = x[j] + (x[j + 1] - x[j]) * s
+                d = pc - (A + (B - A) * t)
+                dist = np.linalg.norm(d)
+                if dist >= r or dist < 1e-9:
+                    continue
+                push = d / dist * (r - dist)
+                wa = (1.0 - s) if j > 0 else 0.0
+                wb = s
+                norm = max(wa * wa + wb * wb, 0.09)
+                if j > 0:
+                    x[j] = x[j] + push * wa / norm
+                x[j + 1] = x[j + 1] + push * wb / norm
+    return x
+
+
 class Field:
     """A signed distance field sampled on a grid, with trilinear lookups and gradients."""
 
@@ -935,6 +973,8 @@ def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
                     x[j] = x[j - 1] + d / max(np.linalg.norm(d), 1e-9) * lens[j - 1]
                 if ch.collide:
                     x[1:] = _collide(ch.collide, x[1:], pose)
+                    if ch.collide == "legs":
+                        x = _collide_segments(x, pose)
             vel[0] = 0
             state[key] = [x, vel]
             # Bone rotations from the simulated joints.

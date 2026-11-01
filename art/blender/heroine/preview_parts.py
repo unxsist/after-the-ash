@@ -71,6 +71,7 @@ FOCUS = {
     "upper": (Vector((0, 0.05, 1.25)), 1.0),
     "hands": (Vector((0, 0.08, 1.0)), 0.9),
     "feet": (Vector((0, 0.05, 0.15)), 0.5),
+    "knees": (Vector((0, 0.05, 0.42)), 0.6),
     "staff": (Vector((0.33, 0.24, 1.6)), 0.7),
 }
 target, span = FOCUS[opts.get("focus", "head")]

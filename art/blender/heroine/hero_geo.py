@@ -722,8 +722,12 @@ def trace_lock(root, length, clearance, fn, step=0.008, target=HAIR_GATHER, droo
     for i in range(1, n):
         p0 = pts[-1]
         nr = _field_normal(fn, p0[None, :])[0]
-        d = target - p0
-        d = d + np.array([0.0, 0.0, -droop * np.linalg.norm(d)])
+        # Combed straight back over the crown first (the gather is almost opposite the hairline, so
+        # aiming at it from the front would run down the forehead), then toward the gather.
+        to_t = D.norm(target - p0)
+        k = float(ss(0.03, -0.03, p0[1] - target[1] - 0.04))
+        d = np.array([0.0, -1.0, -0.12]) * (1.0 - k) + to_t * k
+        d = d + np.array([0.0, 0.0, -droop])
         d = d - nr * np.dot(d, nr)
         d /= max(np.linalg.norm(d), 1e-9)
         side = np.cross(nr, d)
