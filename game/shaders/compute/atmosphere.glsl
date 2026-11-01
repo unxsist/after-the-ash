@@ -264,6 +264,40 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 	if (wsum > 1e-4) mean_t = tsum / wsum;
 }
 
+// Auroras: rippling curtains in a ring around each pole, high in the atmosphere, on the night side.
+vec3 aurora(vec3 ro, vec3 rd, float tmax) {
+	float R = P.radii.x;
+	vec2 outer = sphere_hit(ro, rd, R + 150.0);
+	if (outer.y < 0.0 || outer.x > 1e8) return vec3(0.0);
+	float t0 = max(outer.x, 0.0);
+	float t1 = min(outer.y, tmax);
+	vec2 inner = sphere_hit(ro, rd, R + 92.0);
+	if (inner.x > 0.0 && inner.x < 1e8) t1 = min(t1, inner.x);
+	if (t1 <= t0) return vec3(0.0);
+	const int N = 14;
+	float dt = (t1 - t0) / float(N);
+	vec3 acc = vec3(0.0);
+	float time = P.cam_pos.w;
+	for (int i = 0; i < N; i++) {
+		vec3 q = ro + rd * (t0 + dt * (float(i) + 0.5));
+		float r = length(q);
+		vec3 d = q / r;
+		float night = smoothstep(0.08, -0.25, dot(d, P.sun.xyz));
+		if (night <= 0.0) continue;
+		float lat = asin(clamp(d.y, -1.0, 1.0));
+		float lon = atan(d.z, d.x);
+		float oval = exp(-pow((abs(lat) - 1.12 - 0.05 * sin(lon * 3.0 + time * 0.05)) / 0.07, 2.0));
+		if (oval < 0.01) continue;
+		float n = textureLod(shape_tex, vec3(lon * 0.9 + time * 0.004, lat * 2.0, time * 0.003), 0.0).r;
+		float n2 = textureLod(shape_tex, vec3(lon * 2.7 - time * 0.006, lat * 4.0 + 0.3, 0.5), 0.0).g;
+		float curtain = pow(clamp(n * 1.25 - 0.2, 0.0, 1.0), 3.0) * (0.6 + 0.8 * n2);
+		float hf = clamp((r - R - 92.0) / 58.0, 0.0, 1.0);
+		vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.6, 0.25, 0.9), smoothstep(0.35, 0.95, hf));
+		acc += c * curtain * oval * night * pow(1.0 - hf, 1.2) * smoothstep(0.0, 0.08, hf);
+	}
+	return acc * dt * 0.02;
+}
+
 vec3 hue_rgb(float h) {
 	return clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
 }
@@ -402,6 +436,7 @@ void main() {
 	}
 	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
 	col += rainbow(ro, rd, scene_t) * tc;
+	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;
 	imageStore(color_image, px, vec4(col, scene.a));
 	float shaft = 0.0;
 	if (sky) {

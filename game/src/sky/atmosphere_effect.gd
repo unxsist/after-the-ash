@@ -254,7 +254,10 @@ func _light_shafts(buffers: RenderSceneBuffersRD, scene: RenderSceneDataRD, view
 	var up := cam.origin.normalized()
 	var low := 1.0 - smoothstep(0.05, 0.6, up.dot(sun_direction))
 	var vis := smoothstep(0.05, 0.5, facing) * (1.0 - smoothstep(0.9, 1.6, sun_uv.distance_to(Vector2(0.5, 0.5))))
-	var strength := shaft_intensity * vis * (0.35 + 0.65 * low)
+	# Shafts are light scattered in the air: none from space.
+	var alt := cam.origin.length() - planet_radius
+	var in_air := 1.0 - smoothstep(atmosphere_height * 0.8, atmosphere_height * 2.2, alt)
+	var strength := shaft_intensity * vis * (0.35 + 0.65 * low) * in_air
 	if strength <= 0.01:
 		return
 	var warm := Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.32), low)
