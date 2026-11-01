@@ -413,6 +413,12 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 		rec.owner = life.add_owner([mi], bed, wake)
 		for l in info.get("lanterns", []):
 			_lantern(pos + basis * _v3(l), up, rec.owner, 0.8)
+		for w in info.get("windows", []):
+			# Hearth light through the lattice, and a little of it on the ground outside.
+			var wp: Vector3 = pos + basis * _v3(w.pos)
+			var wo: Vector3 = basis * _v3(w.out)
+			life.add_halo(wp + wo * 0.05, 0.9, rec.owner)
+			life.add_pool(pos + wo.normalized() * (_v3(w.pos).length() + 1.1), up, wo, "window", 2.6, 0.55, rec.owner, 3.0)
 	if id == "lantern_post":
 		rec.owner = life.add_owner([mi], _rng.randf_range(23.8, 25.2))
 		for l in info.get("lanterns", []):
