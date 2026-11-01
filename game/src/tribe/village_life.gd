@@ -279,11 +279,11 @@ func finish() -> void:
 ## Local hour (0..24) at the village: sets where the fire, smoke and lights are heading.
 func set_hour(h: float) -> void:
 	_hour = h
-	var dusk_on := smoothstep(16.8, 18.6, h)           # lanterns lit as the sun sets
+	var dusk_on := smoothstep(16.4, 18.1, h)           # lanterns lit as the sun sets
 	var dawn_off := 1.0 - smoothstep(5.2, 6.8, h)       # and put out at dawn
 	var g := maxf(dusk_on, dawn_off)
 	# The fire: small by day, roaring from dusk to late evening, banked to embers at night.
-	var evening := smoothstep(17.2, 18.8, h) * (1.0 - smoothstep(22.0, 23.6, h))
+	var evening := smoothstep(16.9, 18.4, h) * (1.0 - smoothstep(22.0, 23.6, h))
 	var morning := smoothstep(5.6, 6.6, h) * (1.0 - smoothstep(8.0, 9.0, h))
 	var f := 0.22 + 0.78 * maxf(evening, morning * 0.6)
 	if h >= 23.6 or h < 5.6:

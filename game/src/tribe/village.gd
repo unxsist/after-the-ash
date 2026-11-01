@@ -426,7 +426,7 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 			# Hearth light through the lattice, and a little of it on the ground outside.
 			var wp: Vector3 = pos + basis * _v3(w.pos)
 			var wo: Vector3 = basis * _v3(w.out)
-			life.add_halo(wp + wo * 0.05, 0.8, rec.owner, 0.5)
+			life.add_halo(wp + wo * 0.05, 0.9, rec.owner, 0.75)
 			life.add_pool(pos + wo.normalized() * (_v3(w.pos).length() + 1.1), up, wo, "window", 2.6, 0.4, rec.owner, 3.0)
 	if id == "lantern_post":
 		rec.owner = life.add_owner([mi], _rng.randf_range(23.8, 25.2))

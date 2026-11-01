@@ -462,12 +462,12 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
 def hut_small():
     return roundhouse("hut_small", 2.35, 2.35, 2.05, 1.85, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
-                      banner_cells=(0,), windows=(-0.25,))
+                      banner_cells=(0,), windows=(-0.25, -math.pi / 2 - 0.4))
 
 
 def hut_medium():
     return roundhouse("hut_medium", 2.95, 2.95, 2.15, 2.2, 0.62, [(math.pi / 2, DOOR_W)], seed=7,
-                      banner_cells=(1,), windows=(-0.2, math.pi + 0.2))
+                      banner_cells=(1,), windows=(-0.2, math.pi + 0.2, -math.pi / 2))
 
 
 def hut_large():
