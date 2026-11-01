@@ -1,4 +1,5 @@
-// Trodden earth and tilled soil laid over the terrain (paths, the plaza, fields). The meshes hug the
+// Trodden earth, tilled soil and the village lawn laid over the terrain (paths, worn patches, the
+// meadow the village keeps where the wild wood was cleared). The meshes hug the
 // ground a few centimetres above it; edges fade out raggedly so the earth seems worn into the grass.
 // COLOR.r = distance from the edge (0 at the edge, 1 inside), COLOR.g = wear (darker, more compacted).
 // UV = texture coordinates in metres.
@@ -11,6 +12,7 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float uv_scale = 0.5;
 uniform vec4 tint : source_color = vec4(1.0);
+uniform float saturation = 1.0;
 uniform vec4 wear_tint : source_color = vec4(0.82, 0.74, 0.66, 1.0);
 uniform float edge_soft = 0.45;
 uniform float raggedness = 0.6;
@@ -34,7 +36,7 @@ void fragment() {
 	float n2 = texture(albedo_tex, UV * 0.23 + vec2(0.71, 0.53)).r;
 	float rag = (n1 - 0.45) * 1.2 + (n2 - 0.45) * 0.6;
 	float a = smoothstep(0.0, edge_soft, COLOR.r + rag * raggedness * (1.0 - COLOR.r) - 0.12);
-	vec3 c = t.rgb * tint.rgb;
+	vec3 c = mix(vec3(dot(t.rgb, vec3(0.3, 0.59, 0.11))), t.rgb, saturation) * tint.rgb;
 	c = mix(c, c * wear_tint.rgb, COLOR.g * (0.6 + 0.4 * n2));
 	ALBEDO = c;
 	ALPHA = clamp(a * opacity, 0.0, 1.0);

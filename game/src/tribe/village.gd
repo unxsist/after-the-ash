@@ -782,6 +782,7 @@ const GARDEN_STEP := 1.0
 
 var _cells := PackedByteArray()
 var _cells_n := 0
+var _lawn := PackedFloat32Array()
 
 
 ## The village's own planting. The clearing is kept free of the wild scatter (see _apply_exclusions),
@@ -790,6 +791,7 @@ var _cells_n := 0
 ## way in, young beeches where the clearing meets the wild wood.
 func _garden() -> void:
 	_raster()
+	_lawn_cover()
 	var noise := FastNoiseLite.new()
 	noise.seed = _rng.randi()
 	noise.frequency = 0.07
@@ -806,7 +808,11 @@ func _garden() -> void:
 				continue
 			var p := _cell_center(i, j) + Vector2(_rng.randf_range(-0.45, 0.45), _rng.randf_range(-0.45, 0.45))
 			var d := p.length()
-			if d > R * 1.02:
+			var lawn := _lawn[j * n + i]
+			if d > R * 1.02 or (c != Cell.RIM and lawn < 0.4):
+				# Ferns where the meadow frays into the wood.
+				if lawn > 0.12 and lawn < 0.4 and _rng.randf() < 0.3:
+					ferns.append(_veg_xf(p, 0.7, 1.2))
 				continue
 			var drift := noise.get_noise_2d(p.x, p.y)
 			var edge := _cell_near(i, j, Cell.PATH) or _cell_near(i, j, Cell.BUILT) or _cell_near(i, j, Cell.FIELD)
@@ -821,8 +827,6 @@ func _garden() -> void:
 				flowers.append(_veg_xf(p, 0.6, 1.15))
 			elif _rng.randf() < 0.75:
 				grass.append(_veg_xf(p, 0.7, 1.25))
-			if d > R * 0.7 and drift < -0.25 and _rng.randf() < 0.35:
-				ferns.append(_veg_xf(p + Vector2(0.3, 0.2), 0.7, 1.2))
 	# Fireflies rise from the flower drifts at dusk (a sample of them, a metre or two up).
 	var ff := PackedVector3Array()
 	for k in mini(flowers.size(), 400):
@@ -979,13 +983,42 @@ func _cell_near(i: int, j: int, code: int) -> bool:
 	return false
 
 
-## Open garden ground (no path, platform, field, water) everywhere within `r` of `p`.
+## Open meadow (no path, platform, field, water or bare rock) everywhere within `r` of `p`.
 func _garden_free(p: Vector2, r: float) -> bool:
 	for k in 9:
 		var q := p if k == 0 else p + Vector2(cos(TAU * k / 8.0), sin(TAU * k / 8.0)) * r
 		if _cell_at(q) != Cell.FREE:
 			return false
-	return true
+	var c := _cell_index(p)
+	return _lawn[c.y * _cells_n + c.x] > 0.3
+
+
+## How much village meadow covers each garden cell (0..1): the clearing, fraying out toward the
+## wild wood, kept off steep rock and water.
+func _lawn_cover() -> void:
+	var n := _cells_n
+	_lawn = PackedFloat32Array()
+	_lawn.resize(n * n)
+	var noise := FastNoiseLite.new()
+	noise.seed = _rng.randi()
+	noise.frequency = 0.05
+	noise.fractal_octaves = 3
+	var R := radius_m
+	for j in n:
+		for i in n:
+			var p := _cell_center(i, j)
+			var k := j * n + i
+			var d := p.length() + noise.get_noise_2d(p.x, p.y) * 10.0
+			var a := 1.0 - smoothstep(R * 0.72, R * 1.0, d)
+			if a > 0.0:
+				if _cells[k] == Cell.OUT and p.length() < R:
+					a = 0.0  # water
+				else:
+					var gx := height(p + Vector2(1.2, 0)) - height(p - Vector2(1.2, 0))
+					var gy := height(p + Vector2(0, 1.2)) - height(p - Vector2(0, 1.2))
+					var grad := Vector2(gx, gy).length() / 2.4
+					a *= 1.0 - smoothstep(0.55, 0.9, grad + noise.get_noise_2d(p.y, p.x) * 0.15)
+			_lawn[k] = a
 
 
 ## A tree at `p` keeps its crown (radius `crown`) clear of every roof and the other trees.
@@ -1188,12 +1221,25 @@ func _path_job(from: Vector2, to: Vector2, width: float) -> void:
 ## Turns path jobs into polylines that bend around buildings (an elastic band pushed out of every
 ## footprint), ending at the plaza's rim.
 func _route_paths() -> void:
+	# Nearest first, so the paths from further out can join them: a branching network of lanes
+	# rather than a spoke from every door to the fire.
+	_path_jobs.sort_custom(func(x: Array, y: Array) -> bool: return (x[0] as Vector2).length() < (y[0] as Vector2).length())
 	for job in _path_jobs:
 		var a: Vector2 = job[0]
 		var b: Vector2 = job[1]
 		var width: float = job[2]
 		if b == Vector2.ZERO:
 			b = a.normalized() * 4.8  # on the plaza
+			# ...or onto a path already laid, when one passes much closer than the plaza.
+			var best := a.distance_to(b) - 3.0
+			for pts: Array in _path_local:
+				for i in range(2, pts.size() - 1):
+					var q: Vector2 = pts[i]
+					var d := a.distance_to(q)
+					# (heading inward, not doubling back past the start)
+					if d < best and q.length() < a.length() - 1.5:
+						best = d
+						b = q
 		var L := a.distance_to(b)
 		var n := maxi(3, int(L / 1.1))
 		var pts: Array[Vector2] = []
@@ -1314,6 +1360,25 @@ func _build_ground_meshes(origin: Vector3) -> void:
 		wm.surface_set_material(0, kit.materials.stonewall)
 		_ground_node("PlatformWalls", wm, origin, true)
 
+	# The village lawn over the clearing (below the paths, hidden under the platforms).
+	if not _lawn.is_empty():
+		var lg := VillageGround.new(data)
+		var n := _cells_n
+		var dirs: Array = []
+		var uvs := PackedVector2Array()
+		var wear := PackedFloat32Array()
+		for j in n:
+			for i in n:
+				var p := _cell_center(i, j)
+				dirs.append(dir_at(p))
+				uvs.append(p)
+				var c := _cells[j * n + i]
+				wear.append(0.35 if (c == Cell.PATH or _cell_near(i, j, Cell.PATH)) else 0.0)
+		lg.lift = 0.06
+		lg.add_grid(dirs, uvs, _lawn, wear, n, origin)
+		var lm := lg.commit(VillageGround.lawn_material())
+		if lm:
+			_ground_node("Lawn", lm, origin, false)
 	# Trodden paths and worn patches (soft-edged, over the terrain and below the platforms).
 	var g := VillageGround.new(data)
 	for rec in buildings:

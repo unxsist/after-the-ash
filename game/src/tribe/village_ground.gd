@@ -25,9 +25,49 @@ static func path_material() -> ShaderMaterial:
 	m.set_shader_parameter("albedo_tex", load(TEX + "village_earth_path.png"))
 	m.set_shader_parameter("normal_tex", load(TEX + "village_earth_path_n.png"))
 	m.set_shader_parameter("uv_scale", 0.45)
-	m.set_shader_parameter("tint", Color(0.95, 0.88, 0.8))
+	# Pale sandy earth like the concept (the GPT dirt is a warm red-brown).
+	m.set_shader_parameter("saturation", 0.62)
+	m.set_shader_parameter("tint", Color(1.12, 1.0, 0.84))
 	m.render_priority = -2
 	return m
+
+
+## The village lawn: the terrain's own meadow texture (4 m tiles), a little fresher than the wild.
+static func lawn_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("albedo_tex", load("res://assets/textures/terrain/grass_albedo.png"))
+	m.set_shader_parameter("normal_tex", load("res://assets/textures/terrain/grass_nrm.png"))
+	m.set_shader_parameter("uv_scale", 0.25)
+	m.set_shader_parameter("tint", Color(1.02, 1.06, 0.86))
+	m.set_shader_parameter("saturation", 0.95)
+	m.set_shader_parameter("wear_tint", Color(1.08, 1.0, 0.78))
+	m.set_shader_parameter("edge_soft", 0.5)
+	m.set_shader_parameter("raggedness", 0.8)
+	m.set_shader_parameter("normal_strength", 0.9)
+	m.render_priority = -3
+	return m
+
+
+## A grid of ground vertices (`n` x `n`, row-major) with per-vertex coverage `alpha` (0..1) and wear:
+## quads where any corner shows. `dirs` are ground directions, `uvs` texture metres.
+func add_grid(dirs: Array, uvs: PackedVector2Array, alpha: PackedFloat32Array, wear: PackedFloat32Array, n: int,
+		origin: Vector3) -> void:
+	var index := PackedInt32Array()
+	index.resize(n * n)
+	index.fill(-1)
+	for j in n - 1:
+		for i in n - 1:
+			var k := j * n + i
+			if alpha[k] <= 0.0 and alpha[k + 1] <= 0.0 and alpha[k + n] <= 0.0 and alpha[k + n + 1] <= 0.0:
+				continue
+			var q: Array[int] = [k, k + 1, k + n + 1, k + n]
+			for v in q:
+				if index[v] < 0:
+					index[v] = _count
+					_vert(dirs[v], uvs[v], alpha[v], wear[v], origin)
+			_st.add_index(index[k]); _st.add_index(index[k + n]); _st.add_index(index[k + 1])
+			_st.add_index(index[k + 1]); _st.add_index(index[k + n]); _st.add_index(index[k + n + 1])
 
 
 static func field_material() -> ShaderMaterial:

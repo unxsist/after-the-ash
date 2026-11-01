@@ -15,6 +15,8 @@ from vk import C, Vector, lerp, smoothstep  # noqa: E402
 
 DOOR_W = 1.05
 DOOR_H = 1.78
+DAUB_TOP = 1.42  # cream daub below, the woven wattle band from here up to the eave
+WIN_Z = 1.66     # window centre, in the wattle band
 
 
 class Footprint:
@@ -116,17 +118,17 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             "wall": [a, b], "height": round(wall_h + roof_h, 3), "doors": [], "lights": [], "lanterns": []}
 
     # ---- walls: daub below, a recessed wattle band under the eaves, dark interior inside
-    daub_rows = [-0.4, 0.05, 0.4, 0.75, 1.0, 1.08]
-    wat_rows = [1.08, 1.5, wall_h + 0.1]
+    daub_rows = [-0.4, 0.05, 0.45, 0.85, 1.2, DAUB_TOP]
+    wat_rows = [DAUB_TOP, (DAUB_TOP + wall_h) * 0.5, wall_h + 0.1]
 
     def daub_d(th, z):
         lump = 0.03 * vk.fbm((math.cos(th) * a, math.sin(th) * b, z), 0.9, sseed, 3)
-        return 0.06 - 0.025 * smoothstep(0.0, 1.08, z) + lump
+        return 0.06 - 0.025 * smoothstep(0.0, DAUB_TOP, z) + lump
 
     def daub_col(th, z):
         dirt = smoothstep(0.42, 0.05, z + 0.12 * vk.n3((th * 4, z, 0), 1.0, sseed))
         tint = tuple(lerp(daub_tint[k], (0.72, 0.62, 0.5)[k], dirt * 0.7) for k in range(3))
-        ao = lerp(0.62, 1.0, smoothstep(-0.3, 0.35, z)) * lerp(1.0, 0.85, smoothstep(0.8, 1.08, z))
+        ao = lerp(0.62, 1.0, smoothstep(-0.3, 0.35, z)) * lerp(1.0, 0.85, smoothstep(DAUB_TOP - 0.3, DAUB_TOP, z))
         return C(tint, ao)
 
     for t0, t1 in runs:
@@ -140,7 +142,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             daub_col(ths[j], daub_rows[i])), kit.m("daub"))
         # daub ledge (top of the daub, up to the recessed wattle)
         vk.grid(g, 1, segs, lambda i, j: (
-            fp.p(ths[j], daub_d(ths[j], 1.08) if i == 0 else -0.03, 1.08 + 0.03 * i), Vector((0, 0, 1)),
+            fp.p(ths[j], daub_d(ths[j], DAUB_TOP) if i == 0 else -0.03, DAUB_TOP + 0.03 * i), Vector((0, 0, 1)),
             (us[j], 0.1 * i), C(daub_tint, 0.85)), kit.m("daub"))
         # wattle band
         vk.grid(g, len(wat_rows) - 1, segs, lambda i, j: (
@@ -233,8 +235,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         if best is None:
             continue
         th = best[1]
-        window(g, kit, fp, th, 1.36, 0.46, 0.4, rng)
-        meta["windows"].append({"pos": vk.to_godot(fp.p(th, 0.05, 1.36)), "out": vk.to_godot(fp.n(th))})
+        window(g, kit, fp, th, WIN_Z, 0.46, 0.36, rng)
+        meta["windows"].append({"pos": vk.to_godot(fp.p(th, 0.05, WIN_Z)), "out": vk.to_godot(fp.n(th))})
 
     # ---- posts around the wall
     for t0, t1 in runs:
@@ -346,8 +348,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         ao = lerp(0.82, 1.0, smoothstep(1.0, 0.6, s))
         q = dome_xy(th, s)
         patch = vk.fbm((q.x, q.y, 3.0), 0.5, rseed + 9, 2)
-        moss = (0.58, 0.74, 0.46)
-        meadow = (1.04, 1.04, 0.74)
+        moss = (0.7, 0.84, 0.55)
+        meadow = (1.1, 1.08, 0.76)
         k = smoothstep(-0.25, 0.3, patch)
         tint = tuple(lerp(moss[c], meadow[c], k) for c in range(3))
         sun = smoothstep(0.6, 0.0, s) * 0.12  # the crown is a little sun-bleached
@@ -419,8 +421,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             vk.tuft(g, p - n * 0.05, up, kit.m("grass"), rng, h * 1.35, 0.6, cards=2, bend=0.2, ao0=0.55)
     # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
     placed = 0
-    for k in range(int(area * 4.0)):
-        if placed >= int(area * 1.4) + 6:
+    for k in range(int(area * 5.0)):
+        if placed >= int(area * 1.8) + 6:
             break
         th = rng.uniform(0, 2 * math.pi)
         s = math.sqrt(rng.uniform(0.02, 0.9))
@@ -431,7 +433,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         for c in range(rng.choice((1, 2, 2, 3))):
             q = p + vk.vc.rand_unit(rng) * 0.09
             q = q - n * n.dot(q - p)
-            vk.leaf_card(g, q + n * 0.05, (n * 1.6 + vk.vc.rand_unit(rng) * 0.4).normalized(), rng.uniform(0.15, 0.24),
+            vk.leaf_card(g, q + n * 0.05, (n * 1.6 + vk.vc.rand_unit(rng) * 0.4).normalized(), rng.uniform(0.2, 0.3),
                          kit.m("blossom"), rng, bend=0.05, ao=0.92, flutter=0.3)
     # ivy strands down over the eave (not in front of doors)
     n_ivy = int(perim / 2.2)
@@ -456,17 +458,17 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
 
 def hut_small():
-    return roundhouse("hut_small", 2.35, 2.35, 1.85, 1.85, 0.62, [(math.pi / 2, DOOR_W)], seed=3,
+    return roundhouse("hut_small", 2.35, 2.35, 2.05, 1.85, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
                       banner_cells=(0,), windows=(-0.25,))
 
 
 def hut_medium():
-    return roundhouse("hut_medium", 2.95, 2.95, 1.95, 2.2, 0.7, [(math.pi / 2, DOOR_W)], seed=7,
+    return roundhouse("hut_medium", 2.95, 2.95, 2.15, 2.2, 0.62, [(math.pi / 2, DOOR_W)], seed=7,
                       banner_cells=(1,), windows=(-0.2, math.pi + 0.2))
 
 
 def hut_large():
-    return roundhouse("hut_large", 3.6, 3.6, 2.05, 2.55, 0.8, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
+    return roundhouse("hut_large", 3.6, 3.6, 2.25, 2.55, 0.7, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
                       banner_cells=(2,), windows=(-0.15, math.pi + 0.15, -math.pi / 2))
 
 
@@ -476,7 +478,7 @@ def hall():
     for x in (-2.5, 2.5):
         th = math.acos(x / a)
         doors.append((th, DOOR_W + 0.2))
-    return roundhouse("hall", a, b, 2.2, 2.7, 0.9, doors, seed=21, banner_cells=(0, 3), ribs=(-3.6, -1.2, 1.2, 3.6),
+    return roundhouse("hall", a, b, 2.4, 2.7, 0.8, doors, seed=21, banner_cells=(0, 3), ribs=(-3.6, -1.2, 1.2, 3.6),
                       windows=(0.0, math.pi, math.pi / 2, -0.6, -math.pi + 0.6))
 
 
