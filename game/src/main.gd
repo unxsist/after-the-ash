@@ -18,6 +18,7 @@ const VIEWS := {
 	"low": [55.0, 6.0],
 	"ground": [14.0, 10.0],
 	"village": [48.0, 6.0],
+	"plaza": [9.0, -14.0],
 	"village-far": [110.0, 2.0],
 }
 
@@ -182,7 +183,10 @@ func _on_generated() -> void:
 	var preset: Array = VIEWS.get(view, [1050.0, 0.0])
 	# Look at the oasis from a little to the side, so the view isn't dead center.
 	var heading := deg_to_rad(float(Shot.arg("heading", "25")))
-	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not view.begins_with("village") else 0.0)
+	var village_view := view in ["village", "village-far", "plaza"]
+	if village_view and village:
+		focus = (village.get("center") as Vector3).normalized()
+	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view else 0.0)
 	camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
 	camera.snap()
 	camera.auto_orbit = view == "" and not Shot.active()

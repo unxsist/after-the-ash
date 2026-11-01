@@ -794,10 +794,14 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 			chance *= f_basalt[s2[b]]
 		if hgt[ti] < LAND:
 			chance = 0.0
-		if has_excl and excl[ti] != 0:
-			chance = 0.0
 		var g := gates[c]
 		var i := slot.inst[c]
+		if has_excl and excl[ti] != 0:
+			# Cleared for a building, path or field: gone at once, no withering.
+			if i >= 0:
+				_remove(slot, ch, i)
+				ch.dirty = true
+			continue
 		if i >= 0 and ch.buf[i * 16 + 15] > 0.0:
 			# Withering: drop it once it is gone (the spot may then be born again below).
 			if time - ch.buf[i * 16 + 15] < WITHER_SECONDS + 0.25:
