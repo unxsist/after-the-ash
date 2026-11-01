@@ -27,7 +27,7 @@ static func materials() -> Dictionary:
 		"eye": eye,
 		"robe": cloth.call({
 			albedo_tex = _t("linen"), normal_tex = _t("linen_n"), uv_scale = Vector2(1.5, 1.5),
-			tint = Color(1.0, 0.96, 0.88), normal_depth = 0.9, roughness = 0.88, sheen = 0.35,
+			tint = Color(0.9, 0.84, 0.74), normal_depth = 0.9, roughness = 0.88, sheen = 0.35,
 			sheen_tint = Color(1.0, 0.96, 0.88), wrap = 0.35, lining = Color(0.8, 0.76, 0.7), ash = 1.0,
 			ash_color = Color(0.5, 0.49, 0.47), flutter = 0.025, rim_strength = 0.3,
 			hem_mask = hem, tear = 1.0, tear_zone = 0.04,
