@@ -39,7 +39,7 @@ def opt(name, default=None):
 # Triangle budgets of the SDF parts after decimation (the whole figure stays near 25k).
 TARGETS = {
     "head": 4400, "arm_r": 960, "arm_l": 960, "foot_r": 360, "foot_l": 360,
-    "robe": 1400, "over": 1900, "sash": 600, "mantle": 3400, "hair": 900,
+    "robe": 1400, "over": 1900, "sash": 600, "mantle": 3800, "hair": 900,
 }
 GRID = {"robe": 0.0030, "over": 0.0030, "sash": 0.0020, "mantle": 0.0032}
 RAW = {"robe": S.u_raw, "over": S.o_raw, "sash": S.s_raw, "mantle": S.m_raw}
@@ -60,6 +60,25 @@ def over_covered(v):
 
 
 COVERED = {"head": covered, "robe": robe_covered, "over": over_covered}
+
+
+def orient_outward(v, f, field, name):
+    """Heavy decimation of a thin cloth sheet can flip a few triangles in tight curves (the collar on
+    the shoulders); a flipped cloth triangle renders as its dark lining. Turn every face to agree with
+    the field's outward gradient at its centre."""
+    c = v[f].mean(1)
+    n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    g = np.zeros_like(c)
+    for k in range(3):
+        d = np.zeros(3)
+        d[k] = 0.0015
+        g[:, k] = field(c + d) - field(c - d)
+    flip = np.einsum("ij,ij->i", n, g) < 0
+    if flip.any():
+        print(f"  {name}: {flip.sum()} faces turned outward")
+        f = f.copy()
+        f[flip] = f[flip][:, ::-1]
+    return f
 
 
 def processed(name):
@@ -83,6 +102,8 @@ def processed(name):
         v, f = M.keep_faces(v, f, ~hidden)
     v, f = M.largest_components(v, f)
     v, f = M.decimate(v, f, TARGETS[name], name, symmetric=name in ("head", "hair", "robe", "over", "mantle"))
+    if name in RAW:
+        f = orient_outward(v, f, RAW[name], name)
     pin = M.boundary_mask(v, f)
     v = M.smooth_verts(v, f, iters=1, factor=0.3, pin=pin)
     np.savez(cache, verts=v, faces=f)
