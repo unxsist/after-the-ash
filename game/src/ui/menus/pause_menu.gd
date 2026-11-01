@@ -40,6 +40,8 @@ func _ready() -> void:
 		_open_for_shot.call_deferred(StringName(Shot.arg("pause", "")))
 	if Shot.args.has("complete-screen"):
 		_complete_for_shot.call_deferred()
+	if Shot.args.has("quit-test"):
+		_quit_test.call_deferred()
 
 
 func is_open() -> bool:
@@ -108,8 +110,11 @@ func quit_to_title() -> void:
 	# What Main put on the root (the spell bar's layer, the title's layers) goes with the scene.
 	var tree := get_tree()
 	for c in tree.root.get_children():
-		if c != tree.current_scene and not ProjectSettings.has_setting("autoload/" + String(c.name)):
-			c.queue_free()
+		if c == tree.current_scene or ProjectSettings.has_setting("autoload/" + String(c.name)):
+			continue
+		if c.name == &"SfxPool" or c is AudioStreamPlayer:
+			continue  # sounds may still be finishing
+		c.queue_free()
 	_leaving = false
 	tree.reload_current_scene()
 
@@ -263,6 +268,25 @@ func _after_loading() -> void:
 		await LoadingScreen.fading
 	for i in 6:
 		await get_tree().process_frame
+
+
+## Dev (--quit-test): once the world has loaded, quit to the title once and report memory on both sides.
+func _quit_test() -> void:
+	await _after_loading()
+	var vram := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0
+	var ram := OS.get_static_memory_usage() / 1048576.0
+	if Engine.has_meta(&"quit_test"):
+		print("quit-test: after the reload: %.0f MB static, %.0f MB video (before: %s)" % [ram, vram, Engine.get_meta(&"quit_test")])
+		return
+	Engine.set_meta(&"quit_test", "%.0f MB static, %.0f MB video" % [ram, vram])
+	print("quit-test: loaded: %.0f MB static, %.0f MB video; quitting to the title" % [ram, vram])
+	Shot.hold()  # the picture is of the reloaded world
+	enabled = true
+	open()
+	await get_tree().process_frame
+	await quit_to_title()
+	Shot.release()  # the reloaded Main holds the shot again until its world is ready
+	_quit_test.call_deferred()
 
 
 func _complete_for_shot() -> void:
