@@ -12,6 +12,8 @@ extends Node3D
 ##   --complete           the mission complete screen
 ##   --title              the title menu (over the planet painting)
 ##   --bg=world|green|key|planet|dark   the stand-in world behind (default: world)
+##   --selftest           Esc order with the real spell bar, pause and settings; prints PASS/FAIL, quits
+##                        (headless is fine)
 ## Screenshots: godot --rendering-driver vulkan res://scenes/dev/menus_test.tscn -- --pause --shot=x.png
 
 const BGS := {
@@ -35,6 +37,9 @@ func _ready() -> void:
 	if BGS.has(bg):
 		_backdrop(BGS[bg])
 	GameSettings.load_settings()
+	if Shot.args.has("selftest"):
+		_selftest.call_deferred()
+		return
 	if Shot.args.has("loading-run"):
 		_loading_run()
 		return
@@ -108,3 +113,56 @@ func _process(_delta: float) -> void:
 	if Shot.args.has("loading-log") and LoadingScreen.is_covering():
 		print("loading-log: t=%.3f shown=%.3f target=%.2f stage=%s" % [Time.get_ticks_msec() / 1000.0,
 			LoadingScreen.get("_shown"), LoadingScreen.get("_target"), LoadingScreen.get("_stage_text")])
+
+
+## The Esc contract (the plan of milestone 5): a chosen spell is put away first, then Esc pauses, Esc in
+## Settings steps back to the pause menu, and Esc resumes.
+func _selftest() -> void:
+	LoadingScreen.finish()
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	get_tree().root.add_child(layer)  # where Caster puts the bar: on the root, after the autoloads
+	var bar := SpellBar.new()
+	layer.add_child(bar)
+	await get_tree().process_frame
+	PauseMenu.enabled = true
+	var fails: Array[String] = []
+	var check := func(ok: bool, what: String) -> void:
+		print("selftest: %s %s" % ["ok  " if ok else "FAIL", what])
+		if not ok:
+			fails.append(what)
+	bar.set_selected(&"rain")
+	await _esc()
+	check.call(bar.selected() == &"" and not PauseMenu.is_open(), "Esc with a spell chosen puts it away and does not pause")
+	await _esc()
+	check.call(PauseMenu.is_open() and get_tree().paused, "the next Esc pauses and opens the menu")
+	PauseMenu.call("_on_chosen", &"settings")
+	await get_tree().process_frame
+	var settings: SettingsPanel = PauseMenu.get("_settings")
+	check.call(settings.is_open(), "Settings opens from the pause menu")
+	await _esc()
+	check.call(not settings.is_open() and PauseMenu.is_open(), "Esc in Settings steps back to the pause menu")
+	await _esc()
+	check.call(not PauseMenu.is_open() and not get_tree().paused, "Esc resumes")
+	PauseMenu.enabled = false
+	await _esc()
+	check.call(not PauseMenu.is_open(), "no pause menu while disabled (the title)")
+	bar.set_selected(&"seed")
+	PauseMenu.enabled = true
+	await _esc()
+	await _esc()
+	check.call(PauseMenu.is_open() and bar.selected() == &"", "spell first, then pause, again")
+	PauseMenu.close()
+	print("selftest: %s" % ("PASS" if fails.is_empty() else "FAIL (%d)" % fails.size()))
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+func _esc() -> void:
+	for pressed in [true, false]:
+		var k := InputEventKey.new()
+		k.keycode = KEY_ESCAPE
+		k.physical_keycode = KEY_ESCAPE
+		k.pressed = pressed
+		Input.parse_input_event(k)
+		await get_tree().process_frame
+	await get_tree().process_frame

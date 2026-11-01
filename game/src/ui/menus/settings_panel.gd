@@ -119,6 +119,9 @@ func _build() -> void:
 		b.position = Vector2(x0 + step * i, TAB_Y)
 		b.size = Vector2(step, 52)
 		b.pressed.connect(_on_tab_pressed.bind(TABS[i]))
+		b.focus_entered.connect(func() -> void:
+			if _open:
+				_select_tab(TABS[i], true))
 		b.mouse_entered.connect(func() -> void: M.sfx(&"ui_hover", -12.0))
 		add_child(b)
 		_tab_buttons.append(b)
