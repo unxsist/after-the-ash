@@ -720,6 +720,9 @@ func _feed_soundscape() -> void:
 		soundscape.set_rain(rain * (1.0 - camera.zoom_t() * 0.7))
 		soundscape.set_river(wet * near)
 		soundscape.set_lava(lava * near)
+	if soundscape.has_method("set_village") and village:
+		var dist := f.angle_to(oasis_dir) * data.radius
+		soundscape.set_village((1.0 - smoothstep(60.0, 220.0, dist)) * (1.0 - smoothstep(0.45, 0.8, camera.zoom_t())))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
