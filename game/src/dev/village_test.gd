@@ -51,7 +51,7 @@ func _on_generated() -> void:
 	main.sky.paused = true
 	if Shot.args.has("probe"):
 		_probe()
-		get_tree().quit()
+		_exit()
 		return
 	var o := data.oases[0]
 	if main.get("village") is Village:
@@ -65,7 +65,7 @@ func _on_generated() -> void:
 	print("village_test: scatter instances within 45 m of the heart: %d" % _trees_near(scatter, village.center, 45.0))
 	_report()
 	if Shot.args.has("layout-only"):
-		get_tree().quit()
+		_exit()
 		return
 	cam.make_current()
 	if not Shot.args.has("ui"):
@@ -77,7 +77,7 @@ func _on_generated() -> void:
 		for v in views:
 			_set_view(v, float(h))
 			await _capture("%s_%s_%s.jpg" % [base, v, h.replace(".", "")])
-	get_tree().quit()
+	_exit()
 
 
 func _report() -> void:
@@ -261,7 +261,7 @@ func _kit_gallery() -> void:
 		cam.look_at_from_position(_surface(0, 26) + Vector3.UP * 13.0, _surface(0, -6) + Vector3.UP * 1.0, Vector3.UP)
 	var base := String(Shot.arg("shot", "the working notes")).get_basename()
 	await _capture("%s_kit%s_%s.jpg" % [base, ("_" + focus) if focus != "" else "", String(Shot.arg("hour", "15")).replace(".", "")])
-	get_tree().quit()
+	_exit()
 
 
 func _kit_sky(h: float) -> void:
@@ -394,3 +394,12 @@ func _trees_near(scatter: Scatter, dir: Vector3, r: float) -> int:
 	if n > 0:
 		print("village_test: live wild plants near the heart: ", kinds)
 	return n
+
+
+## Quits at once: a normal quit of the planet scene on lavapipe can hang for a long time (once for
+## 36 minutes while holding the machine's render lock), like Shot's hard exit.
+func _exit() -> void:
+	if Shot.args.has("clean-quit"):
+		get_tree().quit()
+		return
+	OS.kill(OS.get_process_id())
