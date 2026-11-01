@@ -42,17 +42,25 @@ cd game
 godot --headless --import >/dev/null 2>&1 || true
 godot --headless --export-release "Linux" "$OUT/linux/AfterTheAsh.x86_64" >/dev/null 2>&1
 godot --headless --export-release "Windows" "$OUT/windows/AfterTheAsh.exe" >/dev/null 2>&1
-godot --headless --export-release "macOS" "$OUT/macos/AfterTheAsh.zip" >/dev/null 2>&1
+godot --headless --export-pack "macOS" "$OUT/macos/game.pck" >/dev/null 2>&1
 cd "$OUT"
-for f in linux/AfterTheAsh.x86_64 windows/AfterTheAsh.exe macos/AfterTheAsh.zip; do
+for f in linux/AfterTheAsh.x86_64 windows/AfterTheAsh.exe macos/game.pck; do
 	[ -s "$f" ] || { echo "export failed: $f" >&2; exit 1; }
 done
 (cd linux && zip -q -9 "$OUT/dist/AfterTheAsh-linux-x86_64.zip" AfterTheAsh.x86_64)
 (cd windows && zip -q -9 "$OUT/dist/AfterTheAsh-windows-x86_64.zip" AfterTheAsh.exe)
 # Sign the macOS bundle (ad-hoc) and re-zip it, keeping the executable bit.
-rm -rf macos/app && mkdir -p macos/app
-(cd macos/app && unzip -q ../AfterTheAsh.zip)
+# The macOS bundle is assembled here, not by Godot: its macOS exporter stages the bundle somewhere that
+# runs out of space once the pack passes ~350 MB (ERR_FILE_CANT_WRITE). Template binary + the bundle
+# metadata in tools/macos/ (Info.plist, PkgInfo, icon, privacy manifest) + the exported pack.
+rm -rf macos/app && mkdir -p "macos/app/After the Ash.app/Contents/MacOS" "macos/app/After the Ash.app/Contents/Resources"
 APP="macos/app/After the Ash.app"
+unzip -p "$HOME/.local/share/godot/export_templates/4.7.2.stable/macos.zip" \
+	"macos_template.app/Contents/MacOS/godot_macos_release.universal" > "$APP/Contents/MacOS/After the Ash"
+chmod +x "$APP/Contents/MacOS/After the Ash"
+cp "$ROOT/tools/macos/Info.plist" "$ROOT/tools/macos/PkgInfo" "$APP/Contents/"
+cp "$ROOT/tools/macos/icon.icns" "$ROOT/tools/macos/PrivacyInfo.xcprivacy" "$APP/Contents/Resources/"
+mv macos/game.pck "$APP/Contents/Resources/After the Ash.pck"
 python3 - "$APP/Contents/MacOS/After the Ash" <<'PY'
 import os, struct, sys
 path = sys.argv[1]
