@@ -272,7 +272,9 @@ func add_light(pos: Vector3, energy: float, light_range: float, owner := -1) -> 
 	l.shadow_enabled = false
 	l.light_specular = 0.3
 	l.visible = false
-	l.visibility_range_end = 320.0
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 280.0
+	l.distance_fade_length = 60.0
 	add_child(l)
 	l.global_position = pos
 	_lights.append({light = l, energy = energy, seed = randf() * 100.0, owner = owner})
