@@ -29,6 +29,13 @@ var environment: Environment
 var soundscape := Soundscape.new()
 var world: WorldSim
 var _base_coverage := 0.45
+## The tribe's home (Milestone 3): built when their scripts are present.
+var village: Node3D
+var tribe: Node3D
+var heroine: Node3D
+var site: Node3D
+var site_dir := Vector3.ZERO
+var _scatter: Node3D
 var caster: Caster
 ## Title screen: the camera rides with the sun so the planet turns beneath a fixed, dramatic light.
 var title_mode := false
@@ -143,6 +150,14 @@ func _on_generated() -> void:
 	scatter.name = "Scatter"
 	add_child(scatter)
 	scatter.setup(data)
+	_scatter = scatter
+	_build_settlement()
+	var fauna := Fauna.new()
+	fauna.name = "Fauna"
+	fauna.data = data
+	fauna.camera = camera
+	fauna.sky = sky
+	add_child(fauna)
 
 	var focus := Vector3(0.3, 0.5, 0.8).normalized()
 	var oasis_arg := String(Shot.arg("focus", "oasis"))
@@ -177,6 +192,85 @@ func _on_generated() -> void:
 		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
 		camera.snap()
 	Shot.release()
+
+
+## The village, its people, the heroine and the sacred site around the first oasis. Each part is
+## optional (built by its own part) and loaded by path, so the game runs with any subset.
+func _build_settlement() -> void:
+	if Shot.args.has("no-settlement"):
+		return
+	var center := oasis_dir if oasis_dir != Vector3.FORWARD else Vector3(data.oases[0].x, data.oases[0].y, data.oases[0].z)
+	var vs := _maybe("res://src/tribe/village.gd")
+	if vs:
+		village = vs.new()
+		village.name = "Village"
+		add_child(village)
+		village.call("build", data, center, 60.0, _scatter)
+		var ts := _maybe("res://src/tribe/tribe.gd")
+		if ts:
+			tribe = ts.new()
+			tribe.name = "Tribe"
+			add_child(tribe)
+			tribe.call("setup", data, village, int(Shot.arg("people", "120")))
+	var hs := _maybe("res://src/heroine/heroine.gd")
+	if hs:
+		heroine = hs.new()
+		heroine.name = "Heroine"
+		add_child(heroine)
+		heroine.call("setup", data)
+		var spot := center
+		var facing := Vector3.ZERO
+		if village and village.has_method("pois_of"):
+			var shrines: Array = village.call("pois_of", TribeDefs.Poi.SHRINE)
+			var fires: Array = village.call("pois_of", TribeDefs.Poi.FIRE)
+			if not shrines.is_empty():
+				spot = (shrines[0].pos as Vector3).normalized()
+			if not fires.is_empty():
+				facing = (fires[0].pos as Vector3) - spot * data.radius
+		heroine.call("place", spot, facing)
+		heroine.call("set_idle_spot", spot)
+	var ss := _maybe("res://src/sites/sacred_site.gd")
+	if ss:
+		site_dir = _find_site_spot(center)
+		site = ss.new()
+		site.name = "SacredSite"
+		add_child(site)
+		site.call("build", data, site_dir, _scatter)
+		site.call("set_state", StringName(Shot.arg("site", "dormant")))
+		if site.has_signal("shake"):
+			site.connect("shake", func(v: float) -> void: camera.shake(v))
+
+
+static func _maybe(path: String) -> Script:
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+## A gentle hilltop 90-160 m from the village, with a view over it.
+func _find_site_spot(center: Vector3) -> Vector3:
+	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := center.cross(t)
+	var best := center
+	var best_score := -INF
+	for i in 160:
+		var a := i * 2.399963
+		var r := (90.0 + 70.0 * fmod(i * 0.618, 1.0)) / data.radius
+		var d := (center + (t * cos(a) + b * sin(a)) * r).normalized()
+		var h := data.height_at(d)
+		if h < 3.0:
+			continue
+		var rough := 0.0
+		var lower := 0.0
+		var tt := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
+		var bb := d.cross(tt)
+		for k in 8:
+			var o := (tt * cos(k * TAU / 8.0) + bb * sin(k * TAU / 8.0))
+			rough += absf(data.height_at((d + o * 12.0 / data.radius).normalized()) - h)
+			lower += h - data.height_at((d + o * 35.0 / data.radius).normalized())
+		var score := lower * 0.6 - rough * 1.5 - absf(h - 22.0) * 0.3
+		if score > best_score:
+			best_score = score
+			best = d
+	return best
 
 
 ## Dev: fly the camera low across the mountains at 60 fps and report how smooth its height is.
@@ -236,6 +330,9 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	caster.fx_parent = self
 	add_child(caster)
 	caster.enabled = not title_mode
+	caster.cast.connect(func(id: StringName, pos: Vector3) -> void:
+		if heroine and heroine.has_method("play_cast"):
+			heroine.call("play_cast", pos, SpellDefs.color_of(id)))
 	if Shot.args.has("select"):
 		caster.select.call_deferred(StringName(Shot.arg("select")))
 	if Shot.args.has("sim-test"):
@@ -516,6 +613,21 @@ func _process(_delta: float) -> void:
 		atmosphere.focus_clear = 0.85 * (1.0 - smoothstep(0.55, 0.85, camera.zoom_t())) if not title_mode else 0.0
 	if sky:
 		SpellFx.wind = sky.wind * 2.0
+	if sky and village and village.has_method("set_hour"):
+		var hour := sky.local_hour(oasis_dir)
+		village.call("set_hour", hour)
+		if tribe and tribe.has_method("set_hour"):
+			tribe.call("set_hour", hour)
+	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant":
+		# The site wakes when the land around it lives again.
+		var life := 0.0
+		var t := site_dir.cross(Vector3.UP if absf(site_dir.y) < 0.95 else Vector3.RIGHT).normalized()
+		var b := site_dir.cross(t)
+		for k in 12:
+			var o := (t * cos(k * TAU / 12.0) + b * sin(k * TAU / 12.0)) * 30.0 / data.radius
+			life += data.surface_at((site_dir + o).normalized()).g / 12.0
+		if life > 0.45:
+			site.call("awaken")
 	if camera and sky:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude
@@ -575,6 +687,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			atmosphere.clouds_enabled = not atmosphere.clouds_enabled
 		KEY_F3:
 			sky.season = fposmod(sky.season + 0.125, 1.0)
+		KEY_F4:
+			if site and site.has_method("awaken"):
+				site.call("awaken")
 		KEY_F2:
 			GameSettings.cloud_quality = (GameSettings.cloud_quality + 1) % 3
 			print("cloud steps: ", GameSettings.cloud_steps())
