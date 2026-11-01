@@ -462,7 +462,7 @@ def sandals():
             straps.append(np.array(pts))
         q = M.Part(f"straps_{side}", "leather")
         for pts in straps:
-            verts, faces, uv = M.tube(pts, 0.0052, 4, scale_xy=np.tile([1.0, 0.28], (len(pts), 1)), v_scale=1 / 0.05)
+            verts, faces, uv = M.tube(pts, 0.0075, 4, scale_xy=np.tile([1.0, 0.25], (len(pts), 1)), v_scale=1 / 0.05)
             q.add(verts, faces, uv * [0.3, 1], None, _cols(len(verts), ao=0.85))
         R.weights_foot(q, side)
         out.append(q)

@@ -353,6 +353,17 @@ def weights_garment(p, kind):
         _add(p, "UpperChest", hood * 0.25)
         _ring_weights(p, (1 - upper) * (1 - hood), MANTLE_PHI, MANTLE_Z, "Mantle",
                       lambda w: _add(p, "UpperChest", w))
+        # Near the arms, part of the mantle's edge rides on the upper arm, so it lifts with the staff
+        # arm instead of the arm passing through it.
+        for s, P in ((1, "Right"), (-1, "Left")):
+            a, b = D.SHOULDER[s], D.ELBOW[s]
+            ab = b - a
+            t = np.clip(((v - a) @ ab) / (ab @ ab), 0, 1)
+            dist = np.linalg.norm(v - (a + np.outer(t, ab)), axis=1)
+            w_arm = ss(0.11, 0.06, dist) * 0.55 * (np.sign(v[:, 0]) == s)
+            for bname in list(p.weights):
+                p.weights[bname] = p.weights[bname] * (1 - w_arm)
+            _add(p, P + "UpperArm", w_arm)
 
 
 def weights_rigid(p, bones):
