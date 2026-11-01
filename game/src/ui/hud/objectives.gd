@@ -38,7 +38,7 @@ func _init() -> void:
 	_haze.texture = Kit.hud_tex("echo_haze.png")
 	_haze.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_haze.stretch_mode = TextureRect.STRETCH_SCALE
-	_haze.modulate = Color(0.01, 0.015, 0.035, 0.62)
+	_haze.modulate = Color(0.01, 0.015, 0.035, 0.78)
 	_haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_haze)
 

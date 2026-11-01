@@ -390,13 +390,14 @@ func _layout() -> void:
 		var plate_w := PLATE_W
 		var x := PLATE_X if _portrait_box.visible else 48.0
 		_plate.add_theme_stylebox_override("panel", Kit.plate("talk_plate.png", Vector4i(40, 50, 70, 50),
-				Vector4(92 if _portrait_box.visible else 48, 24, 54, 30)))
+				Vector4(92 if _portrait_box.visible else 48, 24, 54, 42)))
 		_text.custom_minimum_size.x = plate_w - (146.0 if _portrait_box.visible else 102.0)
 		_plate.reset_size()
 		var ms := _plate.get_combined_minimum_size()
 		_plate.size = Vector2(plate_w, ms.y)
 		_plate.position = Vector2(x, view.y - PLATE_BOTTOM - ms.y)
-		_bud.position = _plate.position + Vector2(plate_w - 58, ms.y - 56)
+		# The "continue" bud rests in the bottom margin, left of the corner ornament.
+		_bud.position = _plate.position + Vector2(plate_w - 104, ms.y - 40)
 		# The portrait sits on the plate's left end, a little below its middle.
 		var pc := Vector2(PORTRAIT_C.x, _plate.position.y + ms.y * 0.5 + 34.0)
 		_portrait_box.position = pc - _portrait_box.size * 0.5
