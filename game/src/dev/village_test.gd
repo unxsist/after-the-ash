@@ -357,12 +357,13 @@ func _probe() -> void:
 	v.free()
 
 
-## Scatter instances (all kinds) within `r` metres of a direction, from the MultiMesh buffers.
+## Live scatter instances (all kinds, not withering) within `r` metres of a direction, from the
+## MultiMesh buffers; prints the kinds found.
 func _trees_near(scatter: Scatter, dir: Vector3, r: float) -> int:
 	if scatter == null:
 		return -1
 	var n := 0
-	var c := dir.normalized() * data.radius
+	var kinds := {}
 	for mmi in scatter.find_children("*", "MultiMeshInstance3D", true, false):
 		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
 		if mm == null:
@@ -371,5 +372,10 @@ func _trees_near(scatter: Scatter, dir: Vector3, r: float) -> int:
 		for i in mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count:
 			var p: Vector3 = xf0 * mm.get_instance_transform(i).origin
 			if p.normalized().angle_to(dir) * data.radius < r:
+				if mm.use_custom_data and mm.get_instance_custom_data(i).a > 0.0:
+					continue  # withering
 				n += 1
+				kinds[mmi.name] = kinds.get(mmi.name, 0) + 1
+	if n > 0:
+		print("village_test: live wild plants near the heart: ", kinds)
 	return n

@@ -1436,9 +1436,18 @@ func _apply_exclusions() -> void:
 	# Scatter.add_exclusion only re-evaluates tiles whose data changed, so plants already growing in
 	# the village would stay. Make the touched tiles look again.
 	if "_tiles" in scatter:
+		# Finish the passes Scatter has under way first: a pass resumed mid-tile would skip the cells
+		# before its cursor, and the plants there would never see the clearing.
+		scatter.process_queue(INF)
 		var regions := {}
 		for e in _excl:
 			regions[PlanetData.region_of(e[0])] = true
+		# Every region the clearing touches.
+		for j in range(-6, 7):
+			for i in range(-6, 7):
+				var p := Vector2(i, j) * radius_m / 6.0
+				if p.length() <= radius_m:
+					regions[PlanetData.region_of(dir_at(p))] = true
 		for key in regions:
 			var tile = scatter._tiles.get(key)
 			if tile:
