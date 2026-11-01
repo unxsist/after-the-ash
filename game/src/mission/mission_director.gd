@@ -9,7 +9,7 @@ extends Node
 ## lines at once, keeps time in game seconds (it pauses with the game), and leaves the camera free
 ## except for gentle nudges (and a framed shot at the awakening, the mission's own cinematic).
 ##
-## The First Rain (FirstRain) is the only mission so far.
+## The First Rain (FirstRain) is the only mission so far. Dev: --mission-from=STEP starts at a step.
 
 signal step_started(id: StringName)
 signal step_completed(id: StringName)
@@ -121,8 +121,21 @@ func _process(delta: float) -> void:
 # --- Running steps -------------------------------------------------------------------------------
 
 func _run() -> void:
+	# Dev: --mission-from=STEP jumps ahead (skipped steps still run their enter and done guidance, so
+	# spells unlock and the heroine is let go as usual).
+	var from := StringName(Shot.arg("mission-from", ""))
 	for i in steps.size():
 		index = i
+		if from != &"":
+			if steps[i].id != from:
+				note(steps[i].id, "skipped")
+				current = steps[i]
+				if steps[i].on_enter.is_valid():
+					steps[i].on_enter.call()
+				if steps[i].on_done.is_valid():
+					steps[i].on_done.call()
+				continue
+			from = &""
 		await _run_step(steps[i])
 		if not is_inside_tree():
 			return
@@ -241,6 +254,7 @@ func hint_now(key: String, h: Dictionary, gap := 10.0) -> void:
 	if _talking or not active or clock - float(_event_fired.get(key, -INF)) < gap:
 		return
 	_event_fired[key] = clock
+	_last_hint = clock
 	note(current.id if current else &"", "event %s" % key)
 	if h.has("toast"):
 		GameUI.notify(h.toast, h.get("kind", &"info"))

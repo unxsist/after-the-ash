@@ -88,6 +88,7 @@ var _walk_from := 0.0
 var _rain_at := -1.0
 var _rain_pos := Vector3.ZERO
 var _seed_pos := Vector3.ZERO
+var _seed_life0 := 0.0
 var _spring_pos := Vector3.ZERO
 var _milestone := 0
 var _best_progress := 0.0
@@ -217,6 +218,11 @@ func shrine_distance() -> float:
 	return best
 
 
+## Liora is not walking (a walk is progress, not idleness).
+func standing() -> bool:
+	return heroine == null or heroine.get("_state") != &"walk"
+
+
 func near_fields(pos: Vector3, reach: float) -> bool:
 	for f in fields:
 		for s in f.spots:
@@ -247,9 +253,10 @@ func mean_around(dir: Vector3, radius_m: float, channel: int) -> float:
 func fields_wet() -> bool:
 	if field.is_empty():
 		return true
+	# Water standing or running on the beds (surface2.g), not the soil's old moisture.
 	var wet := 0
 	for s in field.spots:
-		if data.surface2_at(s).g >= 0.1 or data.surface_at(s).b >= 0.5:
+		if data.surface2_at(s).g >= 0.15:
 			wet += 1
 	return wet >= 2
 
@@ -335,8 +342,9 @@ func _walk_shrine() -> MissionStep:
 	s.progress = func() -> float: return 1.0 - clampf((shrine_distance() - SHRINE_REACH) / (_walk_from - SHRINE_REACH), 0.0, 1.0)
 	s.done = func() -> bool: return heroine == null or shrine_distance() <= SHRINE_REACH
 	s.hints = [
-		{after = 18.0, idle = 12.0, lines = lines(["hint.walk_shrine.1"]), toast = "Click the ground near the shrine to send Liora there"},
-		{after = 60.0, idle = 25.0, lines = lines(["hint.walk_shrine.2"]), action = _guide_walk},
+		{after = 18.0, idle = 12.0, when = standing, lines = lines(["hint.walk_shrine.1"]),
+			toast = "Click the ground near the shrine to send Liora there"},
+		{after = 60.0, idle = 25.0, when = standing, lines = lines(["hint.walk_shrine.2"]), action = _guide_walk},
 	]
 	s.toast = "Liora reaches the shrine"
 	s.on_done = func() -> void:
@@ -366,6 +374,7 @@ func _rain_fields() -> MissionStep:
 	]
 	s.on_done = func() -> void: d.clear_highlight(&"rain")
 	s.outro = [
+		{wait = 2.5},  # the light flies from Liora's staff to the clouds
 		{until = fields_wet, max = 14.0},
 		{toast = "Rain falls on the fields"},
 	] + lines(["first_rain.rain_done.1"]) + lines(["first_rain.rain_done.2"], func() -> Vector3: return _ground(field.center, 1.5))
@@ -394,7 +403,8 @@ func _seed_fields() -> MissionStep:
 	s.on_done = func() -> void: d.clear_highlight(&"seed")
 	var at_field := func() -> Vector3: return _ground(field.center, 1.5)
 	s.outro = [
-		{until = func() -> bool: return mean_around(_seed_pos.normalized(), 5.0, 1) > 0.4, max = 16.0},
+		{wait = 2.5},
+		{until = func() -> bool: return mean_around(_seed_pos.normalized(), 5.0, 1) > minf(_seed_life0 + 0.2, 0.9), max = 16.0},
 		{toast = "Life takes root"},
 	] + lines(["first_rain.seed_done.1", "first_rain.seed_done.2"], at_field)
 	return s
@@ -456,7 +466,7 @@ func _green_hill() -> MissionStep:
 				d.say(lines(["first_rain.climb_half.1"]))
 			_milestone += 1
 	s.hints = [
-		{after = 25.0, idle = 12.0, when = func() -> bool: return d.casts_near(&"seed", site_dir, HILL_REACH, _best_at - 1.0).is_empty(),
+		{after = 25.0, idle = 12.0, when = func() -> bool: return d.casts_near(&"seed", site_dir, HILL_REACH, d.clock - d.step_clock).is_empty(),
 			lines = lines(["hint.climb.start"]), action = func() -> void: d.highlight_spell(&"seed")},
 		{after = 30.0, idle = 6.0, when = func() -> bool: return d.caster.mana < SpellDefs.SPELLS[&"seed"].cost,
 			lines = lines(["hint.climb.mana"])},
@@ -542,6 +552,7 @@ func on_cast(id: StringName, pos: Vector3) -> void:
 			if id == &"seed" and near_fields(pos, SEED_REACH):
 				if is_damp(pos):
 					_seed_pos = pos
+					_seed_life0 = mean_around(pos.normalized(), 5.0, 1)
 				else:
 					d.hint_now("seed_dry", {lines = lines(["hint.seed.dry"])})
 			elif id == &"rain" and near_fields(pos, FIELD_REACH):
