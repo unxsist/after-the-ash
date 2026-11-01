@@ -32,8 +32,12 @@ OUT_DIR = os.path.join(vc.MODELS, CATEGORY)
 SURFACES = ["daub", "wattle", "wood", "carved", "roof", "thatch", "stone", "carved_stone", "cloth",
             "gourd", "rope", "interior", "logend", "ember", "earth", "clay", "water", "totem",
             "grass", "flowers", "ivy", "leaves", "blossom", "herbs", "bark", "stonewall", "ribbon", "crop",
-            "shrine_floor", "roof_grass"]
-FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass"}
+            "shrine_floor", "roof_grass",
+            # village v2: painted pottery atlas, daub with a painted frieze, the straw roll's cut ends,
+            # woven reed (screens, mats, granary), carved trim sheet, striped canopy linen, hanging drying
+            # bundles and meadow clumps (both card atlases on the foliage shader)
+            "pottery", "daub_painted", "thatch_rim", "reed", "trim", "canopy", "herbs_dry", "meadow"]
+FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass", "herbs_dry", "meadow"}
 
 PALETTE = {
     "moss": (0.33, 0.45, 0.22), "leaf": (0.5, 0.66, 0.3), "cream": (0.9, 0.85, 0.72),
@@ -542,3 +546,219 @@ def report(geo):
     for f, m in zip(geo.faces, geo.fmat):
         out[geo.materials[m]] = out.get(geo.materials[m], 0) + len(f) - 2
     return dict(sorted(out.items(), key=lambda kv: -kv[1]))
+
+
+# ---------------------------------------------------------------- village v2 helpers
+
+# Painted pot profiles [(r, z)] (unit height: scaled to the pot's height), foot to lip, outside then a
+# short way down the inside of the lip.
+POT_SHAPES = {
+    "amphora": [(0.0, 0.0), (0.1, 0.0), (0.2, 0.08), (0.3, 0.3), (0.31, 0.45), (0.25, 0.66), (0.12, 0.8),
+                (0.1, 0.9), (0.14, 0.97), (0.12, 1.0), (0.1, 0.94)],
+    "round": [(0.0, 0.0), (0.2, 0.0), (0.38, 0.12), (0.46, 0.38), (0.42, 0.66), (0.3, 0.86), (0.28, 0.93),
+              (0.33, 1.0), (0.29, 1.0), (0.27, 0.92)],
+    "bowl": [(0.0, 0.0), (0.3, 0.0), (0.5, 0.2), (0.62, 0.62), (0.66, 1.0), (0.6, 1.0), (0.56, 0.7)],
+    "jug": [(0.0, 0.0), (0.22, 0.0), (0.33, 0.14), (0.36, 0.38), (0.28, 0.62), (0.15, 0.78), (0.16, 0.92),
+            (0.21, 1.0), (0.17, 1.0), (0.14, 0.9)],
+    "storage": [(0.0, 0.0), (0.28, 0.0), (0.4, 0.15), (0.44, 0.5), (0.4, 0.78), (0.3, 0.9), (0.28, 0.95),
+                (0.3, 1.0), (0.26, 1.0)],
+    "cup": [(0.0, 0.0), (0.32, 0.0), (0.42, 0.25), (0.48, 0.8), (0.52, 1.0), (0.46, 1.0), (0.42, 0.75)],
+}
+
+
+def pot(geo, kit, center, shape, height, row, rng, tint=(1, 1, 1), sides=14, lid=False, handle=False,
+        rot=0.0, wraps=1.0):
+    """A painted clay pot on the pottery atlas: `row` (0..3, top to bottom of the atlas) is its design,
+    u runs once (or `wraps` times) around, v from the foot (bottom of the strip) to the lip (top)."""
+    prof = [(r * height, z * height) for r, z in POT_SHAPES[shape]]
+    idx = lathe(geo, prof, sides, kit.m("pottery"),
+                lambda i, t, a: C(tint, lerp(0.62, 1.0, smoothstep(0.0, 0.35, t))), center=center,
+                a0=rot, a1=rot + 2 * math.pi)
+    # profile fraction along the outside (up to the lip's top) -> the strip's height
+    lip_k = next(k for k in range(len(prof)) if prof[k][1] >= height * 0.999)
+    cum = [0.0]
+    for k in range(1, len(prof)):
+        cum.append(cum[-1] + math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]))
+    out_len = cum[lip_k] if cum[lip_k] > 0 else 1.0
+    # as many strips up the pot as keep the paint undistorted (the atlas is 1024 px around, 256 px a
+    # strip): tall pots get two or three bands of design, squat cups one
+    circ = 2 * math.pi * max(r for r, _ in prof) / wraps
+    k = max(1, min(4, round(4.0 * out_len / circ)))
+    row = min(row, 4 - k)
+    vb = 1.0 - (row + k) * 0.25 + 0.006
+    for i, ring in enumerate(idx):
+        f = min(cum[i] / out_len, 1.0) if i <= lip_k else 1.0
+        for j, vi in enumerate(ring):
+            geo.uv[vi] = (wraps * j / (len(ring) - 1), vb + f * (0.25 * k - 0.012))
+    if lid:
+        r_lid = prof[-2][0] * 1.05
+        lathe(geo, [(r_lid, height), (r_lid * 0.85, height + height * 0.06), (r_lid * 0.25, height + height * 0.1),
+                    (r_lid * 0.2, height + height * 0.16), (0.0, height + height * 0.17)], sides, kit.m("clay"),
+              lambda i, t, a: C((tint[0] * 0.95, tint[1] * 0.88, tint[2] * 0.82), 0.9), center=center)
+    if handle:
+        # a loop handle on the jug's shoulder (Blender -X side)
+        a = rot + math.pi
+        d = Vector((math.cos(a), math.sin(a), 0))
+        pts = []
+        for k in range(7):
+            f = k / 6
+            z = lerp(0.82, 0.42, f) * height
+            r = lerp(0.17, 0.33, f) * height + math.sin(f * math.pi) * 0.14 * height
+            pts.append(center + d * r + Vector((0, 0, z)))
+        vc.tube(geo, pts, [0.028 * height / 0.5] * len(pts), 5, kit.m("clay"),
+                lambda i, t: C((tint[0] * 0.95, tint[1] * 0.85, tint[2] * 0.78), 0.85), uv_scale_v=0.2, u_tiles=1)
+    return idx
+
+
+def hang_bundle(geo, kit, hang_point, rng, cell=None, length=None, cards=2, twine=0.06):
+    """A drying bundle hanging from `hang_point`: crossed cards on one cell of the herb atlas
+    (0 lavender, 1 sage, 2 garlic, 3 chili; top-left, top-right, bottom-left, bottom-right)."""
+    cell = rng.randrange(4) if cell is None else cell
+    length = length or rng.uniform(0.38, 0.55)
+    u0 = (cell % 2) * 0.5
+    v_top = 1.0 if cell < 2 else 0.5  # Blender UV: v = 1 at the image top
+    a0 = rng.uniform(0, math.pi)
+    top = hang_point - Vector((0, 0, twine))
+    rope(geo, hang_point, top + Vector((0, 0, 0.01)), 0.006, kit.m("rope"), segs=1, sides=3,
+         col=C((0.8, 0.7, 0.5), 0.85))
+    phase = rng.random()
+    w = length * 0.62
+    for c in range(cards):
+        a = a0 + c * math.pi / cards
+        side = Vector((math.cos(a), math.sin(a), 0))
+        nrm = side.cross(Vector((0, 0, 1)))
+        rows = []
+        for s in range(3):
+            f = s / 2
+            row = []
+            for e in (-1, 1):
+                p = top + side * (e * w * 0.5) - Vector((0, 0, length * f))
+                uv = (u0 + 0.5 * (0.5 + 0.5 * e), v_top - 0.01 - f * 0.48)
+                # foliage colour: R bend (the free end swings), G phase, B AO, A flutter
+                row.append(geo.vert(p, nrm, uv, (0.25 * f, phase, lerp(0.75, 1.0, f), 0.3 * f)))
+            rows.append(row)
+        for s in range(2):
+            geo.face((rows[s][0], rows[s][1], rows[s + 1][1], rows[s + 1][0]), kit.m("herbs_dry"))
+
+
+def atlas_clump(geo, kit, base, cell, rng, height, width, cards=3, mat="meadow", bend=0.4, lean=0.12):
+    """Crossed upright cards showing one cell of a 2x2 atlas (bottom of the cell at the base)."""
+    u0 = (cell % 2) * 0.5
+    v0 = 0.5 if cell < 2 else 0.0
+    a0 = rng.uniform(0, math.pi)
+    for c in range(cards):
+        a = a0 + c * math.pi / cards + rng.uniform(-0.25, 0.25)
+        side = Vector((math.cos(a), math.sin(a), 0))
+        fwd = side.cross(Vector((0, 0, 1)))
+        h = height * rng.uniform(0.85, 1.12)
+        w = width * rng.uniform(0.85, 1.1)
+        tilt = rng.uniform(-lean, lean)
+        phase = rng.random()
+        rows = []
+        for s in range(3):
+            f = s / 2
+            row = []
+            for e in (-1, 1):
+                p = base + side * (e * w * 0.5) + Vector((0, 0, h * f - 0.03)) + fwd * (tilt * h * f * f)
+                n = (Vector((0, 0, 1)) * 0.7 + fwd * 0.3 * (1 if tilt >= 0 else -1)).normalized()
+                uv = (u0 + (e * 0.5 + 0.5) * 0.5, v0 + 0.004 + f * 0.49)
+                row.append(geo.vert(p, n, uv, (bend * f ** 1.5, phase, lerp(0.5, 1.0, f ** 0.8), f)))
+            rows.append(row)
+        for s in range(2):
+            geo.face((rows[s][0], rows[s][1], rows[s + 1][1], rows[s + 1][0]), kit.m(mat))
+
+
+def trim_post(geo, kit, base, top, r, row, rng, sides=8, tint=(1, 1, 1), plain_foot=0.45, knob=True):
+    """A carved post: plain foot, then the carved trim sheet's strip `row` (0 spirals, 1 leaves,
+    2 chevrons, 3 braid) wrapped around it with the band running up the post."""
+    t = (top - base).normalized()
+    L = (top - base).length
+    mid = base + t * min(plain_foot, L * 0.4)
+    cylinder(geo, base, mid, r * 1.06, r, sides, kit.m("wood"), col=C((0.78, 0.7, 0.6), 0.6), cap1=False)
+    rings = cylinder(geo, mid, top, r, r * 0.94, sides, kit.m("trim"),
+                     col=lambda f, a: C(tint, lerp(0.7, 1.0, smoothstep(0.0, 0.3, f))), cap1=True,
+                     cap_mat=kit.m("logend"), rings=2, frame=vc.any_perp(t))
+    # trim strip: the band (u in the atlas) runs along the post, v across one strip (wrapping twice)
+    seg_len = (top - mid).length
+    vb = 1.0 - (row + 1) * 0.25
+    for k, ring in enumerate(rings):
+        f = k / (len(rings) - 1)
+        for s, vi in enumerate(ring):
+            geo.uv[vi] = (f * seg_len / 1.1, vb + 0.004 + 0.242 * abs(((s / (len(ring) - 1)) * 2.0) % 2.0 - 1.0))
+    if knob:
+        lathe(geo, [(r * 0.95, 0.0), (r * 1.2, 0.05), (r * 0.9, 0.12), (r * 0.4, 0.17), (0.0, 0.19)], sides,
+              kit.m("carved"), lambda i, tt, a: C((1, 0.95, 0.85), 0.9), center=top)
+
+
+def ladder(geo, kit, foot, top, rng, width=0.5, rung=0.32):
+    """A pole ladder from `foot` to `top` (rails either side of the line, rungs lashed across)."""
+    axis = (top - foot)
+    L = axis.length
+    t = axis.normalized()
+    side = t.cross(Vector((0, 0, 1)))
+    side = side.normalized() if side.length > 1e-6 else Vector((1, 0, 0))
+    for e in (-1, 1):
+        p0 = foot + side * (e * width * 0.5)
+        p1 = top + side * (e * width * 0.46) + t * 0.12
+        cylinder(geo, p0, p1, 0.035, 0.03, 5, kit.m("wood"), col=C((0.92, 0.84, 0.74), 0.85), cap1=True,
+                 cap_mat=kit.m("logend"))
+    n = int((L - 0.2) / rung)
+    for k in range(n):
+        f = (k + 0.7) / (n + 0.4)
+        c = foot.lerp(top, f)
+        w = lerp(width * 0.5, width * 0.46, f) + 0.04
+        cylinder(geo, c - side * w, c + side * w, 0.022, 0.022, 4, kit.m("wood"),
+                 col=C((0.85, 0.76, 0.66), 0.8), cap0=True, cap1=True, cap_mat=kit.m("logend"))
+        for e in (-1, 1):
+            q = c + side * (e * (w - 0.05))
+            rope(geo, q - t * 0.04, q + t * 0.04, 0.028, kit.m("rope"), segs=1, sides=4,
+                 col=C((0.8, 0.7, 0.5), 0.8))
+
+
+def sack(geo, kit, center, rng, height=0.55, radius=0.24, tint=(0.92, 0.86, 0.72)):
+    """A tied grain sack (lumpy linen)."""
+    seed = rng.uniform(0, 20)
+    prof = [(0.0, 0.0), (radius * 0.8, 0.0), (radius, height * 0.12), (radius * 1.04, height * 0.45),
+            (radius * 0.88, height * 0.75), (radius * 0.35, height * 0.9), (radius * 0.18, height * 0.93),
+            (radius * 0.3, height * 1.05), (radius * 0.05, height * 1.08)]
+    lathe(geo, prof, 10, kit.m("canopy"), lambda i, t, a: C(tint, lerp(0.6, 1.0, smoothstep(0.0, 0.4, t))),
+          center=center, rfn=lambda i, a, p: 0.03 * n3(p, 5.0, seed) if 0 < i < 6 else 0.0)
+
+
+def plank(geo, kit, center, size, mat="wood", rot=0.0, tint=(0.9, 0.82, 0.72), ao=0.9):
+    box(geo, center, size, kit.m(mat), col=C(tint, ao), rot=Matrix.Rotation(rot, 3, "Z"))
+
+
+def cone_roof(geo, kit, center, radius, height, rng, mat="thatch", sides=20, lip=0.08, grass_top=True,
+              ao_under=0.4):
+    """A conical thatch roof: thick lip, underside, a grassy knot at the top."""
+    prof = [(radius * 0.9, -lip * 1.5), (radius, -lip), (radius * 1.02, 0.0), (radius * 0.55, height * 0.5),
+            (radius * 0.12, height * 0.93), (0.0, height)]
+    idx = lathe(geo, prof, sides, kit.m(mat), lambda i, t, a: C((1, 0.95, 0.85), lerp(0.75, 1.0, t)),
+                center=center, rfn=lambda i, a, p: 0.03 * math.sin(a * 13 + i) if 1 < i < 5 else 0.0)
+    # thatch stalks run down the slope: u around, v down the cone
+    for i, ring in enumerate(idx):
+        for j, vi in enumerate(ring):
+            geo.uv[vi] = (radius * 2 * math.pi * j / sides, (len(idx) - 1 - i) * 0.4)
+    lathe(geo, [(0.0, -lip * 2.2), (radius * 0.9, -lip * 1.5)], sides, kit.m(mat),
+          lambda i, t, a: C((0.9, 0.85, 0.75), ao_under), center=center)
+    if grass_top:
+        top = center + Vector((0, 0, height * 0.9))
+        for k in range(5):
+            tuft(geo, top + vc.rand_unit(rng) * 0.08, Vector((0, 0, 1)) + vc.rand_unit(rng) * 0.3,
+                 kit.m("roof_grass"), rng, 0.32, 0.4, cards=2, bend=0.2, ao0=0.6)
+
+
+def straw_roll(geo, kit, p0, p1, r, rng, segs=None):
+    """A bound straw roll from p0 to p1 (roof edges): stalks run along it, twine rings round it (the
+    thatch_rim texture: v along the roll, u around)."""
+    L = (p1 - p0).length
+    t = (p1 - p0).normalized()
+    p0 = p0 - t * r * 0.6
+    p1 = p1 + t * r * 0.6
+    n = segs or max(3, int(L / 0.35))
+    seed = rng.uniform(0, 30)
+    pts = [p0.lerp(p1, k / n) for k in range(n + 1)]
+    radii = [r * (0.82 + 0.18 * math.sin(math.pi * k / n)) * (1 + 0.06 * n3((k, 0, 0), 0.9, seed)) for k in range(n + 1)]
+    vc.tube(geo, pts, radii, 8, kit.m("thatch_rim"), lambda i, tt: C((1, 0.96, 0.88), 0.9), uv_scale_v=1.0,
+            u_tiles=1.0, cap_end=True)

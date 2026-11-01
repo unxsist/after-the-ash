@@ -18,8 +18,9 @@ sys.path.insert(0, os.path.join(ROOT, "art", "blender", "village"))
 import vk  # noqa: E402
 import huts  # noqa: E402
 import props  # noqa: E402
+import props2  # noqa: E402
 
-BUILDERS = {**huts.BUILDERS, **props.BUILDERS}
+BUILDERS = {**huts.BUILDERS, **props.BUILDERS, **props2.BUILDERS}
 
 COLORS = {
     "daub": (0.78, 0.62, 0.42), "wattle": (0.42, 0.33, 0.24), "wood": (0.3, 0.21, 0.14),
@@ -31,9 +32,11 @@ COLORS = {
     "water": (0.1, 0.18, 0.2), "totem": (0.45, 0.32, 0.2), "grass": (0.32, 0.5, 0.16),
     "flowers": (0.75, 0.75, 0.45), "ivy": (0.2, 0.38, 0.12), "leaves": (0.3, 0.5, 0.18),
     "blossom": (0.98, 0.85, 0.88), "herbs": (0.4, 0.5, 0.25), "bark": (0.3, 0.22, 0.16),
-    "crop": (0.45, 0.6, 0.2),
+    "crop": (0.45, 0.6, 0.2), "pottery": (0.62, 0.38, 0.24), "daub_painted": (0.8, 0.7, 0.55),
+    "thatch_rim": (0.62, 0.5, 0.3), "reed": (0.6, 0.5, 0.32), "trim": (0.42, 0.29, 0.18),
+    "canopy": (0.85, 0.8, 0.66), "herbs_dry": (0.55, 0.45, 0.5), "meadow": (0.4, 0.55, 0.2),
 }
-FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass"}
+FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass", "herbs_dry", "meadow"}
 
 
 def arg(name, default):
@@ -71,6 +74,15 @@ TEXTURED = {
     "herbs": ("vegetation/fern_frond", 1, 1, (0.78, 0.82, 0.55), 1.0),
     "crop": ("village/village_crops", 1, 1, (1, 1, 1), 1.0),
     "bark": ("vegetation/bark_broadleaf", 1, 1, (1, 1, 1), 1.0),
+    # village v2
+    "pottery": ("village/village_pottery", 1, 1, (1, 1, 1), 1.0),
+    "daub_painted": ("village/village_daub_painted", 1, 1, (1.05, 1.0, 0.92), 0.85),
+    "thatch_rim": ("village/village_thatch_rim", 1, 1, (1.05, 0.95, 0.75), 1.0),
+    "reed": ("village/village_reed_mat", 1, 1, (1, 1, 1), 1.0),
+    "trim": ("village/village_carved_trim", 1, 1, (1, 1, 1), 1.0),
+    "canopy": ("village/village_canopy", 0.66, 0.66, (1, 1, 1), 1.0),
+    "herbs_dry": ("village/village_herbs", 1, 1, (1, 1, 1), 1.0),
+    "meadow": ("village/village_wildflowers", 1, 1, (1, 1, 1), 1.0),
 }
 
 

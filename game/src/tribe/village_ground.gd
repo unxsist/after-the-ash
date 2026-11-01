@@ -32,17 +32,35 @@ static func path_material() -> ShaderMaterial:
 	return m
 
 
-## The village lawn: the terrain's own meadow texture (4 m tiles), a little fresher than the wild.
+## Lanes: trodden earth between borders of half-sunk fieldstones (a GPT-image strip; strips built with
+## `normalized` UVs span it across, 1.6 m of it along).
+static func lane_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("albedo_tex", load(TEX + "village_path_edged.png"))
+	m.set_shader_parameter("normal_tex", load(TEX + "village_path_edged_n.png"))
+	m.set_shader_parameter("uv_scale", 1.0)
+	m.set_shader_parameter("saturation", 0.8)
+	m.set_shader_parameter("tint", Color(1.08, 1.02, 0.9))
+	m.set_shader_parameter("wear_tint", Color(1.0, 0.97, 0.92))
+	m.set_shader_parameter("edge_soft", 0.3)
+	m.set_shader_parameter("raggedness", 0.3)
+	m.set_shader_parameter("normal_strength", 1.1)
+	m.render_priority = -2
+	return m
+
+
+## The village meadow: unmown grass, clover and scattered wildflowers (GPT image, 3 m tiles), worn to
+## earth along the lanes and round the doors.
 static func lawn_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	# (a copy of the terrain's grass layer: the terrain's own PNGs are only packed into its arrays)
-	m.set_shader_parameter("albedo_tex", load(TEX + "village_lawn.png"))
-	m.set_shader_parameter("normal_tex", load(TEX + "village_lawn_n.png"))
-	m.set_shader_parameter("uv_scale", 0.25)
-	m.set_shader_parameter("tint", Color(1.02, 1.06, 0.86))
-	m.set_shader_parameter("saturation", 0.95)
-	m.set_shader_parameter("wear_tint", Color(1.08, 1.0, 0.78))
+	m.set_shader_parameter("albedo_tex", load(TEX + "village_meadow.png"))
+	m.set_shader_parameter("normal_tex", load(TEX + "village_meadow_n.png"))
+	m.set_shader_parameter("uv_scale", 0.33)
+	m.set_shader_parameter("tint", Color(0.95, 1.05, 0.8))
+	m.set_shader_parameter("saturation", 1.02)
+	m.set_shader_parameter("wear_tint", Color(1.12, 0.98, 0.74))
 	m.set_shader_parameter("edge_soft", 0.5)
 	m.set_shader_parameter("raggedness", 0.8)
 	m.set_shader_parameter("normal_strength", 0.9)
@@ -85,9 +103,14 @@ static func field_material() -> ShaderMaterial:
 	return m
 
 
+## Laying a patch on a platform: its top (metres above sea level), INF = on the terrain.
+var _top_h := INF
+
+
 ## World position on the ground under a direction (lifted).
 func ground(dir: Vector3, extra := 0.0) -> Vector3:
-	return dir * (data.radius + data.height_at(dir) + lift + extra)
+	var h := data.height_at(dir) if _top_h == INF else _top_h
+	return dir * (data.radius + h + lift + extra)
 
 
 ## Ground normal under a direction (from the height field).
@@ -105,13 +128,14 @@ func normal(dir: Vector3) -> Vector3:
 func _vert(dir: Vector3, uv: Vector2, edge: float, wear: float, origin: Vector3) -> void:
 	_st.set_color(Color(clampf(edge, 0.0, 1.0), wear, 0.0, 1.0))
 	_st.set_uv(uv)
-	_st.set_normal(normal(dir))
+	_st.set_normal(normal(dir) if _top_h == INF else dir.normalized())
 	_st.add_vertex(ground(dir) - origin)
 	_count += 1
 
 
 ## A strip along `pts` (ground directions), `width` metres across, fraying at the sides and ends.
-func add_strip(pts: Array, width: float, origin: Vector3, wear := 0.5) -> void:
+## `normalized`: UV.x spans the strip 0..1 across (a lane texture with borders), UV.y = metres / 1.6.
+func add_strip(pts: Array, width: float, origin: Vector3, wear := 0.5, normalized := false) -> void:
 	if pts.size() < 2:
 		return
 	var cols := 4
@@ -140,7 +164,10 @@ func add_strip(pts: Array, width: float, origin: Vector3, wear := 0.5) -> void:
 			var f := float(c) / cols * 2.0 - 1.0
 			var d := (p + side * (f * w * 0.5) / data.radius).normalized()
 			var edge := (1.0 - absf(f)) * 1.6 * end
-			_vert(d, Vector2(f * w * 0.5, s), edge, wear * (1.0 - absf(f)), origin)
+			var uv := Vector2(f * 0.5 + 0.5, s / 1.6) if normalized else Vector2(f * w * 0.5, s)
+			if normalized:
+				edge = minf(1.0, (1.0 - absf(f)) * 4.0) * end
+			_vert(d, uv, edge, wear * (1.0 - absf(f)), origin)
 	for i in rows.size() - 1:
 		for c in cols:
 			var a := base + i * (cols + 1) + c
@@ -150,7 +177,11 @@ func add_strip(pts: Array, width: float, origin: Vector3, wear := 0.5) -> void:
 
 
 ## A round patch of worn earth: `radius` metres around `center` (a direction), fraying at the rim.
-func add_disc(center: Vector3, radius: float, origin: Vector3, wear := 0.7, rings := 8, sides := 36) -> void:
+## `top_h` (metres above sea level) lays it on a platform instead of the terrain; `squash` stretches it
+## along `axis` (a tangent direction) into an oval.
+func add_disc(center: Vector3, radius: float, origin: Vector3, wear := 0.7, rings := 8, sides := 36,
+		top_h := INF, squash := 1.0, axis := Vector3.ZERO) -> void:
+	_top_h = top_h
 	var up := center.normalized()
 	var t := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b := up.cross(t)
@@ -162,6 +193,9 @@ func add_disc(center: Vector3, radius: float, origin: Vector3, wear := 0.7, ring
 			var a := TAU * s / sides
 			var r := radius * f * (1.0 + 0.08 * sin(a * 3.0 + radius) + 0.05 * sin(a * 7.0))
 			var off := t * cos(a) * r + b * sin(a) * r
+			if squash != 1.0 and axis != Vector3.ZERO:
+				var ax := (axis - up * up.dot(axis)).normalized()
+				off += ax * ax.dot(off) * (squash - 1.0)
 			var d := (up + off / data.radius).normalized()
 			_vert(d, Vector2(off.dot(t), off.dot(b)), (1.0 - f) * 3.2, wear * (1.0 - f * f), origin)
 	for s in sides:
@@ -176,6 +210,7 @@ func add_disc(center: Vector3, radius: float, origin: Vector3, wear := 0.7, ring
 			var b3 := a2 + sides
 			_st.add_index(a); _st.add_index(a2); _st.add_index(b2)
 			_st.add_index(a2); _st.add_index(b3); _st.add_index(b2)
+	_top_h = INF
 
 
 ## A rectangle (field plot): centre direction, unit tangent `axis` along the rows, size (along, across).
