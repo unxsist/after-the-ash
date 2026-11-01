@@ -78,7 +78,8 @@ var _path_local: Array = []  # Array[Vector2] per path
 var _batches := {}
 ## Household yards (worn earth before the door): {at: Vector2, out: Vector2, r: float, top: float}.
 var _yards: Array[Dictionary] = []
-var _why := {}
+## Why kitchen-garden spots were turned down (printed with the yards: a hint when there are none).
+var _garden_misses := {}
 ## Homes the village should have (tried first in each slot until placed).
 var _wishes: Array = ["hut_double", "hut_porch", "hut_annex", "hut_large", "hut_porch", "hut_double", "hut_medium"]
 ## Field plots' centres (granaries stand near them).
@@ -1837,7 +1838,8 @@ func _compounds() -> void:
 			fenced += 1
 		if _rng.randf() < 0.4 and _kitchen_garden(rec, c, out):
 			gardens += 1
-	print("village: %d yards, %d fenced, %d kitchen gardens %s" % [_yards.size(), fenced, gardens, _why])
+	print("village: %d yards, %d fenced, %d kitchen gardens (spots turned down: %s)" % [_yards.size(), fenced, gardens,
+		_garden_misses])
 
 
 ## A batched prop at `p` facing `face`, if there is room (`r` keeps others away; 0 = only its footprint).
@@ -1899,19 +1901,19 @@ func _kitchen_garden(rec: Dictionary, c: Vector2, out: Vector2) -> bool:
 		var p := pc + dv * (pr + rad + 0.5)
 		var along := dv.orthogonal()
 		if p.length() + rad > radius_m * 0.95:
-			_why["edge"] = _why.get("edge", 0) + 1
+			_garden_misses["edge"] = _garden_misses.get("edge", 0) + 1
 			continue
 		if not _free(p, rad, 0.4):
-			_why["occupied"] = _why.get("occupied", 0) + 1
+			_garden_misses["occupied"] = _garden_misses.get("occupied", 0) + 1
 			continue
 		if not _dry(p, rad):
-			_why["wet"] = _why.get("wet", 0) + 1
+			_garden_misses["wet"] = _garden_misses.get("wet", 0) + 1
 			continue
 		if _ground_span(p, rad).x > _max_span(rad):
-			_why["steep"] = _why.get("steep", 0) + 1
+			_garden_misses["steep"] = _garden_misses.get("steep", 0) + 1
 			continue
 		if _near_lane(p, rad + 0.4):
-			_why["lane"] = _why.get("lane", 0) + 1
+			_garden_misses["lane"] = _garden_misses.get("lane", 0) + 1
 			continue
 		_occupied.append(Vector3(p.x, p.y, rad))
 		var xforms := {}
