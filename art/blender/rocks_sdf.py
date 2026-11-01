@@ -164,7 +164,54 @@ def boulder_moss_sdf(seed=51):
     return f, (-2.0, -1.5, -0.7), (1.6, 1.6, 1.4)
 
 
+def fractured_sdf(seed, radii, centre_z, cuts, depth, soft=0.08, noise_amp=0.06, crack_amp=0.035,
+                  flat_top=None, layers=None):
+    """A weathered stone: an ellipsoid split by random fracture planes (faceted faces with worn,
+    rounded edges), with fractal weathering and a few cracks. flat_top: (z, softness) shears it flat;
+    layers: (thickness, depth) adds faint bedding."""
+    nz = sc.Noise(seed)
+    rng = np.random.RandomState(seed)
+    r = np.asarray(radii, np.float32)
+    planes = []
+    for _ in range(cuts):
+        n = rng.normal(size=3)
+        n[2] *= 0.7
+        n /= np.linalg.norm(n)
+        if n[2] < -0.5:
+            n[2] = -n[2]  # no cuts from below: it sits on the ground
+        planes.append((n.astype(np.float32), rng.uniform(*depth)))
+    size = float(r.max())
+
+    def f(P):
+        Q = P - np.array([0.0, 0.0, centre_z], np.float32)
+        # a little large-scale warp first, so the facets aren't perfectly flat
+        Q = Q + 0.08 * size * np.stack([nz.perlin(P * 0.6 / size + k * 3.3) for k in range(3)], 1)
+        d = ellipsoid(Q, (0.0, 0.0, 0.0), r)
+        for n, k in planes:
+            d = smax(d, (Q @ n) - k * float((np.abs(n) * r).sum() / np.abs(n).sum()), soft * size)
+        if flat_top is not None:
+            d = smax(d, Q[:, 2] - flat_top[0], flat_top[1] * size)
+        if layers is not None:
+            layer, fr = strata(P[:, 2], layers[0], nz, P, wobble=0.2)
+            horiz = np.clip(1.0 - np.abs(Q[:, 2]) / (r[2] + 1e-3), 0.0, 1.0)
+            d += layers[1] * bevel(fr, 0.1) * horiz
+        d += noise_amp * size * nz.fbm(P * 1.1 / size, 4) + 0.012 * size * nz.fbm(P * 5.0 / size, 2)
+        d += crack_amp * size * cracks(nz, P / size, 1.3)
+        return d
+    lo = (-r[0] * 1.3, -r[1] * 1.3, centre_z - r[2] * 1.3)
+    hi = (r[0] * 1.3, r[1] * 1.3, centre_z + r[2] * 1.3)
+    return f, lo, hi
+
+
 SHAPES = {
+    # The first rock set, re-sculpted (same ids and sizes; rocks.py now only builds the retired cliff).
+    "rock_boulder_round": (lambda: fractured_sdf(201, (2.2, 1.85, 1.75), 1.15, 7, (0.55, 0.8)), 0.04, 2600, 0.08, 0.2),
+    "rock_boulder_flat": (lambda: fractured_sdf(211, (2.5, 2.0, 1.15), 0.5, 6, (0.6, 0.85), flat_top=(0.75, 0.25),
+                                                layers=(0.45, 0.03)), 0.035, 2600, 0.07, 0.18),
+    "rock_medium_a": (lambda: fractured_sdf(223, (0.72, 0.6, 0.48), 0.18, 6, (0.45, 0.75), soft=0.06), 0.012, 1000,
+                      0.025, 0.06),
+    "rock_medium_b": (lambda: fractured_sdf(227, (0.5, 0.45, 0.7), 0.3, 6, (0.45, 0.75), soft=0.06), 0.012, 1000,
+                      0.025, 0.06),
     # id: (sdf factory, voxel, triangles, bake extrusion, ray)
     "rock_sea_stack": (sea_stack_sdf, 0.06, 3200, 0.12, 0.3),
     "rock_ledge": (ledge_sdf, 0.04, 2600, 0.08, 0.2),

@@ -170,8 +170,8 @@
     "id": "rock_boulder_round",
     "scene": "res://assets/models/rocks/rock_boulder_round.tscn",
     "category": "rock",
-    "height_m": 2.93,
-    "radius_m": 2.26,
+    "height_m": 2.86,
+    "radius_m": 2.21,
     "density_hint": 0.01,
     "slope_max_deg": 40,
     "notes": "Large rounded boulder (its lowest ~0.4 m is below the origin, so it sits into slopes). Any yaw, may tilt freely. Scale 0.8-1.5."
@@ -180,8 +180,8 @@
     "id": "rock_boulder_flat",
     "scene": "res://assets/models/rocks/rock_boulder_flat.tscn",
     "category": "rock",
-    "height_m": 1.86,
-    "radius_m": 2.58,
+    "height_m": 1.11,
+    "radius_m": 2.43,
     "density_hint": 0.01,
     "slope_max_deg": 40,
     "notes": "Large flat-topped boulder with faint layering. Scale 0.8-1.5. Align to the slope."
@@ -190,8 +190,8 @@
     "id": "rock_medium_a",
     "scene": "res://assets/models/rocks/rock_medium_a.tscn",
     "category": "rock",
-    "height_m": 0.67,
-    "radius_m": 0.74,
+    "height_m": 0.59,
+    "radius_m": 0.62,
     "density_hint": 0.05,
     "slope_max_deg": 50,
     "notes": "Medium rock. Scatter in groups around boulders and cliffs. Scale 0.4-1.6."
@@ -200,8 +200,8 @@
     "id": "rock_medium_b",
     "scene": "res://assets/models/rocks/rock_medium_b.tscn",
     "category": "rock",
-    "height_m": 0.84,
-    "radius_m": 0.52,
+    "height_m": 0.95,
+    "radius_m": 0.5,
     "density_hint": 0.05,
     "slope_max_deg": 50,
     "notes": "Medium rock, more upright. Scale 0.4-1.6, any rotation."

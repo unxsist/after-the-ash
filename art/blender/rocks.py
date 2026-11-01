@@ -350,11 +350,9 @@ def rock_cliff():
          amp=0.025, crack_amp=0.05, strata=(0.35, 0.05), bury=0.03, warp=0.06, res=120)
 
 
+# The boulders and medium rocks are now SDF sculpts (rocks_sdf.py, same ids); their old builders stay
+# here for reference. Only the retired stacked-slab cliff is still built by this script.
 BUILDERS = {
-    "rock_boulder_round": rock_boulder_round,
-    "rock_boulder_flat": rock_boulder_flat,
-    "rock_medium_a": rock_medium_a,
-    "rock_medium_b": rock_medium_b,
     "rock_cliff": rock_cliff,
 }
 
