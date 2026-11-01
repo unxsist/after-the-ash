@@ -858,14 +858,17 @@ func _garden() -> void:
 		spots.append(q)
 		trees.bloom_blossom.append(_veg_xf(q, 0.62, 0.8, 0.12))
 	# Cypresses flanking the way in, beyond the totems, and a pair behind the shrine.
-	for rec in buildings:
-		if rec.id == "totem_round" or rec.id == "totem_plank":
-			var t: Vector2 = rec.local
-			var out := t.normalized()
-			for f: float in [3.0, 6.5]:
-				var q := t + out * f + (t - out * out.dot(t)).normalized() * 0.6
-				if _garden_free(q, 1.0):
+	var totems: Array = buildings.filter(func(b: Dictionary) -> bool: return b.id.begins_with("totem"))
+	if totems.size() == 2:
+		var axis: Vector2 = ((totems[0].local as Vector2) + (totems[1].local as Vector2)).normalized()
+		for tb in totems:
+			var t: Vector2 = tb.local
+			var side := (t - axis * axis.dot(t)).normalized()
+			for f: float in [3.5, 7.5]:
+				var q := t + axis * f + side * 0.9
+				if _garden_free(q, 0.9):
 					trees.bloom_cypress.append(_veg_xf(q, 0.62, 0.8, 0.05))
+	for rec in buildings:
 		if rec.id == "shrine":
 			var sh: Vector2 = rec.local
 			var back := sh.normalized()
