@@ -4,6 +4,10 @@ extends Node3D
 ## User args (after `--`): --gallery=trees|bloom|ash|rocks|all|lod   --time=day|dusk|night
 ##   lod: every tree with a far LOD, the near mesh in front and the far one behind it
 ##   --far   use the far LOD (catalog far_scene) wherever there is one
+##   map: no 3D. Generates the world (--seed=S), runs Scatter over it, prints instances, triangles and
+##        MultiMeshes per kind, and draws a top-down placement map around an oasis
+##        (--map=PATH.png, --map-size=M metres, --oasis=N). E.g.
+##        godot --rendering-driver vulkan res://scenes/gallery.tscn -- --gallery=map --map=/tmp/m.png
 ##   --fast   cheaper shadows and no SSAO, for quick iteration on the software-rendered dev VM
 ##   --focus=ID   frame one asset up close
 ## Works with the Shot autoload, e.g.
@@ -60,6 +64,9 @@ var _far_ids: Array = []
 
 func _ready() -> void:
 	group = String(Shot.arg("gallery", "all"))
+	if group == "map":
+		_map_mode()
+		return
 	time_of_day = String(Shot.arg("time", "day"))
 	_rng.seed = 7
 	_load_catalog()
@@ -386,3 +393,166 @@ void fragment() {
 	EMISSION += ALBEDO * sky_ambient(wpos, wn);
 }
 """
+
+
+# --- Scatter map (--gallery=map) ---------------------------------------------------------------------
+
+## Kind colours on the map (others get a hash colour).
+const MAP_COLORS := {
+	"bloom_oak": Color(0.1, 0.45, 0.1), "bloom_oak_giant": Color(0.0, 0.25, 0.0), "bloom_beech": Color(0.3, 0.7, 0.2),
+	"bloom_birch": Color(0.95, 0.95, 0.85), "bloom_willow": Color(0.6, 0.9, 0.2), "bloom_olive": Color(0.55, 0.62, 0.5),
+	"bloom_cypress": Color(0.05, 0.3, 0.2), "bloom_thuja": Color(0.15, 0.4, 0.3), "bloom_blossom": Color(1.0, 0.75, 0.85),
+	"bloom_reeds": Color(0.0, 0.8, 0.9), "bloom_broom": Color(1.0, 0.85, 0.0), "bloom_wildflowers": Color(1.0, 0.2, 0.2),
+	"bloom_tallgrass": Color(0.8, 0.8, 0.4), "bloom_moss": Color(0.2, 0.55, 0.35),
+	"rock_sea_stack": Color(1.0, 0.0, 1.0), "rock_ledge": Color(0.7, 0.3, 0.0), "rock_sea_boulder": Color(0.5, 0.2, 0.9),
+	"rock_pebbles": Color(0.3, 0.5, 1.0), "rock_outcrop": Color(1.0, 0.5, 0.0), "rock_scree": Color(0.9, 0.9, 0.0),
+	"rock_boulder_moss": Color(0.0, 0.5, 0.5),
+	"ash_stump_charred": Color(0.05, 0.05, 0.05), "ash_shrub_dead": Color(0.45, 0.35, 0.3),
+	"ash_snag_bleached": Color(1, 1, 1), "ash_log_fallen": Color(0.3, 0.15, 0.1),
+}
+## Kinds left off the map (too many, they hide the rest).
+const MAP_SKIP := ["bloom_grass", "bloom_flowers", "bloom_ferns", "rock_medium_a", "rock_medium_b"]
+
+var _map_data: PlanetData
+
+
+func _map_mode() -> void:
+	_map_data = PlanetData.new()
+	_map_data.seed = float(Shot.arg("seed", "7"))
+	_map_data.generated.connect(_map_generated)
+	_map_data.generate()
+
+
+func _map_generated() -> void:
+	var sc := Scatter.new()
+	add_child(sc)
+	var t := Time.get_ticks_msec()
+	sc.setup(_map_data)
+	print("setup %d ms" % (Time.get_ticks_msec() - t))
+	# Per-kind statistics.
+	var rows := {}
+	for key in sc._tiles:
+		for slot in sc._tiles[key].slots:
+			if slot == null:
+				continue
+			var k = slot.kind
+			var r: Array = rows.get(k.id, [0, 0, 0, k, 0, 0])
+			r[4] += slot.texel.size()
+			r[5] += slot.geo.count(1)
+			for ch in slot.chunks:
+				if ch and ch.cand.size() > 0:
+					r[0] += ch.cand.size()
+					r[1] += 1
+			rows[k.id] = r
+	var total_tris := 0
+	print("%-22s %8s %6s %7s %7s %12s" % ["kind", "inst", "mmis", "tris", "far", "tris*inst"])
+	for id in rows:
+		var r: Array = rows[id]
+		var tris := _mesh_tris(r[3].mesh)
+		var far := _mesh_tris(r[3].far_mesh) if r[3].far_mesh else 0
+		total_tris += tris * r[0]
+		print("%-22s %8d %6d %7d %7d %12d  cand %d, unsuited %d" % [id, r[0], r[1], tris, far, tris * r[0], r[4], r[5]])
+	print("total instances %d, triangles if all drawn near %d" % [sc.instance_count(), total_tris])
+	_ground_stats()
+	_draw_map(sc)
+	OS.kill(OS.get_process_id())
+
+
+## Moisture and height histograms of living land (life > 0.3), and of all land, for tuning ECO.
+func _ground_stats() -> void:
+	var hm := PackedInt32Array()
+	hm.resize(10)
+	var hh := PackedInt32Array()
+	hh.resize(10)
+	var lf := PackedInt32Array()
+	lf.resize(10)
+	var n := PlanetData.FACE_SIZE
+	for f in 6:
+		var srf: PackedByteArray = _map_data._surface[f]
+		var hgt: PackedFloat32Array = _map_data._heights[f]
+		for i in range(0, n * n, 3):
+			if hgt[i] < 0.6:
+				continue
+			lf[mini(srf[i * 4 + 1] * 10 / 256, 9)] += 1
+			if srf[i * 4 + 1] < 77:
+				continue
+			hm[mini(srf[i * 4 + 2] * 10 / 256, 9)] += 1
+			hh[clampi(int(hgt[i] / 5.0), 0, 9)] += 1
+	print("land life deciles: ", lf)
+	print("living land (life>0.3) moisture deciles: ", hm)
+	print("living land height (5 m bins): ", hh)
+
+
+static func _mesh_tris(m: Mesh) -> int:
+	var n := 0
+	for i in m.get_surface_count():
+		var a := m.surface_get_arrays(i)
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		n += (idx.size() if idx.size() > 0 else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	return n
+
+
+func _draw_map(sc: Scatter) -> void:
+	var path := String(Shot.arg("map", ""))
+	if path == "":
+		return
+	var size_m := float(Shot.arg("map-size", "500"))
+	var px := int(Shot.arg("map-px", "800"))
+	var oi := int(Shot.arg("oasis", "0"))
+	var only := String(Shot.arg("map-kinds", "")).split(",", false)
+	var c := Vector3(_map_data.oases[oi].x, _map_data.oases[oi].y, _map_data.oases[oi].z).normalized()
+	var tn := c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
+	var bn := c.cross(tn)
+	var R := _map_data.radius
+	var img := Image.create(px, px, false, Image.FORMAT_RGB8)
+	var mpp := size_m / px
+	for y in px:
+		for x in px:
+			var d := (c + (tn * (x - px * 0.5) + bn * (y - px * 0.5)) * mpp / R).normalized()
+			var h := _map_data.height_at(d)
+			var sf := _map_data.surface_at(d)
+			var col: Color
+			if h < 0.0:
+				col = Color(0.1, 0.25, 0.5).lerp(Color(0.2, 0.5, 0.7), clampf(1.0 + h / 6.0, 0.0, 1.0))
+			else:
+				col = Color(0.62, 0.6, 0.58).lerp(Color(0.45, 0.6, 0.3), sf.g)
+				col = col.lerp(Color(0.3, 0.45, 0.6), clampf((sf.b - 0.6) * 1.5, 0.0, 0.6))
+				col *= 0.75 + 0.25 * clampf(h / 30.0, 0.0, 1.0)
+				# hill shading
+				var d2 := (d + tn * (1.5 / R)).normalized()
+				var dh := _map_data.height_at(d2) - h
+				col *= clampf(1.0 - dh * 0.25, 0.6, 1.3)
+			img.set_pixel(x, y, col)
+	for key in sc._tiles:
+		for slot in sc._tiles[key].slots:
+			if slot == null or slot.kind.id in MAP_SKIP:
+				continue
+			if only.size() > 0 and not slot.kind.id in only:
+				continue
+			var k = slot.kind
+			var kc: Color = MAP_COLORS.get(k.id, Color.from_hsv(float(hash(k.id) % 1000) / 1000.0, 0.8, 0.9))
+			var rad := maxi(1, int(k.radius * 0.6 / mpp))
+			for ch in slot.chunks:
+				if ch == null:
+					continue
+				for i in ch.cand.size():
+					var p := Vector3(ch.buf[i * 16 + 3], ch.buf[i * 16 + 7], ch.buf[i * 16 + 11])
+					var d := p.normalized()
+					if d.dot(c) < 0.5:
+						continue
+					var q := (d / d.dot(c) - c) * R
+					var x := int(q.dot(tn) / mpp + px * 0.5)
+					var y := int(q.dot(bn) / mpp + px * 0.5)
+					if x < 0 or y < 0 or x >= px or y >= px:
+						continue
+					for oy in range(-rad, rad + 1):
+						for ox in range(-rad, rad + 1):
+							if ox * ox + oy * oy <= rad * rad:
+								var xx := x + ox
+								var yy := y + oy
+								if xx >= 0 and yy >= 0 and xx < px and yy < px:
+									img.set_pixel(xx, yy, kc)
+	if not path.is_absolute_path():
+		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	img.save_png(path)
+	print("map saved to ", path)

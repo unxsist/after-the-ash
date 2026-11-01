@@ -60,29 +60,35 @@ def cracks(nz, P, freq, width=0.08):
 # ---------------------------------------------------------------- shapes
 
 def sea_stack_sdf(seed=11):
+    """A sea stack: a tapering, sea-carved column. Bedding shows as a few uneven, wavy bands (not a
+    stack of plates), the waves have cut a notch around its foot, joints split it vertically."""
     nz = sc.Noise(seed)
 
     def f(P):
         x, y, z = P[:, 0], P[:, 1], P[:, 2]
         H = 11.0
-        layer, fr = strata(z, 0.95, nz, P)
+        # beds of very uneven thickness: warp z before cutting it into layers
+        zw = z + 0.9 * np.sin(z * 0.45 + 1.3) + 0.5 * nz.fbm(P * 0.12, 2) * 2.0
+        layer, fr = strata(zw, 2.1, nz, P, wobble=0.25)
         r1, r2 = hash1(layer), hash1(layer + 37.0)
         t = np.clip(z / H, 0.0, 1.0)
-        w = 1.0 - 0.3 * t ** 1.4
-        w = w * (1.0 - 0.3 * np.exp(-((z - 0.9) / 0.6) ** 2))  # wave-cut notch
-        w = w * (1.0 + 0.09 * (r1 - 0.5))
-        q = np.stack([x / w - 0.3 * (r2 - 0.5), y / w - 0.25 * (r1 - 0.5), z], 1)
-        d = box(q, (0.0, 0.0, H * 0.5 - 1.5), (2.3, 1.8, H * 0.5 + 1.5), 0.9) * w
+        w = 1.0 - 0.34 * t ** 1.3
+        w = w * (1.0 - 0.26 * np.exp(-((z - 0.8) / 0.7) ** 2))  # wave-cut notch
+        w = w * (1.0 + 0.06 * (r1 - 0.5))
+        # the column wanders a little with height
+        q = np.stack([x / w - 0.18 * (r2 - 0.5) - 0.25 * np.sin(z * 0.3), y / w - 0.12 * (r1 - 0.5), z], 1)
+        d = ellipsoid(q, (0.0, 0.0, H * 0.42), (2.5, 2.0, H * 0.75)) * 0.8
+        d = smax(d, box(q, (0.0, 0.0, H * 0.5 - 1.5), (2.4, 1.9, H * 0.5 + 1.5), 1.1), 0.6) * w
         # a rounded, broken summit leaning one way
-        d = smax(d, (z - H) + 0.4 * x + 0.6 * nz.fbm(P * 0.35, 3), 0.9)
-        d += 0.09 * bevel(fr)
-        # vertical joints and fine weathering
+        d = smax(d, (z - H) + 0.45 * x + 0.9 * nz.fbm(P * 0.3, 3), 1.2)
+        d += 0.05 * bevel(fr, 0.08) * (r1 > 0.35)
+        # vertical joints, large weathering, fine grain
         ang = np.arctan2(y, x)
-        d += 0.12 * np.clip(1.0 - np.abs(np.sin(ang * 2.5 + nz.fbm(P * 0.3, 2) * 2.0)) * 6.0, 0.0, 1.0)
-        d += 0.16 * nz.fbm(P * 0.45, 4) + 0.04 * nz.fbm(P * 2.2, 3)
-        d += 0.05 * cracks(nz, P + 7.0, 0.9)
+        d += 0.1 * np.clip(1.0 - np.abs(np.sin(ang * 2.0 + nz.fbm(P * 0.25, 2) * 2.5)) * 5.0, 0.0, 1.0)
+        d += 0.32 * nz.fbm(P * 0.28, 4) + 0.06 * nz.fbm(P * 1.6, 3)
+        d += 0.05 * cracks(nz, P + 7.0, 0.7)
         return d
-    return f, (-4.2, -3.6, -2.6), (4.2, 3.6, 11.6)
+    return f, (-4.4, -3.8, -2.6), (4.4, 3.8, 11.8)
 
 
 def ledge_sdf(seed=21):
@@ -93,14 +99,15 @@ def ledge_sdf(seed=21):
     def f(P):
         x, y, z = P[:, 0], P[:, 1], P[:, 2]
         d = None
-        for k, (z0, th, front, half_w) in enumerate(((-0.2, 0.75, -1.4, 2.6), (0.5, 0.55, -1.9, 2.4),
-                                                       (1.0, 0.65, -2.4, 2.2))):
+        for k, (z0, th, front, half_w) in enumerate(((-0.25, 0.95, -1.5, 2.6), (0.62, 0.9, -2.3, 2.3))):
             yc = (front + 3.5) * 0.5
-            b = box(P, (0.15 * k, yc, z0 + th * 0.5), (half_w, (3.5 - front) * 0.5, th * 0.5), 0.18)
-            b += 0.1 * nz.fbm(P * np.array([0.4, 0.4, 1.6], np.float32) + k * 5.0, 3)
-            d = b if d is None else smin(d, b, 0.12)
-        # broken front edges
-        d += 0.18 * np.clip(-y / 2.4, 0.0, 1.0) * nz.fbm(P * 0.9 + 3.0, 3)
+            # slabs with ragged outlines: the front edge wanders in and out along x
+            Q = P + np.stack([0 * x, 0.55 * nz.fbm(np.stack([x * 0.45, 0 * x + k * 3.0, 0 * x], 1), 2), 0 * x], 1)
+            b = box(Q, (0.2 * k, yc, z0 + th * 0.5), (half_w, (3.5 - front) * 0.5, th * 0.5), 0.3)
+            b += 0.14 * nz.fbm(P * np.array([0.45, 0.45, 1.1], np.float32) + k * 5.0, 3)
+            d = b if d is None else smin(d, b, 0.25)
+        # broken front edges, big weathering
+        d += 0.22 * np.clip(-y / 2.4, 0.0, 1.0) * nz.fbm(P * 0.8 + 3.0, 3) + 0.12 * nz.fbm(P * 0.3, 3)
         d += 0.035 * nz.fbm(P * 2.5, 3) + 0.04 * cracks(nz, P, 0.7)
         # cut away underneath so it doesn't need to sit flat
         return smax(d, -(z + 0.6), 0.1)
@@ -202,7 +209,7 @@ def build_sculpt(asset_id):
 
 def stone(geo, rng, centre, size, angular, ground_z=0.0):
     """One small stone: a jittered low-poly ellipsoid (angular = sharper, flatter facets)."""
-    rows, segs = (3, 6) if size < 0.12 else (4, 7)
+    rows, segs = (3, 5) if size < 0.1 else (3, 6) if size < 0.2 else (4, 7)
     sx, sy, sz = size * rng.uniform(0.9, 1.3), size * rng.uniform(0.7, 1.0), size * rng.uniform(0.4, 0.7)
     yaw = rng.uniform(0, math.tau)
     cy, syaw = math.cos(yaw), math.sin(yaw)
@@ -260,7 +267,7 @@ def rock_scree():
 
 
 def rock_pebbles():
-    patch("rock_pebbles", 71, 90, (1.8, 1.4), (0.05, 0.13), False)
+    patch("rock_pebbles", 71, 55, (1.8, 1.4), (0.06, 0.15), False)
 
 
 BUILDERS = {k: (lambda k=k: build_sculpt(k)) for k in SHAPES}

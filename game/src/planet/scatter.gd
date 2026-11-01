@@ -13,6 +13,11 @@ extends Node3D
 ## grows while the ecology rules (see "Ecology") beat its fixed gate, so unchanged ground keeps the
 ## same instances. Candidates are generated lazily, for cells where the kind could grow at all.
 ##
+## Far LODs: kinds with a `far_scene` in the catalog (trees) keep a second MultiMesh per chunk with the
+## far mesh (same materials and instance data). The near one fades out and the far one fades in around
+## `far_begin` (visibility ranges), so forests read from mid, high and orbit at a fraction of the cost.
+## The terrain shader paints a canopy beyond ~400-560 m, where the far trees fade out.
+##
 ## Living world: refresh_regions() (connected to PlanetData.refreshed) re-evaluates tiles against the
 ## CPU copy, only in cells whose averaged surface or height changed (the averages come from natively
 ## box-filtered images, so an unchanged tile costs a fraction of a millisecond). Spots that start to qualify are born
@@ -50,6 +55,8 @@ const REFIT_EPSILON := 0.03
 const TIME_GLOBAL := &"world_time"
 
 enum Role { GROUND, BUSH, TREE, STILLED, CRYSTAL, ROCK }
+## Where a kind stands, tested on the heights around a spot (see _site_ok).
+enum Site { ANY, SHORE, SEA, CLIFF, FOOT, RIDGE, WATER, BANK }
 
 ## Growth seconds (min, max) per role, and the random delay before a newborn starts growing.
 const GROW_SECONDS := {
@@ -118,6 +125,22 @@ class Kind:
 	var f_life := PackedFloat32Array()
 	var f_crystal := PackedFloat32Array()
 	var f_basalt := PackedFloat32Array()
+	var f_moist := PackedFloat32Array()
+	# v2 ecology (see ECO).
+	var moist_lo := -1.0  # moisture ramp; lo > hi = prefers dry ground; -1 = any
+	var moist_hi := -1.0
+	var ash_ramp := PackedFloat32Array()  # [lo, hi, scale] overrides the role's ash factor
+	var life_end := PackedFloat32Array()  # [lo, hi]: dead flora fades out as life rises
+	var h_min := LAND
+	var h_max := 1e9
+	var slope_min := 0.0
+	var site := Site.ANY
+	var patch := 0.0  # drift size (m): placement gathers in patches of about this size
+	var downhill := false  # face the asset's front (+Z) down the slope
+	var steep_rule := false  # generic rocks: big ones on steep ground, small ones anywhere
+	var far_mesh: Mesh
+	var far_begin := 0.0
+	var far_shadow := 0
 
 
 ## One kind on one tile: its candidates (generated per cell) and its chunks of live instances.
@@ -145,6 +168,7 @@ class Slot:
 ## The instances of one kind in a square of cells, drawn by one MultiMesh.
 class Chunk:
 	var mmi: MultiMeshInstance3D
+	var far_mmi: MultiMeshInstance3D
 	# Per instance: 16 floats in MultiMesh buffer layout (3 transform rows, then custom data).
 	var buf := PackedFloat32Array()
 	var cand := PackedInt32Array()  # instance -> candidate
@@ -165,6 +189,7 @@ class Tile:
 	var axis_t: Vector3
 	var slots: Array = []  # Slot or null, per kind index
 	var sig := PackedByteArray()  # per cell: averaged ash, life, crystal, basalt (bytes)
+	var msig := PackedByteArray()  # per cell: averaged moisture / 8 when last acted on
 	var hsig := PackedFloat32Array()  # per cell: averaged height when last acted on
 	var hot := PackedInt32Array()  # per cell: kinds (bit 1 << index) with pending births or withering plants
 	var seen := false
@@ -355,8 +380,9 @@ func _enqueue(tile: Tile) -> void:
 # Whether a kind may grow at a spot is the product of one factor per surface channel, each a function
 # of that channel alone (so each becomes a 256-entry table per kind, see _build_tables). A spot grows
 # while the product beats its fixed random gate, so as life rises more spots of a kind qualify, and
-# always the same ones. Channels: PlanetData.surface (ash, life, crystals) and surface2.r (basalt,
-# which reads 0 until PlanetData exposes it, see _surface2).
+# always the same ones. Channels: PlanetData.surface (ash, life, moisture, crystals) and surface2.r
+# (basalt, which reads 0 until PlanetData exposes it, see _surface2). The ground itself (height, slope,
+# and the shape of the land around the spot: sea, cliffs, ridges) is tested once per spot in _place.
 #
 #   life     GROUND cover comes first, at low life (grass from 0.06, flowers from 0.2, ferns from 0.28).
 #            BUSHes need 0.4 and up. TREEs need high life (0.55 to 0.9), sustained: a spot must keep
@@ -366,13 +392,19 @@ func _enqueue(tile: Tile) -> void:
 #   crystal  CRYSTALs follow the crystal channel.
 #   basalt   Fresh lava rock: no TREEs or BUSHes until it has weathered below about 0.1; GROUND cover
 #            only at its edges (below 0.5).
-#   land     Everything needs ground above LAND and slopes up to the kind's slope_max; big ROCKs keep
-#            to steep ground (see _place).
+#   moisture Kinds in ECO with a "moist" ramp: willows and reeds by water, ferns and moss in damp
+#            shade, olives, broom and cypress on dry ground.
+#   land     Everything needs ground above LAND (or ECO "h") and slopes up to the kind's slope_max;
+#            generic ROCKs keep big ones to steep ground; ECO "site" kinds need the land around them
+#            to fit (see Site and _site_ok): sea stacks off steep coasts, sea boulders and pebbles on
+#            shores and banks, ledges on cliffs, scree at the feet of cliffs, outcrops on ridges.
+#   drifts   ECO "patch" kinds (tall grass, wildflowers) gather in drifts of about that size.
 
 const CH_ASH := 0
 const CH_LIFE := 1
 const CH_CRYSTAL := 2
 const CH_BASALT := 3
+const CH_MOIST := 4
 
 ## Life ramps (first spots, all spots) for kinds that differ from their role's default.
 const LIFE_RAMP := {
@@ -384,6 +416,57 @@ const LIFE_RAMP := {
 const ROLE_LIFE_RAMP := {Role.GROUND: [0.1, 0.45], Role.BUSH: [0.42, 0.8], Role.TREE: [0.55, 0.9]}
 const ROLE_SUSTAIN := {Role.BUSH: 4.0, Role.TREE: 12.0}
 
+## Per-kind ecology beyond the role defaults. Keys (all optional):
+##   role      Role override (the default comes from the category and height)
+##   life      [first, all] life ramp (bloom kinds; rocks: mossy boulders follow life)
+##   moist     [lo, hi] moisture ramp; lo > hi = the kind prefers dry ground
+##   ash       [lo, hi, scale] ash ramp for dead flora (replaces the role's)
+##   life_end  [lo, hi] dead flora gives way as life rises from lo to hi
+##   h         [min, max] ground height (m); min may be below sea level (sea stacks)
+##   slope_min minimum slope (degrees)
+##   site      Site: what the land around the spot must look like
+##   patch     drift size (m)
+##   downhill  true: face down the slope (ledges jut out of the hillside)
+##   far       distance (m) where the far LOD takes over (default FAR_BEGIN)
+const ECO := {
+	# Trees: oak and beech groves on rich ground; the birch is the pioneer; willows by water;
+	# olives and thuja on dry, higher ground; the giant oak only where life has long been deep.
+	"bloom_oak_giant": {"life": [0.55, 0.85], "far": 230.0},
+	"bloom_birch": {"life": [0.42, 0.8]},
+	# Living ground is damp (moisture 0.5 and up, mostly above 0.9 in the oases), so "dry" means
+	# below about 0.8; willows and reeds also need water close by (Site.BANK).
+	"bloom_willow": {"moist": [0.8, 0.94], "h": [LAND, 14.0], "life": [0.5, 0.85], "site": Site.BANK},
+	"bloom_olive": {"moist": [0.92, 0.66], "h": [3.0, 45.0], "life": [0.45, 0.85]},
+	"bloom_thuja": {"h": [2.5, 60.0]},
+	"bloom_cypress": {"moist": [0.98, 0.78]},
+	"bloom_beech": {"moist": [0.25, 0.5]},
+	# Shrubs.
+	"bloom_broom": {"moist": [0.92, 0.66], "life": [0.3, 0.7], "slope_min": 6.0},
+	# Ground cover.
+	"bloom_reeds": {"role": Role.GROUND, "moist": [0.78, 0.94], "h": [LAND, 10.0], "life": [0.1, 0.4],
+			"site": Site.BANK},
+	"bloom_tallgrass": {"life": [0.18, 0.55], "patch": 22.0},
+	"bloom_wildflowers": {"life": [0.28, 0.7], "patch": 16.0},
+	"bloom_ferns": {"moist": [0.38, 0.62]},
+	"bloom_moss": {"role": Role.GROUND, "moist": [0.48, 0.75], "life": [0.38, 0.8]},
+	# Dead flora: charred stumps and dead shrubs at the blight's edge, bleached snags on deep ash.
+	"ash_stump_charred": {"role": Role.STILLED, "ash": [0.45, 0.8, 0.55], "life_end": [0.15, 0.42]},
+	"ash_shrub_dead": {"role": Role.STILLED, "ash": [0.5, 0.82, 0.7], "life_end": [0.12, 0.38]},
+	"ash_log_fallen": {"role": Role.STILLED, "ash": [0.55, 0.85, 0.45]},
+	"ash_snag_bleached": {"role": Role.STILLED, "ash": [0.8, 0.96, 0.5]},
+	# Rocks.
+	"rock_sea_stack": {"site": Site.SEA, "h": [-7.0, 0.4]},
+	"rock_ledge": {"site": Site.CLIFF, "slope_min": 30.0, "downhill": true},
+	"rock_sea_boulder": {"site": Site.SHORE, "h": [-0.8, 3.0]},
+	"rock_pebbles": {"site": Site.WATER, "h": [-0.4, 8.0]},
+	"rock_outcrop": {"site": Site.RIDGE, "h": [5.0, 80.0]},
+	"rock_scree": {"site": Site.FOOT},
+	"rock_boulder_moss": {"life": [0.45, 0.85]},
+}
+## Where trees switch to their far LOD (m), and the cross-fade around it.
+const FAR_BEGIN := 170.0
+const FAR_FADE := 30.0
+
 
 static func _factor(k: Kind, channel: int, x: float) -> float:
 	var bloom := k.role == Role.GROUND or k.role == Role.BUSH or k.role == Role.TREE
@@ -392,9 +475,22 @@ static func _factor(k: Kind, channel: int, x: float) -> float:
 			if bloom:
 				return smoothstep(k.life_lo, k.life_hi, x)
 			if k.role == Role.STILLED or k.role == Role.CRYSTAL:
+				if k.life_end.size() == 2:
+					return 1.0 - smoothstep(k.life_end[0], k.life_end[1], x)
 				return 1.0 - smoothstep(0.05, 0.3, x)
-			return 0.5  # ROCK
+			# ROCK: half the spots, or (mossy boulders) following life
+			if k.life_hi > k.life_lo:
+				return smoothstep(k.life_lo, k.life_hi, x) * 0.9
+			return 0.9 if k.site != Site.ANY else 0.5
+		CH_MOIST:
+			if k.moist_lo < 0.0:
+				return 1.0
+			if k.moist_lo > k.moist_hi:
+				return 1.0 - smoothstep(k.moist_hi, k.moist_lo, x)
+			return smoothstep(k.moist_lo, k.moist_hi, x)
 		CH_ASH:
+			if k.ash_ramp.size() == 3:
+				return smoothstep(k.ash_ramp[0], k.ash_ramp[1], x) * k.ash_ramp[2]
 			if bloom:
 				return 1.0 - smoothstep(0.6, 0.92, x)
 			if k.role == Role.STILLED:
@@ -417,12 +513,14 @@ static func _factor(k: Kind, channel: int, x: float) -> float:
 ## Which roles could grow anywhere in a cell with these averages (bit 1 << role)? This only decides
 ## whether to generate a cell's candidates; once generated they are always evaluated.
 static func _may_grow(ash: int, life: int, crystal: int, h: float) -> int:
-	if h < -4.0:
+	if h < -9.0:
 		return 0
 	var mask := 1 << Role.ROCK
+	if h < -1.0:
+		return mask  # only sea stacks stand in the water
 	if life >= 1:
 		mask |= (1 << Role.GROUND) | (1 << Role.BUSH) | (1 << Role.TREE)
-	if ash >= 150 and life < 80:
+	if ash >= 110 and life < 115:
 		mask |= 1 << Role.STILLED
 	if crystal >= 1 and ash >= 120:
 		mask |= 1 << Role.CRYSTAL
@@ -434,26 +532,28 @@ static func _build_tables(k: Kind) -> void:
 	k.f_life.resize(256)
 	k.f_crystal.resize(256)
 	k.f_basalt.resize(256)
+	k.f_moist.resize(256)
 	for v in 256:
 		var x := v / 255.0
 		k.f_ash[v] = _factor(k, CH_ASH, x)
 		k.f_life[v] = _factor(k, CH_LIFE, x)
 		k.f_crystal[v] = _factor(k, CH_CRYSTAL, x)
 		k.f_basalt[v] = _factor(k, CH_BASALT, x)
+		k.f_moist[v] = _factor(k, CH_MOIST, x)
 
 
 # --- Kinds ---------------------------------------------------------------------------------------
 
-func _load_kind(entry: Dictionary) -> Kind:
-	var scene_path := String(entry.get("scene", ""))
+## [mesh with its active materials baked in, local transform, cast_shadow] of a catalog scene, or [].
+static func _scene_mesh(scene_path: String) -> Array:
 	if not ResourceLoader.exists(scene_path):
 		push_warning("scatter: missing scene " + scene_path)
-		return null
+		return []
 	var root := (load(scene_path) as PackedScene).instantiate()
 	var mi := _find_mesh(root)
 	if mi == null:
 		root.free()
-		return null
+		return []
 	# MultiMeshInstance3D has no per-surface overrides: bake the active materials into a mesh copy.
 	var baked: Mesh = mi.mesh.duplicate()
 	for i in baked.get_surface_count():
@@ -468,12 +568,21 @@ func _load_kind(entry: Dictionary) -> Kind:
 		n = n.get_parent()
 	if root is Node3D and mi != root:
 		local = (root as Node3D).transform * local
-	var k := Kind.new()
-	k.mesh = baked
-	k.local = local
-	k.has_local = not local.is_equal_approx(Transform3D.IDENTITY)
-	k.shadow = mi.cast_shadow
+	var shadow := mi.cast_shadow
 	root.free()
+	return [baked, local, shadow]
+
+
+func _load_kind(entry: Dictionary) -> Kind:
+	var scene_path := String(entry.get("scene", ""))
+	var loaded := _scene_mesh(scene_path)
+	if loaded.is_empty():
+		return null
+	var k := Kind.new()
+	k.mesh = loaded[0]
+	k.local = loaded[1]
+	k.has_local = not k.local.is_equal_approx(Transform3D.IDENTITY)
+	k.shadow = loaded[2]
 	k.id = String(entry.get("id", scene_path.get_file()))
 	var category := String(entry.get("category", "bloom"))
 	k.height = float(entry.get("height_m", 2.0))
@@ -484,6 +593,10 @@ func _load_kind(entry: Dictionary) -> Kind:
 	k.view_range = clampf(k.height * 45.0, 80.0, 650.0)
 	# A tile is about 157 m across: split short-range kinds so each MultiMesh is culled on its own.
 	k.chunks = 4 if k.view_range < 100.0 else 2 if k.view_range < 250.0 else 1
+	# Kinds with a far LOD switch per chunk (the visibility range measures to the chunk's centre),
+	# so their chunks are small (~40 m) for the switch to follow the distance closely.
+	if entry.has("far_scene"):
+		k.chunks = 4
 	# Scale range from the notes ("Scale 0.75-1.0"), else a default.
 	k.scale_min = 0.8
 	k.scale_max = 1.15
@@ -503,9 +616,39 @@ func _load_kind(entry: Dictionary) -> Kind:
 			k.role = Role.CRYSTAL if k.id.contains("crystal") else Role.STILLED
 		_:
 			k.role = Role.TREE if k.height >= 5.0 else Role.BUSH if k.height >= 1.2 else Role.GROUND
-	var ramp: Array = LIFE_RAMP.get(k.id, ROLE_LIFE_RAMP.get(k.role, [0.0, 1.0]))
+	var eco: Dictionary = ECO.get(k.id, {})
+	k.role = eco.get("role", k.role)
+	var ramp: Array = eco.get("life", LIFE_RAMP.get(k.id, ROLE_LIFE_RAMP.get(k.role, [0.0, 0.0])))
 	k.life_lo = ramp[0]
 	k.life_hi = ramp[1]
+	if eco.has("moist"):
+		k.moist_lo = eco.moist[0]
+		k.moist_hi = eco.moist[1]
+	if eco.has("ash"):
+		k.ash_ramp = PackedFloat32Array(eco.ash)
+	if eco.has("life_end"):
+		k.life_end = PackedFloat32Array(eco.life_end)
+	if eco.has("h"):
+		k.h_min = eco.h[0]
+		k.h_max = eco.h[1]
+	k.slope_min = deg_to_rad(eco.get("slope_min", 0.0))
+	k.site = eco.get("site", Site.ANY)
+	k.patch = eco.get("patch", 0.0)
+	k.downhill = eco.get("downhill", false)
+	k.steep_rule = k.role == Role.ROCK and k.site == Site.ANY and k.life_hi <= k.life_lo
+	if k.downhill:
+		k.follow_slope = false  # stands level, its back buried in the slope
+	if k.role == Role.GROUND:
+		k.shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Far LOD: same materials and instance data, drawn beyond far_begin.
+	var far_path := String(entry.get("far_scene", ""))
+	if far_path != "":
+		var far := _scene_mesh(far_path)
+		if not far.is_empty():
+			k.far_mesh = far[0]
+			k.far_begin = eco.get("far", FAR_BEGIN)
+			# Shadows from the far trees still shape the land at mid altitude; small kinds don't cast.
+			k.far_shadow = k.shadow if k.role == Role.TREE else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	k.sustain = ROLE_SUSTAIN.get(k.role, 0.0)
 	k.grow_min = GROW_SECONDS[k.role][0]
 	k.grow_max = GROW_SECONDS[k.role][1]
@@ -551,6 +694,7 @@ func _make_tile(key: Vector3i) -> Tile:
 	tile.cell_area = diag * diag * 0.5 / CELL_COUNT
 	tile.slots.resize(_kinds.size())
 	tile.sig.resize(CELL_COUNT * 4)
+	tile.msig.resize(CELL_COUNT)
 	tile.hsig.resize(CELL_COUNT)
 	tile.hot.resize(CELL_COUNT)
 	return tile
@@ -641,17 +785,19 @@ func _run_tile(tile: Tile, deadline: int) -> bool:
 		var ash := avg[o]
 		var life := avg[o + 1]
 		var crystal := avg[o + 3]
+		var moist := avg[o + 2] >> 3  # coarse: moisture creeps everywhere as the ground dries
 		var basalt := avg_b[o] if not avg_b.is_empty() else 0
 		var h := avg_h[cell]
 		var moved := tile.seen and absf(h - tile.hsig[cell]) > HEIGHT_EPSILON
 		var changed := not tile.seen or moved or ash != tile.sig[o] or life != tile.sig[o + 1] \
-				or crystal != tile.sig[o + 2] or basalt != tile.sig[o + 3]
+				or crystal != tile.sig[o + 2] or basalt != tile.sig[o + 3] or moist != tile.msig[cell]
 		if not changed and hot_kinds == 0:
 			continue
 		tile.sig[o] = ash
 		tile.sig[o + 1] = life
 		tile.sig[o + 2] = crystal
 		tile.sig[o + 3] = basalt
+		tile.msig[cell] = moist
 		if moved or not tile.seen:
 			tile.hsig[cell] = h
 		var hot := 0
@@ -751,6 +897,10 @@ func _generate_cell(tile: Tile, slot: Slot, cell: int) -> void:
 		var t := t0 + ((hsh >> 10) & 1023) * cs
 		texel[j] = mini(int(t * n), n - 1) * n + mini(int(s * n), n - 1)
 		gate[j] = (hsh >> 20) / 4096.0
+		if k.patch > 0.0:
+			# Drifts: outside them the gate rises above 1, so the spot never grows.
+			var drift := smoothstep(0.38, 0.62, _drift(tile.face, s, t, k.patch, slot.base))
+			gate[j] = gate[j] / maxf(drift, 0.001)
 	slot.texel.append_array(texel)
 	slot.gate.append_array(gate)
 	var none := PackedInt32Array()
@@ -765,6 +915,28 @@ func _generate_cell(tile: Tile, slot: Slot, cell: int) -> void:
 		pend.resize(count)
 		slot.pend.append_array(pend)
 	stats.generated = stats.get("generated", 0) + count
+
+
+## Smooth value noise (0..1) over a face, with features about `size_m` across: where drifts are.
+func _drift(face: int, s: float, t: float, size_m: float, salt: int) -> float:
+	var scale := data.radius * 2.0 / size_m  # face (s, t) units to lattice cells
+	var x := s * scale
+	var y := t * scale
+	var xi := floori(x)
+	var yi := floori(y)
+	var fx := x - xi
+	var fy := y - yi
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fy = fy * fy * (3.0 - 2.0 * fy)
+	var a := _lattice(face, xi, yi, salt)
+	var b := _lattice(face, xi + 1, yi, salt)
+	var c := _lattice(face, xi, yi + 1, salt)
+	var d := _lattice(face, xi + 1, yi + 1, salt)
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy)
+
+
+static func _lattice(face: int, x: int, y: int, salt: int) -> float:
+	return (hash(Vector4i(face, x, y, salt)) & 65535) / 65535.0
 
 
 ## Applies the ecology to one cell's candidates of one kind. Returns true when something there is
@@ -786,15 +958,19 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 	var f_life := k.f_life
 	var f_crystal := k.f_crystal
 	var f_basalt := k.f_basalt
+	var f_moist := k.f_moist
+	var h_min := k.h_min
+	var h_max := k.h_max
 	for c in range(c0, c0 + slot.cell_count[cell]):
 		var ti := texel[c]
 		var b := ti * 4
 		var ash := surf[b]
 		var life := surf[b + 1]
-		var chance := f_ash[ash] * f_life[life] * f_crystal[surf[b + 3]]
+		var chance := f_ash[ash] * f_life[life] * f_crystal[surf[b + 3]] * f_moist[surf[b + 2]]
 		if has_s2:
 			chance *= f_basalt[s2[b]]
-		if hgt[ti] < LAND:
+		var ht := hgt[ti]
+		if ht < h_min or ht > h_max:
 			chance = 0.0
 		var g := gates[c]
 		var i := slot.inst[c]
@@ -918,7 +1094,7 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array) 
 	var vseed := _rng.randf()
 	var roll := _rng.randf()
 	var h := data._bilinear(hgt, s, t)
-	if h < LAND:
+	if h < k.h_min or h > k.h_max:
 		return PackedFloat32Array()
 	var v := PlanetData.cube_dir(tile.face, s, t)
 	var vlen := v.length()
@@ -936,18 +1112,25 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array) 
 	var gs := (hgt[i + 1] - hgt[i - 1]) / (2.0 * texel * ls)
 	var gt := (hgt[i + n] - hgt[i - n]) / (2.0 * texel * lt)
 	var slope := atan(sqrt(gs * gs + gt * gt))
-	if slope > k.slope_max:
+	if slope > k.slope_max or slope < k.slope_min:
 		return PackedFloat32Array()
-	if k.role == Role.ROCK:
+	if k.steep_rule:
 		# Big rocks belong on steep ground; on flats only the small ones lie about.
 		var steep := smoothstep(0.35, 0.7, slope)
 		if roll > (steep * 0.8 if k.height > 2.5 else 0.25 + steep * 0.6):
 			return PackedFloat32Array()
+	if k.site != Site.ANY and not _site_ok(k, hgt, i, h, slope):
+		return PackedFloat32Array()
 	var up := dir
 	if k.follow_slope:
 		up = up.slerp((dir - es * gs - et * gt).normalized(), 0.8)
 	# A right-handed basis (MultiMesh instances get no mirrored-winding fix-up), turned by yaw.
 	var x0 := (es - up * up.dot(es)).normalized()
+	if k.downhill and gs * gs + gt * gt > 1e-6:
+		# Front (+Z) down the slope, a little varied; x0 then lies across the slope.
+		var down := -(es * gs + et * gt).normalized()
+		yaw = (yaw - PI) * 0.12
+		x0 = up.cross(down).normalized()
 	var xa := x0 * cos(yaw) + up.cross(x0) * sin(yaw)
 	var basis := Basis(xa, up, xa.cross(up)).scaled(Vector3.ONE * sc)
 	# Assets extend ~0.4 m below their origin, so the origin goes at ground height (a touch lower on slopes).
@@ -963,6 +1146,56 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array) 
 		bx.x.y, bx.y.y, bx.z.y, x.origin.y,
 		bx.x.z, bx.y.z, bx.z.z, x.origin.z,
 		grow + vseed * 0.999, 0.0, 0.0, 0.0])
+
+
+## Whether the land around texel i (height h, slope in radians) suits a Site kind. Rings of 8 height
+## samples, `r` texels (~1.5 m each) out: shores have sea close by, sea stacks stand off steep land,
+## cliffs are steep, scree lies where a steep rise starts, ridges stand above their surroundings.
+func _site_ok(k: Kind, hgt: PackedFloat32Array, i: int, h: float, slope: float) -> bool:
+	var n := PlanetData.FACE_SIZE
+	var x := i % n
+	var y := i / n
+	match k.site:
+		Site.SHORE:
+			return _ring(hgt, x, y, 5).x < 0.0
+		Site.WATER:
+			# Sea shores, and river banks and lake edges (damp ground in a hollow).
+			var r := _ring(hgt, x, y, 4)
+			return r.x < 0.0 or (r.z > h + 0.4 and h < 8.0)
+		Site.SEA:
+			var near := _ring(hgt, x, y, 5)
+			var wide := _ring(hgt, x, y, 10)
+			return near.y > 3.5 and wide.x > -14.0
+		Site.BANK:
+			# By the sea or a lake (water level close by), in a river channel or damp hollow.
+			var r := _ring(hgt, x, y, 5)
+			return r.x < 0.3 or r.z > h + 0.35 or h < 1.8
+		Site.CLIFF:
+			return _ring(hgt, x, y, 4).y - h > 3.0
+		Site.FOOT:
+			var r := _ring(hgt, x, y, 5)
+			return slope < deg_to_rad(26.0) and r.y - h > 5.0 and h - r.x < 2.5
+		Site.RIDGE:
+			var r := _ring(hgt, x, y, 6)
+			return h - r.z > 1.0
+	return true
+
+
+## Height samples in a ring `r` texels around (x, y) on a face: (min, max, mean).
+static func _ring(hgt: PackedFloat32Array, x: int, y: int, r: int) -> Vector3:
+	var n := PlanetData.FACE_SIZE
+	var lo := INF
+	var hi := -INF
+	var sum := 0.0
+	for q in 8:
+		var a := q * PI * 0.25
+		var xx := clampi(x + roundi(cos(a) * r), 0, n - 1)
+		var yy := clampi(y + roundi(sin(a) * r), 0, n - 1)
+		var v := hgt[yy * n + xx]
+		lo = minf(lo, v)
+		hi = maxf(hi, v)
+		sum += v
+	return Vector3(lo, hi, sum * 0.125)
 
 
 func _flush(tile: Tile, slot: Slot, index: int) -> void:
@@ -981,15 +1214,38 @@ func _flush(tile: Tile, slot: Slot, index: int) -> void:
 		mmi.name = "%s_%d_%d_%d_%d" % [k.id, tile.face, tile.rx, tile.ry, index]
 		mmi.multimesh = mm
 		mmi.cast_shadow = k.shadow
-		mmi.visibility_range_end = k.view_range
-		mmi.visibility_range_end_margin = k.view_range * 0.15
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if k.far_mesh:
+			mmi.visibility_range_end = k.far_begin
+			mmi.visibility_range_end_margin = FAR_FADE
+		else:
+			mmi.visibility_range_end = k.view_range
+			mmi.visibility_range_end_margin = k.view_range * 0.15
 		add_child(mmi)
 		ch.mmi = mmi
-	var mm := ch.mmi.multimesh
-	if mm.instance_count != count:
-		mm.instance_count = count
-	if count > 0:
-		mm.buffer = ch.buf
-	ch.mmi.visible = count > 0
+		if k.far_mesh:
+			var fmm := MultiMesh.new()
+			fmm.transform_format = MultiMesh.TRANSFORM_3D
+			fmm.use_custom_data = true
+			fmm.mesh = k.far_mesh
+			var far := MultiMeshInstance3D.new()
+			far.name = mmi.name + "_far"
+			far.multimesh = fmm
+			far.cast_shadow = k.far_shadow
+			far.visibility_range_begin = k.far_begin
+			far.visibility_range_begin_margin = FAR_FADE
+			far.visibility_range_end = k.view_range
+			far.visibility_range_end_margin = k.view_range * 0.15
+			far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			add_child(far)
+			ch.far_mmi = far
+	for mmi in [ch.mmi, ch.far_mmi]:
+		if mmi == null:
+			continue
+		var mm: MultiMesh = mmi.multimesh
+		if mm.instance_count != count:
+			mm.instance_count = count
+		if count > 0:
+			mm.buffer = ch.buf
+		mmi.visible = count > 0
 

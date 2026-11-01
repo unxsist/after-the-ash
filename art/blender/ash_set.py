@@ -177,7 +177,18 @@ def ash_crystal_small():
 def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr, min_radius,
                  snap=0.45, wiggle_amp=0.35, crystals=6, lean=0.3, tropism=0.25, step=0.35,
                  influence=2.4, kill=0.6, trunk_top=None, crack=True, roots=0, bark_tile=0.7,
-                 ridges=0.06):
+                 ridges=0.06, far=False):
+    """A dead tree. `far`: its far LOD (thick limbs only, coarse tubes, no crystals or roots)."""
+    if not far:
+        stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr, min_radius, snap,
+                     wiggle_amp, crystals, lean, tropism, step, influence, kill, trunk_top, crack, roots,
+                     bark_tile, ridges, far=True)
+        vc.reset()
+    out_id = asset_id + "_far" if far else asset_id
+    if far:
+        min_radius = max(min_radius * 2.2, 0.08)
+        crystals = min(crystals, 2)
+        roots = 0
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
     attractors = crown.sample(rng, n_attr, shell=0.3)
@@ -209,7 +220,7 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
                 removed.update(id(x) for x in ch[k + 1:])
                 pts, radii = pts[:k + 1], radii[:k + 1]
         r0 = radii[0]
-        step_len = max(0.35, min(1.0, r0 * 7))
+        step_len = max(0.35, min(1.0, r0 * 7)) * (2.2 if far else 1.0)
         rp, rr = vc.resample(pts, radii, step_len)
         rf = None
         if ch[0] is root:
@@ -217,6 +228,8 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
                 rr[i] *= 1.0 + 0.4 * math.exp(-max(p.z, 0) / 0.45)
             rf = vc.buttress(5, 0.9, 0.7, seed=seed, ridges=ridges)
         sides = 10 if r0 > 0.2 else 6 if r0 > 0.09 else 5 if r0 > 0.05 else 4
+        if far:
+            sides = 6 if r0 > 0.2 else 4 if r0 > 0.1 else 3
         u_tiles = max(1, round(2 * math.pi * r0 / 0.7))
 
         def col(i, t, rp=rp):
@@ -248,9 +261,9 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
                         rng.randint(3, 5), (r * 2.5, r * 6.0), 0.16, 0.6, base_r=r, ao_base=0.5)
     if roots:
         vt.build_roots(geo, 0, base_radius, roots, rng, reach=(2.0, 3.2), bark_tile=bark_tile, ao=0.55)
-    if not crack:
-        print(f"{asset_id}: wood {wood} tris")
-        done(geo, "ash", asset_id)
+    if not crack or far:
+        print(f"{out_id}: wood {wood} tris")
+        done(geo, "ash", out_id)
         return
     # a crack in the trunk
     trunk_pts = [x.p for x in nodes[:len(trunk)]]
@@ -259,8 +272,8 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
     out = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0)).normalized()
     crystal_cluster(geo, tp + out * base_radius * 0.75, (out + Vector((0, 0, 0.5))).normalized(), rng,
                     1, 5, (0.25, 0.7), 0.16, 0.5, base_r=base_radius * 0.4, ao_base=0.45)
-    print(f"{asset_id}: wood {wood} tris")
-    done(geo, "ash", asset_id)
+    print(f"{out_id}: wood {wood} tris")
+    done(geo, "ash", out_id)
 
 
 def ash_stilled_tall():

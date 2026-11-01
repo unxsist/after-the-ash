@@ -251,7 +251,7 @@ ASSETS = {
     # --- v2 (2026-11-01) ---
     "bloom_oak_giant": dict(
         category="bloom", materials=["bark_giant", "leaves_oak_giant"],
-        density_hint=0.00012, slope_max_deg=18,
+        density_hint=0.0008, slope_max_deg=18,
         notes="Ancient landmark oak, ~19 m tall and ~26 m across, huge roots. Very rare: a few per "
               "oasis, on flat, long-living ground. Scale 0.85-1.1, keep upright."),
     "bloom_willow": dict(
@@ -284,14 +284,14 @@ ASSETS = {
         category="bloom", materials=["moss_cushion"], density_hint=0.08, slope_max_deg=40,
         notes="Moss cushions on damp, shaded forest floor. Scale 0.6-1.5."),
     "ash_stump_charred": dict(
-        category="ash", materials=["bark_charred"], density_hint=0.012, slope_max_deg=32,
+        category="ash", materials=["bark_charred"], density_hint=0.005, slope_max_deg=32,
         notes="Charred stump with roots: what fire and the fall left. Ash plains, the blight's edge. "
               "Scale 0.7-1.3."),
     "ash_snag_bleached": dict(
-        category="ash", materials=["bark_bleached"], density_hint=0.006, slope_max_deg=30,
+        category="ash", materials=["bark_bleached"], density_hint=0.004, slope_max_deg=30,
         notes="Tall sun-bleached dead tree, silver deadwood, snapped limbs. Deep ash. Scale 0.8-1.2."),
     "ash_shrub_dead": dict(
-        category="ash", materials=["twigs_dead"], density_hint=0.035, slope_max_deg=40,
+        category="ash", materials=["twigs_dead"], density_hint=0.008, slope_max_deg=40,
         notes="Dead twiggy shrub. Scattered over the ash and the blight's edge. Scale 0.6-1.4."),
     "ash_log_fallen": dict(
         category="ash", materials=["bark_charred"], density_hint=0.004, slope_max_deg=18,
@@ -309,22 +309,22 @@ ASSETS = {
         category="rock", materials=["rock_sea_stack"], density_hint=0.004, slope_max_deg=70,
         notes="Sea stack with a wave-cut notch. Stands in the shallows off steep coasts. Scale 0.7-1.4."),
     "rock_ledge": dict(
-        category="rock", materials=["rock_ledge"], density_hint=0.006, slope_max_deg=65,
+        category="rock", materials=["rock_ledge"], density_hint=0.0025, slope_max_deg=65,
         notes="Layered rock shelf. Steep coasts and cliff faces. Scale 0.7-1.5."),
     "rock_sea_boulder": dict(
-        category="rock", materials=["rock_sea_boulder"], density_hint=0.012, slope_max_deg=35,
+        category="rock", materials=["rock_sea_boulder"], density_hint=0.007, slope_max_deg=35,
         notes="Smooth sea-worn boulder with honeycomb pits. Shores and beaches. Scale 0.6-1.5."),
     "rock_outcrop": dict(
-        category="rock", materials=["rock_outcrop"], density_hint=0.006, slope_max_deg=40,
+        category="rock", materials=["rock_outcrop"], density_hint=0.004, slope_max_deg=40,
         notes="Lichen-covered bedrock fins breaking through hilltops and ridges. Scale 0.7-1.5."),
     "rock_boulder_moss": dict(
-        category="rock", materials=["rock_boulder_moss"], density_hint=0.008, slope_max_deg=35,
+        category="rock", materials=["rock_boulder_moss"], density_hint=0.012, slope_max_deg=35,
         notes="Mossy forest boulder. Under trees on living ground. Scale 0.6-1.4."),
     "rock_scree": dict(
-        category="rock", materials=["rock_scree"], density_hint=0.02, slope_max_deg=38,
+        category="rock", materials=["rock_scree"], density_hint=0.03, slope_max_deg=38,
         notes="Patch of angular scree. Gathers at the feet of steep slopes and cliffs. Scale 0.7-1.4."),
     "rock_pebbles": dict(
-        category="rock", materials=["rock_pebbles"], density_hint=0.05, slope_max_deg=25,
+        category="rock", materials=["rock_pebbles"], density_hint=0.02, slope_max_deg=25,
         notes="Patch of rounded pebbles. Shores, river banks and lake edges. Scale 0.7-1.4."),
     "rock_cliff": dict(
         category="rock", materials=["rock_cliff"],
