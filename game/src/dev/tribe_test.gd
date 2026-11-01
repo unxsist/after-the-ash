@@ -233,7 +233,7 @@ func _on_generated() -> void:
 	main.add_child(village)
 	village.build(data, center, 38.0, scatter)
 	if scatter:
-		scatter.add_exclusion(center, 52.0)
+		_clear_vegetation(scatter, center, 52.0)
 	var hour := float(Shot.arg("hour", "18.5"))
 	main.sky.set_local_hour(center, hour)
 	if Shot.args.has("sun-elev"):
@@ -267,7 +267,52 @@ func _on_generated() -> void:
 	print("tribe_test: ", tribe.stats())
 	_frame_view(center)
 	tribe.manual = false
-	Shot.release()
+	if Shot.active():
+		await _capture_and_exit()
+	else:
+		Shot.release()
+
+
+## Keeps the village clear of vegetation. Scatter.add_exclusion re-queues the tiles, but tiles whose
+## cell averages didn't change take the quick path and never see the exclusion, so they are forced
+## through a full pass here; then the scatter clock runs past the withering so the shot shows the clearing.
+func _clear_vegetation(scatter: Scatter, center: Vector3, radius_m: float) -> void:
+	scatter.add_exclusion(center, radius_m)
+	var regions := {}
+	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := center.cross(t)
+	for j in range(-6, 7):
+		for i in range(-6, 7):
+			var d := (center + (t * i + b * j) * (radius_m / 6.0) / data.radius).normalized()
+			regions[PlanetData.region_of(d)] = true
+	for key in regions:
+		var tile = scatter._tiles.get(key)
+		if tile:
+			tile.seen = false
+	scatter.refresh_regions(regions.keys(), true)
+	var until := scatter.time + Scatter.WITHER_SECONDS + 1.0
+	while scatter.time < until:
+		scatter.time += 0.5
+		scatter.update(INF)
+
+
+## Saves the shot itself and exits hard: the planet scene can hang while shutting down (RD errors in
+## a loop at 5+ GB), which would hold the machine's heavy-job lock.
+func _capture_and_exit() -> void:
+	for i in int(Shot.arg("shot-frames", "6")):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = Shot._vp.get_texture().get_image()
+	var path := String(Shot.arg("shot"))
+	if not path.is_absolute_path():
+		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if path.ends_with(".jpg"):
+		img.save_jpg(path, 0.9)
+	else:
+		img.save_png(path)
+	print("Saved screenshot to ", path)
+	OS.kill(OS.get_process_id())
 
 
 ## Open, gentle, dry ground at the edge of the oasis' green (its heart is forest): the flattest spot on
