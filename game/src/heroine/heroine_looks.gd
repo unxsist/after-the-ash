@@ -14,8 +14,8 @@ static func materials() -> Dictionary:
 		return _cache
 	var skin := _mat("heroine_skin", {
 		face_tex = _t("face"), skin_tex = _t("skin"), skin_normal = _t("skin_n"), tile_scale = Vector2(1.0, 1.0),
-		tint = Color(0.95, 0.9, 0.88), saturation = 0.7, sss = 0.22, sss_color = Color(0.85, 0.35, 0.25), wrap = 0.28, roughness = 0.56,
-		specular = 0.26, rim_strength = 0.18,
+		tint = Color(0.95, 0.9, 0.88), saturation = 0.7, sss = 0.22, sss_color = Color(0.85, 0.35, 0.25), wrap = 0.28, roughness = 0.62,
+		specular = 0.16, rim_strength = 0.18,
 	})
 	var eye := _mat("heroine_eye", {face_tex = _t("face"), rim_strength = 0.0})
 	var cloth := func(params: Dictionary) -> ShaderMaterial:
@@ -31,9 +31,9 @@ static func materials() -> Dictionary:
 		}),
 		"over": cloth.call({
 			albedo_tex = _t("wool"), normal_tex = _t("wool_n"), uv_scale = Vector2(2.0, 2.0),
-			tint = Color(0.86, 0.9, 0.8), normal_depth = 0.55, roughness = 0.92, sheen = 0.7,
+			tint = Color(1.0, 1.06, 0.92), normal_depth = 0.55, roughness = 0.92, sheen = 0.7,
 			sheen_tint = Color(0.8, 0.95, 0.7), wrap = 0.3, lining = Color(0.55, 0.6, 0.5),
-			trim_tex = _t("trim"), trim = 1.0, trim_tint = Color(1.05, 0.95, 0.75), ash = 0.6,
+			trim_tex = _t("trim"), trim = 1.0, trim_tint = Color(1.25, 1.08, 0.8), ash = 0.6,
 			ash_color = Color(0.55, 0.56, 0.52), flutter = 0.02, rim_strength = 0.35,
 		}),
 		"mantle": cloth.call({
@@ -55,7 +55,7 @@ static func materials() -> Dictionary:
 		}),
 		"wood": cloth.call({
 			albedo_tex = _t("wood"), normal_tex = _t("wood_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(1.0, 0.94, 0.84), normal_depth = 1.3, roughness = 0.55, specular = 0.4, sheen = 0.1,
+			tint = Color(1.15, 1.05, 0.92), normal_depth = 1.3, roughness = 0.55, specular = 0.4, sheen = 0.1,
 			wrap = 0.15, flutter = 0.0, rim_strength = 0.3,
 		}),
 		"hair": _mat("heroine_hair", {

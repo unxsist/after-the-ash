@@ -469,8 +469,8 @@ def sd_sash(p):
     return _keep(s_raw(p), SASH[0] - p[:, 2], p[:, 2] - SASH[1])
 
 
-MANTLE = ((0.40, 0.80, 1.20, 1.42), (0.250, 0.226, 0.205, 0.190), (0.200, 0.170, 0.135, 0.105))
-MANTLE_EDGE = ((1.20, 1.28, 1.33, 1.37, 1.40, 1.43), (112.0, 103.0, 89.0, 63.0, 40.0, 23.0))
+MANTLE = ((0.40, 0.80, 1.20, 1.42), (0.305, 0.268, 0.228, 0.195), (0.215, 0.180, 0.140, 0.105))
+MANTLE_EDGE = ((1.20, 1.28, 1.33, 1.37, 1.40, 1.43), (112.0, 108.0, 100.0, 80.0, 50.0, 24.0))
 
 
 def mantle_edge(z):
@@ -506,8 +506,8 @@ def m_raw(p):
     # The hood, lowered, lying flat on the upper back: a soft pointed sack, wide at the collar.
     q = p.copy()
     q[:, 1] = AXIS_Y + (p[:, 1] - AXIS_Y) * 1.0
-    hood = cone(q, (0, -0.112, 1.392), (0, -0.142, 1.165), 0.072, 0.014)
-    hood = smax(hood, -(p[:, 1] - AXIS_Y) - 0.150, 0.02)  # flattened against the back
+    hood = cone(q, (0, -0.108, 1.392), (0, -0.132, 1.165), 0.066, 0.012)
+    hood = smax(hood, -(p[:, 1] - AXIS_Y) - 0.136, 0.02)  # flattened against the back
     hood += 0.0025 * np.sin(p[:, 0] * 90.0) * _ss(1.39, 1.25, p[:, 2])  # soft folds
     d = smin(d, hood, 0.03)
     return d

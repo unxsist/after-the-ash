@@ -100,7 +100,8 @@ func _start(anim: String) -> void:
 	_clock = 0.0
 	match anim:
 		"cast":
-			hero.play_cast(Vector3(0.0, R, -14.0).normalized() * R, Color(0.45, 0.78, 0.98))
+			var tg := _floats(String(Shot.arg("target", "-7,-13")))
+			hero.play_cast(Vector3(tg[0], R, tg[1]).normalized() * R, Color(0.45, 0.78, 0.98))
 		"walk":
 			hero.walk_to(Vector3(0.0, R, -60.0).normalized())
 		"channel":
@@ -117,6 +118,7 @@ func _place_camera(cam_name: String, turn: float) -> void:
 		"face": [0.95, 1.58, 1.6, 0.0],
 		"close": [3.6, 1.0, 1.25, 0.0],
 		"mid": [11.0, 0.9, 6.0, 0.0],
+		"side": [7.5, 1.3, 2.4, 0.0],
 		"far": [38.0, 0.9, 28.0, 0.0],
 	}
 	var p: Array = presets.get(cam_name, presets.close)
@@ -305,7 +307,9 @@ func _frame_planet(spot: Vector3, heading: float, dist: float) -> void:
 # --- Capture -----------------------------------------------------------------------------------
 
 func _wait_until(t: float) -> void:
-	while _clock < t - 0.001:
+	# The frame that renders after this returns advances the clock by two more steps.
+	var step := float(Shot.arg("step", "0.1"))
+	while _clock + step * 2.0 < t - 0.001:
 		await get_tree().process_frame
 
 
@@ -316,6 +320,11 @@ func _capture(path: String) -> void:
 	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
 	img.save_jpg(abs_path, 0.92)
 	print("heroine_test: saved ", abs_path)
+	if hero and hero._anim:
+		var sk := hero._skel
+		var g := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Staff"))
+		print("  clock %.2f anim %s at %.2f, staff dir %s" % [_clock, hero._anim.current_animation,
+			hero._anim.current_animation_position, g.basis.y.normalized()])
 
 
 func _frames(n: int) -> void:

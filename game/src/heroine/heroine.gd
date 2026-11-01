@@ -401,5 +401,5 @@ func _update_glow(_delta: float) -> void:
 		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, pulse * 0.7)
 	_halo.global_position = tip
 	_halo_mat.set_shader_parameter("energy", lerpf(2.2, 0.9, day) * (1.0 + pulse * 2.5))
-	_aura.emission_energy = lerpf(1.1, 0.14, day)
+	_aura.emission_energy = lerpf(1.0, 0.07, day)
 	HeroineLooks.set_all(&"ember_pos", Vector4(tip.x, tip.y, tip.z, lerpf(0.35, 0.06, day) * (1.0 + pulse * 2.0)))

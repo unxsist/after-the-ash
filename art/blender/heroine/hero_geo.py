@@ -28,7 +28,7 @@ KIT = {"leaf_a": (0.0, 0.5), "leaf_b": (0.5, 0.5), "flower": (0.0, 0.0), "leaf_d
 
 # Trim texture: the band occupies u 0.35..0.65; one texture height spans this many metres for a
 # band TRIM_W wide.
-TRIM_W = 0.055
+TRIM_W = 0.068
 TRIM_V = TRIM_W * 1024.0 / (0.30 * 1024.0)
 
 

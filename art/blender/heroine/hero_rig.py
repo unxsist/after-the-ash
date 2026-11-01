@@ -704,11 +704,11 @@ def pose_cast(t):
         leg_ik(p, s, SKEL.head[P + "Foot"].copy(), np.eye(3))
     # Right arm: lower the staff a touch, then lift it high and thrust the ember toward the target.
     grip0 = D.GRIP
-    grip = np.array([k((grip0[0], 0.33, 0.25, 0.20, 0.23, grip0[0])),
-                     k((grip0[1], 0.20, 0.27, 0.39, 0.33, grip0[1])),
-                     k((grip0[2], 0.98, 1.43, 1.35, 1.25, grip0[2]))])
-    tilt_fwd = k((0, -8, 14, 48, 30, 0))
-    tilt_in = k((0, 0, -10, -8, -4, 0))
+    grip = np.array([k((grip0[0], 0.34, 0.27, 0.23, 0.25, grip0[0])),
+                     k((grip0[1], 0.19, 0.22, 0.40, 0.33, grip0[1])),
+                     k((grip0[2], 0.97, 1.50, 1.38, 1.25, grip0[2]))])
+    tilt_fwd = k((0, -6, 6, 52, 28, 0))
+    tilt_in = k((0, 0, -4, -2, -1, 0))
     hand_w = D.rot(Z, k((0, 10, 25, 20, 12, 0))) @ D.rot(Y, tilt_in) @ D.rot(X, -tilt_fwd)
     wrist = grip - hand_w @ (D.GRIP - D.WRIST[1])
     arm_ik(p, 1, wrist, hand_w, np.array([0.8, -0.3, -0.5]))
