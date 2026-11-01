@@ -22,7 +22,7 @@ TAU = 2 * math.pi
 SKIRT_CHAINS = 12
 SKIRT_Z = (0.98, 0.70, 0.42, 0.10)
 MANTLE_PHI = (105.0, 130.0, 155.0, 180.0, -155.0, -130.0, -105.0)
-MANTLE_Z = (1.28, 1.02, 0.74, 0.45)
+MANTLE_Z = (1.28, 1.00, 0.68, 0.33)
 BRAID_S = (0.0, 0.16, 0.34, 0.52, 0.72, 1.0)
 
 # Clip lengths (seconds) and the walk's speed (m/s): Godot moves her at WALK_SPEED.
@@ -126,14 +126,15 @@ def bone_specs(braid_paths):
         pts = [_surface(S.u_raw, phi, z) for z in SKIRT_Z]
         for j in range(3):
             B.append((f"Skirt{k}_{j + 1}", pts[j], pts[j + 1], "Hips" if j == 0 else f"Skirt{k}_{j}"))
-    knot = _surface(S.s_raw, math.degrees(-0.22), 1.045, 0.010)
+    knot = _surface(S.s_raw, math.degrees(G.SASH_KNOT_PHI), 1.045, 0.010)
     B += [("SashEnd1", knot, knot + np.array([0.0, 0.004, -0.18]), "Hips"),
           ("SashEnd2", knot + np.array([0.0, 0.004, -0.18]), knot + np.array([0.0, 0.008, -0.36]), "SashEnd1")]
     for k, phi in enumerate(MANTLE_PHI):
         pts = [_surface(S.m_raw, phi, z) for z in MANTLE_Z]
         for j in range(3):
             B.append((f"Mantle{k}_{j + 1}", pts[j], pts[j + 1], "UpperChest" if j == 0 else f"Mantle{k}_{j}"))
-    B += [("Hood", (0, -0.115, 1.42), (0, -0.165, 1.20), "UpperChest")]
+    B += [("Hood", (0, -0.128, 1.43), S.HOOD_TIP + np.array([0, 0.004, 0.02]), "UpperChest")]
+    B += [("HoodCharm", S.HOOD_TIP + np.array([0, -0.006, -0.004]), S.HOOD_TIP + np.array([0, -0.010, -0.11]), "Hood")]
     for tag, path in braid_paths.items():
         seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         s = seg / seg[-1]
@@ -346,7 +347,7 @@ def weights_garment(p, kind):
         _ring_weights(p, 1 - upper, phis, SKIRT_Z, "Skirt", lambda w: _add(p, "Hips", w))
         return
     if kind == "mantle":
-        hood = ((np.abs(v[:, 0]) < 0.13) & (v[:, 1] < -0.06)).astype(float) * ss(1.16, 1.24, z) * ss(1.47, 1.38, z)
+        hood = ss(0.16, 0.12, np.abs(v[:, 0])) * ss(-0.12, -0.15, v[:, 1]) * ss(1.10, 1.22, z) * ss(1.46, 1.40, z)
         upper = ss(1.22, 1.32, z) * (1 - hood)
         _upper_body(p, upper, v, arm_x=0.13)
         _add(p, "Hood", hood * 0.75)
@@ -797,6 +798,7 @@ def chains():
     for k in range(len(MANTLE_PHI)):
         out.append(Chain([f"Mantle{k}_{j}" for j in (1, 2, 3)], "UpperChest", 26.0, 5.0, drag=0.6, collide="back"))
     out.append(Chain(["Hood"], "UpperChest", 50.0, 7.0, drag=0.3))
+    out.append(Chain(["HoodCharm"], "Hood", 20.0, 2.4, drag=0.15, collide="back"))
     out.append(Chain(["SashEnd1", "SashEnd2"], "Hips", 30.0, 5.0, drag=0.3, collide="legs"))
     for tag in "LR":
         out.append(Chain([f"Braid{tag}{j}" for j in range(1, 6)], "Head", 45.0, 7.5, drag=0.15, collide="chest",

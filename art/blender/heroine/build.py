@@ -3,6 +3,7 @@ game/assets/models/heroine/heroine.glb.
 
     uv run --with numpy --with scipy --with scikit-image python art/blender/heroine/sdf_body.py
     blender -b --python art/blender/heroine/build.py [-- --blend art/work/heroine/heroine.blend] [--no-anim]
+    blender -b --python art/blender/heroine/build.py -- --proc-only mantle   (decimate one part, low memory)
 
 The SDF parts (art/work/heroine/*.npz) come from sdf_body.py; everything else is built here.
 """
@@ -37,11 +38,17 @@ def opt(name, default=None):
 
 # Triangle budgets of the SDF parts after decimation (the whole figure stays near 25k).
 TARGETS = {
-    "head": 3700, "arm_r": 1100, "arm_l": 1100, "foot_r": 380, "foot_l": 380,
-    "robe": 2000, "over": 2000, "sash": 520, "mantle": 2300, "hair": 1300,
+    "head": 4400, "arm_r": 960, "arm_l": 960, "foot_r": 360, "foot_l": 360,
+    "robe": 1700, "over": 1900, "sash": 600, "mantle": 3400, "hair": 900,
 }
 GRID = {"robe": 0.0030, "over": 0.0030, "sash": 0.0020, "mantle": 0.0032}
 RAW = {"robe": S.u_raw, "over": S.o_raw, "sash": S.s_raw, "mantle": S.m_raw}
+
+
+def covered(v):
+    under_robe = (S.u_raw(v) < -0.003) & (S.clip_u(v) < -0.014)
+    under_hair = S.sd_hair(v) < -0.0032
+    return under_robe | under_hair
 
 
 def processed(name):
@@ -57,6 +64,10 @@ def processed(name):
     if name in RAW:
         raw = np.concatenate([RAW[name](v[i:i + 200000]) for i in range(0, len(v), 200000)])
         v, f = M.keep_faces(v, f, raw > -GRID[name] * 0.4)
+    if name == "head":
+        # Skin that is never seen (under the robe, under the hair) goes, so the face keeps the detail.
+        hidden = np.concatenate([covered(v[i:i + 200000]) for i in range(0, len(v), 200000)])
+        v, f = M.keep_faces(v, f, ~hidden)
     v, f = M.largest_components(v, f)
     v, f = M.decimate(v, f, TARGETS[name], name, symmetric=name in ("head", "hair", "robe", "over", "mantle"))
     pin = M.boundary_mask(v, f)
@@ -69,6 +80,12 @@ def processed(name):
 def main():
     t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if opt("proc-only"):
+        # Decimate the named SDF parts into their caches and stop (one part per process keeps the
+        # memory low: the raw marching-cubes meshes are the heavy part of the build).
+        for name in str(opt("proc-only")).split(","):
+            processed(name)
+        return
     parts = []
     sdf = {n: processed(n) for n in TARGETS}
     parts += G.skin_parts(sdf)
@@ -80,7 +97,9 @@ def main():
     R.weight_parts(parts)
     objs = [M.to_object(p) for p in parts]
     tris = sum(len(o.data.polygons) for o in objs)
-    print(f"heroine: {len(parts)} parts, ~{sum(sum(len(f) - 2 for f in p.faces) for p in parts)} tris")
+    counts = sorted(((sum(len(f) - 2 for f in p.faces), p.name) for p in parts), reverse=True)
+    print(f"heroine: {len(parts)} parts, ~{sum(c for c, _ in counts)} tris; largest:",
+          ", ".join(f"{n} {c}" for c, n in counts[:16]))
     body = R.join_and_bind(objs, rig)
     if not opt("no-anim"):
         R.animate(rig)

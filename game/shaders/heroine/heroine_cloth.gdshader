@@ -1,6 +1,7 @@
 // The heroine's cloth, leather and wood: a tiling texture tinted per material, an optional gold
-// embroidery band (UV2, vertex alpha = visibility) that glints like thread, ash dust on the hems
-// (vertex blue), a darker lining on back faces, fabric sheen at grazing angles, and wind flutter.
+// embroidery band (UV2, vertex alpha = visibility) that glints like thread, torn and moth-eaten hems
+// (heroine_hem_mask.png in the strip below the band, also UV2), ash dust on the hems (vertex blue), a
+// darker lining on back faces, fabric sheen at grazing angles, and wind flutter.
 shader_type spatial;
 render_mode cull_disabled;
 
@@ -22,6 +23,14 @@ uniform float trim : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 trim_tint : source_color = vec4(1.0, 0.92, 0.75, 1.0);
 uniform vec4 ash_color : source_color = vec4(0.62, 0.61, 0.6, 1.0);
 uniform float ash : hint_range(0.0, 1.0) = 0.0;
+// Torn hems: UV2.x below the trim band (u < 0.33) encodes the height above the hem line
+// (hero_geo._trim_uv: TRIM_W metres per 0.30 of u), UV2.y the length along it (TRIM_V per unit).
+uniform sampler2D hem_mask : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform float tear : hint_range(0.0, 1.0) = 0.0;
+uniform float tear_zone = 0.045;
+uniform float tear_period = 0.26;
+const float TRIM_W = 0.068;
+const float TRIM_V = 0.2267;
 
 void vertex() {
 	VERTEX += hero_flutter(VERTEX, COLOR, MODEL_MATRIX, TIME);
@@ -44,6 +53,15 @@ void fragment() {
 		rough = mix(rough, 0.38, a);
 		nm = mix(nm, vec3(0.5, 0.5, 1.0), a * 0.5);
 	}
+	float alpha = 1.0;
+	if (tear > 0.0 && UV2.x > -1.0 && UV2.x < 0.335) {
+		float d = (UV2.x - 0.35) / 0.30 * TRIM_W + 0.004;
+		float f = clamp(-d / tear_zone, 0.0, 1.0);
+		alpha = texture(hem_mask, vec2(UV2.y * TRIM_V / tear_period, 0.36 + f * 0.6)).r;
+		alpha = mix(1.0, alpha, tear);
+	}
+	ALPHA = alpha;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float dust = clamp(COLOR.b, 0.0, 1.0) * ash;
 	float lum = dot(base, vec3(0.3, 0.59, 0.11));
 	base = mix(base, ash_color.rgb * (0.75 + lum * 0.5), dust * 0.85);

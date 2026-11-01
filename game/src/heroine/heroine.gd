@@ -63,6 +63,11 @@ var _halo: MeshInstance3D
 var _halo_mat: ShaderMaterial
 var _aura: Decal
 var _motes: GPUParticles3D
+var _embers: GPUParticles3D
+var _embers_mat: ShaderMaterial
+var _blink_in := 3.0
+var _blink_t := -1.0
+var _blink_double := false
 var _sky: TimeOfDay
 var _sky_search := 0.0
 
@@ -164,6 +169,7 @@ func _process(delta: float) -> void:
 			_idle(delta)
 	_update_transform(delta)
 	_update_glow(delta)
+	_update_blink(delta)
 
 
 func _start_walk() -> void:
@@ -334,6 +340,8 @@ func _build_glow() -> void:
 	add_child(_aura)
 	_motes = _make_motes()
 	add_child(_motes)
+	_embers = _make_embers()
+	add_child(_embers)
 
 
 func _make_motes() -> GPUParticles3D:
@@ -383,6 +391,73 @@ func _make_motes() -> GPUParticles3D:
 	return p
 
 
+## A few tiny embers drifting up from the staff's crystal, like sparks from a banked fire.
+func _make_embers() -> GPUParticles3D:
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.035
+	pm.direction = Vector3.UP
+	pm.spread = 35.0
+	pm.initial_velocity_min = 0.04
+	pm.initial_velocity_max = 0.16
+	pm.gravity = Vector3(0.0, 0.05, 0.0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	pm.turbulence_noise_scale = 1.6
+	pm.turbulence_influence_min = 0.03
+	pm.turbulence_influence_max = 0.08
+	pm.damping_min = 0.02
+	pm.damping_max = 0.05
+	pm.scale_min = 0.006
+	pm.scale_max = 0.014
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.12, 0.6, 1.0])
+	g.colors = PackedColorArray([Color(1.0, 0.85, 0.5, 0.0), Color(1.0, 0.7, 0.3, 1.0), Color(1.0, 0.42, 0.12, 0.7), Color(0.8, 0.2, 0.05, 0.0)])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	var p := GPUParticles3D.new()
+	p.amount = 9
+	p.lifetime = 2.6
+	p.preprocess = 2.6
+	p.local_coords = false
+	p.fixed_fps = 30
+	p.process_material = pm
+	p.visibility_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 3, 2))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_embers_mat = ShaderMaterial.new()
+	_embers_mat.shader = preload("res://shaders/fx/fx_glow.gdshader")
+	_embers_mat.set_shader_parameter("tex", load("res://assets/fx/sparkle.png"))
+	_embers_mat.set_shader_parameter("energy", 3.0)
+	_embers_mat.set_shader_parameter("min_pixels", 1.0)
+	_embers_mat.set_shader_parameter("soft_distance", 0.02)
+	var quad := QuadMesh.new()
+	quad.material = _embers_mat
+	p.draw_pass_1 = quad
+	p.emitting = true
+	return p
+
+
+## Blinks every few seconds (now and then twice), drawn by the eye shader.
+func _update_blink(delta: float) -> void:
+	var eye := HeroineLooks.materials()["eye"] as ShaderMaterial
+	if _blink_t < 0.0:
+		_blink_in -= delta
+		if _blink_in <= 0.0:
+			_blink_t = 0.0
+			_blink_double = _rng.randf() < 0.18
+		return
+	_blink_t += delta
+	# Shut fast (0.07 s), open a little slower (0.12 s).
+	var b := clampf(_blink_t / 0.07, 0.0, 1.0) if _blink_t < 0.07 else 1.0 - clampf((_blink_t - 0.07) / 0.12, 0.0, 1.0)
+	eye.set_shader_parameter(&"blink", b * b * (3.0 - 2.0 * b))
+	if _blink_t >= 0.19:
+		eye.set_shader_parameter(&"blink", 0.0)
+		_blink_t = -1.0
+		_blink_in = 0.12 if _blink_double else _rng.randf_range(2.5, 6.0)
+		_blink_double = false
+
+
 func _sun() -> Vector3:
 	if _sky == null and Time.get_ticks_msec() * 0.001 > _sky_search:
 		_sky_search = Time.get_ticks_msec() * 0.001 + 2.0
@@ -410,6 +485,8 @@ func _update_glow(_delta: float) -> void:
 	if pulse > 0.0:
 		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, pulse * 0.7)
 	_halo.global_position = tip
+	_embers.global_position = tip
+	_embers_mat.set_shader_parameter("energy", lerpf(4.0, 1.6, day) * (1.0 + pulse * 2.0))
 	_halo_mat.set_shader_parameter("energy", lerpf(2.2, 0.9, day) * (1.0 + pulse * 2.5) * (1.0 + far * 2.0))
 	_halo_mat.set_shader_parameter("min_pixels", lerpf(5.0, 10.0, far))
 	var near_e := lerpf(1.0, 0.07, day)

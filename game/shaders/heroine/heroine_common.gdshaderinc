@@ -39,11 +39,26 @@ vec3 hero_flutter(vec3 vertex, vec4 col, mat4 model, float time) {
 // Call in vertex() after any displacement (varyings can only be written there, not in functions).
 #define HERO_VERTEX_COMMON v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); v_cloud = cloud_shadow(v_world);
 
-// Sky light, the ember's glow and the rim, all as emission (space is black).
+// Sky light, the ember's glow, a warm bounce at dusk, moonlight at night and the rim, all as emission
+// (space is black).
 vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) {
 	vec3 wn = normalize((inv_view * vec4(n_view, 0.0)).xyz);
 	vec3 sky = sky_ambient(v_world, wn) * ambient_strength;
 	vec3 e = albedo * sky * ao;
+	vec3 up = normalize(v_world);
+	float sun_e = dot(up, sun_direction);
+	float day = daylight(v_world);
+	float ndu = dot(wn, up);
+	// Dusk: the low sun warms the land and the land warms her from below and from the sun's side.
+	float dusk = smoothstep(-0.16, 0.02, sun_e) * (1.0 - smoothstep(0.05, 0.35, sun_e));
+	vec3 sun_flat = normalize(sun_direction - up * sun_e + up * 0.05);
+	float toward_sun = clamp(dot(wn, sun_flat) * 0.5 + 0.5, 0.0, 1.0);
+	e += albedo * vec3(0.62, 0.34, 0.17) * dusk * (0.55 - 0.45 * ndu) * (0.35 + 0.65 * toward_sun) * 0.42 * ao;
+	// Night: a cool moon fill and a silver edge.
+	float night = 1.0 - smoothstep(-0.18, 0.05, sun_e);
+	float moon_up = smoothstep(-0.05, 0.3, dot(up, moon_direction));
+	float ndm = clamp((dot(wn, moon_direction) + 0.35) / 1.35, 0.0, 1.0);
+	e += albedo * vec3(0.10, 0.15, 0.27) * ndm * night * (0.35 + 0.65 * moon_up) * 0.55 * ao;
 	if (ember_pos.w > 0.0) {
 		vec3 d = ember_pos.xyz - v_world;
 		float r = length(d);
@@ -52,10 +67,10 @@ vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) 
 		e += albedo * ember_color.rgb * fall * ndl * mix(ao, 1.0, 0.5);
 	}
 	float f = pow(1.0 - clamp(dot(n_view, view), 0.0, 1.0), 3.0);
-	float day = daylight(v_world);
-	vec3 up = normalize(v_world);
-	float sun_up = clamp(dot(up, sun_direction) * 0.5 + 0.5, 0.0, 1.0);
-	vec3 rim = mix(vec3(0.16, 0.22, 0.38), rim_tint.rgb * (0.4 + 0.6 * sun_color.rgb), day) * (0.35 + 0.65 * sun_up);
+	float sun_up = clamp(sun_e * 0.5 + 0.5, 0.0, 1.0);
+	vec3 rim_day = rim_tint.rgb * (0.4 + 0.6 * sun_color.rgb) * (0.35 + 0.65 * sun_up);
+	vec3 rim_night = vec3(0.22, 0.32, 0.55) * (0.45 + 0.55 * moon_up);
+	vec3 rim = mix(rim_night, rim_day, day) + vec3(1.0, 0.55, 0.28) * dusk * 0.5;
 	e += rim * f * rim_strength * mix(0.6, 1.0, ao);
 	return e;
 }
