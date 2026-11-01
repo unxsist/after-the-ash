@@ -735,7 +735,7 @@ class Builder:
             knot = center + np.array([0.0, b * 1.02, -0.06 * c])
         else:
             turban = style == "turban"
-            aa, bb, cc = a * (1.16 if turban else 1.11), b * (1.14 if turban else 1.1), c * (1.18 if turban else 1.08)
+            aa, bb, cc = a * (1.16 if turban else 1.15), b * (1.14 if turban else 1.14), c * (1.18 if turban else 1.1) + 0.014
             front, back = (0.5, -0.25) if turban else (0.62, -0.62)
 
             def z_line(th):
@@ -1055,7 +1055,7 @@ class Builder:
         for i in range(rows - 1):
             for k in range(cols):
                 self.m.faces.append((grid[i, k], grid[i + 1, k], grid[i + 1, k + 1], grid[i, k + 1]))
-        self.m.cloth.append(dict(grid=grid, kind="skirt", inner=None, z_top=z_top, hang=True))
+        self.m.cloth.append(dict(grid=grid, kind="skirt", inner=None, z_top=z_top, hang=True, pad=0.02))
 
     def stole(self, z_end, width=0.075, r="stole", mat=MAT_C):
         """Two embroidered strips from the nape over the shoulders, hanging down the front."""
@@ -1104,7 +1104,7 @@ class Builder:
                     self.m.faces.append(f if np.dot(nrm, out) > 0 else tuple(reversed(f)))
             below = [i for i, q in enumerate(path) if q[2] < hip_z]
             if below:
-                self.m.cloth.append(dict(grid=grid[below[0]:], kind="skirt", inner=None, z_top=hip_z, hang=True))
+                self.m.cloth.append(dict(grid=grid[below[0]:], kind="skirt", inner=None, z_top=hip_z, hang=True, pad=0.022))
 
     def armband(self, side, t, width=0.022, r="leather", mat=MAT_NATURAL, sleeve=None):
         """A band round the arm at t (0 shoulder, 1 elbow, 2 wrist)."""
@@ -1678,7 +1678,7 @@ def build(variant):
                     b.armband(s, 1.84, width=0.02)
         with b.part("hair"):
             b.hair_cap("hair_dark", front=0.62, side=0.15, back=-0.45)
-            b.headwrap("turban", tails=1, tail_len=0.22)
+            b.headwrap("band", tails=2, tail_len=0.26)
         with b.part("jewellery"):
             with b.optional(3):
                 b.beads(z_off=-0.02, r_scale=1.02, drop=0.05, pendant="shell", bead=0.012, shift=4)

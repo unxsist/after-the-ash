@@ -68,12 +68,13 @@ func _lineup() -> void:
 	if one != "":
 		# one clip: each variant a few times, varied looks and phases
 		var copies := int(Shot.arg("copies", "2"))
-		var n := TribeDefs.VARIANTS.size() * copies
+		var names := _lineup_variants()
+		var n := names.size() * copies
 		for i in n:
-			var v: StringName = TribeDefs.VARIANTS[i % TribeDefs.VARIANTS.size()]
+			var v: StringName = names[i % names.size()]
 			var h := crowd.spawn(v)
 			var x := (i - (n - 1) * 0.5) * 1.05
-			var z := -0.9 * float(i / TribeDefs.VARIANTS.size())
+			var z := -0.9 * float(i / names.size())
 			crowd.set_xform(h, _upright(x + z * 0.4, z, PI * 0.0))
 			crowd.set_look(h, Crowd.random_look(v, rng))
 			crowd.set_load(h, 1 + i % 3)
@@ -82,8 +83,9 @@ func _lineup() -> void:
 		cam.look_at_from_position(_surface(0.0, w * 0.75) + Vector3.UP * (1.6 + w * 0.08), _surface(0.0, -0.5) + Vector3.UP * 0.8)
 	else:
 		# grid: rows = variants (front to back), columns = clips
-		for r in TribeDefs.VARIANTS.size():
-			var v: StringName = TribeDefs.VARIANTS[r]
+		var names := _lineup_variants()
+		for r in names.size():
+			var v: StringName = names[r]
 			for c in clips.size():
 				var h := crowd.spawn(v)
 				var x := (c - (clips.size() - 1) * 0.5) * 1.6
@@ -98,6 +100,16 @@ func _lineup() -> void:
 	crowd.time = float(Shot.arg("t", "0"))
 	if Shot.args.has("still"):
 		crowd.clock_running = false
+
+
+## Variants in the lineup: --variants=a,b,... or all the crowd has.
+func _lineup_variants() -> Array[StringName]:
+	var out: Array[StringName] = []
+	if Shot.args.has("variants"):
+		for v in String(Shot.arg("variants")).split(",", false):
+			out.append(StringName(v))
+		return out
+	return crowd.variant_names.duplicate()
 
 
 func _surface(x: float, z: float) -> Vector3:

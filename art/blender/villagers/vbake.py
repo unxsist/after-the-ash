@@ -151,6 +151,8 @@ def cloth_fix(pos, m, S, sk, flare=0.0):
     for piece in m.cloth:
         grid = piece["grid"]
         caps = caps_leg if piece["kind"] == "skirt" else caps_arm
+        if piece.get("pad"):
+            caps = [(a, b, r + piece["pad"]) for a, b, r in caps]
         rows, cols = grid.shape
         carry = np.zeros((cols, 3))
         for i in range(rows):

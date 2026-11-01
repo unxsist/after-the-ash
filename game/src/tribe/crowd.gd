@@ -1,13 +1,15 @@
 class_name Crowd
 extends Node3D
-## Draws villagers with vertex animation textures: one MultiMesh per variant (TribeDefs.VARIANTS), so
-## a whole tribe costs six draw calls (plus shadows). The assets come from
-## art/blender/villagers/build_villagers.py: villager_<variant>.glb (rest mesh), villager_<variant>_vat.exr
-## (every clip baked at villagers.json's fps) and villagers.json (clip table, ground speeds).
+## Draws villagers with vertex animation textures: one MultiMesh per variant (villagers.json "order",
+## which extends TribeDefs.VARIANTS), so a whole tribe costs one draw call per variant (plus shadows).
+## The assets come from art/blender/villagers/build_villagers.py: villager_<variant>.glb (rest mesh),
+## villager_<variant>_vat.exr and _nrm.png (positions and normals of every clip) and villagers.json (clip
+## table, ground speeds, optional garments).
 ##
 ## Usage: setup(), then per villager spawn(variant) -> handle, set_xform(), play(clip, rate), set_look().
-## Clips cross-fade over BLEND seconds. Buffers are rebuilt and uploaded once per frame (hidden
-## villagers are left out, so they cost nothing). See villager.gdshader for the per-instance packing.
+## Clips cross-fade over BLEND seconds. Playing "idle" picks one of the idle variants (IDLE_VARIANTS) per
+## villager. Buffers are rebuilt and uploaded once per frame (hidden villagers are left out, so they
+## cost nothing). See villager.gdshader for the per-instance packing.
 
 const META := "res://assets/models/villagers/villagers.json"
 const DIR := "res://assets/models/villagers/"
@@ -35,15 +37,22 @@ const DYES: Array[Color] = [
 	Color(0.74, 0.46, 0.4),  # 14 rose clay
 	Color(0.4, 0.56, 0.33),  # 15 fern
 ]
-## Dye choices per variant for cloth slots A (main garment), B (top / second layer), C (sash, shawl, accents).
+## Dye choices per variant for cloth slots A (main garment), B (top / second layer), C (sash, shawl,
+## stole, accents) and D (apron, headwrap, sling).
 const OUTFITS := {
-	&"woman": [[1, 0, 3, 4, 9, 10, 13, 14, 15], [2, 12, 2, 7, 9], [3, 6, 2, 4, 7, 11, 10]],
-	&"man": [[0, 8, 13, 15, 3, 1], [2, 12, 12, 2, 9], [4, 11, 5, 3, 13]],
-	&"elder_woman": [[4, 3, 11, 14, 0, 13], [2, 12, 9], [2, 6, 12, 3, 9]],
-	&"elder_man": [[0, 8, 13, 4, 11], [2, 12, 9, 2], [2, 12, 6, 3]],
-	&"girl": [[3, 10, 1, 7, 14, 15, 6], [2, 12], [4, 0, 11, 2, 1]],
-	&"boy": [[1, 0, 15, 13, 3, 4], [2, 12], [4, 11, 3, 5]],
+	&"woman": [[1, 0, 3, 4, 9, 10, 13, 14, 15], [2, 12, 2, 7, 9], [3, 6, 2, 4, 7, 11, 10], [11, 4, 3, 14, 2, 10]],
+	&"man": [[0, 8, 13, 15, 3, 1], [2, 12, 12, 2, 9], [4, 11, 5, 3, 13], [11, 0, 4, 6, 8]],
+	&"elder_woman": [[4, 3, 11, 14, 0, 13], [2, 12, 9], [2, 6, 12, 3, 9], [4, 11, 0, 3]],
+	&"elder_man": [[0, 8, 13, 4, 11], [2, 12, 9, 2], [2, 12, 6, 3], [11, 4, 6]],
+	&"girl": [[3, 10, 1, 7, 14, 15, 6], [2, 12], [4, 0, 11, 2, 1], [7, 2, 10, 14]],
+	&"boy": [[1, 0, 15, 13, 3, 4], [2, 12], [4, 11, 3, 5], [11, 0, 10]],
+	&"keeper": [[2, 12], [2, 12, 2], [0, 8, 15, 0], [2, 12, 6]],
+	&"gatherer": [[3, 10, 6, 13], [2, 12, 9], [11, 4, 5], [1, 0, 15, 8]],
+	&"mother": [[1, 0, 15, 13, 9, 3], [2, 12, 2], [3, 6, 10, 4], [11, 4, 14, 3]],
+	&"toddler": [[2, 12, 7, 10, 9], [2, 12], [3, 10, 6, 4], [2, 12]],
 }
+## Idle variants: "idle" plays one of these per villager (clip, weight). Toddlers point and reach instead.
+const IDLE_VARIANTS := [[&"idle", 0.5], [&"talk", 0.3], [&"stretch", 0.2]]
 
 var time := 0.0
 var clock_running := true
@@ -53,10 +62,13 @@ var view_origin := Vector3.ZERO
 var follow_camera := true
 var fps := 15.0
 var clip_names: Array = []
+## Variant names in drawing order (villagers.json "order").
+var variant_names: Array[StringName] = []
 
 var _variants: Array[Look] = []
 var _by_name := {}
 var _insts: Array[Inst] = []
+var _meta := {}
 
 
 class Look:
@@ -65,7 +77,9 @@ class Look:
 	var mmi: MultiMeshInstance3D
 	var mm: MultiMesh
 	var mat: ShaderMaterial
-	var clips := {}  # StringName -> {index, start, frames, duration, speed}
+	var clips := {}  # StringName -> {index, start, frames, duration, speed, side}
+	var parts: Array = []  # optional garments: [{name, p}]
+	var exclusive: Array = []  # pairs of optional parts of which exactly one is shown
 	var height := 1.7
 	var buf := PackedFloat32Array()
 	var members: Array[Inst] = []
@@ -90,6 +104,7 @@ class Inst:
 
 func setup(capacity := 256) -> void:
 	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(META))
+	_meta = meta
 	fps = float(meta.fps)
 	clip_names = meta.clips
 	var atlas: Texture2D = load(ATLAS)
@@ -97,26 +112,34 @@ func setup(capacity := 256) -> void:
 	for c in DYES:
 		var l := c.srgb_to_linear()
 		pal.append(Vector3(l.r, l.g, l.b))
-	for vname in TribeDefs.VARIANTS:
+	var order: Array = meta.get("order", TribeDefs.VARIANTS)
+	for vn in order:
+		var vname := StringName(vn)
+		if not meta.variants.has(String(vname)):
+			continue
+		variant_names.append(vname)
 		var info: Dictionary = meta.variants[String(vname)]
 		var v := Look.new()
 		v.name = vname
 		v.index = _variants.size()
 		v.height = float(info.height)
+		v.parts = info.get("parts", [])
+		v.exclusive = info.get("exclusive", [])
 		var clip_table := PackedVector4Array()
 		for i in clip_names.size():
 			var cname: String = clip_names[i]
 			var c: Dictionary = info.clips[cname]
 			v.clips[StringName(cname)] = {"index": i, "start": int(c.start), "frames": int(c.frames),
-				"duration": float(c.duration), "speed": float(c.speed)}
+				"duration": float(c.duration), "speed": float(c.speed), "side": float(c.get("side", 0.0))}
 			clip_table.append(Vector4(float(c.start), float(c.frames), float(c.duration), 0.0))
-		while clip_table.size() < 8:
+		while clip_table.size() < 16:
 			clip_table.append(Vector4(0, 1, 1, 0))
 		var mesh := _load_mesh(DIR + "villager_%s.glb" % vname)
 		mesh.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))
 		v.mat = ShaderMaterial.new()
 		v.mat.shader = SHADER
 		v.mat.set_shader_parameter("vat", load(DIR + "villager_%s_vat.exr" % vname))
+		v.mat.set_shader_parameter("vat_nrm", load(DIR + "villager_%s_nrm.png" % vname))
 		v.mat.set_shader_parameter("atlas", atlas)
 		v.mat.set_shader_parameter("frames_total", int(info.frames))
 		v.mat.set_shader_parameter("clips", clip_table)
@@ -148,6 +171,10 @@ static func _load_mesh(path: String) -> ArrayMesh:
 	var mesh: ArrayMesh = mi.mesh.duplicate()
 	node.free()
 	return mesh
+
+
+func has_variant(variant: StringName) -> bool:
+	return _by_name.has(variant)
 
 
 ## Adds a villager (hidden until it gets a transform). Returns its handle.
@@ -196,7 +223,8 @@ func set_load(h: int, load_id: int) -> void:
 	_touch(_insts[h])
 
 
-## Look flags (COLOR.b, see villager.gdshader): 1 = no flowers, 2 = dissolving away, 4 = dissolving in.
+## Look flags (COLOR.b, see villager.gdshader): 1 = no flowers, 2 = dissolving away, 4 = dissolving in,
+## 8 / 16 / 32 = optional garment 1 / 2 / 3 left off, 64 / 128 / 256 / 512 = second pattern set for dye A-D.
 func set_flag(h: int, flag: int, on: bool) -> void:
 	var c := _insts[h].look
 	var load_id := int(c.b) % 4
@@ -223,7 +251,27 @@ func appear(h: int, clip: StringName, rate := 1.0) -> void:
 
 
 func current_clip(h: int) -> StringName:
-	return StringName(clip_names[_insts[h].clip_a])
+	var c := StringName(clip_names[_insts[h].clip_a])
+	return &"idle" if _is_idle_variant(c) else c
+
+
+func _is_idle_variant(c: StringName) -> bool:
+	for iv in IDLE_VARIANTS:
+		if iv[0] == c:
+			return true
+	return false
+
+
+## The idle variant this villager plays next (a fresh pick each time it starts idling).
+func _pick_idle(inst: Inst) -> StringName:
+	var r := randf()
+	for iv in IDLE_VARIANTS:
+		if not inst.variant.clips.has(iv[0]):
+			continue
+		r -= float(iv[1])
+		if r <= 0.0:
+			return iv[0]
+	return &"idle"
 
 
 ## Phase 0..1 of the playing clip.
@@ -238,6 +286,12 @@ func clip_speed(variant: StringName, clip: StringName) -> float:
 	return _by_name[variant].clips[clip].speed
 
 
+## Sideways speed (m/s, toward the villager's right) the clip's feet match at playback rate 1: the ring
+## dance travels round the fire. 0 for clips that don't travel sideways.
+func clip_side(variant: StringName, clip: StringName) -> float:
+	return float(_by_name[variant].clips[clip].get("side", 0.0))
+
+
 func clip_duration(variant: StringName, clip: StringName) -> float:
 	return _by_name[variant].clips[clip].duration
 
@@ -247,6 +301,11 @@ func clip_duration(variant: StringName, clip: StringName) -> float:
 func play(h: int, clip: StringName, rate := 1.0, phase := -1.0) -> void:
 	var inst := _insts[h]
 	var v := inst.variant
+	if clip == &"idle":
+		if _is_idle_variant(StringName(clip_names[inst.clip_a])) and phase < 0.0:
+			set_rate(h, rate)
+			return
+		clip = _pick_idle(inst)
 	var ci: int = v.clips[clip].index
 	if ci == inst.clip_a and phase < 0.0:
 		set_rate(h, rate)
@@ -274,18 +333,50 @@ func set_rate(h: int, rate: float) -> void:
 	_touch(inst)
 
 
-## A random outfit, skin and hair for a variant (COLOR packing, see villager.gdshader).
+## A random outfit, skin and hair for a variant (COLOR packing, see villager.gdshader): four dyes, the
+## optional garments it wears (villagers.json parts), and which garments use the second pattern set.
 static func random_look(variant: StringName, rng: RandomNumberGenerator) -> Color:
-	var o: Array = OUTFITS[variant]
-	var a: int = o[0][rng.randi() % o[0].size()]
-	var b: int = o[1][rng.randi() % o[1].size()]
-	var c: int = o[2][rng.randi() % o[2].size()]
-	if c == a:
-		c = o[2][(o[2].find(c) + 1) % o[2].size()]
+	var o: Array = OUTFITS.get(variant, OUTFITS[&"woman"])
+	var dyes := []
+	for k in 4:
+		var choices: Array = o[mini(k, o.size() - 1)]
+		var d: int = choices[rng.randi() % choices.size()]
+		if k >= 2 and d == dyes[0]:
+			d = choices[(choices.find(d) + 1) % choices.size()]
+		dyes.append(d)
 	var skin := rng.randf_range(0.82, 1.3)
-	var hair := float(rng.randi_range(0, 9))
-	var flags := 1 if rng.randf() < 0.15 else 0
-	return Color(a + 16 * b + 256 * c, skin + 4.0 * hair, 4.0 * flags, rng.randf())
+	var elder := String(variant).begins_with("elder") or variant == &"keeper"
+	var hair := float(rng.randi_range(0, 4) if elder else rng.randi_range(0, 9))
+	var flags := 1 if rng.randf() < 0.15 and variant != &"keeper" else 0
+	# optional garments (flag 8 << k leaves part k + 1 off), some pairs exclusive
+	var meta: Dictionary = _variant_meta(variant)
+	var parts: Array = meta.get("parts", [])
+	for k in parts.size():
+		if rng.randf() >= float(parts[k].p):
+			flags |= 8 << k
+	for pair in meta.get("exclusive", []):
+		var a := int(pair[0]) - 1
+		var b := int(pair[1]) - 1
+		var a_on := flags & (8 << a) == 0
+		var b_on := flags & (8 << b) == 0
+		if a_on == b_on:
+			# exactly one of the two: keep the first with its own odds
+			var first := rng.randf() < float(parts[a].p) / maxf(float(parts[a].p) + float(parts[b].p), 0.01)
+			flags = (flags & ~(8 << a) & ~(8 << b)) | ((8 << b) if first else (8 << a))
+	# second pattern set per dye
+	for k in 4:
+		if rng.randf() < 0.45:
+			flags |= 64 << k
+	return Color(dyes[0] + 16 * dyes[1] + 256 * dyes[2] + 4096 * dyes[3], skin + 4.0 * hair, 4.0 * flags, rng.randf())
+
+
+static var _meta_cache := {}
+
+
+static func _variant_meta(variant: StringName) -> Dictionary:
+	if _meta_cache.is_empty():
+		_meta_cache = JSON.parse_string(FileAccess.get_file_as_string(META))
+	return _meta_cache.variants.get(String(variant), {})
 
 
 func _process(delta: float) -> void:
@@ -345,7 +436,7 @@ func flush() -> void:
 				buf[o + 13] = c.g
 				buf[o + 14] = c.b
 				buf[o + 15] = c.a
-				buf[o + 16] = inst.clip_a + 8 * inst.clip_b + 64 * floorf(inst.phase_b * 512.0)
+				buf[o + 16] = inst.clip_a + 16 * inst.clip_b + 256 * floorf(inst.phase_b * 512.0)
 				buf[o + 17] = inst.t0
 				buf[o + 18] = inst.rate
 				buf[o + 19] = inst.blend_start

@@ -227,13 +227,26 @@ def edge_skin(a):
 fa_arr = {k: arr(v) for k, v in faces.items()}
 skins = {k: edge_skin(v) for k, v in fa_arr.items()}
 ref = np.mean([skins[k] for k in ("woman", "man", "girl", "boy", "mother", "keeper")], axis=0)
+
+
+def skin_mask(a):
+    """1 on skin (the crowd shader tints it per villager), 0 on face paint, eyes and brows."""
+    l = np.maximum(lum(a), 1e-3)
+    chroma = a / l[..., None]
+    ref_c = ref / max(float(lum(ref[None, None])[0, 0]), 1e-3)
+    dc = np.linalg.norm(chroma - ref_c, axis=2)
+    dl = np.abs(np.log(l / float(lum(ref[None, None])[0, 0])))
+    return np.exp(-(dc / 0.28) ** 2) * np.exp(-(np.maximum(dl - 0.35, 0.0) / 0.3) ** 2)
+
+
 for n, a in fa_arr.items():
     a = np.clip(a * (ref / skins[n]), 0, 1)
     x, y, w, h = R["face_" + n]
-    put("face_" + n, to_img(a).resize((w, h), Image.LANCZOS), 0.0)
+    small = arr(to_img(a).resize((w, h), Image.LANCZOS))
+    put("face_" + n, small, skin_mask(small))
 plain = arr(fb[5])
 plain = np.clip(plain * (ref / edge_skin(plain)), 0, 1)
-put("skin", to_img(plain).resize((R["skin"][2], R["skin"][3]), Image.LANCZOS), 0.0)
+put("skin", to_img(plain).resize((R["skin"][2], R["skin"][3]), Image.LANCZOS), 1.0)
 print("faces: reference skin", np.round(ref * 255).astype(int))
 
 # ---- hair (v2 painted locks when present, else the first sheet)

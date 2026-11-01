@@ -4,6 +4,7 @@ import again).
   villager_<variant>.glb: no vertex compression (TEXCOORD_1 holds exact VAT column indices), no LODs and
       no shadow meshes (both would merge or drop vertices the VAT shader addresses by index)
   villager_<variant>_vat.exr: raw half floats (VRAM uncompressed, no mipmaps, never recompressed for 3D)
+  villager_<variant>_nrm.png: raw RGBA8 normals (lossless, no mipmaps, never recompressed for 3D)
   villager_atlas.png: VRAM compressed with mipmaps; alpha is a tint mask, so no alpha-border fixing
 
 python3 art/tools/villager_godot.py
@@ -29,6 +30,16 @@ VAT = {
     "process/hdr_as_srgb": "false",
     "process/size_limit": "0",
     "detect_3d/compress_to": "0",
+}
+NRM = {
+    "compress/mode": "0",
+    "mipmaps/generate": "false",
+    "process/fix_alpha_border": "false",
+    "process/premult_alpha": "false",
+    "process/size_limit": "0",
+    "detect_3d/compress_to": "0",
+    "roughness/mode": "0",
+    "compress/normal_map": "2",
 }
 ATLAS = {
     "compress/mode": "2",
@@ -65,4 +76,6 @@ for glb in sorted(models.glob("villager_*.glb")):
     patch(glb, GLB)
 for exr in sorted(models.glob("villager_*_vat.exr")):
     patch(exr, VAT)
+for png in sorted(models.glob("villager_*_nrm.png")):
+    patch(png, NRM)
 patch(GAME / "assets" / "textures" / "villagers" / "villager_atlas.png", ATLAS)
