@@ -580,17 +580,17 @@ def sd_hood(p):
     """The hood, lowered: a soft pouch lying on the upper back under the rim, bunched at the top,
     folds running down to its point, a dished opening between the rim and the pouch."""
     z = p[:, 2]
-    upper = ell(p, (0, -0.134, 1.360), (0.122, 0.040, 0.078))
+    upper = ell(p, (0, -0.132, 1.368), (0.146, 0.034, 0.072))
     # The lower pouch: a flat round cone along the back, from under the rim to the point.
     yc = np.interp(z, (HOOD_TIP[2], 1.34), (HOOD_TIP[1], -0.148))
     q = p.copy()
     q[:, 1] = yc + (p[:, 1] - yc) * 2.4
-    lower = cone(q, (0, -0.148, 1.34), HOOD_TIP, 0.102, 0.010)
+    lower = cone(q, (0, -0.148, 1.34), HOOD_TIP, 0.118, 0.010)
     d = smin(upper, lower, 0.06)
     ang = np.arctan2(p[:, 0], z - (HOOD_TIP[2] - 0.03))
     # Folds gathering toward the point, deeper in the middle of the pouch.
     fold = 0.6 * np.sin(ang * 13.0 + 0.7) + 0.4 * np.sin(ang * 23.0 + 2.1)
-    d += 0.0055 * fold * _ss(1.44, 1.24, z) * _ss(HOOD_TIP[2] - 0.01, HOOD_TIP[2] + 0.08, z)
+    d += 0.0068 * fold * _ss(1.44, 1.24, z) * _ss(HOOD_TIP[2] - 0.01, HOOD_TIP[2] + 0.08, z)
     # The opening: a shallow dish tucked under the rim, against the neck.
     d = smax(d, -ell(p, (0, -0.118, 1.438), (0.085, 0.024, 0.030)), 0.010)
     return d
