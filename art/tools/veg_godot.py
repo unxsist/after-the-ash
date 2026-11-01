@@ -28,10 +28,12 @@ MATERIALS = {
         "albedo_tex": "tex:bark_broadleaf.png", "normal_tex": "tex:bark_broadleaf_n.png", **BARK,
         "moss_amount": 0.55, "tint": (0.92, 0.9, 0.88, 1.0), "wind_bend": LEAF["wind_bend"]}),
     "leaves_broad_a": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_broad_a.png", "tint": (1.0, 1.0, 0.9, 1.0), **LEAF}),
+        "albedo_tex": "tex:leaf_broad_a.png", "tint": (1.0, 1.0, 0.9, 1.0), **LEAF, "deciduous": 1.0,
+        "autumn_pick": 0.45}),
     "leaves_broad_b": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_broad_b.png", "tint": (0.95, 0.98, 0.88, 1.0), **LEAF}),
-    "leaves_blossom": ("bloom", "foliage", {**BLOSSOM, **LEAF}),
+        "albedo_tex": "tex:leaf_broad_b.png", "tint": (0.95, 0.98, 0.88, 1.0), **LEAF, "deciduous": 1.0,
+        "autumn_pick": 0.6}),
+    "leaves_blossom": ("bloom", "foliage", {**BLOSSOM, **LEAF, "deciduous": 1.0, "autumn_pick": 0.08}),
     "bark_conifer": ("bloom", "bark", {
         "albedo_tex": "tex:bark_conifer.png", "normal_tex": "tex:bark_conifer_n.png", **BARK,
         "moss_amount": 0.2, "tint": (0.85, 0.8, 0.78, 1.0), "wind_bend": 0.22}),
@@ -44,10 +46,10 @@ MATERIALS = {
         "tint": (0.8, 0.75, 0.7, 1.0), "wind_bend": 0.12}),
     "leaves_bush": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_bush.png", "wind_bend": 0.12, "flutter": 0.05}),
-    "blossom_bush": ("bloom", "foliage", {**BLOSSOM, "wind_bend": 0.12, "flutter": 0.05}),
+    "blossom_bush": ("bloom", "foliage", {**BLOSSOM, "wind_bend": 0.12, "flutter": 0.05, "deciduous": 0.7}),
     "grass": ("bloom", "foliage", {
         "albedo_tex": "tex:grass_clump.png", "wind_bend": 0.12, "flutter": 0.02, "alpha_cut": 0.4,
-        "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.5}),
+        "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.5, "deciduous": 0.45}),
     "flowers": ("bloom", "foliage", {
         "albedo_tex": "tex:flowers_clump.png", "wind_bend": 0.1, "flutter": 0.02, "alpha_cut": 0.4}),
     "fern": ("bloom", "foliage", {
@@ -66,6 +68,93 @@ MATERIALS = {
         "ash_normal": "tex:ash_dust_n.png", "ash_base": 1.0, "ash_cover": 1.0, "moss_amount": 0.0,
         "baked_strength": 0.0}),
 }
+# v2 (2026-11-01): new barks, leaves, ground cover, dead flora and rocks.
+DEAD = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "wind_bend": 0.0, "moss_amount": 0.0}
+MATERIALS.update({
+    "bark_oak_old": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_oak_old.png", "normal_tex": "tex:bark_oak_old_n.png", **BARK,
+        "moss_amount": 0.35, "moss_height": 2.0, "tint": (0.95, 0.92, 0.9, 1.0), "normal_strength": 1.3,
+        "wind_bend": LEAF["wind_bend"]}),
+    "bark_giant": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_oak_old.png", "normal_tex": "tex:bark_oak_old_n.png", **BARK,
+        "moss_amount": 0.45, "moss_height": 3.0, "tint": (0.92, 0.9, 0.88, 1.0), "normal_strength": 1.5,
+        "wind_bend": 0.25}),
+    "bark_birch": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_birch.png", "normal_tex": "tex:bark_birch_n.png", **BARK,
+        "moss_amount": 0.1, "moss_height": 0.6, "tint": (1.0, 1.0, 0.98, 1.0), "roughness": 0.8,
+        "hue_variation": 0.04, "wind_bend": 0.4}),
+    "bark_olive": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_olive.png", "normal_tex": "tex:bark_olive_n.png", **BARK,
+        "moss_amount": 0.15, "tint": (0.95, 0.94, 0.92, 1.0), "normal_strength": 1.4, "wind_bend": 0.25}),
+    "bark_willow": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_broadleaf.png", "normal_tex": "tex:bark_broadleaf_n.png", **BARK,
+        "moss_amount": 0.5, "tint": (0.85, 0.84, 0.8, 1.0), "wind_bend": 0.45}),
+    "leaves_oak_giant": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_broad_a.png", "tint": (0.94, 0.98, 0.84, 1.0), "wind_bend": 0.25,
+        "flutter": 0.06, "deciduous": 1.0, "hue_variation": 0.08, "autumn_pick": 0.35}),
+    "leaves_willow": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_willow.png", "tint": (1.0, 1.02, 0.9, 1.0), "wind_bend": 0.45,
+        "flutter": 0.07, "translucency": 1.7, "translucency_color": (0.7, 0.85, 0.25, 1.0),
+        "deciduous": 1.0, "alpha_cut": 0.42, "autumn_pick": 0.85}),
+    "leaves_olive": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_olive.png", "tint": (1.1, 1.14, 1.1, 1.0), "wind_bend": 0.25,
+        "ambient_strength": 1.3, "wrap": 0.45,
+        "flutter": 0.05, "translucency": 0.8, "translucency_color": (0.62, 0.72, 0.42, 1.0),
+        "sheen": 0.3, "hue_variation": 0.06, "dry_color": (0.85, 0.85, 0.7, 1.0)}),
+    "leaves_birch": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_broad_b.png", "tint": (1.05, 1.1, 0.78, 1.0), "wind_bend": 0.4,
+        "flutter": 0.09, "translucency": 1.8, "deciduous": 1.0, "autumn_pick": 0.95}),
+    "leaves_broom": ("bloom", "foliage", {
+        "albedo_tex": "tex:blossom_broom.png", "wind_bend": 0.14, "flutter": 0.05,
+        "tint": (0.92, 0.95, 0.78, 1.0),
+        "translucency_color": (0.95, 0.8, 0.2, 1.0), "translucency": 1.2, "ambient_strength": 1.2,
+        "deciduous": 0.5, "card_variation": 0.06, "dry_color": (0.85, 0.75, 0.4, 1.0)}),
+    "reeds": ("bloom", "foliage", {
+        "albedo_tex": "tex:reeds_clump.png", "wind_bend": 0.3, "flutter": 0.02, "alpha_cut": 0.4,
+        "translucency": 0.9, "deciduous": 0.55, "hue_variation": 0.1, "tint": (0.82, 1.0, 0.68, 1.0),
+        "autumn_pick": 0.75}),
+    "tallgrass": ("bloom", "foliage", {
+        "albedo_tex": "tex:tallgrass_clump.png", "wind_bend": 0.22, "flutter": 0.02, "alpha_cut": 0.38,
+        "translucency": 0.9, "deciduous": 0.6, "tint": (0.92, 0.96, 0.82, 1.0), "autumn_pick": 0.8}),
+    "wildflowers": ("bloom", "foliage", {
+        "albedo_tex": "tex:wildflowers_patch.png", "wind_bend": 0.1, "flutter": 0.02, "alpha_cut": 0.4,
+        "deciduous": 0.35, "card_variation": 0.05}),
+    "moss_cushion": ("bloom", "rock", {
+        "rock_tex": "tex:moss_surface.png", "rock_normal": "tex:moss_surface_n.png",
+        "moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "ash_normal": "tex:ash_dust_n.png",
+        "moss_amount": 1.0, "baked_strength": 0.0, "tex_scale": 1.4, "edge_wear": 0.0, "roughness": 0.95,
+        "tint": (0.9, 1.0, 0.85, 1.0)}),
+    # Dead flora
+    "bark_charred": ("ash", "bark", {
+        "albedo_tex": "tex:bark_charred.png", "normal_tex": "tex:bark_charred_n.png", **DEAD,
+        "ash_base": 0.2, "roughness": 0.97, "normal_strength": 1.4, "hue_variation": 0.04}),
+    "bark_bleached": ("ash", "bark", {
+        "albedo_tex": "tex:bark_olive.png", "normal_tex": "tex:bark_olive_n.png", **DEAD,
+        "tint": (1.08, 1.06, 1.04, 1.0), "brightness": 1.25, "ash_base": 0.2, "roughness": 0.92,
+        "normal_strength": 1.3, "hue_variation": 0.06}),
+    "twigs_dead": ("ash", "bark", {
+        "albedo_tex": "tex:bark_charred.png", "normal_tex": "tex:bark_charred_n.png", **DEAD,
+        "tint": (1.6, 1.5, 1.4, 1.0), "ash_base": 0.15, "roughness": 0.95, "hue_variation": 0.1}),
+})
+ROCK = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "ash_normal": "tex:ash_dust_n.png"}
+# rock id: (texture, extra params)
+ROCKS2 = {
+    "rock_sea_stack": ("rock_coastal", {"moss_amount": 0.12, "tex_scale": 0.3, "edge_wear": 0.35}),
+    "rock_ledge": ("rock_coastal", {"moss_amount": 0.25, "tex_scale": 0.35, "edge_wear": 0.3}),
+    "rock_sea_boulder": ("rock_coastal", {"moss_amount": 0.05, "tex_scale": 0.45, "edge_wear": 0.4,
+                                          "roughness": 0.75}),
+    "rock_outcrop": ("rock_lichen", {"moss_amount": 0.3, "tex_scale": 0.4, "edge_wear": 0.3}),
+    "rock_boulder_moss": ("rock_surface", {"moss_amount": 0.95, "moss_scale": 1.2}),
+    "rock_scree": ("rock_lichen", {"moss_amount": 0.15, "tex_scale": 0.9, "baked_strength": 0.0}),
+    "rock_pebbles": ("rock_coastal", {"moss_amount": 0.0, "tex_scale": 1.6, "baked_strength": 0.0,
+                                      "roughness": 0.7}),
+}
+for _r, (_t, _extra) in ROCKS2.items():
+    _p = {"rock_tex": f"tex:{_t}.png", "rock_normal": f"tex:{_t}_n.png", **ROCK,
+          "baked_normal": f"res://assets/models/rocks/{_r}_n.png", "moss_amount": 0.45, **_extra}
+    if _p.get("baked_strength") == 0.0:
+        del _p["baked_normal"]
+    MATERIALS[_r] = ("rocks", "rock", _p)
 for _r in ("rock_boulder_round", "rock_boulder_flat", "rock_medium_a", "rock_medium_b", "rock_cliff"):
     MATERIALS[_r] = ("rocks", "rock", {
         "rock_tex": "tex:rock_surface.png", "rock_normal": "tex:rock_surface_n.png",
@@ -78,7 +167,7 @@ for _r in ("rock_boulder_round", "rock_boulder_flat", "rock_medium_a", "rock_med
 # the asset grows), slope_max_deg, notes). height_m / radius_m in the catalog come from the glb.
 ASSETS = {
     "bloom_oak": dict(
-        category="bloom", materials=["bark_broadleaf", "leaves_broad_a"],
+        category="bloom", materials=["bark_oak_old", "leaves_broad_a"],
         density_hint=0.012, slope_max_deg=28,
         notes="Big broadleaf with a full, clumped round crown (12.4 m at scale 1). Scale 0.75-1.0, "
               "random yaw, keep upright. The hero tree of a grove."),
@@ -163,6 +252,84 @@ ASSETS = {
         category="rock", materials=["rock_medium_b"],
         density_hint=0.05, slope_max_deg=50,
         notes="Medium rock, more upright. Scale 0.4-1.6, any rotation."),
+    # --- v2 (2026-11-01) ---
+    "bloom_oak_giant": dict(
+        category="bloom", materials=["bark_giant", "leaves_oak_giant"],
+        density_hint=0.0006, slope_max_deg=18,
+        notes="Ancient landmark oak, ~19 m tall and ~26 m across, huge roots. Very rare: a few per "
+              "oasis, on flat, long-living ground. Scale 0.85-1.1, keep upright."),
+    "bloom_willow": dict(
+        category="bloom", materials=["bark_willow", "leaves_willow"],
+        density_hint=0.035, slope_max_deg=20,
+        notes="Weeping willow with swaying curtains. By rivers, lakes and damp hollows. Scale 0.8-1.15."),
+    "bloom_olive": dict(
+        category="bloom", materials=["bark_olive", "leaves_olive"],
+        density_hint=0.018, slope_max_deg=34,
+        notes="Gnarled olive-like hill tree, three twisted stems, silvery crown. Dry, higher ground and "
+              "hillsides. Scale 0.8-1.25."),
+    "bloom_birch": dict(
+        category="bloom", materials=["bark_birch", "leaves_birch"],
+        density_hint=0.008, slope_max_deg=32,
+        notes="Clump of three white birches. The pioneer: first trees on newly living ground. "
+              "Scale 0.8-1.15."),
+    "bloom_broom": dict(
+        category="bloom", materials=["bark_shrub", "leaves_broom"], density_hint=0.03, slope_max_deg=38,
+        notes="Golden flowering broom shrub. Dry sunny slopes and hill flanks. Scale 0.7-1.3."),
+    "bloom_reeds": dict(
+        category="bloom", materials=["reeds"], density_hint=0.5, slope_max_deg=14,
+        notes="Reeds and cattails at the water's edge (rivers, lakes, damp hollows). Scale 0.7-1.3."),
+    "bloom_tallgrass": dict(
+        category="bloom", materials=["tallgrass"], density_hint=0.35, slope_max_deg=38,
+        notes="Tall seeding grass in drifts across open meadows. Scale 0.7-1.3."),
+    "bloom_wildflowers": dict(
+        category="bloom", materials=["wildflowers"], density_hint=0.4, slope_max_deg=30,
+        notes="Colourful wildflower patch (poppies, cornflowers, daisies). Grows in drifts. Scale 0.7-1.3."),
+    "bloom_moss": dict(
+        category="bloom", materials=["moss_cushion"], density_hint=0.08, slope_max_deg=40,
+        notes="Moss cushions on damp, shaded forest floor. Scale 0.6-1.5."),
+    "ash_stump_charred": dict(
+        category="ash", materials=["bark_charred"], density_hint=0.005, slope_max_deg=32,
+        notes="Charred stump with roots: what fire and the fall left. Ash plains, the blight's edge. "
+              "Scale 0.7-1.3."),
+    "ash_snag_bleached": dict(
+        category="ash", materials=["bark_bleached"], density_hint=0.004, slope_max_deg=30,
+        notes="Tall sun-bleached dead tree, silver deadwood, snapped limbs. Deep ash. Scale 0.8-1.2."),
+    "ash_shrub_dead": dict(
+        category="ash", materials=["twigs_dead"], density_hint=0.008, slope_max_deg=40,
+        notes="Dead twiggy shrub. Scattered over the ash and the blight's edge. Scale 0.6-1.4."),
+    "ash_log_fallen": dict(
+        category="ash", materials=["bark_charred"], density_hint=0.004, slope_max_deg=18,
+        notes="Fallen charred log with a snapped end. Flat ash ground. Scale 0.8-1.2."),
+    "ash_crystal_geode": dict(
+        category="ash", materials=["crystal", "ash_mound"], density_hint=0.007, slope_max_deg=30,
+        notes="Split ash-crusted boulder with crystals inside. Crystal fields. Scale 0.8-1.3."),
+    "ash_crystal_toppled": dict(
+        category="ash", materials=["crystal", "ash_mound"], density_hint=0.006, slope_max_deg=25,
+        notes="A fallen crystal spire lying broken in the ash. Crystal fields. Scale 0.8-1.2."),
+    "ash_crystal_crown": dict(
+        category="ash", materials=["crystal", "ash_mound"], density_hint=0.008, slope_max_deg=30,
+        notes="Ring of outward-leaning crystal blades around a sunken crater. Scale 0.7-1.3."),
+    "rock_sea_stack": dict(
+        category="rock", materials=["rock_sea_stack"], density_hint=0.004, slope_max_deg=70,
+        notes="Sea stack with a wave-cut notch. Stands in the shallows off steep coasts. Scale 0.7-1.4."),
+    "rock_ledge": dict(
+        category="rock", materials=["rock_ledge"], density_hint=0.0025, slope_max_deg=65,
+        notes="Layered rock shelf. Steep coasts and cliff faces. Scale 0.7-1.5."),
+    "rock_sea_boulder": dict(
+        category="rock", materials=["rock_sea_boulder"], density_hint=0.007, slope_max_deg=35,
+        notes="Smooth sea-worn boulder with honeycomb pits. Shores and beaches. Scale 0.6-1.5."),
+    "rock_outcrop": dict(
+        category="rock", materials=["rock_outcrop"], density_hint=0.004, slope_max_deg=40,
+        notes="Lichen-covered bedrock fins breaking through hilltops and ridges. Scale 0.7-1.5."),
+    "rock_boulder_moss": dict(
+        category="rock", materials=["rock_boulder_moss"], density_hint=0.012, slope_max_deg=35,
+        notes="Mossy forest boulder. Under trees on living ground. Scale 0.6-1.4."),
+    "rock_scree": dict(
+        category="rock", materials=["rock_scree"], density_hint=0.02, slope_max_deg=38,
+        notes="Patch of angular scree. Gathers at the feet of steep slopes and cliffs. Scale 0.7-1.4."),
+    "rock_pebbles": dict(
+        category="rock", materials=["rock_pebbles"], density_hint=0.02, slope_max_deg=25,
+        notes="Patch of rounded pebbles. Shores, river banks and lake edges. Scale 0.7-1.4."),
     "rock_cliff": dict(
         category="rock", materials=["rock_cliff"],
         density_hint=0.003, slope_max_deg=60,
@@ -203,23 +370,39 @@ def write_material(name, folder, shader, params):
     return f"res://assets/models/{folder}/materials/{name}.tres"
 
 
-def write_scene(asset_id, a, mat_paths):
+def glb_surfaces(path):
+    """Material slots used by the glb's mesh, in surface order (far LODs may drop some)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + length])
+    return [gltf["materials"][p["material"]]["name"] for p in gltf["meshes"][0]["primitives"]]
+
+
+def write_scene(asset_id, a, mat_paths, glb_id=None):
     cat = {"rock": "rocks"}.get(a["category"], a["category"])
-    glb = f"res://assets/models/{cat}/{asset_id}.glb"
+    glb_id = glb_id or asset_id
+    glb = f"res://assets/models/{cat}/{glb_id}.glb"
+    if glb_id != asset_id:
+        # A far LOD: keep the materials of the surfaces it still has (its slots are named like the
+        # near mesh's, in the same order).
+        near = glb_surfaces(os.path.join(GAME, "assets", "models", cat, asset_id + ".glb"))
+        far = glb_surfaces(os.path.join(GAME, "assets", "models", cat, glb_id + ".glb"))
+        a = dict(a, materials=[a["materials"][near.index(m)] for m in far])
     out = [f'[gd_scene load_steps={len(a["materials"]) + 2} format=3]', "",
            f'[ext_resource type="PackedScene" path="{glb}" id="1"]']
     for i, m in enumerate(a["materials"], 2):
         out.append(f'[ext_resource type="Material" path="{mat_paths[m]}" id="{i}"]')
-    out += ["", f'[node name="{asset_id}" instance=ExtResource("1")]', "",
+    out += ["", f'[node name="{glb_id}" instance=ExtResource("1")]', "",
             '[node name="mesh" parent="." index="0"]']
     for i, m in enumerate(a["materials"]):
         out.append(f'surface_material_override/{i} = ExtResource("{i + 2}")')
     out.append("")
-    path = os.path.join(GAME, "assets", "models", cat, asset_id + ".tscn")
+    path = os.path.join(GAME, "assets", "models", cat, glb_id + ".tscn")
     with open(path, "w") as f:
         f.write("\n".join(out))
-    import_settings(os.path.join(GAME, "assets", "models", cat, asset_id + ".glb"), a)
-    return f"res://assets/models/{cat}/{asset_id}.tscn"
+    import_settings(os.path.join(GAME, "assets", "models", cat, glb_id + ".glb"), a)
+    return f"res://assets/models/{cat}/{glb_id}.tscn"
 
 
 def import_settings(glb_path, a):
@@ -261,7 +444,8 @@ def texture_settings():
 
 
 CUTOUT_TEXTURES = {"leaf_broad_a", "leaf_broad_b", "leaf_blossom", "leaf_conifer", "leaf_bush",
-                   "grass_clump", "flowers_clump", "fern_frond"}
+                   "grass_clump", "flowers_clump", "fern_frond", "leaf_willow", "leaf_olive",
+                   "blossom_broom", "reeds_clump", "tallgrass_clump", "wildflowers_patch"}
 
 
 def glb_bounds(path):
@@ -285,13 +469,21 @@ def main():
     mat_paths = {n: write_material(n, *spec) for n, spec in MATERIALS.items()}
     catalog = []
     for asset_id, a in ASSETS.items():
-        scene = write_scene(asset_id, a, mat_paths)
         cat = {"rock": "rocks"}.get(a["category"], a["category"])
-        height, radius = glb_bounds(os.path.join(GAME, "assets", "models", cat, asset_id + ".glb"))
-        catalog.append({
+        glb = os.path.join(GAME, "assets", "models", cat, asset_id + ".glb")
+        if not os.path.exists(glb):
+            print(f"skipping {asset_id}: no glb yet")
+            continue
+        scene = write_scene(asset_id, a, mat_paths)
+        height, radius = glb_bounds(glb)
+        entry = {
             "id": asset_id, "scene": scene, "category": a["category"], "height_m": height,
             "radius_m": radius, "density_hint": a["density_hint"],
-            "slope_max_deg": a["slope_max_deg"], "notes": a["notes"]})
+            "slope_max_deg": a["slope_max_deg"], "notes": a["notes"]}
+        # Optional far LOD (<id>_far.glb, same materials): Scatter draws it beyond the near range.
+        if os.path.exists(os.path.join(GAME, "assets", "models", cat, asset_id + "_far.glb")):
+            entry["far_scene"] = write_scene(asset_id, a, mat_paths, glb_id=asset_id + "_far")
+        catalog.append(entry)
     with open(os.path.join(GAME, "assets", "models", "catalog.json"), "w") as f:
         json.dump(catalog, f, indent=2)
         f.write("\n")

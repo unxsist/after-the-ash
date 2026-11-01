@@ -8,15 +8,36 @@ Godot import). Builds are deterministic.
 |---|---|---|
 | Textures | GPT image → `art/inbox/veg_*/` | raw 2D sources |
 | Processing | `art/tools/veg_process.py` (uv) | 1024² textures, colour bleed under alpha, seamless tiles, normal maps from luminance |
-| Trees | `bloom_trees.py` (oak, beech, blossom, cypress, thuja) | glb |
-| Bushes, ground cover | `bloom_small.py` | glb |
-| Ash | `ash_set.py` (stilled trees, crystals) | glb |
-| Rocks | `rocks.py` | glb + baked `<id>_n.png` |
+| Trees | `bloom_trees.py` (oak, beech, blossom, cypress, thuja, giant oak, willow, olive, birch clump) | glb + `<id>_far.glb` |
+| Bushes, ground cover | `bloom_small.py` (bushes, broom, grass, tall grass, flowers, wildflowers, ferns, reeds, moss) | glb |
+| Ash | `ash_set.py` (stilled trees, bleached snag, charred stump and log, dead shrub, six crystal shapes) | glb (+ `_far` for dead trees) |
+| Rocks | `rocks.py` (boulders, medium rocks, the retired cliff) | glb + baked `<id>_n.png` |
+| Rocks v2 | `rocks_sdf.py` (sea stack, ledge, sea boulder, outcrop, mossy boulder: SDF sculpts; scree and pebble patches) | glb + baked `<id>_n.png` |
 | Godot side | `art/tools/veg_godot.py` | materials (`.tres`), one `.tscn` per asset, `.import` settings, `catalog.json` |
 
 Shared code: `veg_common.py` (mesh building, tubes, glTF export) and `veg_tree.py` (space colonization
 skeletons, pipe-model radii, bark tubes, leaf-card crowns). `preview.py` renders a quick Cycles clay
 view of glb files for shape checks: `blender -b --python art/blender/preview.py -- out.png a.glb b.glb`.
+
+## Vegetation v2 (2026-11-01)
+
+- **Textures** (old-oak, birch, olive, charred barks; coastal and lichen
+  rock) and (willow, olive, broom, reeds, tall grass, wildflowers), GPT
+  image, processed by `veg_process.py` like the first set.
+- **Trees** (`bloom_trees.py` `tree()`): one or more `Stem`s (trunk polyline plus scaffold limbs that
+  space colonization grows from, `veg_tree.scaffold`), surface roots (`veg_tree.build_roots`), root
+  flare and bark ridges, clumped crowns, willow curtains (`hanging`). Every tree is written twice: the
+  near mesh and `<id>_far.glb` (trunk and main limbs as coarse tubes, ~1/7 of the cards at twice the
+  size, same materials and vertex colours, ~350-650 triangles; 1.8k for the giant oak). Scatter draws
+  the far mesh beyond ~170 m (`far_scene` in the catalog).
+- **Rocks** (`rocks_sdf.py`): signed distance fields in numpy (strata, wave-cut notch, joints, tafoni
+  pits, tilted fins), meshed with OpenVDB, decimated and baked high to low with the helpers of
+  `sites/site_common.py`; vertex AO and convexity come from the field.
+- **Gallery**: `--gallery=trees|bloom|ash|rocks|all|lod`, and `--gallery=map` (no 3D): generates the
+  world, runs Scatter, prints instances / MultiMeshes / triangles per kind and draws a top-down
+  placement map around an oasis (`--map=out.png --map-size=500 --map-kinds=a,b`).
+  `art/tools/veg_gallery.sh` wraps a gallery shot with timing and peak memory;
+  `art/tools/veg_shots.sh` renders the player-camera views (through `tools/heavy.sh`).
 
 ## Conventions
 
@@ -32,8 +53,8 @@ view of glb files for shape checks: `blender -b --python art/blender/preview.py 
   - A: leaf cards: flutter weight (0 at the attachment, 1 at the free edge). Rocks: convexity for
     edge wear. Crystals: 0 at the root, 1 at the tip.
 - Leaf-card normals are bent outward from their clump and the crown, so crowns shade as soft volumes.
-- Triangle budgets: broadleaf ≤ 8k, conifers ≤ 6k, bushes ≤ 2k, ground cover ≤ 400, stilled trees ≤ 4k,
-  crystals ≤ 2k, rocks ≤ 3k.
+- Triangle budgets: broadleaf ≤ 8k (the giant oak, a rare landmark, 29k), far LODs ≤ 700 (giant 1.8k),
+  conifers ≤ 6k, bushes ≤ 2k, ground cover ≤ 450, stilled trees ≤ 4k, crystals ≤ 2k, rocks ≤ 3.2k.
 
 ## Shaders (`game/shaders/`)
 

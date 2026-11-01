@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/ash/ash_stilled_tall_far.glb" id="1"]
+[ext_resource type="Material" path="res://assets/models/ash/materials/bark_petrified.tres" id="2"]
+
+[node name="ash_stilled_tall_far" instance=ExtResource("1")]
+
+[node name="mesh" parent="." index="0"]
+surface_material_override/0 = ExtResource("2")

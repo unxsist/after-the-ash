@@ -1,7 +1,19 @@
 extends Node3D
 ## Asset gallery: the vegetation, crystal and rock set standing on a patch of a 400 m planet, centred
 ## on (0, 400, 0) so "up" is +Y and the planet lighting include works.
-## User args (after `--`): --gallery=bloom|ash|rocks|all   --time=day|dusk|night
+## User args (after `--`): --gallery=trees|bloom|ash|rocks|all|lod   --time=day|dusk|night
+##   lod: every tree with a far LOD, the near mesh in front and the far one behind it
+##   --far   use the far LOD (catalog far_scene) wherever there is one
+##   --dist=M  camera M metres away with a narrow lens (LOD checks)   --season=S  (0.6 = autumn)
+##   views: loads main.tscn once and saves several player-camera views (one scene build for all):
+##        --views=low,mid,village-far,autumn,high,wild-village,wild-low --views-out=DIR --views-prefix=after
+##        (wild-<view>: the second oasis, no village), plus main's own
+##        args (--view=low --hour=10 --timescale=0) and a Shot that never fires on its own
+##        (--shot=/tmp/x.png --shot-frames=1000000 --shot-size=1280x720). See art/tools/veg_shots.sh.
+##   map: no 3D. Generates the world (--seed=S), runs Scatter over it, prints instances, triangles and
+##        MultiMeshes per kind, and draws a top-down placement map around an oasis
+##        (--map=PATH.png, --map-size=M metres, --oasis=N). E.g.
+##        godot --rendering-driver vulkan res://scenes/gallery.tscn -- --gallery=map --map=/tmp/m.png
 ##   --fast   cheaper shadows and no SSAO, for quick iteration on the software-rendered dev VM
 ##   --focus=ID   frame one asset up close
 ## Works with the Shot autoload, e.g.
@@ -12,20 +24,31 @@ const CATALOG := "res://assets/models/catalog.json"
 
 ## Rows per group, back to front. Ids missing from the catalog are skipped.
 const LAYOUT := {
+	"trees": [
+		["bloom_oak_giant"],
+		["bloom_oak", "bloom_willow", "bloom_olive", "bloom_birch"],
+		["bloom_beech", "bloom_cypress", "bloom_blossom", "bloom_thuja"],
+	],
 	"bloom": [
-		["bloom_oak", "bloom_cypress", "bloom_blossom", "bloom_thuja", "bloom_beech"],
-		["bloom_bush_round", "bloom_ferns", "bloom_bush_wide", "bloom_flowers", "bloom_grass"],
+		["bloom_bush_round", "bloom_broom", "bloom_bush_wide"],
+		["bloom_reeds", "bloom_tallgrass", "bloom_wildflowers", "bloom_ferns", "bloom_moss", "bloom_flowers",
+				"bloom_grass"],
 	],
 	"ash": [
-		["ash_stilled_tall", "ash_stilled_gnarled", "ash_stilled_snag"],
-		["ash_crystal_spire", "ash_crystal_cluster", "ash_crystal_small"],
+		["ash_snag_bleached", "ash_stilled_tall", "ash_stilled_gnarled", "ash_stilled_snag"],
+		["ash_stump_charred", "ash_log_fallen", "ash_shrub_dead", "ash_crystal_spire"],
+		["ash_crystal_toppled", "ash_crystal_geode", "ash_crystal_crown", "ash_crystal_cluster",
+				"ash_crystal_small"],
 	],
 	"rocks": [
-		["rock_cliff", "rock_boulder_round", "rock_boulder_flat"],
-		["rock_medium_a", "rock_medium_b"],
+		["rock_sea_stack", "rock_ledge", "rock_outcrop"],
+		["rock_boulder_round", "rock_boulder_moss", "rock_boulder_flat", "rock_sea_boulder"],
+		["rock_scree", "rock_pebbles", "rock_medium_a", "rock_medium_b"],
 	],
 }
-const GROUND_COVER := ["bloom_grass", "bloom_flowers", "bloom_ferns"]
+const GROUND_COVER := ["bloom_grass", "bloom_flowers", "bloom_ferns", "bloom_tallgrass", "bloom_wildflowers"]
+## Ground cover laid as a meadow around the groups (the rest of GROUND_COVER only stands in its row).
+const MEADOW := ["bloom_grass", "bloom_flowers", "bloom_ferns"]
 
 ## Sun elevation / azimuth (degrees) per time of day.
 const TIMES := {
@@ -42,20 +65,43 @@ var _focus := Vector3.ZERO
 var _ash_from := 1e5
 var _clearings: Array[Vector3] = []  # (x, z, radius) kept free of ground cover
 var _placed := {}  # id -> Transform3D
+var _far_ids: Array = []
 
 
 func _ready() -> void:
 	group = String(Shot.arg("gallery", "all"))
+	if group == "map":
+		_map_mode()
+		return
+	if group == "views":
+		# Hand over to the game scene; the driver (on the root) survives the scene change.
+		var d := ViewsDriver.new()
+		d.name = "ViewsDriver"
+		get_tree().root.add_child.call_deferred(d)
+		get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
+		return
 	time_of_day = String(Shot.arg("time", "day"))
 	_rng.seed = 7
 	_load_catalog()
 	_sky_and_lights()
 	var bounds := Rect2()
 	var ash_from := 1e5 if group != "ash" else -1e5
-	if group == "all":
-		# The three groups on an arc around the camera: bloom left, rocks ahead, ash right, with
+	if group == "lod":
+		var row: Array = []
+		for id in catalog:
+			if catalog[id].has("far_scene"):
+				row.append(id)
+		_far_ids = row.duplicate()
+		var w := 0.0
+		for id in row:
+			w += float(catalog[id].radius_m) * 1.9
+		# near meshes on the left, far LODs on the right, in the same order
+		bounds = _place_rows([row], Vector2(-w * 0.5 - 2.0, 0.0), 0.0, [false])
+		bounds = bounds.merge(_place_rows([row], Vector2(w * 0.5 + 2.0, 0.0), 0.0, [true]))
+	elif group == "all":
+		# The groups on an arc around the camera: trees and bloom left, rocks ahead, ash right, with
 		# the ground turning from green to ash between rocks and ash.
-		var arc := [["bloom", -0.55], ["rocks", 0.0], ["ash", 0.55]]
+		var arc := [["trees", -0.62], ["bloom", -0.2], ["rocks", 0.18], ["ash", 0.62]]
 		for i in arc.size():
 			var ang: float = arc[i][1]
 			var r := _place_group(arc[i][0], Vector2(sin(ang), -cos(ang)) * 33.0, ang)
@@ -66,7 +112,7 @@ func _ready() -> void:
 		bounds = _place_group(group, Vector2.ZERO, 0.0)
 	_ash_from = ash_from
 	_ground(ash_from)
-	if group in ["bloom", "all"]:
+	if group in ["bloom", "trees", "all"]:
 		_ground_cover_field(bounds.expand(Vector2(bounds.position.x, 12.0)) if group == "all" else bounds)
 	_camera(bounds)
 
@@ -95,6 +141,14 @@ func upright(pos: Vector3, yaw: float, s: float) -> Transform3D:
 ## camera on the +z side. Returns the tangent-plane bounds.
 func _place_group(g: String, origin: Vector2, angle: float) -> Rect2:
 	var rows: Array = LAYOUT[g]
+	var far := []
+	for r in rows:
+		far.append(Shot.args.has("far"))
+	return _place_rows(rows, origin, angle, far)
+
+
+## Places rows (back to front); far[i] picks the far LOD scenes for row i.
+func _place_rows(rows: Array, origin: Vector2, angle: float, far: Array) -> Rect2:
 	var z := 0.0
 	var rect := Rect2(origin, Vector2.ZERO)
 	var row_widths := []
@@ -120,12 +174,14 @@ func _place_group(g: String, origin: Vector2, angle: float) -> Rect2:
 			var r := float(a.radius_m) * 0.95
 			x += r
 			var p := origin + Vector2(x, zr - 4.0 * (rows.size() - 1)).rotated(angle)
-			var inst: Node3D = load(a.scene).instantiate()
+			var use_far: bool = far[ri] and a.has("far_scene")
+			var inst: Node3D = load(a.far_scene if use_far else a.scene).instantiate()
 			add_child(inst)
 			if float(a.height_m) < 2.5 and not GROUND_COVER.has(id):
 				_clearings.append(Vector3(p.x, p.y, r * 1.1))
-			inst.global_transform = upright(surface(p.x, p.y), _rng.randf() * TAU, 1.0)
-			_placed[id] = inst.global_transform
+			inst.global_transform = upright(surface(p.x, p.y), 0.6 if group == "lod" else _rng.randf() * TAU, 1.0)
+			if not _placed.has(id):
+				_placed[id] = inst.global_transform
 			rect = rect.expand(p - Vector2(r, r)).expand(p + Vector2(r, r))
 			x += r
 		z = zr + depth + 1.5
@@ -157,7 +213,7 @@ static func _first_mesh_instance(n: Node) -> MeshInstance3D:
 ## scatter will: x = random seed, y = ash dusting that rises toward the +x (blighted) side.
 func _ground_cover_field(bounds: Rect2) -> void:
 	var area := bounds.grow(6.0)
-	for id in GROUND_COVER:
+	for id in MEADOW:
 		if not catalog.has(id):
 			continue
 		var mm := MultiMesh.new()
@@ -214,6 +270,8 @@ func _sky_and_lights() -> void:
 	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)
 	RenderingServer.global_shader_parameter_set("moon_direction", moon_dir)
 	RenderingServer.global_shader_parameter_set("wind", Vector3(1.0, 0.0, 0.3))
+	if Shot.args.has("season"):
+		RenderingServer.global_shader_parameter_set("season", float(Shot.arg("season", "0.3")))
 	var dusk := time_of_day == "dusk"
 	var sun_col := Color(1.0, 0.62, 0.36) if dusk else Color(1.0, 0.96, 0.9)
 	RenderingServer.global_shader_parameter_set("sun_color", sun_col)
@@ -279,7 +337,7 @@ func _sky_and_lights() -> void:
 	env.glow_hdr_threshold = 0.85
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density = 0.0016 if time_of_day == "dusk" else 0.0025
+	env.fog_density = (0.0016 if time_of_day == "dusk" else 0.0025) * (0.3 if Shot.args.has("dist") else 1.0)
 	env.fog_aerial_perspective = 0.5 if time_of_day == "dusk" else 0.8
 	env.fog_sky_affect = 0.0
 	env.fog_light_color = sm.sky_horizon_color
@@ -306,6 +364,10 @@ func _camera(bounds: Rect2) -> void:
 		var size := maxf(h, float(a.radius_m) * 2.0)
 		var base: Vector3 = _placed[focus].origin
 		var d := size * 1.25 + 1.0
+		if Shot.args.has("base"):
+			# the foot of the asset: roots, flare, how it meets the ground
+			h = float(Shot.arg("base", "3")) if Shot.arg("base", "") != "" else 3.0
+			d = h * 2.2 + 2.0
 		add_child(cam)
 		cam.look_at_from_position(base + Vector3(d * 0.35, h * 0.55 + d * 0.22, d),
 				base + Vector3(0, h * 0.45, 0), Vector3.UP)
@@ -321,6 +383,11 @@ func _camera(bounds: Rect2) -> void:
 	var c := bounds.get_center()
 	var w := maxf(bounds.size.x, bounds.size.y * 1.4)
 	var dist := w * 0.5 / tan(deg_to_rad(cam.fov * 0.5)) * 0.62 + 6.0
+	if Shot.args.has("dist"):
+		# A far camera with a narrow lens: see the assets at the distance a player does.
+		dist = float(Shot.arg("dist", "200"))
+		cam.fov = rad_to_deg(2.0 * atan(w * 0.55 / dist))
+		cam.far = dist * 3.0
 	var target := surface(c.x, c.y) + Vector3.UP * (2.5 + w * 0.06)
 	var eye := surface(c.x, c.y + dist) + Vector3.UP * (3.0 + dist * 0.22)
 	add_child(cam)
@@ -355,3 +422,295 @@ void fragment() {
 	EMISSION += ALBEDO * sky_ambient(wpos, wn);
 }
 """
+
+
+# --- Scatter map (--gallery=map) ---------------------------------------------------------------------
+
+## Kind colours on the map (others get a hash colour).
+const MAP_COLORS := {
+	"bloom_oak": Color(0.1, 0.45, 0.1), "bloom_oak_giant": Color(0.0, 0.25, 0.0), "bloom_beech": Color(0.3, 0.7, 0.2),
+	"bloom_birch": Color(0.95, 0.95, 0.85), "bloom_willow": Color(0.6, 0.9, 0.2), "bloom_olive": Color(0.55, 0.62, 0.5),
+	"bloom_cypress": Color(0.05, 0.3, 0.2), "bloom_thuja": Color(0.15, 0.4, 0.3), "bloom_blossom": Color(1.0, 0.75, 0.85),
+	"bloom_reeds": Color(0.0, 0.8, 0.9), "bloom_broom": Color(1.0, 0.85, 0.0), "bloom_wildflowers": Color(1.0, 0.2, 0.2),
+	"bloom_tallgrass": Color(0.8, 0.8, 0.4), "bloom_moss": Color(0.2, 0.55, 0.35),
+	"rock_sea_stack": Color(1.0, 0.0, 1.0), "rock_ledge": Color(0.7, 0.3, 0.0), "rock_sea_boulder": Color(0.5, 0.2, 0.9),
+	"rock_pebbles": Color(0.3, 0.5, 1.0), "rock_outcrop": Color(1.0, 0.5, 0.0), "rock_scree": Color(0.9, 0.9, 0.0),
+	"rock_boulder_moss": Color(0.0, 0.5, 0.5),
+	"ash_stump_charred": Color(0.05, 0.05, 0.05), "ash_shrub_dead": Color(0.45, 0.35, 0.3),
+	"ash_snag_bleached": Color(1, 1, 1), "ash_log_fallen": Color(0.3, 0.15, 0.1),
+	"ash_stilled_tall": Color(0.62, 0.62, 0.68), "ash_stilled_gnarled": Color(0.42, 0.42, 0.48),
+}
+## Kinds left off the map (too many, they hide the rest).
+const MAP_SKIP := ["bloom_grass", "bloom_flowers", "bloom_ferns", "rock_medium_a", "rock_medium_b"]
+
+var _map_data: PlanetData
+
+
+func _map_mode() -> void:
+	_map_data = PlanetData.new()
+	_map_data.seed = float(Shot.arg("seed", "7"))
+	_map_data.generated.connect(_map_generated)
+	_map_data.generate()
+
+
+func _map_generated() -> void:
+	var sc := Scatter.new()
+	add_child(sc)
+	var t := Time.get_ticks_msec()
+	sc.setup(_map_data)
+	print("setup %d ms" % (Time.get_ticks_msec() - t))
+	# Per-kind statistics.
+	var rows := {}
+	for key in sc._tiles:
+		for slot in sc._tiles[key].slots:
+			if slot == null:
+				continue
+			var k = slot.kind
+			var r: Array = rows.get(k.id, [0, 0, 0, k, 0, 0])
+			if not "far_mesh" in k:
+				r[4] = -1
+			r[4] += slot.texel.size()
+			r[5] += slot.geo.count(1)
+			for ch in slot.chunks:
+				if ch and ch.cand.size() > 0:
+					r[0] += ch.cand.size()
+					r[1] += 1
+			rows[k.id] = r
+	var total_tris := 0
+	print("%-22s %8s %6s %7s %7s %12s" % ["kind", "inst", "mmis", "tris", "far", "tris*inst"])
+	for id in rows:
+		var r: Array = rows[id]
+		var tris := _mesh_tris(r[3].mesh)
+		var far := _mesh_tris(r[3].far_mesh) if "far_mesh" in r[3] and r[3].far_mesh else 0
+		total_tris += tris * r[0]
+		print("%-22s %8d %6d %7d %7d %12d  cand %d, unsuited %d" % [id, r[0], r[1], tris, far, tris * r[0], r[4], r[5]])
+	print("total instances %d, triangles if all drawn near %d" % [sc.instance_count(), total_tris])
+	_ground_stats()
+	for alt in [55.0, 95.0, 170.0, 520.0]:
+		_draw_cost(sc, alt)
+	_draw_map(sc)
+	OS.kill(OS.get_process_id())
+
+
+## Moisture and height histograms of living land (life > 0.3), and of all land, for tuning ECO.
+func _ground_stats() -> void:
+	var hm := PackedInt32Array()
+	hm.resize(10)
+	var hh := PackedInt32Array()
+	hh.resize(10)
+	var lf := PackedInt32Array()
+	lf.resize(10)
+	var n := PlanetData.FACE_SIZE
+	for f in 6:
+		var srf: PackedByteArray = _map_data._surface[f]
+		var hgt: PackedFloat32Array = _map_data._heights[f]
+		for i in range(0, n * n, 3):
+			if hgt[i] < 0.6:
+				continue
+			lf[mini(srf[i * 4 + 1] * 10 / 256, 9)] += 1
+			if srf[i * 4 + 1] < 77:
+				continue
+			hm[mini(srf[i * 4 + 2] * 10 / 256, 9)] += 1
+			hh[clampi(int(hgt[i] / 5.0), 0, 9)] += 1
+	print("land life deciles: ", lf)
+	print("living land (life>0.3) moisture deciles: ", hm)
+	print("living land height (5 m bins): ", hh)
+
+
+## What a camera `alt` metres above the first oasis would draw (no frustum culling, so an upper
+## bound): instances, triangles and MultiMesh draws (one per surface; shadows not counted), near and
+## far LODs, from the chunks' visibility ranges (measured to each chunk's centre).
+func _draw_cost(sc: Scatter, alt: float) -> void:
+	var c := Vector3(_map_data.oases[0].x, _map_data.oases[0].y, _map_data.oases[0].z).normalized()
+	var cam := c * (_map_data.radius + maxf(_map_data.height_at(c), 0.0) + alt)
+	var inst := 0
+	var tris := 0
+	var draws := 0
+	var far_inst := 0
+	var tri_cache := {}
+	var per_kind := {}
+	for key in sc._tiles:
+		for slot in sc._tiles[key].slots:
+			if slot == null:
+				continue
+			var k = slot.kind
+			var has_far: bool = "far_mesh" in k and k.far_mesh != null
+			if not tri_cache.has(k.id):
+				tri_cache[k.id] = [_mesh_tris(k.mesh), _mesh_tris(k.far_mesh) if has_far else 0,
+						k.mesh.get_surface_count(), k.far_mesh.get_surface_count() if has_far else 0]
+			var tc: Array = tri_cache[k.id]
+			for ch in slot.chunks:
+				if ch == null or ch.cand.size() == 0:
+					continue
+				var n: int = ch.cand.size()
+				var mid := Vector3.ZERO
+				for i in n:
+					mid += Vector3(ch.buf[i * 16 + 3], ch.buf[i * 16 + 7], ch.buf[i * 16 + 11])
+				var d := cam.distance_to(mid / n)
+				var near_end: float = k.far_begin if has_far else k.view_range
+				if d < near_end:
+					inst += n
+					tris += n * int(tc[0])
+					draws += int(tc[2])
+					per_kind[k.id] = per_kind.get(k.id, 0) + int(tc[2])
+				elif has_far and d < k.view_range:
+					far_inst += n
+					tris += n * int(tc[1])
+					draws += int(tc[3])
+					per_kind[k.id] = per_kind.get(k.id, 0) + int(tc[3])
+	print("camera %4d m: %6d near + %5d far instances, %6.2f M triangles, %5d draws" % [
+			int(alt), inst, far_inst, tris / 1e6, draws])
+	if Shot.args.has("cost-kinds"):
+		var top := per_kind.keys()
+		top.sort_custom(func(a, b): return per_kind[a] > per_kind[b])
+		print("    draws by kind: ", top.slice(0, 8).map(func(id): return "%s %d" % [id, per_kind[id]]))
+
+
+static func _mesh_tris(m: Mesh) -> int:
+	var n := 0
+	for i in m.get_surface_count():
+		var a := m.surface_get_arrays(i)
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		n += (idx.size() if idx.size() > 0 else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	return n
+
+
+func _draw_map(sc: Scatter) -> void:
+	var path := String(Shot.arg("map", ""))
+	if path == "":
+		return
+	var size_m := float(Shot.arg("map-size", "500"))
+	var px := int(Shot.arg("map-px", "800"))
+	var oi := int(Shot.arg("oasis", "0"))
+	var only := String(Shot.arg("map-kinds", "")).split(",", false)
+	var legend := {}
+	var c := Vector3(_map_data.oases[oi].x, _map_data.oases[oi].y, _map_data.oases[oi].z).normalized()
+	var tn := c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
+	var bn := c.cross(tn)
+	var R := _map_data.radius
+	var img := Image.create(px, px, false, Image.FORMAT_RGB8)
+	var mpp := size_m / px
+	for y in px:
+		for x in px:
+			var d := (c + (tn * (x - px * 0.5) + bn * (y - px * 0.5)) * mpp / R).normalized()
+			var h := _map_data.height_at(d)
+			var sf := _map_data.surface_at(d)
+			var col: Color
+			if h < 0.0:
+				col = Color(0.1, 0.25, 0.5).lerp(Color(0.2, 0.5, 0.7), clampf(1.0 + h / 6.0, 0.0, 1.0))
+			else:
+				col = Color(0.62, 0.6, 0.58).lerp(Color(0.45, 0.6, 0.3), sf.g)
+				col = col.lerp(Color(0.3, 0.45, 0.6), clampf((sf.b - 0.6) * 1.5, 0.0, 0.6))
+				col *= 0.75 + 0.25 * clampf(h / 30.0, 0.0, 1.0)
+				# hill shading
+				var d2 := (d + tn * (1.5 / R)).normalized()
+				var dh := _map_data.height_at(d2) - h
+				col *= clampf(1.0 - dh * 0.25, 0.6, 1.3)
+			img.set_pixel(x, y, col)
+	for key in sc._tiles:
+		for slot in sc._tiles[key].slots:
+			if slot == null or slot.kind.id in MAP_SKIP:
+				continue
+			if only.size() > 0 and not slot.kind.id in only:
+				continue
+			var k = slot.kind
+			var kc: Color = MAP_COLORS.get(k.id, Color.from_hsv(float(hash(k.id) % 1000) / 1000.0, 0.8, 0.9))
+			if not legend.has(k.id):
+				legend[k.id] = true
+				print("legend %s %d %d %d" % [k.id, kc.r8, kc.g8, kc.b8])
+			var rad := maxi(1, int(k.radius * 0.6 / mpp))
+			for ch in slot.chunks:
+				if ch == null:
+					continue
+				for i in ch.cand.size():
+					var p := Vector3(ch.buf[i * 16 + 3], ch.buf[i * 16 + 7], ch.buf[i * 16 + 11])
+					var d := p.normalized()
+					if d.dot(c) < 0.5:
+						continue
+					var q := (d / d.dot(c) - c) * R
+					var x := int(q.dot(tn) / mpp + px * 0.5)
+					var y := int(q.dot(bn) / mpp + px * 0.5)
+					if x < 0 or y < 0 or x >= px or y >= px:
+						continue
+					for oy in range(-rad, rad + 1):
+						for ox in range(-rad, rad + 1):
+							if ox * ox + oy * oy <= rad * rad:
+								var xx := x + ox
+								var yy := y + oy
+								if xx >= 0 and yy >= 0 and xx < px and yy < px:
+									img.set_pixel(xx, yy, kc)
+	if not path.is_absolute_path():
+		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	img.save_png(path)
+	print("map saved to ", path)
+
+
+# --- Player-camera views in one run (--gallery=views) ------------------------------------------------
+
+class ViewsDriver:
+	extends Node
+	## main.gd's camera presets: altitude (m), extra tilt (degrees).
+	const PRESETS := {
+		"orbit": [1900.0, 0.0], "high": [520.0, 0.0], "mid": [170.0, 0.0], "low": [55.0, 6.0],
+		"village": [42.0, -22.0], "plaza": [16.0, -42.0], "village-far": [95.0, -14.0],
+	}
+	var _views: PackedStringArray
+	var _i := -1
+	var _wait := 0
+	var _settle := 0
+
+	func _ready() -> void:
+		_views = String(Shot.arg("views", "low,mid,village-far")).split(",", false)
+
+	func _process(_delta: float) -> void:
+		var main := get_tree().current_scene
+		if main == null or not "camera" in main or main.camera == null or Shot._holds > 0:
+			return
+		if _settle < int(Shot.arg("views-settle", "12")):
+			_settle += 1
+			return
+		if _i >= 0:
+			_wait -= 1
+			if _wait > 0:
+				return
+			_save(_views[_i])
+		_i += 1
+		if _i >= _views.size():
+			print("views done")
+			OS.kill(OS.get_process_id())
+			return
+		_aim(main, _views[_i])
+		_wait = int(Shot.arg("views-frames", "24"))
+
+	## Frames a view like main.gd does for --view (autumn = village-far in season 0.6; wild-<view> =
+	## that view of the second oasis, which has no village: --wild-oasis=N).
+	func _aim(main: Node, v: String) -> void:
+		var view := v
+		var season := float(Shot.arg("season", "0.3"))
+		if v.ends_with("autumn"):
+			view = "village-far" if v == "autumn" else v.trim_suffix("-autumn")
+			season = 0.6
+		var wild := view.begins_with("wild-")
+		view = view.trim_prefix("wild-")
+		var preset: Array = PRESETS[view]
+		var focus: Vector3 = main.oasis_dir
+		var village_view := view in ["village", "village-far", "plaza"] and not wild
+		if village_view and main.village:
+			focus = (main.village.get("center") as Vector3).normalized()
+		if wild:
+			var o: Vector4 = main.data.oases[mini(int(Shot.arg("wild-oasis", "1")), main.data.oases.size() - 1)]
+			focus = Vector3(o.x, o.y, o.z).normalized()
+		var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view and not wild else 0.0)
+		var heading := deg_to_rad(float(Shot.arg("heading", "25")))
+		main.camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
+		main.camera.snap()
+		main.sky.season = season
+		main.sky.set_local_hour(focus, float(Shot.arg("hour", "10")))
+		print("view %s (season %.2f)" % [v, season])
+
+	func _save(v: String) -> void:
+		var img := Shot._vp.get_texture().get_image()
+		var out := String(Shot.arg("views-out", "/tmp")).path_join("%s_%s.png" % [Shot.arg("views-prefix", "view"), v])
+		DirAccess.make_dir_recursive_absolute(out.get_base_dir())
+		img.save_png(out)
+		print("Saved view to ", out)

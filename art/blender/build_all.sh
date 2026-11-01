@@ -2,11 +2,12 @@
 # Rebuilds the whole vegetation / crystal / rock set from source:
 #   textures (art/inbox -> game/assets/textures/vegetation), Blender models (glb + baked rock maps),
 #   Godot materials / scenes / catalog.json, then a Godot import.
-# Usage: art/blender/build_all.sh        (from anywhere; takes ~1 minute plus the import)
+# Usage: art/blender/build_all.sh        (from anywhere; takes ~3 minutes plus the import; the sculpted
+# rocks peak at ~0.6 GB, below tools/heavy.sh's threshold)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 uv run -q art/tools/veg_process.py
-for s in bloom_trees bloom_small ash_set rocks; do
+for s in bloom_trees bloom_small ash_set rocks rocks_sdf; do
 	blender -b --python "art/blender/$s.py" 2>&1 | grep -E "^(bloom|ash|rock)_[a-z_]+: [0-9a-z]" || true
 done
 python3 art/tools/veg_godot.py

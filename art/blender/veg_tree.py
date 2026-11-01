@@ -6,6 +6,7 @@ them) and the rest become tapered tubes whose side count drops with radius. Leaf
 twig nodes near the crown surface, with normals bent outward from their clump and from the crown so
 the foliage shades like soft volumes instead of flat cards.
 """
+import bisect
 import math
 import random
 
@@ -88,8 +89,9 @@ class Node:
         self.tips = 0
 
 
-def grow(trunk_pts, attractors, step, influence, kill, tropism=Vector((0, 0, 0)), max_iter=200):
-    """Space colonization from an explicit trunk polyline toward the attraction points."""
+def scaffold(trunk_pts, limbs=()):
+    """Initial nodes: a trunk polyline plus limb polylines that branch off trunk node `i`
+    (limbs: [(i, [points...]), ...]). Returns the node list (nodes[0] is the root)."""
     nodes = []
     prev = None
     for p in trunk_pts:
@@ -98,6 +100,25 @@ def grow(trunk_pts, attractors, step, influence, kill, tropism=Vector((0, 0, 0))
             prev.children.append(n)
         nodes.append(n)
         prev = n
+    trunk = list(nodes)
+    for i, pts in limbs:
+        prev = trunk[i]
+        for p in pts:
+            n = Node(Vector(p), prev)
+            prev.children.append(n)
+            nodes.append(n)
+            prev = n
+    return nodes
+
+
+def grow(trunk_pts, attractors, step, influence, kill, tropism=Vector((0, 0, 0)), max_iter=200,
+         init_nodes=None):
+    """Space colonization from an explicit trunk polyline (or prebuilt `init_nodes`, see scaffold)
+    toward the attraction points."""
+    if init_nodes is not None:
+        nodes = list(init_nodes)
+    else:
+        nodes = scaffold(trunk_pts)
     att = list(attractors)
     for _ in range(max_iter):
         if not att:
@@ -199,7 +220,7 @@ def bend_weight(n, height, reach):
 
 
 def build_bark(geo, nodes, mat, height, reach, min_radius, crown, bark_tile=0.6, flare=0.5,
-               rng=None, sides_for=None, ao_floor=0.35):
+               rng=None, sides_for=None, ao_floor=0.35, step_scale=1.0, ridges=0.0, lobes=5):
     root = nodes[0]
     rng = rng or random.Random(1)
     for ch in chains(root, min_radius):
@@ -208,7 +229,7 @@ def build_bark(geo, nodes, mat, height, reach, min_radius, crown, bark_tile=0.6,
         if ch[0] is not root:
             radii[0] = radii[1]  # a side branch starts at its parent's centre with its own radius
         r0 = radii[0]
-        step = max(0.45, min(1.4, r0 * 9))
+        step = max(0.45, min(1.4, r0 * 9)) * step_scale
         rp, rr = resample(pts, radii, step)
         if sides_for:
             sides = sides_for(r0)
@@ -232,7 +253,7 @@ def build_bark(geo, nodes, mat, height, reach, min_radius, crown, bark_tile=0.6,
             return (w, phase, ao, 0.0)
         rf = None
         if is_trunk and flare > 0:
-            rf = buttress(5, flare * 1.2, 0.6, seed=rng.random() * 6)
+            rf = buttress(lobes, flare * 1.2, 0.6, seed=rng.random() * 6, ridges=ridges)
         tube(geo, rp, rr, sides, mat, col, uv_scale_v=bark_tile, u_tiles=u_tiles,
              cap_end=r0 < 0.12, radius_fn=rf)
 
@@ -287,16 +308,13 @@ def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng
                    for n in cand]
     else:
         weights = [smoothstep(shell_bias - 0.6, 1.0, crown.depth(n.p)) + 0.05 for n in cand]
-    chosen = []
-    total = sum(weights)
-    for _ in range(n_cards):
-        r = rng.uniform(0, total)
-        acc = 0
-        for n, w in zip(cand, weights):
-            acc += w
-            if acc >= r:
-                chosen.append(n)
-                break
+    cum = []
+    acc = 0.0
+    for w in weights:
+        acc += w
+        cum.append(acc)
+    chosen = [cand[min(bisect.bisect_left(cum, rng.uniform(0, acc)), len(cand) - 1)]
+              for _ in range(n_cards)]
     if clump_crown:
         cents = [l.c for l in clump_crown.lobes]
     else:
@@ -343,3 +361,40 @@ def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng
                     break
         card(geo, center, nrm, size, mats[m], rng, col, bulge=bulge, nrm_fn=nrm_fn_for(cc))
     return len(chosen)
+
+
+def build_roots(geo, mat, trunk_r, count, rng, reach=(2.2, 3.4), thick=(0.4, 0.56), rise=0.3,
+                sink=0.45, bark_tile=0.6, ao=0.5, sides=6, base_z=0.0, centre=None, wander=0.25):
+    """Surface roots: tubes that leave the trunk a little above the ground, flare out along it in
+    gentle arcs and dive under it, so the tree grips the ground. Bend weight 0 (they don't sway)."""
+    centre = centre or Vector((0, 0, 0))
+    a0 = rng.uniform(0, math.tau)
+    for i in range(count):
+        a = a0 + (i + rng.uniform(-0.3, 0.3)) * math.tau / count
+        d = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-d.y, d.x, 0))
+        length = trunk_r * rng.uniform(*reach)
+        r0 = trunk_r * rng.uniform(*thick)
+        curl = rng.uniform(-1, 1) * wander
+        segs = 7
+        pts, radii = [], []
+        for s in range(segs + 1):
+            t = s / segs
+            horiz = trunk_r * 0.25 + length * t
+            # high where it leaves the trunk, a long arched hump, then down into the soil
+            z = base_z + (rise + r0 * 0.5) * (1 - t) ** 1.15 - sink * t ** 3.0 - r0 * 0.35 * t
+            p = centre + d * horiz + side * (curl * length * t * t) + Vector((0, 0, z))
+            pts.append(p)
+            radii.append(r0 * (1.0 - 0.72 * t ** 0.8) + 0.012)
+        phase = rng.random()
+
+        def col(k, t, pts=pts, phase=phase):
+            h = pts[k].z - base_z
+            return (0.0, phase, lerp(ao * 0.7, ao, smoothstep(-0.1, 0.4, h)), 0.0)
+        tube(geo, pts, radii, sides, mat, col, uv_scale_v=bark_tile,
+             u_tiles=max(1, round(2 * math.pi * r0 / bark_tile)))
+
+
+def far_crown_nodes(order, keep):
+    """A subset of twig nodes for a far LOD crown: every node with at most `keep` tips."""
+    return [n for n in order if n.tips <= keep and n.parent is not None]

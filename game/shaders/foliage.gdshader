@@ -43,6 +43,9 @@ global uniform float world_time;
 global uniform float season;
 // How much this plant follows the seasons (1 = broadleaf: autumn colour and winter leaf drop).
 uniform float deciduous : hint_range(0.0, 1.0) = 0.0;
+// Autumn colour of the species: < 0 = each tree picks deep red, burnt orange or gold; 0 = red,
+// 0.5 = orange, 1 = gold (each tree and card varies a little around it).
+uniform float autumn_pick : hint_range(-1.0, 1.0) = -1.0;
 const float WITHER_SECONDS = 8.0;
 
 // x = growth 0..1 (1 = grown), y = withering 0..1 (1 = gone), z = growth seconds, w = age in seconds.
@@ -139,9 +142,19 @@ void fragment() {
 
 	vec3 col = tex.rgb * tint.rgb;
 	float tex_l = dot(col, vec3(0.3, 0.59, 0.11));
-	// Each tree picks its own autumn: deep red, burnt orange or gold (and leaves vary a little).
-	float pick = fract(v_seed * 3.7 + card * 0.15);
-	vec3 autumn = pick < 0.3 ? vec3(0.62, 0.11, 0.05) : (pick < 0.68 ? vec3(0.86, 0.38, 0.07) : vec3(0.88, 0.66, 0.13));
+	// Each tree picks its own autumn: deep red, burnt orange or gold (and leaves vary a little), or
+	// follows its species (autumn_pick).
+	vec3 a_red = vec3(0.62, 0.11, 0.05);
+	vec3 a_orange = vec3(0.86, 0.38, 0.07);
+	vec3 a_gold = vec3(0.88, 0.66, 0.13);
+	vec3 autumn;
+	if (autumn_pick < 0.0) {
+		float pick = fract(v_seed * 3.7 + card * 0.15);
+		autumn = pick < 0.3 ? a_red : (pick < 0.68 ? a_orange : a_gold);
+	} else {
+		float pick = clamp(autumn_pick + (v_seed - 0.5) * 0.3 + (card - 0.5) * 0.2, 0.0, 1.0);
+		autumn = mix(mix(a_red, a_orange, smoothstep(0.1, 0.5, pick)), a_gold, smoothstep(0.55, 0.9, pick));
+	}
 	autumn *= 0.35 + tex_l * 1.25;
 	float turn = clamp(s_aut * 1.6 - 0.25 + (v_seed - 0.5) * 0.5 + (card - 0.5) * 0.3, 0.0, 1.0) * deciduous;
 	col = mix(col, autumn, turn);

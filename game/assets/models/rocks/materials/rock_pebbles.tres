@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" load_steps=7 format=3]
+
+[ext_resource type="Shader" path="res://shaders/rock.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/rock_coastal.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/rock_coastal_n.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/moss_surface.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/ash_dust.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/ash_dust_n.png" id="6"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/rock_tex = ExtResource("2")
+shader_parameter/rock_normal = ExtResource("3")
+shader_parameter/moss_tex = ExtResource("4")
+shader_parameter/ash_tex = ExtResource("5")
+shader_parameter/ash_normal = ExtResource("6")
+shader_parameter/moss_amount = 0.0
+shader_parameter/tex_scale = 1.6
+shader_parameter/baked_strength = 0.0
+shader_parameter/roughness = 0.7

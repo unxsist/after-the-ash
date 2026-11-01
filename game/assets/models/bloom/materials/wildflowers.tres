@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/foliage.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/wildflowers_patch.png" id="2"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("2")
+shader_parameter/wind_bend = 0.1
+shader_parameter/flutter = 0.02
+shader_parameter/alpha_cut = 0.4
+shader_parameter/deciduous = 0.35
+shader_parameter/card_variation = 0.05
