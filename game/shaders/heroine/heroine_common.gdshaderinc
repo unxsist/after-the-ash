@@ -1,0 +1,85 @@
+// Shared by the heroine's materials (src/heroine/heroine_looks.gd).
+//
+// Vertex colours (baked by art/blender/heroine): R = sway (wind flutter weight), G = ambient
+// occlusion, B = ash dust on hems / glow on embers, A = face projection mask (skin) or trim
+// visibility (wool). UV2 = the face projection (skin, eyes) or the gold trim band (wool).
+//
+// Lighting follows planet_light.gdshaderinc: sky light is added as emission, the sun and moon go
+// through a custom light() with cloud and planet shadows. On top: a soft rim so she separates from
+// the ground when seen from above, and wrap/sheen terms per material.
+#ifndef HEROINE_COMMON_INC
+#define HEROINE_COMMON_INC
+
+#include "res://shaders/include/planet_light.gdshaderinc"
+
+uniform float rim_strength : hint_range(0.0, 2.0) = 0.35;
+uniform vec4 rim_tint : source_color = vec4(1.0, 0.84, 0.6, 1.0);
+uniform float ambient_strength : hint_range(0.0, 2.0) = 1.0;
+uniform float flutter : hint_range(0.0, 0.1) = 0.0;
+// Ember light from the staff (set every frame by the heroine; w = strength, 0 = off). Lit in the
+// shader rather than by an OmniLight3D alone, so it stays soft and cheap.
+uniform vec4 ember_pos = vec4(0.0);
+uniform vec4 ember_color : source_color = vec4(1.0, 0.55, 0.2, 1.0);
+
+varying vec3 v_world;
+varying vec3 v_world_normal;
+varying float v_cloud;
+
+// Wind flutter (metres), weighted by the vertex colour's sway channel. `wind` is world space.
+vec3 hero_flutter(vec3 vertex, vec4 col, mat4 model, float time) {
+	vec3 wl = wind * mat3(model);
+	float s = col.r;
+	float ph = dot(vertex, vec3(7.1, 5.3, 6.7));
+	float g = 0.55 + 0.45 * sin(time * 0.9 + ph * 0.3);
+	vec3 w = wl * (0.6 * sin(time * 2.7 + ph) + 0.4 * sin(time * 4.3 + ph * 1.7)) * g;
+	w.y *= 0.3;
+	return (w + wl * 0.35 * g) * flutter * s * s;
+}
+
+// Call in vertex() after any displacement (varyings can only be written there, not in functions).
+#define HERO_VERTEX_COMMON v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); v_cloud = cloud_shadow(v_world);
+
+// Sky light, the ember's glow and the rim, all as emission (space is black).
+vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) {
+	vec3 wn = normalize((inv_view * vec4(n_view, 0.0)).xyz);
+	vec3 sky = sky_ambient(v_world, wn) * ambient_strength;
+	vec3 e = albedo * sky * ao;
+	if (ember_pos.w > 0.0) {
+		vec3 d = ember_pos.xyz - v_world;
+		float r = length(d);
+		float fall = ember_pos.w / (1.0 + r * r * 6.0);
+		float ndl = clamp(dot(wn, d / max(r, 1e-4)) * 0.6 + 0.4, 0.0, 1.0);
+		e += albedo * ember_color.rgb * fall * ndl * mix(ao, 1.0, 0.5);
+	}
+	float f = pow(1.0 - clamp(dot(n_view, view), 0.0, 1.0), 3.0);
+	float day = daylight(v_world);
+	vec3 up = normalize(v_world);
+	float sun_up = clamp(dot(up, sun_direction) * 0.5 + 0.5, 0.0, 1.0);
+	vec3 rim = mix(vec3(0.16, 0.22, 0.38), rim_tint.rgb * (0.4 + 0.6 * sun_color.rgb), day) * (0.35 + 0.65 * sun_up);
+	e += rim * f * rim_strength * mix(0.6, 1.0, ao);
+	return e;
+}
+
+float hero_shade(float attenuation, bool directional, vec3 light_view, mat4 inv_view) {
+	float shade = attenuation;
+	if (directional) {
+		shade *= v_cloud * planet_shadow(v_world, (inv_view * vec4(light_view, 0.0)).xyz);
+	}
+	return shade;
+}
+
+float hero_ggx(vec3 n, vec3 l, vec3 v, float roughness) {
+	vec3 h = normalize(v + l);
+	float ndl = clamp(dot(n, l), 0.0, 1.0);
+	float ndh = clamp(dot(n, h), 0.0, 1.0);
+	float ndv = max(dot(n, v), 1e-4);
+	float a = max(roughness * roughness, 0.002);
+	float a2 = a * a;
+	float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+	float D = a2 / (PI * dd * dd);
+	float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+	float G = (ndl / (ndl * (1.0 - k) + k)) * (ndv / (ndv * (1.0 - k) + k));
+	return D * G / (4.0 * ndv) * ndl;
+}
+
+#endif

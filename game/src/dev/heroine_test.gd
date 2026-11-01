@@ -1,0 +1,373 @@
+extends Node3D
+## Heroine harness (src/heroine/heroine.gd). Two modes, both capture their own frames (Shot viewport)
+## and quit:
+##
+## (a) Turntable on a patch of a 400 m sphere at (0, 400, 0) (up = +Y, like the gallery):
+##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- \
+##       --shot=the working notes --shot-size=1280x720 \
+##       [--anim=idle|look|walk|cast|channel] [--time=day|dusk|night] [--cam=face|close|mid|far]
+##       [--turn=0,120,240] [--at=1.2,1.8] [--fps=4] [--step=0.1]
+##   --turn: camera angles around her (degrees, 0 = in front); --at: capture times (seconds after the
+##   animation starts; the cast's light leaves the staff at 0.86 s). Files: <shot>_<anim>_<cam>_<turn>_<at>.jpg
+##
+## (b) --planet: the real planet, the heroine standing at the first oasis, seen from 20, 60 and 150 m:
+##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- --planet \
+##       --shot=the working notes --shot-size=1280x720 [--dists=20,60,150]
+##       [--hours=16.5,18.6] [--cast] [--heading=DEG]
+##   She faces out over the ash from the edge of the oasis; --cast adds a cast at the first distance.
+##
+## Pass --fixed-fps 4 (before --): every frame then advances the clock by --step seconds (slowed with
+## Engine.time_scale), so animation times and particles are exact.
+
+const R := 400.0
+const GALLERY := preload("res://src/dev/gallery.gd")
+const TIMES := {
+	"day": {"sun": Vector2(38, -120), "moon": Vector2(-30, 200)},
+	"dusk": {"sun": Vector2(7, -150), "moon": Vector2(-10, 250)},
+	"night": {"sun": Vector2(-35, 120), "moon": Vector2(40, 30)},
+}
+
+var hero: Heroine
+var cam: Camera3D
+var main: Node3D
+var data: PlanetData
+var _base := ""
+var _clock := 0.0
+
+
+func _ready() -> void:
+	Shot.hold()
+	_base = String(Shot.arg("shot", "the working notes")).get_basename()
+	var fps := float(Shot.arg("fps", "4"))
+	Engine.time_scale = float(Shot.arg("step", "0.1")) * fps
+	if Shot.args.has("planet"):
+		_planet()
+	else:
+		_turntable()
+
+
+# --- (a) Turntable --------------------------------------------------------------------------------
+
+func _turntable() -> void:
+	var time_of_day := String(Shot.arg("time", "day"))
+	_lights(time_of_day)
+	var ground := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = R
+	mesh.height = R * 2.0
+	mesh.radial_segments = 512
+	mesh.rings = 256
+	ground.mesh = mesh
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = GALLERY.GROUND_SHADER
+	mat.set_shader_parameter("moss_tex", load("res://assets/textures/vegetation/moss_surface.png"))
+	mat.set_shader_parameter("ash_tex", load("res://assets/textures/vegetation/ash_dust.png"))
+	mat.set_shader_parameter("ash_from_x", 2.5)
+	ground.material_override = mat
+	add_child(ground)
+	hero = Heroine.new()
+	add_child(hero)
+	hero.setup(null)
+	hero.sun_direction = _dir(TIMES.get(String(Shot.arg("time", "day")), TIMES.day).sun)
+	hero.place(Vector3.UP, Vector3.FORWARD)
+	cam = Camera3D.new()
+	cam.fov = 38.0
+	cam.near = 0.05
+	cam.far = 4000.0
+	add_child(cam)
+	cam.current = true
+	await _run_turntable()
+	get_tree().quit()
+
+
+func _run_turntable() -> void:
+	var anim := String(Shot.arg("anim", "idle"))
+	var cam_name := String(Shot.arg("cam", "close"))
+	var turns := _floats(String(Shot.arg("turn", "20")))
+	var ats := _floats(String(Shot.arg("at", "1.0")))
+	await _frames(2)
+	for turn in turns:
+		_place_camera(cam_name, turn)
+		for at in ats:
+			await _start(anim)
+			await _wait_until(at)
+			await _capture("%s_%s_%s_%03d_%04.2f.jpg" % [_base, anim, cam_name, int(turn), at])
+
+
+func _start(anim: String) -> void:
+	for n in get_children():
+		if n is HeroineStreak:
+			n.queue_free()
+	hero.place(Vector3.UP, Vector3.FORWARD)
+	await _frames(1)
+	_clock = 0.0
+	match anim:
+		"cast":
+			var tg := _floats(String(Shot.arg("target", "-7,-13")))
+			hero.play_cast(Vector3(tg[0], R, tg[1]).normalized() * R, Color(0.45, 0.78, 0.98))
+		"walk":
+			hero.walk_to(Vector3(0.0, R, -60.0).normalized())
+		"channel":
+			hero.set_channeling(true)
+		"look":
+			hero._anim.play(&"look", 0.0)
+		_:
+			hero._anim.play(&"idle", 0.0)
+	hero._anim.advance(0.0)
+
+
+func _place_camera(cam_name: String, turn: float) -> void:
+	var presets := {
+		"face": [0.95, 1.58, 1.6, 0.0],
+		"close": [3.6, 1.0, 1.25, 0.0],
+		"mid": [11.0, 0.9, 6.0, 0.0],
+		"side": [7.5, 1.3, 2.4, 0.0],
+		"far": [38.0, 0.9, 28.0, 0.0],
+		"vfar": [90.0, 0.9, 100.0, 0.0],
+	}
+	if cam_name == "arc":
+		# Across the cast's arc: her and the target both in frame.
+		var tg := _floats(String(Shot.arg("target", "-7,-13")))
+		var t3 := Vector3(tg[0], 0.0, tg[1])
+		var mid := t3 * 0.5
+		var side := Vector3(-t3.z, 0.0, t3.x).normalized().rotated(Vector3.UP, deg_to_rad(turn))
+		var d := t3.length()
+		cam.look_at_from_position(Vector3(0, R, 0) + mid + side * d * 1.25 + Vector3.UP * d * 0.35,
+			Vector3(0, R + 2.0, 0) + mid, Vector3.UP)
+		return
+	var p: Array = presets.get(cam_name, presets.close)
+	var a := deg_to_rad(turn)
+	var target := Vector3(0.0, R + p[1], 0.0)
+	var eye := Vector3(sin(a) * p[0], R + p[2], -cos(a) * p[0])
+	cam.look_at_from_position(eye, target, Vector3.UP)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	# Keep the turntable camera on her as she walks (it follows at the same offset).
+	if hero and cam and Shot.arg("anim", "") == "walk" and not Shot.args.has("planet"):
+		var off := cam.global_position - _cam_anchor
+		_cam_anchor = hero.global_position
+		cam.global_position = _cam_anchor + off
+
+
+var _cam_anchor := Vector3(0, R, 0)
+
+
+func _lights(time_of_day: String) -> void:
+	var t: Dictionary = TIMES.get(time_of_day, TIMES.day)
+	var sun_dir := _dir(t.sun)
+	var moon_dir := _dir(t.moon)
+	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)
+	RenderingServer.global_shader_parameter_set("moon_direction", moon_dir)
+	RenderingServer.global_shader_parameter_set("wind", Vector3(1.2, 0.0, 0.4))
+	var dusk := time_of_day == "dusk"
+	var sun_col := Color(1.0, 0.62, 0.36) if dusk else Color(1.0, 0.96, 0.9)
+	RenderingServer.global_shader_parameter_set("sun_color", sun_col)
+	var sun := DirectionalLight3D.new()
+	sun.basis = Basis.looking_at(-sun_dir, Vector3.UP if absf(sun_dir.y) < 0.99 else Vector3.FORWARD)
+	sun.light_color = sun_col
+	sun.light_energy = 1.4 if dusk else 2.0
+	sun.visible = sun_dir.y > -0.05
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.0
+	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	add_child(sun)
+	var moon := DirectionalLight3D.new()
+	moon.basis = Basis.looking_at(-moon_dir, Vector3.UP)
+	moon.light_color = Color(0.6, 0.72, 1.0)
+	moon.light_energy = 0.25
+	moon.visible = sun_dir.y < 0.0 and moon_dir.y > 0.0
+	moon.shadow_enabled = true
+	add_child(moon)
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	match time_of_day:
+		"dusk":
+			sm.sky_top_color = Color(0.07, 0.11, 0.28)
+			sm.sky_horizon_color = Color(0.92, 0.5, 0.28)
+		"night":
+			sm.sky_top_color = Color(0.004, 0.007, 0.018)
+			sm.sky_horizon_color = Color(0.02, 0.03, 0.06)
+		_:
+			sm.sky_top_color = Color(0.22, 0.42, 0.75)
+			sm.sky_horizon_color = Color(0.68, 0.78, 0.9)
+	sm.ground_horizon_color = sm.sky_horizon_color
+	sm.ground_bottom_color = sm.sky_horizon_color.lerp(sm.sky_top_color, 0.3)
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.BLACK
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	env.ssao_enabled = true
+	env.ssao_radius = 0.6
+	env.ssao_intensity = 1.2
+	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.0
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density = 0.002
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.0
+	env.fog_light_color = sm.sky_horizon_color
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+
+func _dir(elev_azi: Vector2) -> Vector3:
+	var e := deg_to_rad(elev_azi.x)
+	var a := deg_to_rad(elev_azi.y)
+	return Vector3(cos(e) * sin(a), sin(e), cos(e) * cos(a)).normalized()
+
+
+# --- (b) The real planet ---------------------------------------------------------------------------
+
+func _planet() -> void:
+	for kv in [["view", "low"], ["clouds", "0"]]:
+		if not Shot.args.has(kv[0]):
+			Shot.args[kv[0]] = kv[1]
+	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	add_child(main)
+	main.data.generated.connect(_on_generated, CONNECT_DEFERRED)
+
+
+func _on_generated() -> void:
+	data = main.data
+	main.sky.paused = true
+	var spot := _pick_spot()
+	var o := data.oases[0]
+	# She faces out over the ash, the oasis at her back; the camera stands in front of her.
+	var out := (spot - Vector3(o.x, o.y, o.z).normalized()).normalized()
+	out = (out - spot * out.dot(spot)).normalized()
+	var turn := deg_to_rad(float(Shot.arg("heading", "0")))
+	var face := out.rotated(spot, turn)
+	hero = Heroine.new()
+	main.add_child(hero)
+	hero.setup(data)
+	hero.place(spot, face)
+	hero.set_idle_spot(spot)
+	cam = Camera3D.new()
+	cam.fov = 45.0
+	cam.near = 0.1
+	cam.far = 12000.0
+	add_child(cam)
+	cam.current = true
+	await _frames(4)
+	var dists := _floats(String(Shot.arg("dists", "20,60,150")))
+	for hour in _floats(String(Shot.arg("hours", Shot.arg("hour", "16.5")))):
+		main.sky.set_local_hour(spot, hour)
+		for d in dists:
+			_frame_planet(spot, face, d)
+			if Shot.args.has("cast") and d == dists[0]:
+				var target := data.surface_point((spot + face * 16.0 / data.radius + face.cross(spot) * 6.0 / data.radius).normalized())
+				_clock = 0.0
+				hero.play_cast(target, Color(0.5, 0.82, 0.32))
+				await _wait_until(float(Shot.arg("cast-at", "1.15")))
+				_hide_ui()
+				await _capture("%s_%04.1fh_%03dm_cast.jpg" % [_base, hour, int(d)])
+				await _wait_until(2.4)
+			else:
+				await _frames(int(Shot.arg("frames", "6")))
+			_hide_ui()
+			await _capture("%s_%04.1fh_%03dm.jpg" % [_base, hour, int(d)])
+	get_tree().quit()
+
+
+func _hide_ui() -> void:
+	if Shot.args.has("ui") or Shot._vp == null:
+		return
+	for c in Shot._vp.get_children():
+		if c is CanvasLayer:
+			c.visible = false
+		elif c is CanvasItem:
+			(c as CanvasItem).visible = false
+
+
+## Dry, gentle ground at the edge of the first oasis, so she stands where life meets ash.
+func _pick_spot() -> Vector3:
+	var o := data.oases[0]
+	var c := Vector3(o.x, o.y, o.z).normalized()
+	var t := c.cross(Vector3.UP).normalized()
+	var b := c.cross(t)
+	var best := c
+	var best_score := INF
+	for ring in [0.55, 0.75, 0.9]:
+		for i in 24:
+			var a := i * TAU / 24.0
+			var d := c.rotated((t * cos(a) + b * sin(a)).normalized(), o.w * ring)
+			var h := data.height_at(d)
+			if h < 1.0:
+				continue
+			var rough := 0.0
+			for k in 8:
+				var off := (t * cos(k * TAU / 8.0) + b * sin(k * TAU / 8.0)) * 4.0 / data.radius
+				rough += absf(data.height_at((d + off).normalized()) - h)
+			var score := rough + absf(data.surface_at(d).g - 0.4) * 4.0
+			if score < best_score:
+				best_score = score
+				best = d
+	print("heroine_test: spot at height %.1f m, roughness %.2f" % [data.height_at(best), best_score])
+	return best
+
+
+func _tangent_frame(d: Vector3, heading: float) -> Basis:
+	var up := d.normalized()
+	var ref := Vector3.UP if absf(up.y) < 0.98 else Vector3.FORWARD
+	var north := (ref - up * ref.dot(up)).normalized().rotated(up, heading)
+	var right := north.cross(up).normalized()
+	return Basis(right, up, -north)
+
+
+## A god's-eye view: `dist` metres from her, in front of her and a little to the side, looking down
+## at 30-55 degrees.
+func _frame_planet(spot: Vector3, face: Vector3, dist: float) -> void:
+	var up := spot.normalized()
+	var base := hero.global_position
+	var pitch := deg_to_rad(lerpf(28.0, 55.0, clampf((dist - 20.0) / 130.0, 0.0, 1.0)))
+	var fwd := face.rotated(up, deg_to_rad(28.0))
+	var eye := base + fwd * cos(pitch) * dist + up * sin(pitch) * dist
+	cam.look_at_from_position(eye, base + up * 0.9, up)
+
+
+# --- Capture -----------------------------------------------------------------------------------
+
+func _wait_until(t: float) -> void:
+	# The frame that renders after this returns advances the clock by two more steps.
+	var step := float(Shot.arg("step", "0.1"))
+	while _clock + step * 2.0 < t - 0.001:
+		await get_tree().process_frame
+
+
+func _capture(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img: Image = Shot._vp.get_texture().get_image()
+	var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+	img.save_jpg(abs_path, 0.92)
+	print("heroine_test: saved ", abs_path)
+	if hero and hero._anim:
+		var sk := hero._skel
+		var g := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Staff"))
+		print("  clock %.2f anim %s at %.2f, staff dir %s" % [_clock, hero._anim.current_animation,
+			hero._anim.current_animation_position, g.basis.y.normalized()])
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+static func _floats(csv: String) -> Array[float]:
+	var out: Array[float] = []
+	for v in csv.split(",", false):
+		out.append(float(v))
+	return out
