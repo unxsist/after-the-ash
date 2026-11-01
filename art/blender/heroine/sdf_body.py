@@ -470,7 +470,7 @@ def sd_sash(p):
 
 
 MANTLE = ((0.40, 0.80, 1.20, 1.42), (0.305, 0.268, 0.228, 0.195), (0.215, 0.180, 0.140, 0.105))
-MANTLE_EDGE = ((1.20, 1.28, 1.33, 1.37, 1.40, 1.43), (112.0, 108.0, 100.0, 80.0, 50.0, 24.0))
+MANTLE_EDGE = ((1.20, 1.28, 1.33, 1.37, 1.40, 1.44), (112.0, 108.0, 100.0, 86.0, 74.0, 62.0))
 
 
 def mantle_edge(z):
@@ -489,6 +489,63 @@ def hem_m(phi):
     return 0.42 + 0.26 * k ** 1.4 + teeth(phi, 30, 0.032, 1.3)
 
 
+def cowl_path():
+    """The hood's rolled edge around the neck, dipping to the clasp at the breastbone (centre line)."""
+    phis = np.linspace(-np.pi, np.pi, 73)
+    a = np.abs(phis) / np.pi
+    t = np.clip(a / 0.55, 0.0, 1.0)
+    zc = 1.388 + (1.447 - 1.388) * t * t * (3 - 2 * t)
+    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.088, 0.096, 0.108, 0.097))
+    path = np.stack([np.sin(phis) * rho, AXIS_Y + np.cos(phis) * rho, zc], 1)
+    # Rest the roll on the over-robe and shoulders (sunk in a little, so it reads as one cloth).
+    rad = cowl_radius(a)
+    body = lambda q: np.minimum(o_raw(q) - 0.0125, sd_head(q))
+    for _ in range(40):
+        val = body(path)
+        need = rad * 0.75 - val
+        if (need <= 1e-5).all():
+            break
+        g = np.zeros_like(path)
+        for k in range(3):
+            dp = np.zeros(3)
+            dp[k] = 0.0015
+            g[:, k] = (body(path + dp) - body(path - dp)) / 0.003
+        g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
+        path += g * np.maximum(need, 0.0)[:, None]
+    for _ in range(3):
+        path[1:-1] = path[1:-1] * 0.5 + (path[:-2] + path[2:]) * 0.25
+    path[0] = path[-1] = (path[0] + path[-1]) * 0.5
+    return path, a
+
+
+def cowl_radius(a):
+    return 0.0135 + 0.011 * np.clip((a - 0.08) / 0.5, 0, 1)
+
+
+_COWL = None
+
+
+def sd_cowl(p):
+    """A soft roll of wool: thick at the back and over the shoulders, thinning toward the clasp."""
+    global _COWL
+    if _COWL is None:
+        _COWL = cowl_path()
+    path, a = _COWL
+    best = np.full(len(p), 1e9)
+    rad = np.zeros(len(p))
+    for i in range(len(path) - 1):
+        a0, b0 = path[i], path[i + 1]
+        ab = b0 - a0
+        t = np.clip(((p - a0) @ ab) / (ab @ ab), 0.0, 1.0)
+        d = np.linalg.norm(p - (a0 + np.outer(t, ab)), axis=1)
+        k = d < best
+        best = np.where(k, d, best)
+        aa = a[i] + (a[i + 1] - a[i]) * t
+        rad = np.where(k, cowl_radius(aa), rad)
+    # Flattened a little top to bottom; a soft wave of folds along it.
+    return best - rad
+
+
 def m_raw(p):
     z = p[:, 2]
     phi = azim(p)
@@ -503,6 +560,8 @@ def m_raw(p):
     cone_d = (_ring(p, a, b) - (1.0 + amp * folds(phi, 2.0))) * np.minimum(a, b) * 0.95
     cone_d = smax(cone_d, z - 1.40, 0.04)
     d = smin(top, cone_d, 0.06)
+    # The rolled hood edge around the neck.
+    d = smin(d, sd_cowl(p), 0.02)
     # The hood, lowered, lying flat on the upper back: a soft pointed sack, wide at the collar.
     q = p.copy()
     q[:, 1] = AXIS_Y + (p[:, 1] - AXIS_Y) * 1.0
@@ -517,7 +576,10 @@ def clip_m(p):
     z = p[:, 2]
     phi = azim(p)
     front = (mantle_edge(z) - np.abs(phi)) * 0.2
-    return _keep(z - 1.47, neck_hole(p, 0.086, 1.38), hem_m(phi) - z, front)
+    # The cowl survives the front opening and the neck hole.
+    keep_cowl = sd_cowl(p) - 0.0015
+    return _keep(z - 1.49, np.minimum(neck_hole(p, 0.082, 1.38), keep_cowl), hem_m(phi) - z,
+                 np.minimum(front, keep_cowl))
 
 
 def sd_mantle(p):
@@ -544,9 +606,17 @@ def sd_hair(p):
     # Thin at the hairline, fuller on the crown and the back where it is gathered.
     t = 0.0012 + 0.0075 * np.clip(above / 0.025, 0.0, 1.0)
     t += 0.004 * np.clip((q[:, 2] + 0.01) / 0.08, 0.0, 1.0) * np.clip((-q[:, 1] + 0.02) / 0.08, 0.0, 1.0)
-    d = sd_head(p) - t
-    d = smin(d, ell(p, (0, -0.082, 1.566), (0.046, 0.034, 0.042)), 0.02)  # gathered at the back
-    d = smin(d, ell(p, (0, -0.040, 1.668), (0.062, 0.070, 0.040)), 0.03)  # soft volume on top
+    # Combed back: shallow grooves between locks, running toward the gather at the nape (the same
+    # pole as the hair's UVs in hero_geo.hair_parts).
+    A = np.array([0.0, -0.42, -0.91]) / np.linalg.norm([0.0, -0.42, -0.91])
+    e1 = np.cross(A, (1.0, 0.0, 0.0))
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(A, e1)
+    qn = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
+    az = np.arctan2(qn @ e2, qn @ e1)
+    groove = 0.0016 * (0.6 * np.sin(az * 23.0) + 0.4 * np.sin(az * 37.0 + 1.3)) * np.clip(above / 0.02, 0.0, 1.0)
+    d = sd_head(p) - t - groove
+    d = smin(d, ell(p, (0, -0.074, 1.552), (0.040, 0.030, 0.036)), 0.025)  # gathered at the nape
     return _keep(d, -(above + 0.0005), -(p[:, 2] - 1.47))
 
 

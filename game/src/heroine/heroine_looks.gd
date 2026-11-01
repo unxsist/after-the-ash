@@ -60,7 +60,7 @@ static func materials() -> Dictionary:
 		}),
 		"hair": _mat("heroine_hair", {
 			hair_tex = _t("hair"), hair_normal = _t("hair_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(0.62, 0.56, 0.52), spec_strength = 0.5, flutter = 0.02, rim_strength = 0.3,
+			tint = Color(0.55, 0.5, 0.47), spec_strength = 0.32, gloss1 = 60.0, flutter = 0.02, rim_strength = 0.25,
 		}),
 		"leaf": _mat("heroine_leaf", {kit_tex = _t("kit"), flutter = 0.015, rim_strength = 0.2}),
 		"ember": _mat("heroine_ember", {energy = 7.0, rim_strength = 0.0}),

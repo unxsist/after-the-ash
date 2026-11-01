@@ -36,7 +36,7 @@ void fragment() {
 	NORMAL_MAP = texture(hair_normal, uv).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
 	ROUGHNESS = 0.6;
-	v_jitter = (dot(h.rgb, vec3(0.33)) - 0.15) * 2.0;
+	v_jitter = clamp((dot(h.rgb, vec3(0.33)) - 0.12) * 1.5, -0.3, 0.3);
 	float ao = COLOR.g;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;

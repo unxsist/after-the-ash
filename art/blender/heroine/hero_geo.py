@@ -359,32 +359,15 @@ def resample(path, n):
 
 
 def collar_roll():
-    """The hood's thick rolled edge around the neck, dipping to the clasp at the breastbone."""
-    n = 60
-    phis = np.linspace(-np.pi, np.pi, n)
-    a = np.abs(phis) / np.pi
-    zc = 1.386 + (1.446 - 1.386) * ss(0.0, 0.55, a)
-    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.084, 0.092, 0.104, 0.092))
-    path = np.stack([np.sin(phis) * rho, S.AXIS_Y + np.cos(phis) * rho, zc], 1)
-    path = push_out(path, lambda q: np.minimum(S.m_raw(q), S.sd_head(q)), 0.012)
-    path = resample(catmull(path[::3], 48), 48)
-    path[-1] = path[0]
-    pa = np.abs(np.linspace(-1, 1, len(path)))
-    radii = (0.0095 + 0.008 * ss(0.1, 0.7, pa)) * (1.0 + 0.12 * np.sin(np.linspace(0, TAU * 9, len(path))))
-    verts, faces, uv = M.tube(path, radii, 7, scale_xy=np.tile([1.0, 0.62], (len(path), 1)), v_scale=1 / 0.3,
-                              n1_hint=(0, 0, 1))
-    p = M.Part("collar", "mantle")
-    p.add(verts, faces, uv * [4, 1], None, _cols(len(verts), ao=0.92, a=0.0))
-    R.weights_rigid(p, {"UpperChest": 0.8, "Neck": 0.2})
-    out = [p]
-    # The carved leaf clasp where the roll meets at the front.
-    c = path[0] + np.array([0.0, 0.022, -0.004])
+    """The carved leaf clasp where the hood's rolled edge (part of the mantle field) meets in front."""
+    path, _ = S.cowl_path()
+    front = path[len(path) // 2]
+    c = front + np.array([0.0, 0.020, -0.004])
     q = M.Part("clasp", "wood")
-    verts, faces = sphere(c, 0.026, 10, 5, scale=(1.0, 0.33, 0.55))
+    verts, faces = sphere(c, 0.024, 10, 5, scale=(1.0, 0.33, 0.55))
     q.add(verts, faces, np.stack([verts[:, 0] / 0.05 + 0.5, verts[:, 2] / 0.05], 1), None, _cols(len(verts), ao=0.95))
     q.weights["UpperChest"] = np.ones(q.n)
-    out.append(q)
-    return out
+    return [q]
 
 
 def bracers():
@@ -517,13 +500,7 @@ _ROLL = None
 def collar_path_cache():
     global _ROLL
     if _ROLL is None:
-        n = 40
-        phis = np.linspace(-np.pi, np.pi, n)
-        a = np.abs(phis) / np.pi
-        zc = 1.386 + (1.446 - 1.386) * ss(0.0, 0.55, a)
-        rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.084, 0.092, 0.104, 0.092))
-        path = np.stack([np.sin(phis) * rho, S.AXIS_Y + np.cos(phis) * rho, zc], 1)
-        _ROLL = push_out(path, lambda q: np.minimum(S.m_raw(q), S.sd_head(q)), 0.012)
+        _ROLL = S.cowl_path()[0]
     return _ROLL
 
 
@@ -549,7 +526,7 @@ def hair_parts(sdf):
     v, f = sdf["hair"]
     n = M.vertex_normals(v, f)
     p = M.Part("hair", "hair")
-    A = D.norm(np.array([0.0, -0.78, -0.62]))
+    A = D.norm(np.array([0.0, -0.42, -0.91]))
     q = v - S.HAIR_C
     qn = q / np.linalg.norm(q, axis=1, keepdims=True)
     theta = np.arccos(np.clip(qn @ -A, -1, 1))
