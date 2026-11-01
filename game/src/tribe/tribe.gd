@@ -56,6 +56,7 @@ var _rng := RandomNumberGenerator.new()
 var _grid := {}
 var _stat := {}
 var _village_ground := false
+var _still_after := -1.0  # dev (--tribe-still=S): stop after S seconds, for crisp screenshots
 
 
 class Agent:
@@ -100,6 +101,7 @@ class Agent:
 
 func _ready() -> void:
 	_rng.seed = 1234
+	_still_after = float(Shot.arg("tribe-still", "-1"))
 
 
 func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
@@ -183,6 +185,11 @@ func stats() -> Dictionary:
 
 func _process(delta: float) -> void:
 	if not manual and crowd:
+		if _still_after >= 0.0 and clock >= _still_after:
+			# dev: the tribe holds still before a screenshot (TAA has no motion vectors for the crowd's
+			# vertex animation, so moving villagers smear at the shots' big time steps)
+			crowd.clock_running = false
+			return
 		step(minf(delta, 0.1))
 
 
