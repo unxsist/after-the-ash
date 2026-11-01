@@ -18,6 +18,8 @@ var world: WorldSim
 var camera: PlanetCamera
 var atmosphere: AtmosphereEffect
 var fx_parent: Node3D
+## The heroine (optional): casts are animated through her.
+var hero: Node3D
 var enabled := false:
 	set(v):
 		enabled = v
@@ -150,6 +152,20 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 		return false
 	if not free:
 		mana -= def.cost
+	# With the heroine on the land, she raises her staff and the spell lands when her light arrives.
+	if not free and hero and is_instance_valid(hero) and not bool(hero.get("busy")):
+		hero.call("play_cast", pos, SpellDefs.color_of(id))
+		hero.connect("cast_arrived", func(_t: Vector3) -> void: _apply(id, pos), CONNECT_ONE_SHOT)
+		cast.emit(id, pos)
+		return true
+	_apply(id, pos)
+	cast.emit(id, pos)
+	return true
+
+
+## The spell's effects at a point: simulation brushes, storm, visuals and sounds.
+func _apply(id: StringName, pos: Vector3) -> void:
+	var def: Dictionary = SpellDefs.SPELLS[id]
 	var up := pos.normalized()
 	var r: float = def.radius_m
 	var color := SpellDefs.color_of(id)
@@ -200,8 +216,6 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 				if v and v.has_signal("shake"):
 					v.connect("shake", _on_shake)
 				_sfx(&"volcano_erupt", vent))
-	cast.emit(id, pos)
-	return true
 
 
 ## Where lava meets the sea or running water: billowing steam and a hiss (from the fresh readback).

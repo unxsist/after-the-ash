@@ -341,9 +341,8 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	weather.fx_parent = self
 	if not Shot.active() or Shot.args.has("weather"):
 		add_child(weather)
-	caster.cast.connect(func(id: StringName, pos: Vector3) -> void:
-		if heroine and heroine.has_method("play_cast"):
-			heroine.call("play_cast", pos, SpellDefs.color_of(id)))
+	if heroine and heroine.has_method("play_cast") and heroine.has_signal("cast_arrived"):
+		caster.hero = heroine
 	if Shot.args.has("select"):
 		caster.select.call_deferred(StringName(Shot.arg("select")))
 	if Shot.args.has("sim-test"):
