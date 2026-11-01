@@ -111,7 +111,7 @@ func clear() -> void:
 	_shown = false
 	if _tween:
 		_tween.kill()
-	if Kit.quick():
+	if Kit.quick() or not is_inside_tree():
 		_root.modulate.a = 0.0
 		return
 	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
@@ -136,7 +136,7 @@ func _show(fresh: bool) -> void:
 	_shown = true
 	if _tween:
 		_tween.kill()
-	if Kit.quick():
+	if Kit.quick() or not is_inside_tree():
 		_root.modulate.a = 1.0
 		_root.position.x = 0.0
 		return
@@ -154,6 +154,8 @@ func _process(_delta: float) -> void:
 
 
 func _layout() -> void:
+	if not is_inside_tree():
+		return
 	var view := get_viewport_rect().size
 	var x0 := view.x - MARGIN.x - WIDTH
 	var y := MARGIN.y

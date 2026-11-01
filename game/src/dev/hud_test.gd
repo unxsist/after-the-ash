@@ -38,6 +38,13 @@ func _ready() -> void:
 	_all = Shot.args.has("all")
 	_build_world()
 	if Shot.args.has("selftest"):
+		# Calls from a scene's _ready, before GameUI's layers have joined the tree, must work.
+		GameUI.notify("Early", &"info")
+		GameUI.set_objectives("Early", [{id = &"e", text = "Early goal", progress = 0.5, done = false}])
+		GameUI.world_marker(&"early", Vector3(0, R, 0), "Early")
+		GameUI.walk_marker(Vector3(0, R, 0))
+		GameUI.say("", "Early line.", null, &"echo", 0.3)
+		GameUI.set_world_info({hour = 8.0, season = 0.1, people = 3, life = 0.2, mana = 1.0, mana_max = 100.0})
 		_selftest.call_deferred()
 		return
 	if _flag("bar"):
@@ -236,6 +243,8 @@ func _selftest() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var fails: Array[String] = []
+	GameUI.hide_say()  # the early line from _ready
+	await get_tree().process_frame
 	var done_count := [0]
 	GameUI.say_done.connect(func() -> void: done_count[0] += 1)
 

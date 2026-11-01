@@ -59,7 +59,7 @@ var _scene_id := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_build.call_deferred()
+	_build()
 
 
 ## A new scene (back to the title, a reload) starts with a clean HUD.
@@ -88,6 +88,8 @@ func reset() -> void:
 		set_hud_visible(true)
 
 
+## Everything is built at once (so the API works from any scene's _ready); the layers and the world
+## node join the tree at the end of the frame (the root is busy while autoloads and scenes set up).
 func _build() -> void:
 	var parent := Shot.ui_parent()
 	_world_layer = _layer(LAYER_WORLD, parent)
@@ -116,7 +118,7 @@ func _build() -> void:
 
 	_world3d = Node3D.new()
 	_world3d.name = "HudWorld"
-	get_tree().root.add_child(_world3d)
+	get_tree().root.add_child.call_deferred(_world3d)
 	_markers.world3d = _world3d
 	_cursors = Cursors.new()
 	add_child(_cursors)
@@ -125,7 +127,7 @@ func _build() -> void:
 func _layer(index: int, parent: Node) -> CanvasLayer:
 	var l := CanvasLayer.new()
 	l.layer = index
-	parent.add_child(l)
+	parent.add_child.call_deferred(l)
 	return l
 
 
@@ -135,12 +137,6 @@ static func _full_rect(c: Control) -> Control:
 	return c
 
 
-func _ensure() -> bool:
-	if _dialogue == null:
-		_build()
-	return true
-
-
 # --- Dialogue --------------------------------------------------------------------------------------
 
 ## Shows a line of dialogue: speaker name plate, portrait, text (typed out), for `duration` seconds
@@ -148,7 +144,6 @@ func _ensure() -> bool:
 ## &"villager" or &"system". A click on the line or Space first completes the typing, then ends it.
 ## Awaitable: returns when the line ends (and emits `say_done`). A new line replaces the current one.
 func say(speaker_name: String, text: String, portrait: Texture2D = null, style := &"villager", duration := 0.0) -> void:
-	_ensure()
 	if _line > _ended:
 		_end_line(false)
 	_line += 1
@@ -180,7 +175,6 @@ func is_saying() -> bool:
 
 ## A short subtitle floating above someone in the world (villager chatter).
 func bubble(text: String, world_pos: Vector3, duration := 3.0) -> void:
-	_ensure()
 	_bubbles.add(text, world_pos, duration)
 
 
@@ -188,23 +182,19 @@ func bubble(text: String, world_pos: Vector3, duration := 3.0) -> void:
 
 ## Objectives: items = [{id: StringName, text: String, progress: float (-1 = none, 0..1), done: bool}].
 func set_objectives(title: String, items: Array) -> void:
-	_ensure()
 	_objectives.set_objectives(title, items)
 
 
 func update_objective(id: StringName, progress: float = -1.0, done := false) -> void:
-	_ensure()
 	_objectives.update(id, progress, done)
 
 
 func clear_objectives() -> void:
-	_ensure()
 	_objectives.clear()
 
 
 ## A toast in the corner: kind = &"info" | &"success" | &"warning".
 func notify(text: String, kind := &"info") -> void:
-	_ensure()
 	_toasts.add(text, kind)
 
 
@@ -213,18 +203,15 @@ func notify(text: String, kind := &"info") -> void:
 ## A beacon in the world pointing at an objective (a soft light column plus an edge-of-screen arrow
 ## when off screen). `pos` is a point on the ground; calling again with the same id moves it.
 func world_marker(id: StringName, pos: Vector3, label := "") -> void:
-	_ensure()
 	_markers.set_marker(id, pos, label)
 
 
 func clear_marker(id: StringName) -> void:
-	_ensure()
 	_markers.clear_marker(id)
 
 
 ## Where Liora was sent (a small ring on the ground, fading).
 func walk_marker(pos: Vector3) -> void:
-	_ensure()
 	if _walk == null:
 		_walk = WalkMarker.new()
 		_world3d.add_child(_walk)
@@ -236,7 +223,6 @@ func walk_marker(pos: Vector3) -> void:
 ## Hides or shows the HUD (info, objectives, toasts, markers and the spell bar), fading. Dialogue and
 ## bubbles stay: the echo may speak over a cinematic.
 func set_hud_visible(on: bool) -> void:
-	_ensure()
 	if on == _hud_visible:
 		return
 	_hud_visible = on
@@ -255,6 +241,9 @@ func is_hud_visible() -> bool:
 func _fade(c: CanvasItem, on: bool) -> void:
 	if c == null:
 		return
+	if not c.is_inside_tree():
+		c.modulate.a = 1.0 if on else 0.0
+		return
 	var tw := c.create_tween()
 	tw.tween_property(c, "modulate:a", 1.0 if on else 0.0, 0.35 if on else 0.25)
 
@@ -262,7 +251,6 @@ func _fade(c: CanvasItem, on: bool) -> void:
 ## Main feeds the info cluster every second or so.
 ## {hour: float, season: float, people: int, life: float (0..1), mana: float, mana_max: float}
 func set_world_info(info: Dictionary) -> void:
-	_ensure()
 	_info.set_info(info)
 	if not _playing:
 		_playing = true
@@ -282,7 +270,6 @@ func highlight_spell(id: StringName) -> void:
 
 ## Forces a cursor state (&"default", &"cast", &"walk", &"hover", &"invalid"), or &"" for automatic.
 func set_cursor(state: StringName) -> void:
-	_ensure()
 	_cursors.force(state)
 
 

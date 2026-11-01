@@ -124,11 +124,13 @@ func show_line(speaker: String, text: String, portrait: Texture2D, style: String
 		_reveal.shown = _total + _reveal.soft
 		_typed = true
 		_bud.modulate.a = 1.0
-	else:
+	elif is_inside_tree():
 		group.modulate.a = 0.0
 		_tween = create_tween()
 		_tween.tween_property(group, "modulate:a", 1.0, 0.7 if _style == &"echo" else 0.3) \
 				.set_trans(Tween.TRANS_SINE)
+	else:
+		group.modulate.a = 1.0
 
 
 ## Completes the typing; if it is complete, ends the line.
@@ -151,7 +153,7 @@ func end_line(fade := true) -> void:
 	_motes.emitting = false
 	if _tween:
 		_tween.kill()
-	if fade and not Kit.quick():
+	if fade and not Kit.quick() and is_inside_tree():
 		_tween = create_tween()
 		_tween.tween_property(group, "modulate:a", 0.0, 0.9 if _style == &"echo" else 0.35) \
 				.set_trans(Tween.TRANS_SINE)
@@ -385,6 +387,8 @@ func _make_motes() -> GPUParticles2D:
 
 ## Places everything for the current line (after the text has wrapped).
 func _layout() -> void:
+	if not is_inside_tree():
+		return
 	var view := get_viewport_rect().size
 	if _style == &"villager":
 		var plate_w := PLATE_W

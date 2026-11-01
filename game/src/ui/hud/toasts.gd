@@ -119,7 +119,7 @@ class _Toast extends Control:
 
 	## A soft warm flash behind the ribbon.
 	func pulse() -> void:
-		if Kit.quick():
+		if Kit.quick() or not is_inside_tree():
 			return
 		var t := create_tween()
 		t.tween_property(_glow, "modulate:a", 0.5, 0.2)

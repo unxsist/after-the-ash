@@ -171,7 +171,7 @@ func set_info(info: Dictionary) -> void:
 		_season_icon.texture = Kit.hud_tex(SEASON_FILES[s])
 	var n := int(info.get("people", 0))
 	if n != _people_n:
-		if _people_n >= 0 and not Kit.quick():
+		if _people_n >= 0 and not Kit.quick() and is_inside_tree():
 			_pop(_people_icon)
 		_people_n = n
 		_people.text = str(n)
@@ -180,7 +180,7 @@ func set_info(info: Dictionary) -> void:
 		_life_shown = _life_target
 	if not _shown:
 		_shown = true
-		if Kit.quick():
+		if Kit.quick() or not is_inside_tree():
 			_root.modulate.a = 1.0
 		else:
 			var t := create_tween().set_trans(Tween.TRANS_SINE)

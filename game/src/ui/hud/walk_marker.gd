@@ -30,7 +30,7 @@ func ping(pos: Vector3) -> void:
 	var up := pos.normalized() if pos.length() > 1.0 else Vector3.UP
 	var ref := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
 	var x := up.cross(ref).normalized()
-	global_transform = Transform3D(Basis(x, up, x.cross(up).normalized()), pos)
+	transform = Transform3D(Basis(x, up, x.cross(up).normalized()), pos)
 	var cam := Kit.camera()
 	var dist := cam.global_position.distance_to(pos) if cam else 80.0
 	_radius = clampf(dist * 0.025, 2.0, 14.0)

@@ -67,14 +67,16 @@ func place(pos: Vector3) -> void:
 	var ref := Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
 	var x := up.cross(ref).normalized()
 	var z := x.cross(up).normalized()
-	global_transform = Transform3D(Basis(x, up, z), pos)
+	# Its parent (GameUI's world node) sits at the origin: local is global, even before it enters
+	# the tree.
+	transform = Transform3D(Basis(x, up, z), pos)
 
 
 ## Where the 2D glyph floats: the column's top (straight above its foot on screen).
 func top() -> Vector3:
 	var cam := Kit.camera()
 	var axis := cam.global_basis.y if cam else up
-	return global_position + axis * HEIGHT * scale.y
+	return position + axis * HEIGHT * scale.y
 
 
 func appear() -> void:
