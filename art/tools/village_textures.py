@@ -10,6 +10,10 @@ game/assets/textures/village/ (reusing art/tools/veg_process.py's helpers):
   totem: 512 x 1024, the left and right edges cross-faded so it wraps around a log
   round (art/inbox/village_plaza/): the plaza and the shrine floor, unique top-down discs, resized
       plus a normal map
+  v2 (art/inbox/village_v2_tex/, village v2): the meadow, thatch rim, reed mat and canopy tiles; the
+      painted daub (seamless left-right only, squashed to 1024 square: the huts' UVs span it), the
+      stone-edged lane (seamless top-bottom only), the pottery and carved-trim atlases (four strips,
+      each seamless left-right), and the herb and wildflower card atlases (keyed off magenta)
 
 uv run art/tools/village_textures.py [name ...]
 """
@@ -96,5 +100,91 @@ def main() -> None:
         print("village_totem: wrapped + normal")
 
 
+SRC2 = ROOT / "art" / "inbox" / "village_v2_tex"
+# name: (normal strength or None, wrap: "both" | "x" | "y" | "rows")
+V2 = {
+    "village_meadow": (2.5, "both"),
+    "village_thatch_rim": (4.5, "both"),
+    "village_reed_mat": (3.0, "both"),
+    "village_canopy": (None, "both"),
+    "village_daub_painted": (2.5, "x"),
+    "village_path_edged": (2.5, "y"),
+    "village_pottery": (1.5, "rows"),
+    "village_carved_trim": (5.0, "rows"),
+}
+CARDS = ["village_herbs", "village_wildflowers"]
+
+
+def seam_axis(rgb, axis, band=40, lo=0, hi=None):
+    """Hides the wrap seam along one axis (1 = left-right, 0 = top-bottom) inside rows/cols lo..hi of
+    the other axis: the image is rolled so the seam crosses the middle, then covered with a feathered
+    strip copied from the continuous interior."""
+    n = rgb.shape[axis]
+    hi = rgb.shape[1 - axis] if hi is None else hi
+    sub = rgb[lo:hi] if axis == 1 else rgb[:, lo:hi]
+    sub = np.roll(sub, n // 2, axis)
+    t = np.linspace(-1, 1, 2 * band)
+    f = np.clip((1 - np.abs(t)) * 2.2, 0, 1)
+    f = f * f * (3 - 2 * f)
+    c = n // 2
+    best, best_err = None, 1e9
+    for off in range(band * 2, n - band * 2, 17):
+        if abs(off - c) < band * 3:
+            continue
+        a = np.take(sub, range(off - band, off + band), axis=axis)
+        b = np.take(sub, range(c - band, c + band), axis=axis)
+        err = np.abs(a - b).mean()
+        if err < best_err:
+            best, best_err = off, err
+    src = np.take(sub, range(best - band, best + band), axis=axis)
+    shape = [1, 1, 1]
+    shape[axis] = 2 * band
+    ff = f.reshape(shape)
+    sl = [slice(None)] * 3
+    sl[axis] = slice(c - band, c + band)
+    sub[tuple(sl)] = sub[tuple(sl)] * (1 - ff) + src * ff
+    sub = np.roll(sub, -(n // 2), axis)
+    if axis == 1:
+        rgb[lo:hi] = sub
+    else:
+        rgb[:, lo:hi] = sub
+    return rgb
+
+
+def v2() -> None:
+    want = set(sys.argv[1:])
+    for name, (strength, wrap) in V2.items():
+        path = SRC2 / f"{name}.png"
+        if not path.exists() or (want and name not in want):
+            continue
+        img = Image.open(path).convert("RGB").resize((1024, 1024), Image.LANCZOS)
+        rgb = np.asarray(img, dtype=np.float32) / 255.0
+        rgb = rgb.copy()
+        if wrap == "both":
+            rgb = vp.seam_fix(rgb)
+        elif wrap == "x":
+            rgb = seam_axis(rgb, 1, 48)
+        elif wrap == "y":
+            rgb = seam_axis(rgb, 0, 48)
+        else:
+            for r in range(4):
+                rgb = seam_axis(rgb, 1, 36, r * 256, (r + 1) * 256)
+        vp.save(rgb, OUT / f"{name}.png")
+        if strength:
+            vp.save(vp.normal_map(rgb, strength), OUT / f"{name}_n.png")
+        print(f"{name}: {wrap}" + (" + normal" if strength else ""))
+    for name in CARDS:
+        path = SRC2 / f"{name}.png"
+        if not path.exists() or (want and name not in want):
+            continue
+        rgba = vp.load(path)
+        if rgba[..., 3].min() > 0.99:
+            rgba = vp.chroma_key(rgba, (255, 0, 255))
+        rgba = vp.bleed(rgba)
+        vp.save(rgba, OUT / f"{name}.png")
+        print(f"{name}: cards, coverage {(rgba[..., 3] > 0.5).mean():.2f}")
+
+
 if __name__ == "__main__":
     main()
+    v2()

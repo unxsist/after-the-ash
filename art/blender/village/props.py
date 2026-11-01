@@ -326,23 +326,12 @@ def drying_rack():
         vk.rope(g, top + Vector((0, -0.08, -0.05)), top + Vector((0, 0.08, -0.05)), 0.03, kit.m("rope"), segs=1, sides=4)
     bar0, bar1 = Vector((-L / 2 - 0.2, 0, 1.97)), Vector((L / 2 + 0.2, 0, 1.97))
     vk.cylinder(g, bar0, bar1, 0.04, 0.04, 5, kit.m("wood"), col=C((0.9, 0.82, 0.72), 0.9), cap0=True)
-    # herb bundles
+    # drying bundles: lavender, sage, garlic and chili (the herb atlas)
     for k in range(9):
         x = lerp(-L / 2 + 0.2, L / 2 - 0.2, k / 8)
         if 0.05 < x < 1.15:
             continue  # the cloth hangs here
-        hp = Vector((x, 0, 1.93))
-        vk.rope(g, hp, hp - Vector((0, 0, 0.12)), 0.01, kit.m("rope"), segs=1)
-        for c in range(3):
-            a = c * math.pi / 3 + rng.uniform(0, 0.4)
-            side = Vector((math.cos(a), math.sin(a), 0))
-            top = hp - Vector((0, 0, 0.1))
-            hgt = rng.uniform(0.5, 0.7)
-            ids = []
-            for e, (s2, z) in enumerate([(-0.06, 0), (0.06, 0), (0.18, -hgt), (-0.18, -hgt)]):
-                ids.append(g.vert(top + side * s2 + Vector((0, 0, z)), side.cross(Vector((0, 0, 1))),
-                                  (0.5 + s2 * 2.5, 1.0 if z == 0 else 0.0), (0.0, rng.random(), lerp(0.6, 1.0, -z / hgt), -z / hgt)))
-            g.face(ids, kit.m("herbs"))
+        vk.hang_bundle(g, kit, Vector((x, 0, 1.93)), rng, cell=k % 4, length=rng.uniform(0.5, 0.68), twine=0.1)
     vk.cloth(g, Vector((0.6, 0.03, 1.95)), Vector((1, 0, 0)), Vector((0, 0, -1)), 1.0, 1.35, kit.m("cloth"), rng,
              cols=5, rows=7, fold=0.04, cell=2)
     vk.basket(g, kit, Vector((-0.6, 0.55, 0)), rng, filled=("herbs", (0.7, 0.75, 0.5)))
@@ -436,6 +425,49 @@ def well():
     pts = [top + Vector((0, 0.06 * math.sin(t * 1.5), -t * 0.45)) for t in (0.0, 0.33, 0.66, 1.0)]
     vk.vc.tube(g, pts, [0.03, 0.028, 0.025, 0.03], 5, kit.m("water"), lambda i, t: C((1.2, 1.2, 1.2), 1.0, 0.0),
                uv_scale_v=0.3, u_tiles=1)
+    # a little straw roof on two carved posts over the basin, a windlass with a rope and a bucket
+    for x in (-1.3, 1.3):
+        vk.trim_post(g, kit, Vector((x, 0.1, -0.35)), Vector((x, 0.1, 2.15)), 0.1, 0 if x < 0 else 1, rng,
+                     sides=8, plain_foot=0.6, knob=False)
+    vk.log_piece(g, Vector((-1.55, 0.1, 2.12)), Vector((1.55, 0.1, 2.12)), 0.075, kit, rng, tint=(0.9, 0.84, 0.76))
+    for sgn in (1, -1):
+        corners = [Vector((-1.75, 0.1 + sgn * 1.05, 1.95)), Vector((1.75, 0.1 + sgn * 1.05, 1.95)),
+                   Vector((1.75, 0.1 + sgn * 0.02, 2.62)), Vector((-1.75, 0.1 + sgn * 0.02, 2.62))]
+        if (corners[1] - corners[0]).cross(corners[3] - corners[0]).z < 0:
+            corners = [corners[1], corners[0], corners[3], corners[2]]  # counter-clockwise from above
+        n = (corners[1] - corners[0]).cross(corners[3] - corners[0]).normalized()
+        # a living top (moss and grass, planar UVs like the huts' domes) over straw
+        ids = [g.vert(c, n, (c.x, c.y), C((0.8, 0.9, 0.62), 1.0)) for c in corners]
+        g.face(ids, kit.m("roof"))
+        for k in range(12):
+            f, h = rng.random(), rng.random()
+            q = corners[0].lerp(corners[1], f).lerp(corners[3].lerp(corners[2], f), h) + n * 0.02
+            vk.tuft(g, q, (n + Vector((0, 0, 0.6))).normalized(), kit.m("roof_grass" if k % 4 else "flowers"), rng,
+                    rng.uniform(0.26, 0.38), 0.42, cards=2, bend=0.2, ao0=0.6)
+        ids = [g.vert(c - n * 0.2, -n, (c.x, abs(c.y - 0.1)), C((1, 0.96, 0.88), 0.45)) for c in corners]
+        g.face(ids[::-1], kit.m("thatch"))
+        e0, e1 = sorted(corners, key=lambda c: c.z)[:2]  # the eave edge
+        lip = [e0, e1, e1 - n * 0.2, e0 - n * 0.2]
+        side = Vector((0, sgn, -0.4)).normalized()
+        if (lip[1] - lip[0]).cross(lip[3] - lip[0]).dot(side) < 0:
+            lip = [lip[1], lip[0], lip[3], lip[2]]
+        ids = [g.vert(c, side, (c.x, (c - lip[0]).length), C((1, 0.96, 0.88), 0.85)) for c in lip]
+        g.face(ids, kit.m("thatch_rim"))
+    vk.log_piece(g, Vector((-1.8, 0.1, 2.66)), Vector((1.8, 0.1, 2.66)), 0.08, kit, rng, tint=(0.9, 0.84, 0.74))
+    for k in range(8):
+        vk.tuft(g, Vector((rng.uniform(-1.6, 1.6), 0.1 + rng.uniform(-0.08, 0.08), 2.68)), Vector((0, 0, 1)),
+                kit.m("roof_grass"), rng, 0.28, 0.36, cards=2)
+    vk.log_piece(g, Vector((-1.38, 0.1, 1.45)), Vector((1.38, 0.1, 1.45)), 0.09, kit, rng, tint=(0.88, 0.8, 0.7))
+    vk.cylinder(g, Vector((-0.12, 0.1, 1.45)), Vector((0.12, 0.1, 1.45)), 0.14, 0.14, 8, kit.m("rope"),
+                col=C((0.82, 0.72, 0.52), 0.85), cap0=True, cap1=True)
+    vk.rope(g, Vector((0.05, 0.1 + 0.13, 1.45)), Vector((0.05, 0.25, 0.95)), 0.012, kit.m("rope"), segs=1)
+    vk.lathe(g, [(0.0, 0.0), (0.12, 0.0), (0.15, 0.2), (0.16, 0.24), (0.14, 0.22)], 9, kit.m("wood"),
+             lambda i, t, a: C((0.85, 0.72, 0.58), lerp(0.6, 1.0, t)), center=Vector((0.05, 0.25, 0.7)))
+    vk.cylinder(g, Vector((1.38, 0.1, 1.45)), Vector((1.7, 0.1, 1.45)), 0.03, 0.03, 5, kit.m("wood"),
+                col=C((0.85, 0.76, 0.66), 0.8), cap1=True)
+    vk.cylinder(g, Vector((1.7, 0.1, 1.45)), Vector((1.7, 0.1, 1.15)), 0.03, 0.03, 5, kit.m("trim"),
+                col=C((1, 0.95, 0.9), 0.9), cap1=True)
+    glow = vk.gourd_lantern(g, kit, Vector((-0.9, 0.1, 2.05)), length=0.32, rng=rng)
     for k in range(10):
         a = rng.uniform(math.pi * 1.1, math.pi * 1.9)
         p = Vector((math.cos(a) * 1.3, math.sin(a) * 1.3, 0))
@@ -445,8 +477,8 @@ def well():
             continue
         s = rng.uniform(0.14, 0.22)
         vk.stone(g, p, (s * 1.3, s, s * 0.7), rng, kit.m("stone"), subdiv=1, sink=s * 0.3, half=True)
-    kit.meta = {"radius": 1.6, "spout": vk.to_godot(top), "water": vk.to_godot(Vector((0, 1.55, 0))),
-                "surface": vk.to_godot(Vector((0, 0, 0.47)))}
+    kit.meta = {"radius": 1.9, "spout": vk.to_godot(top), "water": vk.to_godot(Vector((0, 1.55, 0))),
+                "surface": vk.to_godot(Vector((0, 0, 0.47))), "lanterns": [vk.to_godot(glow)], "height": 2.8}
     return kit
 
 

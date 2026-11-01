@@ -112,13 +112,14 @@ func _set_view(view: String, h: float) -> void:
 	var heading := deg_to_rad(float(Shot.arg("heading", "30")))
 	var north := (Vector3.UP - up * up.y).normalized().rotated(up, heading)
 	match view:
-		"game", "game-far":
-			# What the player sees: Main's own camera and its `village` / `village-far` presets, framing
-			# the oasis centre with the default heading.
+		"game", "game-far", "game-plaza":
+			# What the player sees: Main's own camera at its `village` / `village-far` / `plaza` presets,
+			# framing the village heart with the default heading (as `main.tscn -- --view=...` does).
 			var views: Dictionary = (main.get_script() as GDScript).get_script_constant_map().get("VIEWS", {})
-			var preset: Array = views.get("village" if view == "game" else "village-far", [48.0, 6.0])
-			main.sky.set_local_hour(main.oasis_dir, h)
-			main.camera.look_from(main.oasis_dir, preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
+			var key: String = {"game": "village", "game-far": "village-far", "game-plaza": "plaza"}[view]
+			var preset: Array = views.get(key, [48.0, 6.0])
+			main.sky.set_local_hour(c, h)
+			main.camera.look_from(c, preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
 			main.camera.snap()
 			main.camera.make_current()
 			return

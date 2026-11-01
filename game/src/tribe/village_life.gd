@@ -21,8 +21,13 @@ const COOKIE := "res://assets/textures/village/village_cookie_%s.png"  # fire, d
 const HALO := preload("res://shaders/village/village_halo.gdshader")
 ## Pools of light fade out beyond this distance (m); halos stay (they are the lights seen from afar).
 const POOL_FADE := 260.0
-## Firelight on the ground (the cookies are grey; this tints them).
-const POOL_COLOR := Color(1.0, 0.52, 0.22)
+## Firelight on the ground (the cookies are grey; this tints them): golden rather than deep orange,
+## so the cool moonlit night keeps its contrast with the warm pools.
+const POOL_COLOR := Color(1.0, 0.68, 0.4)
+## Pools of light seen from eye level fill the frame: they dim to this fraction when the camera is
+## down among the huts (full strength from EYE_FULL metres up).
+const EYE_DIM := 0.42
+const EYE_FULL := 30.0
 
 var kit: VillageKit
 ## Current (eased) levels, 0..1.
@@ -362,6 +367,13 @@ func _process(delta: float) -> void:
 		if l.visible:
 			var m: float = _t * 7.0 + d.seed
 			l.light_energy = d.energy * on * (0.88 + 0.08 * sin(m) + 0.05 * sin(m * 2.3 + 1.0))
+	# How high the camera is above the fire: the pools are subtler at eye level.
+	var eye := 1.0
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam and _fire_base != Vector3.ZERO:
+		var up := _fire_base.normalized()
+		var h := (cam.global_position - _fire_base).dot(up)
+		eye = lerpf(EYE_DIM, 1.0, smoothstep(3.0, EYE_FULL, h))
 	for p in _pools:
 		var dc: Decal = p.decal
 		var level: float
@@ -370,6 +382,7 @@ func _process(delta: float) -> void:
 		else:
 			var m: float = _t * 6.3 + p.seed
 			level = glow * _owner_lit(p.owner) * (0.9 + 0.06 * sin(m) + 0.04 * sin(m * 2.7 + 1.0))
+		level *= eye
 		dc.visible = level > 0.01
 		if dc.visible:
 			dc.emission_energy = p.energy * level

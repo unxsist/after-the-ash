@@ -14,8 +14,9 @@ const VILLAGE_SHADER := preload("res://shaders/village/village.gdshader")
 const CLOTH_SHADER := preload("res://shaders/village/village_cloth.gdshader")
 const FOLIAGE_SHADER := preload("res://shaders/foliage.gdshader")
 
-## Warm firelight colour shared by lanterns, interiors and the fire.
-const FIRE_COLOR := Color(1.0, 0.56, 0.24)
+## Warm firelight colour shared by lanterns, interiors and the fire (a golden amber: the first pass's
+## deep orange flooded everything at eye level).
+const FIRE_COLOR := Color(1.0, 0.63, 0.33)
 
 static var _shared: VillageKit
 
@@ -219,8 +220,8 @@ func _build_materials() -> void:
 			ambient_strength = 0.6}),
 		"totem": _surface(TEX + "village_totem", {roughness_value = 0.8, normal_strength = 1.3}),
 		# Platform tops (Village terraces): turf round the huts, trodden earth, tilled fields.
-		"terrace_turf": _surface(TEX + "village_living_roof", {uv_scale = 0.55, roughness_value = 0.95,
-			tint = Color(0.82, 0.86, 0.72), saturation = 0.9}),
+		"terrace_turf": _surface(TEX + "village_meadow", {uv_scale = 0.36, roughness_value = 0.95,
+			tint = Color(0.9, 0.92, 0.8), saturation = 0.85, normal_strength = 0.8}),
 		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
 			tint = Color(0.92, 0.86, 0.78)}),
 		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
@@ -242,6 +243,28 @@ func _build_materials() -> void:
 			flutter = 0.03, alpha_cut = 0.4, translucency = 0.6, dry_color = Color(0.85, 0.75, 0.45)}),
 		"crop": _foliage(TEX + "village_crops.png", {wind_bend = 0.18, flutter = 0.04, alpha_cut = 0.42,
 			translucency = 1.0, hue_variation = 0.1}),
+		# Village v2: painted pots (a four-design wrap atlas), daub with the painted Bloom frieze, the
+		# straw roll's cut ends, woven reed, a carved trim sheet (four bands), striped canopy linen.
+		"pottery": _surface(TEX + "village_pottery", {roughness_value = 0.62, specular_value = 0.35,
+			normal_strength = 0.7, hue_variation = 0.08, saturation = 0.95}),
+		"daub_painted": _surface(TEX + "village_daub_painted", {saturation = 0.82, brightness = 1.06,
+			tint = Color(1.04, 1.0, 0.92), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.12}),
+		"thatch_rim": _surface(TEX + "village_thatch_rim", {roughness_value = 0.95, normal_strength = 1.4,
+			tint = Color(1.08, 0.98, 0.8)}),
+		"reed": _surface(TEX + "village_reed_mat", {roughness_value = 0.9, normal_strength = 1.1,
+			hue_variation = 0.1}),
+		"trim": _surface(TEX + "village_carved_trim", {roughness_value = 0.8, normal_strength = 1.5,
+			tint = Color(1.08, 1.0, 0.92)}),
+		"canopy": _surface(TEX + "village_canopy", {uv_scale = 0.66, sway = 0.22, flutter = 0.04,
+			roughness_value = 0.95, specular_value = 0.2, hue_variation = 0.05}, CLOTH_SHADER),
+		# Drying bundles (lavender, sage, garlic, chili) and the meadow's clumps (tall grass, daisies,
+		# buttercups, lupins): card atlases on the foliage shader.
+		"herbs_dry": _foliage(TEX + "village_herbs.png", {wind_bend = 0.06, flutter = 0.02, alpha_cut = 0.4,
+			translucency = 0.4, translucency_color = Color(0.7, 0.6, 0.4), hue_variation = 0.06,
+			card_variation = 0.05}),
+		"meadow": _foliage(TEX + "village_wildflowers.png", {wind_bend = 0.24, flutter = 0.05, alpha_cut = 0.36,
+			translucency = 0.9, translucency_color = Color(0.7, 0.75, 0.3), hue_variation = 0.1,
+			tint = Color(0.92, 0.98, 0.86)}),
 	}
 	# The water material needs a white albedo texture to tint (no texture -> white default).
 	set_glow(0.0, 0.25)
