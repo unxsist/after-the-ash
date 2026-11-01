@@ -1800,7 +1800,16 @@ func _compounds() -> void:
 		var side := out.orthogonal()
 		var wall := float(info.get("wall", [3.0])[0])
 		var top := ground_h(door + out * 0.4)
-		_yards.append({at = door + out * 1.1, out = out, r = 1.8 + (0.4 if rec.id == "hut_porch" else 0.0), top = top})
+		# The yard: worn earth from the door out to the platform's front rim (not over its wall).
+		var room := 1.6
+		if rec.terrace >= 0:
+			var outline: Array = _terraces[rec.terrace].outline
+			for k in 40:
+				if not _inside(outline, door + out * (0.2 + k * 0.1)):
+					room = maxf(0.2 + k * 0.1 - 0.35, 0.6)
+					break
+		var yr := clampf(room * 0.5 + 0.35, 0.9, 1.9)
+		_yards.append({at = door + out * maxf(room - yr * 1.25, 0.2), out = out, r = yr, top = top})
 		var sgn := 1.0 if _rng.randf() < 0.5 else -1.0
 		if _rng.randf() < 0.55 and rec.id != "hut_porch":
 			_prop("mats", door + out * 1.6 + side * sgn * 0.9, out.rotated(_rng.randf_range(-0.3, 0.3)))

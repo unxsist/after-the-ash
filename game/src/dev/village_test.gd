@@ -382,6 +382,19 @@ func _cpu_village() -> void:
 				pc.look_from(village.center, presets[v][0], deg_to_rad(float(Shot.arg("heading", "25"))), presets[v][1])
 				pc.snap()
 				pc.make_current()
+			elif v == "yard":
+				# Eye level in front of a home (--yard=N picks the Nth): its yard, fence, pots, door.
+				var homes := village.buildings.filter(func(b: Dictionary) -> bool: return b.id in Village.KIT_HUTS)
+				var rec: Dictionary = homes[int(Shot.arg("yard", "0")) % homes.size()]
+				var d0: Dictionary = village.kit.info(rec.id).doors[0]
+				var door: Vector3 = (rec.pos as Vector3) + (rec.basis as Basis) * Vector3(d0.pos[0], d0.pos[1], d0.pos[2])
+				var out: Vector3 = (rec.basis as Basis) * Vector3(d0.out[0], d0.out[1], d0.out[2])
+				var up := door.normalized()
+				var side := out.cross(up).normalized()
+				var eye := door + out * 7.5 + side * 2.5 + up * 2.0
+				cam.fov = 55.0
+				cam.look_at_from_position(eye, door + up * 1.2, up)
+				cam.make_current()
 			else:
 				var c := village.center
 				var heart := c * (data.radius + data.height_at(c))
