@@ -68,7 +68,7 @@ func open() -> void:
 	_menu.unlock()
 	_menu.focus(&"resume")
 	_muffle(true)
-	M.sfx(&"ui_select", -9.0)
+	M.sound(&"menu_open", -2.0)
 
 
 func close() -> void:
@@ -87,6 +87,7 @@ func close() -> void:
 			_root.visible = false)
 	get_tree().paused = false
 	_muffle(false)
+	M.sound(&"menu_close", -3.0)
 
 
 ## Leaves play for the title: the loading screen comes over the world, then the main scene reloads.

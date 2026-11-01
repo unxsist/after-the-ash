@@ -66,7 +66,7 @@ func show_complete(title: String, lines: Array, subtitle := "") -> void:
 	GameUI.set_hud_visible(false)
 	_pause_was = PauseMenu.enabled
 	PauseMenu.enabled = false
-	M.sfx(&"begin", -4.0)
+	M.sound(&"mission_complete", 0.0)
 	_animate_in(Shot.active())
 
 

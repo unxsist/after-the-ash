@@ -380,14 +380,14 @@ func _set_stage(text: String) -> void:
 func _process(_delta: float) -> void:
 	var now := _now()
 	# Smoothing uses a capped step: after a long stalled frame the vine still grows visibly.
-	var dt := clampf(now - _last_t, 0.0, 1.0 / 30.0)
+	var dt := clampf(now - _last_t, 0.0, 1.0 / 20.0)
 	_last_t = now
 	var age := now - _shown_at
 
 	# The vine: ease toward the stage, creep a little while the stage runs.
 	var creep := 0.0 if _finishing or _hold >= 0.0 else 0.07 * (1.0 - exp(-(now - _stage_at) / 6.0))
 	var goal := minf(_target + creep, 1.0 if _finishing else 0.97)
-	_shown = minf(_shown + (goal - _shown) * (1.0 - exp(-dt * (5.0 if _finishing else 2.6))), goal)
+	_shown = minf(_shown + (goal - _shown) * (1.0 - exp(-dt * (6.0 if _finishing else 4.0))), goal)
 	if _finishing and _shown > 0.995:
 		_shown = 1.0
 	var tip := lerpf(STEM_U0, STEM_U1, _shown)
@@ -432,18 +432,18 @@ func _process(_delta: float) -> void:
 ## compiles happen behind the cover), bloom the ember, then fade out.
 func _finish_step(now: float) -> void:
 	_calm_frames = _calm_frames + 1 if get_process_delta_time() < 0.1 else 0
-	if _bloom_at < 0.0 and _shown >= 1.0 and (_calm_frames >= 8 or now - _stage_at > 5.0) and now - _shown_at > 1.2:
+	if _bloom_at < 0.0 and _shown >= 1.0 and (_calm_frames >= 6 or now - _stage_at > 5.0) and now - _shown_at > 1.2:
 		_bloom_at = now
 		_ember.visible = false
 	if _bloom_at >= 0.0:
-		var k := clampf((now - _bloom_at) / 0.8, 0.0, 1.0)
+		var k := clampf((now - _bloom_at) / 0.6, 0.0, 1.0)
 		_bloom.scale = Vector2.ONE * _back_out(k)
 		_bloom.rotation = sin(now * 1.6) * 0.04
 		if _fade_at < 0.0 and k >= 1.0:
-			_fade_at = now + 0.35
+			_fade_at = now + 0.2
 			fading.emit()
 	if _fade_at >= 0.0 and now >= _fade_at:
-		var f := clampf((now - _fade_at) / 1.5, 0.0, 1.0)
+		var f := clampf((now - _fade_at) / 1.3, 0.0, 1.0)
 		_root.modulate.a = 1.0 - f * f * (3.0 - 2.0 * f)
 		if f >= 1.0:
 			_ember.visible = true

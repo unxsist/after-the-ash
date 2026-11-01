@@ -249,3 +249,22 @@ static func host(owner: CanvasLayer) -> CanvasLayer:
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	Shot.ui_parent().add_child.call_deferred(layer)
 	return layer
+
+
+## Plays one of the menus' own sounds (assets/ui/menus/sfx/ID.ogg) on the SFX bus, also while paused.
+## Silent under the same rules as Sfx (screenshots, --mute).
+static func sound(id: StringName, volume_db := 0.0) -> void:
+	if Sfx.is_muted():
+		return
+	var path := MENUS + "sfx/%s.ogg" % id
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or not ResourceLoader.exists(path):
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = load(path)
+	p.volume_db = volume_db
+	p.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	p.finished.connect(p.queue_free)
+	tree.root.add_child(p)
+	p.play()

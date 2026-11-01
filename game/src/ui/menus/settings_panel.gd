@@ -244,7 +244,7 @@ func _build_game() -> Control:
 	_selector_row(p, "Text speed", y, GameSettings.TEXT_SPEED_NAMES, func() -> int: return GameSettings.text_speed, func(i: int) -> void:
 		GameSettings.text_speed = i)
 	y += ROW_GAP * 1.4
-	var note := M.label("The pace of the days applies when you next begin a journey.", M.SERIF_ITALIC, 24, M.STONE_DIM)
+	var note := M.label("The pace of the days applies when you next begin a journey.", M.SERIF_ITALIC, 28, Color(0.93, 0.9, 0.84, 0.7))
 	note.position = Vector2(0, y)
 	note.size = Vector2(ROW_W, 34)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
