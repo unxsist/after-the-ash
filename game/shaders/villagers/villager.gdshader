@@ -41,14 +41,15 @@ uniform float boost_start = 22.0;
 uniform float boost_end = 170.0;
 uniform float rim_strength = 0.45;
 // Skin lets light wrap round into the shadow side, warm (cheap subsurface scattering).
-uniform vec3 skin_wrap = vec3(0.62, 0.36, 0.26);
-uniform float cloth_wrap = 0.3;
+uniform vec3 skin_wrap = vec3(0.6, 0.4, 0.32);
+uniform float cloth_wrap = 0.35;
 uniform float sheen_strength = 0.55;
 // Lights behind a villager (the fire seen past the dancers) rim its silhouette.
 uniform float back_rim = 0.8;
-// Strong nearby lights (the village fire) are compressed so clothes keep their colours instead of
-// burning out to orange-white: light / (1 + light * k) per channel, for point and spot lights only.
-uniform float local_light_knee = 0.45;
+// Strong nearby lights (the village fire) are compressed above a knee so clothes keep their colours
+// instead of burning out to orange-white (point and spot lights only; moderate light passes unchanged).
+uniform float local_light_knee = 1.4;
+uniform float local_light_soft = 0.6;
 uniform float vertex_ao_strength = 0.85;
 // 1 = palette by seed, 2 = atlas tint mask, 3 = per-instance colour data, 4 = instance custom data,
 // 5 = baked ambient occlusion, 6 = material slots
@@ -245,11 +246,9 @@ void light() {
 	if (v_slot == 0) {
 		// skin: per-channel wrap, red light reaching furthest round the terminator
 		diff = clamp((vec3(ndl) + skin_wrap) / (1.0 + skin_wrap), 0.0, 1.0);
-		diff *= diff;  // keeps the lit side close to Lambert, the terminator soft and warm
 	} else {
 		float w = (v_slot == 1 || v_slot == 5) ? 0.15 : cloth_wrap;
 		diff = vec3(clamp((ndl + w) / (1.0 + w), 0.0, 1.0));
-		diff *= mix(diff, vec3(1.0), 0.5);
 	}
 	// lights behind the villager rim its outline (the fire beyond a ring of dancers)
 	float back = clamp(dot(LIGHT, -VIEW), 0.0, 1.0);
@@ -258,7 +257,10 @@ void light() {
 	if (!LIGHT_IS_DIRECTIONAL) {
 		vec3 l = lc * shade;
 		float m = max(max(l.r, l.g), l.b);
-		lc *= 1.0 / (1.0 + m * local_light_knee);
+		if (m > local_light_knee) {
+			float over = m - local_light_knee;
+			lc *= (local_light_knee + over / (1.0 + over * local_light_soft)) / m;
+		}
 	}
 	DIFFUSE_LIGHT += lc * (diff + rim) * shade / PI;
 	vec3 h = normalize(LIGHT + VIEW);
