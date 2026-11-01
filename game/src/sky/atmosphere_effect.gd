@@ -34,6 +34,8 @@ var focus_point := Vector3.ZERO
 var focus_clear := 0.0
 ## Up to 4 storm clouds: {dir: Vector3, radius: float (rad), intensity: float}.
 var storms: Array = []
+## Natural showers (Weather); merged with `storms`, at most 4 in total.
+var natural_storms: Array = []
 ## Light shafts (crepuscular rays) toward the sun.
 var shafts_enabled := true
 var shaft_intensity := 0.9
@@ -298,9 +300,10 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteAr
 	f.append_array([1.0 if clouds_enabled else 0.0, star_veil, debug_view, atmosphere_steps])
 	f.append_array([focus_point.x, focus_point.y, focus_point.z, focus_clear])
 	var radii := [0.0, 0.0, 0.0, 0.0]
+	var all_storms: Array = storms + natural_storms
 	for i in 4:
-		if i < storms.size():
-			var st: Dictionary = storms[i]
+		if i < all_storms.size():
+			var st: Dictionary = all_storms[i]
 			var d: Vector3 = st.dir
 			f.append_array([d.x, d.y, d.z, st.intensity])
 			radii[i] = st.radius

@@ -36,6 +36,7 @@ var heroine: Node3D
 var site: Node3D
 var site_dir := Vector3.ZERO
 var _scatter: Node3D
+var weather: Weather
 var caster: Caster
 ## Title screen: the camera rides with the sun so the planet turns beneath a fixed, dramatic light.
 var title_mode := false
@@ -330,6 +331,16 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	caster.fx_parent = self
 	add_child(caster)
 	caster.enabled = not title_mode
+	weather = Weather.new()
+	weather.name = "Weather"
+	weather.data = data
+	weather.world = world
+	weather.atmosphere = atmosphere
+	weather.sky = sky
+	weather.camera = camera
+	weather.fx_parent = self
+	if not Shot.active() or Shot.args.has("weather"):
+		add_child(weather)
 	caster.cast.connect(func(id: StringName, pos: Vector3) -> void:
 		if heroine and heroine.has_method("play_cast"):
 			heroine.call("play_cast", pos, SpellDefs.color_of(id)))
@@ -667,7 +678,10 @@ func _feed_soundscape() -> void:
 			wet = maxf(wet, s2.g * 0.8)
 			lava = maxf(lava, s2.a * 0.8)
 		var near := 1.0 - smoothstep(0.3, 0.75, camera.zoom_t())
-		soundscape.set_rain(caster.rain_at(f) * (1.0 - camera.zoom_t() * 0.7))
+		var rain := caster.rain_at(f)
+		if weather and weather.is_inside_tree():
+			rain = maxf(rain, weather.rain_at(f))
+		soundscape.set_rain(rain * (1.0 - camera.zoom_t() * 0.7))
 		soundscape.set_river(wet * near)
 		soundscape.set_lava(lava * near)
 
