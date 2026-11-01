@@ -261,7 +261,8 @@ for name, src in srcs.items():
     x, y, w, h = R[name]
     if name.startswith("braid"):
         sw = src.size[0]
-        strip = src.crop((sw // 4, 0, sw * 3 // 4, src.size[1])) if hair2.exists() else src.crop((0, 0, 128, 512))
+        # the v2 sheet paints four braids side by side: take one
+        strip = src.crop((sw // 4, 0, sw // 2, src.size[1])) if hair2.exists() else src.crop((0, 0, 128, 512))
         img = strip.resize((w, h), Image.LANCZOS)
         if name == "braid_grey" and not hair2.exists():
             g = arr(img).mean(axis=2, keepdims=True)
