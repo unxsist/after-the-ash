@@ -32,6 +32,13 @@ CUTOUTS = {
     "grass_clump": ("veg_ground", (255, 0, 255)),
     "flowers_clump": ("veg_ground", (255, 0, 255)),
     "fern_frond": ("veg_ground", (255, 0, 255)),
+    # v2 (2026-11-01)
+    "leaf_willow": ("veg_cards2", (255, 0, 255)),
+    "leaf_olive": ("veg_cards2", (255, 0, 255)),
+    "blossom_broom": ("veg_cards2", (255, 0, 255)),
+    "reeds_clump": ("veg_cards2", (255, 0, 255)),
+    "tallgrass_clump": ("veg_cards2", (255, 0, 255)),
+    "wildflowers_patch": ("veg_cards2", (255, 0, 255)),
 }
 # name: (job folder, normal strength or None for no normal map)
 TILES = {
@@ -42,6 +49,13 @@ TILES = {
     "moss_surface": ("veg_stone", 3.0),
     "crystal_surface": ("veg_stone", 1.2),
     "ash_dust": ("veg_stone", 2.0),
+    # v2 (2026-11-01)
+    "bark_oak_old": ("veg_tiles2", 5.5),
+    "bark_birch": ("veg_tiles2", 3.0),
+    "bark_charred": ("veg_tiles2", 5.0),
+    "bark_olive": ("veg_tiles2", 5.5),
+    "rock_coastal": ("veg_tiles2", 3.5),
+    "rock_lichen": ("veg_tiles2", 2.5),
 }
 
 
