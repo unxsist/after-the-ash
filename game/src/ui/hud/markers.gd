@@ -62,6 +62,14 @@ func _process(delta: float) -> void:
 			m.queue_free()
 			continue
 		m.update(cam, view, delta, self)
+	# An arrow (and its label) slides along the screen edge, away from markers shown on screen.
+	var live := get_children().filter(func(n: Node) -> bool: return not (n as _Marker).is_queued_for_deletion())
+	for a: _Marker in live:
+		if not a.pointing():
+			continue
+		for b: _Marker in live:
+			if b != a and b.showing() and a.arrow_rect().intersects(b.tag_rect()):
+				a.slide(b.tag_rect().end.y - a.arrow_rect().position.y + 12.0)
 
 
 class _Marker extends Control:
@@ -94,6 +102,26 @@ class _Marker extends Control:
 		add_child(_arrow)
 		_arrow_label = Kit.soft_label("", Kit.lining(Kit.SERIF_ITALIC), 28, Kit.GOLD_PALE, 0.8)
 		add_child(_arrow_label)
+
+	## The edge arrow is showing (the spot is off screen).
+	func pointing() -> bool:
+		return _off > 0.5 and _fade > 0.01
+
+	## The glyph and label are showing over the spot.
+	func showing() -> bool:
+		return _on > 0.5 and _fade > 0.01
+
+	func tag_rect() -> Rect2:
+		return _glyph.get_rect().merge(_label.get_rect())
+
+	func arrow_rect() -> Rect2:
+		var r := Rect2(_arrow.position, _arrow.size)
+		return r.merge(_arrow_label.get_rect()) if _arrow_label.visible else r
+
+	## Moves the arrow and its label down the screen edge by `dy`.
+	func slide(dy: float) -> void:
+		_arrow.position.y += dy
+		_arrow_label.position.y += dy
 
 	func set_label(text: String) -> void:
 		_label.text = text

@@ -222,7 +222,7 @@ func clear_marker(id: StringName) -> void:
 	_markers.clear_marker(id)
 
 
-## Where the heroine was sent (a small ring on the ground, fading).
+## Where Liora was sent (a small ring on the ground, fading).
 func walk_marker(pos: Vector3) -> void:
 	_ensure()
 	if _walk == null:
@@ -324,7 +324,7 @@ func _dev_sample() -> void:
 			say("The Shrine Keeper", "The fields are dry, child, and the wells are low. Can you call the rain down on the terraces?",
 					load("res://assets/ui/portraits/keeper.png"), &"villager", 600.0)
 		"system":
-			say("", "Click the land to send the heroine walking.", null, &"system", 600.0)
+			say("", "Click the land to send Liora walking.", null, &"system", 600.0)
 		"none":
 			pass
 		_:

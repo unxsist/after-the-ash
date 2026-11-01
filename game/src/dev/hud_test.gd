@@ -90,7 +90,7 @@ func _say(style: StringName) -> void:
 	var speaker := String(Shot.arg("speaker", {"keeper": "The Shrine Keeper", "elder": "The Elder",
 			"child": "Little Ama", "gatherer": "Seri the Gatherer"}.get(who, who)))
 	if style == &"system":
-		text = String(Shot.arg("text", "Click the land to send the heroine walking."))
+		text = String(Shot.arg("text", "Click the land to send Liora walking."))
 	await GameUI.say(speaker if style == &"villager" else "", text, portrait, style, 600.0 if Shot.active() else 0.0)
 
 
@@ -113,7 +113,7 @@ func _demo() -> void:
 			{id = &"walk", text = "Walk to the shrine", progress = -1.0, done = false},
 			{id = &"rain", text = "Bring rain to the terraced fields", progress = 0.0, done = false},
 		])
-		await GameUI.say("", "Click the land to send the heroine walking.", null, &"system")
+		await GameUI.say("", "Click the land to send Liora walking.", null, &"system")
 		GameUI.walk_marker(_ground_at(Vector2(0.55, 0.6)))
 		await t.create_timer(1.5).timeout
 		GameUI.update_objective(&"walk", -1.0, true)

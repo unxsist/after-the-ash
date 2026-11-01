@@ -1,6 +1,6 @@
 extends Node3D
-## Where the heroine was sent: a small ring of light painted on the ground (a decal, so it follows the
-## slope) that blooms open and fades, with a soft flash at its centre. Its size follows the camera's
+## Where Liora was sent: a small ring of light painted on the ground (a decal, so it follows the
+## slope) that blooms open and fades. Its size follows the camera's
 ## distance so it reads from the village view and from high above alike.
 
 const Kit := preload("res://src/ui/hud/hud_kit.gd")

@@ -127,8 +127,15 @@ def portraits() -> None:
     for name in ["keeper", "elder", "child", "gatherer"]:
         if (src / f"{name}.png").exists():
             save(fit(Image.open(src / f"{name}.png").convert("RGB"), (512, 512)), PORTRAITS / f"{name}.png")
-    if (src / "echo.png").exists():
-        save(black_floor(fit(Image.open(src / "echo.png").convert("RGB"), (512, 512))), PORTRAITS / "echo.png")
+    # Liora (the heroine) came later, with the same framing as the villagers.
+    if (INBOX / "hud_liora" / "liora.png").exists():
+        save(fit(Image.open(INBOX / "hud_liora" / "liora.png").convert("RGB"), (512, 512)), PORTRAITS / "liora.png")
+    # The echo's second take (an edit pass toward the mockup's smoother face) replaces the first.
+    echo = INBOX / "hud_echo2" / "echo.png"
+    if not echo.exists():
+        echo = src / "echo.png"
+    if echo.exists():
+        save(black_floor(fit(Image.open(echo).convert("RGB"), (512, 512))), PORTRAITS / "echo.png")
 
 
 def talk() -> None:

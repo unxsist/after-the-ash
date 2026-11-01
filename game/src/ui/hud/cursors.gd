@@ -2,7 +2,7 @@ extends Node
 ## Painted cursor states (art/inbox/hud_kit_world/cursors.png): default (a slim gold arrow), hover
 ## (with an ember at its tip, over anything clickable), cast (a gold reticle with an ember centre,
 ## while a spell is chosen), invalid (the reticle in ash with an ember slash: the spell can't land
-## there) and walk (the arrow over a little ring: a click sends the heroine).
+## there) and walk (the arrow over a little ring: a click sends Liora).
 ##
 ## The states map onto Godot's cursor shapes, so controls with `mouse_default_cursor_shape =
 ## CURSOR_POINTING_HAND` get the hover cursor for free. Over the world the state follows the caster
