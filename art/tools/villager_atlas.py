@@ -226,25 +226,27 @@ def edge_skin(a):
 
 fa_arr = {k: arr(v) for k, v in faces.items()}
 skins = {k: edge_skin(v) for k, v in fa_arr.items()}
-ref = np.mean([skins[k] for k in ("woman", "man", "girl", "boy", "mother", "keeper")], axis=0)
-ref = np.clip(ref * 1.14, 0, 1)  # a little lighter: features and paint read better at a distance
+# warm medium brown (instances tint it 0.85-1.25): the painted faces are a saturated orange-brown,
+# which reads as a dark red blob from far away
+ref = np.array([166, 108, 76]) / 255.0
 
 
-def skin_mask(a):
+def skin_mask(a, skin):
     """1 on skin (the crowd shader tints it per villager), 0 on face paint, eyes and brows."""
     l = np.maximum(lum(a), 1e-3)
-    chroma = a / l[..., None]
-    ref_c = ref / max(float(lum(ref[None, None])[0, 0]), 1e-3)
-    dc = np.linalg.norm(chroma - ref_c, axis=2)
-    dl = np.abs(np.log(l / float(lum(ref[None, None])[0, 0])))
+    ls = max(float(lum(skin[None, None])[0, 0]), 1e-3)
+    dc = np.linalg.norm(a / l[..., None] - skin / ls, axis=2)
+    dl = np.abs(np.log(l / ls))
     return np.exp(-(dc / 0.28) ** 2) * np.exp(-(np.maximum(dl - 0.35, 0.0) / 0.3) ** 2)
 
 
 for n, a in fa_arr.items():
-    a = np.clip(a * (ref / skins[n]), 0, 1)
     x, y, w, h = R["face_" + n]
     small = arr(to_img(a).resize((w, h), Image.LANCZOS))
-    put("face_" + n, small, skin_mask(small))
+    m = skin_mask(small, skins[n])
+    # recolour the skin only: paint, eyes and lips keep their own colours
+    out = small * (1 - m[..., None]) + np.clip(small * (ref / skins[n]), 0, 1) * m[..., None]
+    put("face_" + n, out, m)
 plain = arr(fb[5])
 plain = np.clip(plain * (ref / edge_skin(plain)), 0, 1)
 put("skin", to_img(plain).resize((R["skin"][2], R["skin"][3]), Image.LANCZOS), 1.0)

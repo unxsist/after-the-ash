@@ -234,7 +234,8 @@ void fragment() {
 }
 
 void light() {
-	float shade = ATTENUATION;
+	// debug views are unlit (EMISSION = ALBEDO)
+	float shade = debug_view != 0 ? 0.0 : ATTENUATION;
 	if (LIGHT_IS_DIRECTIONAL) {
 		shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
 	}
