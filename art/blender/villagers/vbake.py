@@ -1,0 +1,255 @@
+"""Bakes a villager's clips into vertex animation frames (plain numpy).
+
+Per frame: solve the pose, simulate the braid (a damped chain driven by the head), skin every vertex
+(linear blend, up to four bones), push skirts and mantles out of the legs and arms, drape them on the
+ground, flare skirts when spinning, and recompute smooth normals (welded across UV seams).
+"""
+import math
+
+import numpy as np
+
+import vanims
+from vrig import IDX, NAMES, PROPS, aim, norm, solve
+
+FPS = 15
+
+
+class Baked:
+    def __init__(self):
+        self.pos = []   # per frame (N, 3)
+        self.nrm = []
+        self.vis = []   # per frame (N,) 1 = visible
+        self.clips = []  # dicts: name, start, frames, duration, speed
+
+
+def weights_dense(m):
+    n = len(m.co)
+    idx = np.zeros((n, 4), int)
+    w = np.zeros((n, 4))
+    for i, wl in enumerate(m.w):
+        wl = sorted(wl, key=lambda x: -x[1])[:4]
+        tot = sum(x for _, x in wl)
+        for k, (b, x) in enumerate(wl):
+            idx[i, k] = b
+            w[i, k] = x / tot
+    return idx, w
+
+
+def triangles(m):
+    tris = []
+    for f in m.faces:
+        for k in range(1, len(f) - 1):
+            tris.append((f[0], f[k], f[k + 1]))
+    return np.array(tris, int)
+
+
+def weld_map(m):
+    """Canonical vertex per (smoothing group, rest position): seams share one normal."""
+    key_to = {}
+    canon = np.zeros(len(m.co), int)
+    for i, (p, g) in enumerate(zip(m.co, m.grp)):
+        k = (g, round(p[0] * 2000), round(p[1] * 2000), round(p[2] * 2000))
+        canon[i] = key_to.setdefault(k, i)
+    return canon
+
+
+def closest_on_segment(p, a, b):
+    ab = b - a
+    t = np.clip(np.einsum("ij,j->i", p - a, ab) / max(np.dot(ab, ab), 1e-9), 0.0, 1.0)
+    return a + t[:, None] * ab
+
+
+class BraidSim:
+    """Three-segment chain hanging from braid1, verlet integrated, kept off the back and head."""
+
+    def __init__(self, sk):
+        self.sk = sk
+        r = sk.rest
+        self.rest_pts = np.array([r[IDX["braid1"]], r[IDX["braid2"]], r[IDX["braid3"]],
+                                  r[IDX["braid3"]] + (r[IDX["braid3"]] - r[IDX["braid2"]]) * 0.9])
+        self.lens = np.linalg.norm(np.diff(self.rest_pts, axis=0), axis=1)
+        self.p = None
+        self.prev = None
+
+    def step(self, S, dt):
+        hb = IDX["head"]
+        anchor = S.H[hb] + S.W[hb] @ (self.rest_pts[0] - self.sk.rest[hb])
+        if self.p is None:
+            self.p = np.array([S.H[hb] + S.W[hb] @ (q - self.sk.rest[hb]) for q in self.rest_pts])
+            self.prev = self.p.copy()
+        g = np.array([0, 0, -9.8])
+        vel = (self.p - self.prev) * 0.9
+        self.prev = self.p.copy()
+        self.p = self.p + vel + g * dt * dt
+        self.p[0] = anchor
+        # back of the body: keep behind the plane of the spine/chest, outside the head
+        ch = IDX["chest"]
+        back_n = S.W[ch] @ np.array([0, 1.0, 0])
+        back_pt = S.H[ch] + back_n * (self.sk.P["chest_d"] * 1.05 + 0.02)
+        head_c = S.H[hb] + S.W[hb] @ np.array([0, -0.012, self.sk.P["head"] * 0.31])
+        head_r = self.sk.P["head_d"] * 0.52
+        for _ in range(4):
+            for i in range(3):
+                a, b = self.p[i], self.p[i + 1]
+                d = b - a
+                L = np.linalg.norm(d)
+                corr = d * (1 - self.lens[i] / max(L, 1e-9))
+                if i == 0:
+                    self.p[i + 1] = b - corr
+                else:
+                    self.p[i] = a + corr * 0.5
+                    self.p[i + 1] = b - corr * 0.5
+            self.p[0] = anchor
+            for i in range(1, 4):
+                q = self.p[i]
+                dist = np.dot(q - back_pt, back_n)
+                if dist < 0 and q[2] < S.H[IDX["neck"]][2]:
+                    self.p[i] = q - back_n * dist
+                dh = self.p[i] - head_c
+                if np.linalg.norm(dh) < head_r:
+                    self.p[i] = head_c + norm(dh) * head_r
+        return self.p
+
+    def apply(self, S):
+        """Turns the chain into braid bone transforms."""
+        sk = self.sk
+        hb = IDX["head"]
+        pole = S.W[hb] @ np.array([0, 1.0, 0])
+        for k, name in enumerate(("braid1", "braid2", "braid3")):
+            b = IDX[name]
+            rest_d = self.rest_pts[k + 1] - self.rest_pts[k]
+            S.W[b] = aim(rest_d, [0, 1.0, 0], self.p[k + 1] - self.p[k], pole)
+            S.H[b] = self.p[k]
+
+
+def skin(S, sk, rest_co, idx, w):
+    B = len(NAMES)
+    mats = np.zeros((B, 3, 4))
+    mats[:, :, :3] = S.W
+    mats[:, :, 3] = S.H - np.einsum("bij,bj->bi", S.W, sk.rest)
+    M = np.einsum("nk,nkij->nij", w, mats[idx])
+    return np.einsum("nij,nj->ni", M[:, :, :3], rest_co) + M[:, :, 3]
+
+
+def cloth_fix(pos, m, S, sk, flare=0.0):
+    P = sk.P
+    caps_leg = []
+    for s in "LR":
+        hip, kn, an = (S.H[IDX[n + s]] for n in ("thigh_", "shin_", "foot_"))
+        caps_leg.append((hip, kn, P["thigh_r"] * 1.05 + 0.028))
+        caps_leg.append((kn, an, P["thigh_r"] * 0.72 + 0.026))
+    caps_arm = []
+    for s in "LR":
+        sh, el, wr = (S.H[IDX[n + s]] for n in ("arm_", "fore_", "hand_"))
+        caps_arm.append((sh, el, P["arm_r"] * 1.2 + 0.025))
+    pel = S.H[IDX["pelvis"]]
+    up = S.W[IDX["pelvis"]] @ np.array([0, 0, 1.0])
+    for piece in m.cloth:
+        grid = piece["grid"]
+        caps = caps_leg if piece["kind"] == "skirt" else caps_arm
+        rows, cols = grid.shape
+        carry = np.zeros((cols, 3))
+        for i in range(rows):
+            ids = grid[i]
+            p = pos[ids]
+            depth = i / max(rows - 1, 1)
+            if piece["kind"] == "skirt" and flare > 0:
+                axis_pt = pel + up * np.dot(p - pel, up)[:, None]
+                p = p + (p - axis_pt) * flare * depth ** 1.5
+                p[:, 2] += flare * 0.12 * depth ** 2
+            p = p + carry * (0.9 if piece["hang"] else 0.5)
+            orig = pos[ids].copy()
+            for a, b, r in caps:
+                q = closest_on_segment(p, a, b)
+                d = p - q
+                dist = np.linalg.norm(d, axis=1)
+                hit = dist < r
+                if np.any(hit):
+                    p[hit] = q[hit] + d[hit] / np.maximum(dist[hit], 1e-6)[:, None] * r
+            carry = p - orig
+            pos[ids] = p
+            last_carry = carry
+        if piece.get("inner") is not None:
+            for row in piece["inner"]:
+                pos[row] += last_carry
+        # drape on the ground: fold outward instead of sinking
+        allids = grid.reshape(-1)
+        if piece.get("inner") is not None:
+            allids = np.concatenate([allids, piece["inner"].reshape(-1)])
+        q = pos[allids]
+        low = q[:, 2] < 0.012
+        if np.any(low):
+            excess = 0.012 - q[low, 2]
+            radial = q[low] - pel
+            radial[:, 2] = 0
+            rn = np.linalg.norm(radial, axis=1)
+            radial = radial / np.maximum(rn, 1e-6)[:, None]
+            q[low, 2] = 0.012 + excess * 0.05
+            q[low] += radial * (excess * 0.6)[:, None]
+            pos[allids] = q
+
+
+def normals(pos, tris, canon):
+    a, b, c = pos[tris[:, 0]], pos[tris[:, 1]], pos[tris[:, 2]]
+    fn = np.cross(b - a, c - a)
+    acc = np.zeros_like(pos)
+    for k in range(3):
+        np.add.at(acc, canon[tris[:, k]], fn)
+    acc = acc[canon]
+    n = np.linalg.norm(acc, axis=1)
+    return acc / np.maximum(n, 1e-12)[:, None]
+
+
+def bake(builder, clips=None, fps=FPS, loops_warm=2):
+    m = builder.m
+    sk = builder.sk
+    ctx = vanims.Ctx(builder.variant, sk)
+    rest_co = np.array(m.co)
+    idx, w = weights_dense(m)
+    tris = triangles(m)
+    canon = weld_map(m)
+    has_braid = any(any(IDX["braid1"] <= b <= IDX["braid3"] for b, _ in wl) for wl in m.w)
+    prop_of = np.full(len(m.co), -1)
+    for i, wl in enumerate(m.w):
+        for b, _ in wl:
+            if NAMES[b] in PROPS:
+                prop_of[i] = b
+    out = Baked()
+    start = 0
+    for clip in clips or vanims.CLIPS:
+        fn = vanims.FUNCS[clip]
+        dur = ctx.duration(clip)
+        frames = max(2, int(round(dur * fps)))
+        dt = dur / frames
+        sim = BraidSim(sk) if has_braid else None
+        total = frames * (loops_warm + 1)
+        prev_yaw = None
+        for f in range(total):
+            t = (f % frames) / frames
+            pose = fn(ctx, t)
+            S = solve(sk, pose)
+            if sim:
+                # substeps for stability
+                for k in range(3):
+                    sim.step(S, dt / 3)
+                sim.apply(S)
+            yaw = pose.root_yaw
+            yaw_rate = 0.0 if prev_yaw is None else abs((yaw - prev_yaw + 180) % 360 - 180) / dt
+            prev_yaw = yaw
+            if f < frames * loops_warm:
+                continue
+            pos = skin(S, sk, rest_co, idx, w)
+            flare = min(yaw_rate / 500.0, 1.0) * 0.35
+            cloth_fix(pos, m, S, sk, flare=flare)
+            nrm = normals(pos, tris, canon)
+            vis = np.ones(len(m.co))
+            for pname in PROPS:
+                b = IDX[pname]
+                if not S.vis[pname]:
+                    vis[prop_of == b] = 0.0
+            out.pos.append(pos)
+            out.nrm.append(nrm)
+            out.vis.append(vis)
+        out.clips.append(dict(name=clip, start=start, frames=frames, duration=dur, speed=ctx.speed(clip)))
+        start += frames
+    return out

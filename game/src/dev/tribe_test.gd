@@ -1,0 +1,280 @@
+extends Node3D
+## Tribe harness (Milestone 3).
+##
+## Planet mode (default): the real planet through main.tscn, a FakeVillage (or the real Village when it
+## exists) at the first oasis and a Tribe of --count villagers. The tribe is simulated --age seconds at
+## --hour before the shot.
+##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/tribe_test.tscn -- \
+##       --shot=the working notes --shot-size=1280x720 [--count=150] [--hour=18.5]
+##       [--age=90] [--view=close|mid|far] [--heading=DEG] [--real-village] [--bench]
+## Lineup mode: every variant playing every clip (or one clip) on a patch of a 400 m planet at
+## (0, 400, 0), standalone and quick.
+##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
+##
+##   --bench   time the tribe's update for --count agents over 600 steps and quit
+
+const R := 400.0
+
+var main: Node3D
+var data: PlanetData
+var village: Node3D
+var tribe: Tribe
+var crowd: Crowd
+
+
+func _ready() -> void:
+	if Shot.args.has("lineup"):
+		_lineup()
+		return
+	Shot.hold()
+	for kv in [["view", "low"], ["clouds", "0"]]:
+		if not Shot.args.has(kv[0]):
+			Shot.args[kv[0]] = kv[1]
+	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	add_child(main)
+	main.data.generated.connect(_on_generated, CONNECT_DEFERRED)
+
+
+# --- Lineup ------------------------------------------------------------------------------------------
+
+func _lineup() -> void:
+	var tod := String(Shot.arg("time", "day"))
+	_sky_and_lights(tod)
+	_ground()
+	crowd = Crowd.new()
+	add_child(crowd)
+	crowd.setup(64)
+	crowd.follow_camera = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(Shot.arg("seed", "3"))
+	var clips: Array = crowd.clip_names
+	var one := String(Shot.arg("clip", ""))
+	var phase := float(Shot.arg("phase", "-1"))
+	var cam := Camera3D.new()
+	cam.fov = 38.0
+	cam.near = 0.05
+	add_child(cam)
+	if one != "":
+		# one clip: each variant a few times, varied looks and phases
+		var copies := int(Shot.arg("copies", "2"))
+		var n := TribeDefs.VARIANTS.size() * copies
+		for i in n:
+			var v: StringName = TribeDefs.VARIANTS[i % TribeDefs.VARIANTS.size()]
+			var h := crowd.spawn(v)
+			var x := (i - (n - 1) * 0.5) * 1.05
+			var z := -0.9 * float(i / TribeDefs.VARIANTS.size())
+			crowd.set_xform(h, _upright(x + z * 0.4, z, PI * 0.0))
+			crowd.set_look(h, Crowd.random_look(v, rng))
+			crowd.set_load(h, 1 + i % 3)
+			crowd.play(h, StringName(one), 1.0, phase if phase >= 0.0 else rng.randf())
+		var w := n * 1.05
+		cam.look_at_from_position(_surface(0.0, w * 0.75) + Vector3.UP * (1.6 + w * 0.08), _surface(0.0, -0.5) + Vector3.UP * 0.8)
+	else:
+		# grid: rows = variants (front to back), columns = clips
+		for r in TribeDefs.VARIANTS.size():
+			var v: StringName = TribeDefs.VARIANTS[r]
+			for c in clips.size():
+				var h := crowd.spawn(v)
+				var x := (c - (clips.size() - 1) * 0.5) * 1.6
+				var z := -r * 1.9
+				crowd.set_xform(h, _upright(x, z, 0.0))
+				crowd.set_look(h, Crowd.random_look(v, rng))
+				crowd.set_load(h, 1 + (r + c) % 3)
+				crowd.play(h, StringName(clips[c]), 1.0, phase if phase >= 0.0 else rng.randf())
+		cam.fov = 42.0
+		cam.look_at_from_position(_surface(0.0, 9.0) + Vector3.UP * 7.5, _surface(0.0, -4.5) + Vector3.UP * 0.3)
+	cam.current = true
+	crowd.time = float(Shot.arg("t", "0"))
+	if Shot.args.has("still"):
+		crowd.clock_running = false
+
+
+func _surface(x: float, z: float) -> Vector3:
+	return Vector3(x, R, z).normalized() * R
+
+
+func _upright(x: float, z: float, yaw: float) -> Transform3D:
+	var pos := _surface(x, z)
+	var up := pos.normalized()
+	var fwd := (Vector3(0, 0, 1) - up * up.z).normalized()
+	var b := Basis(up.cross(fwd), up, fwd).rotated(up, yaw)
+	return Transform3D(b, pos)
+
+
+func _ground() -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = R
+	mesh.height = R * 2.0
+	mesh.radial_segments = 256
+	mesh.rings = 128
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = GROUND_SHADER
+	mat.set_shader_parameter("moss_tex", load("res://assets/textures/vegetation/moss_surface.png"))
+	mi.material_override = mat
+	add_child(mi)
+
+
+func _sky_and_lights(tod: String) -> void:
+	var times := {"day": [Vector2(40, -125), Vector2(-30, 200)], "dusk": [Vector2(5, -150), Vector2(-10, 250)],
+		"night": [Vector2(-35, 120), Vector2(42, 20)]}
+	var t: Array = times.get(tod, times.day)
+	var sun_dir := _dir(t[0])
+	var moon_dir := _dir(t[1])
+	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)
+	RenderingServer.global_shader_parameter_set("moon_direction", moon_dir)
+	var dusk := tod == "dusk"
+	var sun_col := Color(1.0, 0.62, 0.36) if dusk else Color(1.0, 0.96, 0.9)
+	RenderingServer.global_shader_parameter_set("sun_color", sun_col)
+	RenderingServer.global_shader_parameter_set("cloud_params", Vector4(82, 124, 0.0077, 0.0))
+	var sun := DirectionalLight3D.new()
+	sun.basis = Basis.looking_at(-sun_dir, Vector3.UP if absf(sun_dir.y) < 0.99 else Vector3.FORWARD)
+	sun.light_color = sun_col
+	sun.light_energy = 1.3 if dusk else 1.6
+	sun.visible = sun_dir.y > -0.05
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.0
+	sun.directional_shadow_max_distance = 40.0
+	add_child(sun)
+	var moon := DirectionalLight3D.new()
+	moon.basis = Basis.looking_at(-moon_dir, Vector3.UP)
+	moon.light_color = Color(0.62, 0.72, 1.0)
+	moon.light_energy = 0.14
+	moon.visible = sun_dir.y < 0.0
+	add_child(moon)
+	if tod != "day":
+		# a fire to see the firelight on them
+		var fire := OmniLight3D.new()
+		fire.light_color = Color(1.0, 0.58, 0.25)
+		fire.light_energy = 3.0
+		fire.omni_range = 9.0
+		fire.shadow_enabled = true
+		fire.position = _surface(0.0, 2.5) + Vector3.UP * 0.6
+		add_child(fire)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = {"day": Color(0.42, 0.56, 0.76), "dusk": Color(0.55, 0.36, 0.3), "night": Color(0.02, 0.03, 0.06)}[tod]
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.02, 0.025, 0.035)
+	env.ambient_light_energy = 0.15
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 0.85
+	env.tonemap_white = 6.0
+	env.ssao_enabled = true
+	env.ssao_radius = 0.6
+	env.ssao_intensity = 1.4
+	env.glow_enabled = true
+	env.glow_intensity = 0.4
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.1
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+
+func _dir(elev_azi: Vector2) -> Vector3:
+	var e := deg_to_rad(elev_azi.x)
+	var a := deg_to_rad(elev_azi.y)
+	return Vector3(cos(e) * sin(a), sin(e), cos(e) * cos(a)).normalized()
+
+
+const GROUND_SHADER := """
+shader_type spatial;
+#include "res://shaders/include/planet_light.gdshaderinc"
+uniform sampler2D moss_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	vec2 p = wpos.xz;
+	vec3 moss = texture(moss_tex, p * 0.45).rgb * 0.75;
+	vec3 earth = vec3(0.42, 0.33, 0.24) * (0.8 + 0.4 * vnoise(p * 1.7));
+	float n = vnoise(p * 0.35) * 0.7 + vnoise(p * 1.3) * 0.3;
+	ALBEDO = mix(earth, moss, smoothstep(0.45, 0.7, n));
+	ROUGHNESS = 0.95;
+	vec3 wn = normalize(wpos);
+	EMISSION += ALBEDO * sky_ambient(wpos, wn);
+}
+"""
+
+
+# --- Planet mode -------------------------------------------------------------------------------------
+
+func _on_generated() -> void:
+	data = main.data
+	var o := data.oases[0]
+	var center := Vector3(o.x, o.y, o.z).normalized()
+	var scatter: Scatter = main.get_node_or_null("Scatter")
+	if Shot.args.has("real-village") and ResourceLoader.exists("res://src/tribe/village.gd"):
+		village = (load("res://src/tribe/village.gd") as GDScript).new()
+	else:
+		village = FakeVillage.new()
+	village.name = "Village"
+	main.add_child(village)
+	village.build(data, center, 38.0, scatter)
+	var hour := float(Shot.arg("hour", "18.5"))
+	tribe = Tribe.new()
+	tribe.name = "Tribe"
+	tribe.manual = true
+	main.add_child(tribe)
+	tribe.set_hour(hour)
+	tribe.setup(data, village, int(Shot.arg("count", "150")))
+	main.sky.set_local_hour(center, hour)
+	main.sky.paused = true
+	if village.has_method("set_hour"):
+		village.set_hour(hour)
+	tribe.set_hour(hour)
+	if Shot.args.has("bench"):
+		_bench()
+		get_tree().quit()
+		return
+	# simulate the tribe's day before the shot
+	var age := float(Shot.arg("age", "90"))
+	var steps := int(age / 0.1)
+	var us := Time.get_ticks_usec()
+	for i in steps:
+		tribe.step(0.1)
+	print("tribe_test: simulated %.0f s in %.0f ms (%d agents)" % [age, (Time.get_ticks_usec() - us) / 1000.0, tribe.agent_count()])
+	print("tribe_test: ", tribe.stats())
+	_frame_view(center)
+	tribe.manual = false
+	Shot.release()
+
+
+func _frame_view(center: Vector3) -> void:
+	var cam: PlanetCamera = main.camera
+	var view := String(Shot.arg("view", "mid"))
+	var heading := deg_to_rad(float(Shot.arg("heading", "200")))
+	var fire: Vector3 = center
+	var fires: Array = village.pois_of(TribeDefs.Poi.FIRE)
+	if not fires.is_empty():
+		fire = (fires[0].pos as Vector3).normalized()
+	match view:
+		"close":
+			cam.look_from(fire, 15.0, heading, 16.0)
+		"far":
+			cam.look_from(center, 150.0, heading, 0.0)
+		_:
+			cam.look_from(fire, 60.0, heading, 6.0)
+	cam.snap()
+
+
+func _bench() -> void:
+	var t0 := Time.get_ticks_usec()
+	var worst := 0
+	for i in 600:
+		var a := Time.get_ticks_usec()
+		tribe.step(1.0 / 60.0)
+		tribe.crowd.flush()
+		worst = maxi(worst, Time.get_ticks_usec() - a)
+	var total := Time.get_ticks_usec() - t0
+	print("bench: %d agents, %.3f ms per step (avg), worst %.3f ms" % [tribe.agent_count(), total / 600.0 / 1000.0, worst / 1000.0])
+	print("bench: ", tribe.stats())
