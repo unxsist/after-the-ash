@@ -6,7 +6,7 @@ extends Node3D
 ## --hour before the shot.
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/tribe_test.tscn -- \
 ##       --shot=the working notes --shot-size=1280x720 [--count=150] [--hour=18.5]
-##       [--age=90] [--view=close|mid|far] [--heading=DEG] [--dist=M] [--pitch=DEG] [--sun-elev=DEG]
+##       [--age=90] [--view=close|mid|far] [--heading=DEG] [--dist=M] [--pitch=DEG] [--sun-elev=DEG] [--tribe-hour=H]
 ##       [--real-village] [--bench]
 ## Lineup mode: every variant playing every clip (or one clip) on a patch of a 400 m planet at
 ## (0, 400, 0), standalone and quick.
@@ -240,6 +240,8 @@ func _on_generated() -> void:
 		# golden light: the sun this many degrees above the horizon, the evening hour that gives it
 		main.sky.set_sun_elevation(center, float(Shot.arg("sun-elev")))
 		hour = main.sky.local_hour(center)
+	if Shot.args.has("tribe-hour"):
+		hour = float(Shot.arg("tribe-hour"))  # the tribe's rhythm, independent of the light
 	print("tribe_test: hour %.2f" % hour)
 	tribe = Tribe.new()
 	tribe.name = "Tribe"
