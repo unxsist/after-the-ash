@@ -62,8 +62,48 @@ def runs_between_doors(fp, doors):
     return runs, gaps
 
 
+def window(g, kit, fp, th, zc, w, h, rng):
+    """A small window in the wall at angle th: a glowing opening (the interior material), a pole frame
+    with a sill, and a lattice of thin sticks."""
+    n = fp.n(th)
+    t = fp.t(th)
+    up = Vector((0, 0, 1))
+    c = fp.p(th, 0.01, zc)
+    # the opening: a panel just proud of the wattle, darker at the rim (depth)
+    rows, cols = 3, 4
+    ids = []
+    for i in range(rows + 1):
+        row = []
+        for j in range(cols + 1):
+            u = j / cols - 0.5
+            v = i / rows - 0.5
+            rim = max(abs(u) * 2, abs(v) * 2)
+            p = c + t * (u * w) + up * (v * h) + n * 0.004
+            row.append(g.vert(p, n, (u * w + 0.5, v * h + zc), C((1, 1, 1), lerp(1.0, 0.55, rim))))
+        ids.append(row)
+    for i in range(rows):
+        for j in range(cols):
+            g.face((ids[i][j], ids[i][j + 1], ids[i + 1][j + 1], ids[i + 1][j]), kit.m("interior"))
+    # frame: two jambs, a lintel and a deeper sill
+    fr = 0.035
+    o = n * 0.045
+    corners = [c - t * (w * 0.5 + fr) - up * (h * 0.5 + fr), c + t * (w * 0.5 + fr) - up * (h * 0.5 + fr),
+               c + t * (w * 0.5 + fr) + up * (h * 0.5 + fr), c - t * (w * 0.5 + fr) + up * (h * 0.5 + fr)]
+    for k in range(4):
+        a, b = corners[k] + o, corners[(k + 1) % 4] + o
+        ext = (b - a).normalized() * 0.06
+        vk.cylinder(g, a - ext, b + ext, fr * (1.4 if k == 0 else 1.0), fr * (1.4 if k == 0 else 1.0), 5,
+                    kit.m("wood"), col=C((0.85, 0.78, 0.7), 0.75), cap0=True, cap1=True, frame=n)
+    # lattice: two uprights and a cross bar, lashed
+    for f in (-0.17, 0.17):
+        vk.cylinder(g, c + t * (w * f) - up * (h * 0.5) + n * 0.03, c + t * (w * f) + up * (h * 0.5) + n * 0.03,
+                    0.012, 0.012, 4, kit.m("wood"), col=C((0.7, 0.62, 0.52), 0.7), cap1=False, frame=n)
+    vk.cylinder(g, c - t * (w * 0.5) + up * (h * 0.08) + n * 0.035, c + t * (w * 0.5) + up * (h * 0.08) + n * 0.035,
+                0.012, 0.012, 4, kit.m("wood"), col=C((0.7, 0.62, 0.52), 0.7), cap1=False, frame=n)
+
+
 def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cells=(0,),
-               ribs=(), lanterns_per_door=2, roof_seg=None):
+               ribs=(), lanterns_per_door=2, roof_seg=None, windows=()):
     rng = random.Random(seed)
     kit = vk.Kit(asset_id)
     g = kit.geo
@@ -172,6 +212,30 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             vk.rope(g, hp, hp + Vector((0, 0, 0.18)), 0.012, kit.m("wood"), segs=1, sides=4, col=C((0.7, 0.6, 0.5), 0.6))
             meta["lanterns"].append(vk.to_godot(glow))
 
+    # ---- small lattice windows between the posts (the hearth glows through them at night)
+    post_ths = []
+    for t0, t1 in runs:
+        n = max(1, int(round(fp.arc(t0, t1) / 1.35)))
+        post_ths += [lerp(t0, t1, (k + 0.5) / n) for k in range(n)]
+    post_ths.sort()
+    meta["windows"] = []
+    for want in windows:
+        # the gap between two posts nearest the wanted angle, away from the doors
+        best = None
+        for k in range(len(post_ths)):
+            a0, a1 = post_ths[k], post_ths[(k + 1) % len(post_ths)] + (2 * math.pi if k == len(post_ths) - 1 else 0)
+            mid = (a0 + a1) * 0.5
+            if any(g0 - 0.15 < mid % (2 * math.pi) < g1 + 0.15 for g0, g1 in gaps):
+                continue
+            d = abs(math.atan2(math.sin(mid - want), math.cos(mid - want)))
+            if best is None or d < best[0]:
+                best = (d, mid)
+        if best is None:
+            continue
+        th = best[1]
+        window(g, kit, fp, th, 1.36, 0.46, 0.4, rng)
+        meta["windows"].append({"pos": vk.to_godot(fp.p(th, 0.05, 1.36)), "out": vk.to_godot(fp.n(th))})
+
     # ---- posts around the wall
     for t0, t1 in runs:
         L = fp.arc(t0, t1)
@@ -223,7 +287,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     A, B = a + overhang, b + overhang
     z_e = wall_h + 0.05
     seg = roof_seg or max(40, int(perim / 0.42))
-    p_exp, q_exp = 2.6, 1.7
+    p_exp, q_exp = 2.1, 1.55
     rseed = sseed + 7
 
     def dome_xy(th, s):
@@ -282,8 +346,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         ao = lerp(0.82, 1.0, smoothstep(1.0, 0.6, s))
         q = dome_xy(th, s)
         patch = vk.fbm((q.x, q.y, 3.0), 0.5, rseed + 9, 2)
-        moss = (0.72, 0.86, 0.6)
-        meadow = (1.12, 1.08, 0.78)
+        moss = (0.58, 0.74, 0.46)
+        meadow = (1.04, 1.04, 0.74)
         k = smoothstep(-0.25, 0.3, patch)
         tint = tuple(lerp(moss[c], meadow[c], k) for c in range(3))
         sun = smoothstep(0.6, 0.0, s) * 0.12  # the crown is a little sun-bleached
@@ -353,15 +417,22 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         else:
             h = lerp(0.42, 0.32, s) * rng.uniform(0.8, 1.25) * (1.25 if s > 0.84 else 1.0)
             vk.tuft(g, p - n * 0.05, up, kit.m("grass"), rng, h * 1.35, 0.6, cards=2, bend=0.2, ao0=0.55)
-    # blossom clusters on the crown
-    for k in range(int(area * 0.3) + 3):
+    # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
+    placed = 0
+    for k in range(int(area * 4.0)):
+        if placed >= int(area * 1.4) + 6:
+            break
         th = rng.uniform(0, 2 * math.pi)
-        s = rng.uniform(0.15, 0.85)
+        s = math.sqrt(rng.uniform(0.02, 0.9))
         p, n = roof_point(th, s)
-        for c in range(3):
-            q = p + vk.vc.rand_unit(rng) * 0.15
-            vk.leaf_card(g, q + n * 0.1, (n + vk.vc.rand_unit(rng) * 0.5).normalized(), rng.uniform(0.32, 0.46),
-                         kit.m("blossom"), rng, bend=0.1, ao=0.9, flutter=0.4)
+        if vk.n3((p.x, p.y, 1.0), 0.9, rseed + 11) < 0.12:
+            continue
+        placed += 1
+        for c in range(rng.choice((1, 2, 2, 3))):
+            q = p + vk.vc.rand_unit(rng) * 0.09
+            q = q - n * n.dot(q - p)
+            vk.leaf_card(g, q + n * 0.05, (n * 1.6 + vk.vc.rand_unit(rng) * 0.4).normalized(), rng.uniform(0.15, 0.24),
+                         kit.m("blossom"), rng, bend=0.05, ao=0.92, flutter=0.3)
     # ivy strands down over the eave (not in front of doors)
     n_ivy = int(perim / 2.2)
     for k in range(n_ivy):
@@ -384,18 +455,18 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
 
 def hut_small():
-    return roundhouse("hut_small", 2.35, 2.35, 1.85, 1.95, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
-                      banner_cells=(0,))
+    return roundhouse("hut_small", 2.35, 2.35, 1.85, 1.85, 0.62, [(math.pi / 2, DOOR_W)], seed=3,
+                      banner_cells=(0,), windows=(-0.25,))
 
 
 def hut_medium():
-    return roundhouse("hut_medium", 2.95, 2.95, 1.95, 2.35, 0.62, [(math.pi / 2, DOOR_W)], seed=7,
-                      banner_cells=(1,))
+    return roundhouse("hut_medium", 2.95, 2.95, 1.95, 2.2, 0.7, [(math.pi / 2, DOOR_W)], seed=7,
+                      banner_cells=(1,), windows=(-0.2, math.pi + 0.2))
 
 
 def hut_large():
-    return roundhouse("hut_large", 3.6, 3.6, 2.05, 2.75, 0.7, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
-                      banner_cells=(2,))
+    return roundhouse("hut_large", 3.6, 3.6, 2.05, 2.55, 0.8, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
+                      banner_cells=(2,), windows=(-0.15, math.pi + 0.15, -math.pi / 2))
 
 
 def hall():
@@ -404,7 +475,8 @@ def hall():
     for x in (-2.5, 2.5):
         th = math.acos(x / a)
         doors.append((th, DOOR_W + 0.2))
-    return roundhouse("hall", a, b, 2.2, 3.1, 0.8, doors, seed=21, banner_cells=(0, 3), ribs=(-3.6, -1.2, 1.2, 3.6))
+    return roundhouse("hall", a, b, 2.2, 2.7, 0.9, doors, seed=21, banner_cells=(0, 3), ribs=(-3.6, -1.2, 1.2, 3.6),
+                      windows=(0.0, math.pi, math.pi / 2, -0.6, -math.pi + 0.6))
 
 
 BUILDERS = {"hut_small": hut_small, "hut_medium": hut_medium, "hut_large": hut_large, "hall": hall}
