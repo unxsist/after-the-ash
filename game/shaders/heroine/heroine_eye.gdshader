@@ -8,7 +8,7 @@ uniform sampler2D face_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform float catchlight : hint_range(0.0, 4.0) = 1.2;
 
 void vertex() {
-	hero_vertex_common(VERTEX, NORMAL, MODEL_MATRIX);
+	HERO_VERTEX_COMMON
 }
 
 void fragment() {

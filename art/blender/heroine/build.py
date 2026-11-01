@@ -37,8 +37,8 @@ def opt(name, default=None):
 
 # Triangle budgets of the SDF parts after decimation (the whole figure stays near 25k).
 TARGETS = {
-    "head": 4200, "arm_r": 1250, "arm_l": 1250, "foot_r": 420, "foot_l": 420,
-    "robe": 2300, "over": 2300, "sash": 520, "mantle": 2500, "hair": 1500,
+    "head": 3700, "arm_r": 1100, "arm_l": 1100, "foot_r": 380, "foot_l": 380,
+    "robe": 2000, "over": 2000, "sash": 520, "mantle": 2300, "hair": 1300,
 }
 GRID = {"robe": 0.0030, "over": 0.0030, "sash": 0.0020, "mantle": 0.0032}
 RAW = {"robe": S.u_raw, "over": S.o_raw, "sash": S.s_raw, "mantle": S.m_raw}
@@ -58,7 +58,7 @@ def processed(name):
         raw = np.concatenate([RAW[name](v[i:i + 200000]) for i in range(0, len(v), 200000)])
         v, f = M.keep_faces(v, f, raw > -GRID[name] * 0.4)
     v, f = M.largest_components(v, f)
-    v, f = M.decimate(v, f, TARGETS[name], name, symmetric=name in ("head", "hair", "robe", "over", "sash", "mantle"))
+    v, f = M.decimate(v, f, TARGETS[name], name, symmetric=name in ("head", "hair", "robe", "over", "mantle"))
     pin = M.boundary_mask(v, f)
     v = M.smooth_verts(v, f, iters=1, factor=0.3, pin=pin)
     np.savez(cache, verts=v, faces=f)

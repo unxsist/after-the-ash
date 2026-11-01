@@ -68,6 +68,7 @@ func _turntable() -> void:
 	hero = Heroine.new()
 	add_child(hero)
 	hero.setup(null)
+	hero.sun_direction = _dir(TIMES.get(String(Shot.arg("time", "day")), TIMES.day).sun)
 	hero.place(Vector3.UP, Vector3.FORWARD)
 	cam = Camera3D.new()
 	cam.fov = 38.0

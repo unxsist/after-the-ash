@@ -477,6 +477,12 @@ def mantle_edge(z):
     return np.radians(np.interp(z, *MANTLE_EDGE))
 
 
+def hem_m_smooth(phi):
+    e = np.radians(112.0)
+    k = np.clip((np.pi - np.abs(phi)) / (np.pi - e), 0.0, 1.0)
+    return 0.42 + 0.26 * k ** 1.4
+
+
 def hem_m(phi):
     e = np.radians(112.0)
     k = np.clip((np.pi - np.abs(phi)) / (np.pi - e), 0.0, 1.0)
@@ -486,11 +492,11 @@ def hem_m(phi):
 def m_raw(p):
     z = p[:, 2]
     phi = azim(p)
-    top = smax(o_raw(p) - 0.016, 1.12 - z, 0.06)
+    top = smax(o_raw(p) - 0.0125, 1.12 - z, 0.06)
     for sd in (1, -1):
         s_ = D.SHOULDER[sd]
         e_ = D.ELBOW[sd]
-        top = smin(top, cone(p, s_ + (s_ - e_) * 0.05, s_ + (e_ - s_) * 0.22, 0.054, 0.049), 0.035)
+        top = smin(top, cone(p, s_ + (s_ - e_) * 0.04, s_ + (e_ - s_) * 0.16, 0.0485, 0.045), 0.03)
     a = np.interp(z, MANTLE[0], MANTLE[1])
     b = np.interp(z, MANTLE[0], MANTLE[2])
     amp = 0.06 * _ss(1.25, 0.45, z)

@@ -14,7 +14,7 @@ uniform float pulse : hint_range(0.0, 4.0) = 0.0;
 uniform vec4 spell_color : source_color = vec4(1.0, 0.55, 0.2, 1.0);
 
 void vertex() {
-	hero_vertex_common(VERTEX, NORMAL, MODEL_MATRIX);
+	HERO_VERTEX_COMMON
 }
 
 void fragment() {

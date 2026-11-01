@@ -808,26 +808,62 @@ def _collide(kind, x, pose):
                 push = np.maximum(r - dist, 0.0)
                 x = x + d / np.maximum(dist, 1e-6)[:, None] * push[:, None]
     elif kind in ("back", "chest"):
-        # Against the body volume, evaluated in the chest's rest frame.
+        # Against the body volume (a voxel grid of the field), in the chest's rest frame.
         Dw = pose.world["UpperChest"]
         o = pose.pos["UpperChest"]
         o0 = SKEL.head["UpperChest"]
         local = (x - o) @ Dw + o0
         clearance = 0.022 if kind == "back" else 0.019
-        fn = S.o_raw if kind == "back" else (lambda q: np.minimum(S.o_raw(q), S.sd_head(q)))
-        val = fn(local)
+        grid = _field(kind)
+        val, g = grid.sample(local)
         need = clearance - val
         if (need > 0).any():
-            eps = 0.002
-            g = np.zeros_like(local)
-            for k in range(3):
-                dp = np.zeros(3)
-                dp[k] = eps
-                g[:, k] = (fn(local + dp) - fn(local - dp)) / (2 * eps)
             g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
             local = local + g * np.maximum(need, 0)[:, None]
             x = (local - o0) @ Dw.T + o
     return x
+
+
+class Field:
+    """A signed distance field sampled on a grid, with trilinear lookups and gradients."""
+
+    def __init__(self, fn, lo, hi, h):
+        self.lo = np.asarray(lo, float)
+        self.h = h
+        n = np.ceil((np.asarray(hi) - self.lo) / h).astype(int) + 1
+        self.n = n
+        axes = [self.lo[i] + np.arange(n[i]) * h for i in range(3)]
+        g = np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3)
+        self.d = np.concatenate([fn(g[i:i + 100000]) for i in range(0, len(g), 100000)]).reshape(n)
+        self.grad = np.stack(np.gradient(self.d, h), -1)
+
+    def sample(self, p):
+        f = (p - self.lo) / self.h
+        f = np.clip(f, 0, self.n - 1.001)
+        i = np.floor(f).astype(int)
+        t = f - i
+        val = np.zeros(len(p))
+        gr = np.zeros((len(p), 3))
+        for dx in (0, 1):
+            for dy in (0, 1):
+                for dz in (0, 1):
+                    w = (t[:, 0] if dx else 1 - t[:, 0]) * (t[:, 1] if dy else 1 - t[:, 1]) * (t[:, 2] if dz else 1 - t[:, 2])
+                    ix, iy, iz = i[:, 0] + dx, i[:, 1] + dy, i[:, 2] + dz
+                    val += w * self.d[ix, iy, iz]
+                    gr += w[:, None] * self.grad[ix, iy, iz]
+        return val, gr
+
+
+_FIELDS = {}
+
+
+def _field(kind):
+    if kind not in _FIELDS:
+        if kind == "back":
+            _FIELDS[kind] = Field(S.o_raw, (-0.36, -0.36, 0.25), (0.36, 0.30, 1.55), 0.012)
+        else:
+            _FIELDS[kind] = Field(lambda q: np.minimum(S.o_raw(q), S.sd_head(q)), (-0.25, -0.2, 0.85), (0.25, 0.26, 1.75), 0.008)
+    return _FIELDS[kind]
 
 
 def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):

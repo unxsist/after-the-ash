@@ -25,7 +25,7 @@ uniform float ash : hint_range(0.0, 1.0) = 0.0;
 
 void vertex() {
 	VERTEX += hero_flutter(VERTEX, COLOR, MODEL_MATRIX, TIME);
-	hero_vertex_common(VERTEX, NORMAL, MODEL_MATRIX);
+	HERO_VERTEX_COMMON
 }
 
 void fragment() {

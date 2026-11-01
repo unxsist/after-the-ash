@@ -36,11 +36,8 @@ vec3 hero_flutter(vec3 vertex, vec4 col, mat4 model, float time) {
 	return (w + wl * 0.35 * g) * flutter * s * s;
 }
 
-void hero_vertex_common(vec3 vertex, vec3 normal, mat4 model) {
-	v_world = (model * vec4(vertex, 1.0)).xyz;
-	v_world_normal = normalize((model * vec4(normal, 0.0)).xyz);
-	v_cloud = cloud_shadow(v_world);
-}
+// Call in vertex() after any displacement (varyings can only be written there, not in functions).
+#define HERO_VERTEX_COMMON v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); v_cloud = cloud_shadow(v_world);
 
 // Sky light, the ember's glow and the rim, all as emission (space is black).
 vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) {

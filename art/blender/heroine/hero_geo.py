@@ -239,12 +239,14 @@ def garment_parts(sdf):
     p = M.Part("mantle", "mantle")
     uv0 = np.stack([phi / TAU * 5.0, z / 0.30], 1)
     p.wrap_u[0] = 5.0
+    # Gold trim down the front edges and along the hem (above its ragged teeth); the band coordinate
+    # is a min of distances, so it stays continuous across faces.
     d_edge = (np.abs(phi) - S.mantle_edge(z)) * rho
-    s_back = (np.pi - np.abs(phi)) * np.sign(phi) * rho  # signed arc distance from the centre back
-    back_u = 0.5 + s_back * 0.30 / (2 * 0.032)
-    edge_uv = _trim_uv(d_edge, z)
-    uv1 = np.where((np.abs(s_back) < 0.08)[:, None], np.stack([back_u, z / 0.12], 1), edge_uv)
-    trim_vis = np.where(np.abs(s_back) < 0.08, ss(1.17, 1.1, z) * ss(0.48, 0.58, z), ss(1.34, 1.26, z))
+    d_hem = z - (S.hem_m_smooth(phi) + 0.045)
+    d = np.minimum(d_edge, np.where(d_hem > -0.01, d_hem, 9.0))
+    along = np.where(d == d_edge, z, phi * rho)
+    uv1 = _trim_uv(d, along)
+    trim_vis = ss(1.34, 1.26, z)
     sway = ss(1.3, 0.45, z)
     col = _cols(len(v), sway=sway, ao=bake_ao(v, n), b=ss(0.6, 0.42, z) * 0.4, a=trim_vis)
     p.add(v, [tuple(x) for x in f], uv0, uv1, col)
@@ -261,7 +263,7 @@ def sash_knot():
     phi0 = -0.22
     pk = _on_surface(S.s_raw, phi0, 1.045, 0.010)
     p = M.Part("sash_knot", "sash")
-    verts, faces = sphere(pk, 0.026, 10, 6, scale=(1.0, 0.75, 0.9))
+    verts, faces = sphere(pk, 0.026, 8, 5, scale=(1.05, 0.42, 0.75))
     uv = np.stack([verts[:, 0] / 0.1, verts[:, 2] / 0.1], 1)
     p.add(verts, faces, uv, None, _cols(len(verts), ao=0.9))
     p.weights["Hips"] = np.ones(p.n)
@@ -361,13 +363,15 @@ def collar_roll():
     n = 60
     phis = np.linspace(-np.pi, np.pi, n)
     a = np.abs(phis) / np.pi
-    zc = 1.374 + (1.446 - 1.374) * ss(0.0, 0.55, a)
-    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.083, 0.090, 0.103, 0.090))
+    zc = 1.386 + (1.446 - 1.386) * ss(0.0, 0.55, a)
+    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.084, 0.092, 0.104, 0.092))
     path = np.stack([np.sin(phis) * rho, S.AXIS_Y + np.cos(phis) * rho, zc], 1)
-    path = push_out(path, lambda q: np.minimum(S.o_raw(q), S.sd_head(q)), 0.019)
-    path = resample(catmull(path[::3], 64), 64)
+    path = push_out(path, lambda q: np.minimum(S.m_raw(q), S.sd_head(q)), 0.012)
+    path = resample(catmull(path[::3], 48), 48)
     path[-1] = path[0]
-    verts, faces, uv = M.tube(path, 0.021, 8, scale_xy=np.tile([1.0, 0.72], (len(path), 1)), v_scale=1 / 0.3,
+    pa = np.abs(np.linspace(-1, 1, len(path)))
+    radii = (0.0095 + 0.008 * ss(0.1, 0.7, pa)) * (1.0 + 0.12 * np.sin(np.linspace(0, TAU * 9, len(path))))
+    verts, faces, uv = M.tube(path, radii, 7, scale_xy=np.tile([1.0, 0.62], (len(path), 1)), v_scale=1 / 0.3,
                               n1_hint=(0, 0, 1))
     p = M.Part("collar", "mantle")
     p.add(verts, faces, uv * [4, 1], None, _cols(len(verts), ao=0.92, a=0.0))
@@ -464,8 +468,8 @@ def sandals():
             straps.append(np.array(pts))
         for turn in (0.0, math.pi):
             pts = []
-            for k in range(26):
-                t = k / 25
+            for k in range(19):
+                t = k / 18
                 zz = 0.035 + t * 0.20
                 ang = turn + t * TAU * 1.35 * side
                 d = np.array([math.cos(ang), math.sin(ang), 0.0])
@@ -490,7 +494,7 @@ BRAID_CTRL = [(0.058, -0.050, 1.556), (0.074, -0.028, 1.492), (0.094, 0.010, 1.4
 
 def braid_path(side):
     ctrl = np.array(BRAID_CTRL) * [side, 1, 1]
-    path = catmull(ctrl, 80)
+    path = catmull(ctrl, 64)
     roll = collar_path_cache()
 
     def clear(q):
@@ -504,7 +508,7 @@ def braid_path(side):
     for _ in range(6):
         path[1:-1] = path[1:-1] * 0.5 + (path[:-2] + path[2:]) * 0.25
     path = push_out(path, clear, 0.019)
-    return resample(path, 80)
+    return resample(path, 64)
 
 
 _ROLL = None
@@ -516,10 +520,10 @@ def collar_path_cache():
         n = 40
         phis = np.linspace(-np.pi, np.pi, n)
         a = np.abs(phis) / np.pi
-        zc = 1.374 + (1.446 - 1.374) * ss(0.0, 0.55, a)
-        rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.083, 0.090, 0.103, 0.090))
+        zc = 1.386 + (1.446 - 1.386) * ss(0.0, 0.55, a)
+        rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.084, 0.092, 0.104, 0.092))
         path = np.stack([np.sin(phis) * rho, S.AXIS_Y + np.cos(phis) * rho, zc], 1)
-        _ROLL = push_out(path, lambda q: np.minimum(S.o_raw(q), S.sd_head(q)), 0.019)
+        _ROLL = push_out(path, lambda q: np.minimum(S.m_raw(q), S.sd_head(q)), 0.012)
     return _ROLL
 
 
@@ -534,8 +538,8 @@ def braid_strands(path, r0, r1, period=0.052, sides=5):
     out = []
     for i in range(3):
         th = TAU * seg / period + TAU * i / 3
-        c = path + n1 * (0.50 * R_ * np.sin(th))[:, None] + n2 * (0.30 * R_ * np.sin(2 * th))[:, None]
-        verts, faces, uv = M.tube(c, 0.56 * R_, sides, v_scale=1 / 0.09)
+        c = path + n1 * (0.48 * R_ * np.sin(th))[:, None] + n2 * (0.28 * R_ * np.sin(2 * th))[:, None]
+        verts, faces, uv = M.tube(c, 0.62 * R_, sides, v_scale=1 / 0.09)
         out.append((verts, faces, uv, np.repeat(s, sides + 1)))
     return out
 
@@ -647,7 +651,7 @@ def braid_ornaments(path, side, tag):
         d = out_dir(i)
         d = D.norm(d - t[i] * np.dot(d, t[i]))
         c = path[i] + d * (0.0175 * (1 - 0.3 * u) + r * 0.45)
-        verts, faces = sphere(c, r, 8, 5)
+        verts, faces = sphere(c, r, 7, 4)
         part = beads_ember if kind == "ember" else beads_wood
         uv = np.stack([verts[:, 0] / 0.03, verts[:, 2] / 0.03], 1)
         part.add(verts, faces, uv, None, _cols(len(verts), sway=u, ao=0.95, b=0.55 + 0.4 * ((k * 37) % 5) / 4.0))
@@ -753,14 +757,14 @@ def staff_parts():
     out = []
     wood = M.Part("staff", "wood")
     # Two strands twisting around each other up the shaft, splitting into four branches at the crown.
-    n = 74
+    n = 60
     s = np.linspace(0.004, STAFF_SHAFT, n)
     for i in range(2):
         th = TAU * s / 0.34 + math.pi * i
         off = 0.0068 * ss(0.0, 0.08, s)
         c = B + np.outer(s, A) + (np.outer(np.cos(th), e1) + np.outer(np.sin(th), e2)) * off[:, None]
         rad = 0.0108 * (0.82 + 0.18 * ss(0.0, 0.1, s))
-        verts, faces, uv = M.tube(c, rad, 6, cap0=True, v_scale=1 / 0.45)
+        verts, faces, uv = M.tube(c, rad, 5, cap0=True, v_scale=1 / 0.45)
         wood.add(verts, faces, uv * [0.35, 1], None, _cols(len(verts), ao=0.9))
     for k in range(4):
         a = math.radians(45 + 90 * k)

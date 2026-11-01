@@ -32,6 +32,9 @@ const LOOPS: Array[StringName] = [&"idle", &"walk", &"channel"]
 const R_TEST := 400.0
 
 var data: PlanetData
+## Direction toward the sun (unit). Read from the scene's TimeOfDay when there is one; set it yourself
+## otherwise (test scenes).
+var sun_direction := Vector3(0.3, 0.8, 0.5).normalized()
 ## Unit direction from the planet centre to her feet, and the way she faces (a unit tangent).
 var dir := Vector3.UP
 var facing := Vector3.FORWARD
@@ -60,6 +63,8 @@ var _halo: MeshInstance3D
 var _halo_mat: ShaderMaterial
 var _aura: Decal
 var _motes: GPUParticles3D
+var _sky: TimeOfDay
+var _sky_search := 0.0
 
 
 func _ready() -> void:
@@ -374,12 +379,19 @@ func _make_motes() -> GPUParticles3D:
 	return p
 
 
+func _sun() -> Vector3:
+	if _sky == null and Time.get_ticks_msec() * 0.001 > _sky_search:
+		_sky_search = Time.get_ticks_msec() * 0.001 + 2.0
+		for n in get_tree().root.find_children("*", "Node3D", true, false):
+			if n is TimeOfDay:
+				_sky = n
+				break
+	return _sky.sun_dir if is_instance_valid(_sky) else sun_direction
+
+
 func _update_glow(_delta: float) -> void:
 	var tip := staff_tip()
-	var sun = RenderingServer.global_shader_parameter_get(&"sun_direction")
-	var day := 1.0
-	if sun is Vector3:
-		day = smoothstep(-0.12, 0.3, dir.dot(sun))
+	var day := smoothstep(-0.12, 0.3, dir.dot(_sun()))
 	var pulse := 0.0
 	if _cast_time >= 0.0:
 		pulse = smoothstep(0.25, CAST_RELEASE, _cast_time) * exp(-maxf(_cast_time - CAST_RELEASE, 0.0) * 3.0)
@@ -389,5 +401,5 @@ func _update_glow(_delta: float) -> void:
 		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, pulse * 0.7)
 	_halo.global_position = tip
 	_halo_mat.set_shader_parameter("energy", lerpf(2.2, 0.9, day) * (1.0 + pulse * 2.5))
-	_aura.emission_energy = lerpf(1.1, 0.32, day)
+	_aura.emission_energy = lerpf(1.1, 0.14, day)
 	HeroineLooks.set_all(&"ember_pos", Vector4(tip.x, tip.y, tip.z, lerpf(0.35, 0.06, day) * (1.0 + pulse * 2.0)))

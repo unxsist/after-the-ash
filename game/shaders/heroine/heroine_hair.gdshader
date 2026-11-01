@@ -24,7 +24,7 @@ varying float v_jitter;
 
 void vertex() {
 	VERTEX += hero_flutter(VERTEX, COLOR, MODEL_MATRIX, TIME);
-	hero_vertex_common(VERTEX, NORMAL, MODEL_MATRIX);
+	HERO_VERTEX_COMMON
 	v_strand = normalize((MODELVIEW_MATRIX * vec4(BINORMAL, 0.0)).xyz);
 }
 

@@ -9,6 +9,8 @@ uniform sampler2D skin_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D skin_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 tile_scale = vec2(1.0, 1.0);
 uniform vec4 tint : source_color = vec4(1.0);
+// The painted face has warm light baked in; pull the colour back toward a natural albedo.
+uniform float saturation : hint_range(0.0, 1.5) = 0.72;
 uniform vec4 sss_color : source_color = vec4(0.95, 0.38, 0.22, 1.0);
 uniform float sss : hint_range(0.0, 1.0) = 0.45;
 uniform float wrap : hint_range(0.0, 1.0) = 0.4;
@@ -16,14 +18,15 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.52;
 uniform float specular : hint_range(0.0, 1.0) = 0.35;
 
 void vertex() {
-	hero_vertex_common(VERTEX, NORMAL, MODEL_MATRIX);
+	HERO_VERTEX_COMMON
 }
 
 void fragment() {
 	float m = clamp(COLOR.a, 0.0, 1.0);
 	vec3 tile = texture(skin_tex, UV * tile_scale).rgb;
 	vec3 face = texture(face_tex, UV2).rgb;
-	vec3 albedo = mix(tile, face, m) * tint.rgb;
+	vec3 albedo = mix(tile, face, m);
+	albedo = mix(vec3(dot(albedo, vec3(0.3, 0.59, 0.11))), albedo, saturation) * tint.rgb;
 	ALBEDO = albedo;
 	NORMAL_MAP = texture(skin_normal, UV * tile_scale).rgb;
 	NORMAL_MAP_DEPTH = mix(0.35, 0.12, m);
