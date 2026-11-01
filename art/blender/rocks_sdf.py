@@ -92,26 +92,30 @@ def sea_stack_sdf(seed=11):
 
 
 def ledge_sdf(seed=21):
-    """Three stacked slabs, the upper ones jutting out further (front = -Y). Deep, so the back
-    disappears into a slope."""
+    """Rock shelves jutting out of a slope (front = -Y): three beds of uneven thickness, each reaching
+    out a different way, their fronts split into blocks by vertical joints and worn round. Deep, so
+    the back disappears into the hillside."""
     nz = sc.Noise(seed)
 
     def f(P):
         x, y, z = P[:, 0], P[:, 1], P[:, 2]
         d = None
-        for k, (z0, th, front, half_w) in enumerate(((-0.25, 0.95, -1.5, 2.6), (0.62, 0.9, -2.3, 2.3))):
+        for k, (z0, th, front, half_w, xo) in enumerate(((-0.3, 0.8, -1.6, 2.6, 0.0), (0.45, 0.55, -2.4, 2.1, 0.5),
+                                                          (0.95, 0.7, -1.9, 1.6, -0.6))):
             yc = (front + 3.5) * 0.5
-            # slabs with ragged outlines: the front edge wanders in and out along x
-            Q = P + np.stack([0 * x, 0.55 * nz.fbm(np.stack([x * 0.45, 0 * x + k * 3.0, 0 * x], 1), 2), 0 * x], 1)
-            b = box(Q, (0.2 * k, yc, z0 + th * 0.5), (half_w, (3.5 - front) * 0.5, th * 0.5), 0.3)
-            b += 0.14 * nz.fbm(P * np.array([0.45, 0.45, 1.1], np.float32) + k * 5.0, 3)
-            d = b if d is None else smin(d, b, 0.25)
-        # broken front edges, big weathering
-        d += 0.22 * np.clip(-y / 2.4, 0.0, 1.0) * nz.fbm(P * 0.8 + 3.0, 3) + 0.12 * nz.fbm(P * 0.3, 3)
-        d += 0.035 * nz.fbm(P * 2.5, 3) + 0.04 * cracks(nz, P, 0.7)
+            # the front wanders in and out along x; joints notch it into blocks
+            wander = 0.6 * nz.fbm(np.stack([x * 0.4, 0 * x + k * 3.0, 0 * x], 1), 2)
+            joint = np.clip(1.0 - np.abs(np.sin((x + 0.7 * k) * 1.35 + 0.4 * nz.perlin(P * 0.5))) * 7.0, 0, 1)
+            Q = np.stack([x, y + wander + 0.35 * joint * np.clip(-y / 2.0, 0, 1), z], 1)
+            b = box(Q, (xo, yc, z0 + th * 0.5), (half_w, (3.5 - front) * 0.5, th * 0.5), 0.32)
+            b += 0.12 * nz.fbm(P * np.array([0.5, 0.5, 1.2], np.float32) + k * 5.0, 3)
+            d = b if d is None else smin(d, b, 0.3)
+        # one broader, rounded mass behind and below ties the shelves to the hill
+        d = smin(d, ellipsoid(P, (0.0, 1.6, 0.0), (3.0, 2.2, 1.2)), 0.5)
+        d += 0.16 * nz.fbm(P * 0.35, 3) + 0.04 * nz.fbm(P * 2.2, 3) + 0.04 * cracks(nz, P, 0.7)
         # cut away underneath so it doesn't need to sit flat
-        return smax(d, -(z + 0.6), 0.1)
-    return f, (-3.2, -3.4, -0.9), (3.4, 3.8, 2.1)
+        return smax(d, -(z + 0.7), 0.1)
+    return f, (-3.4, -3.6, -1.0), (3.6, 3.9, 2.2)
 
 
 def sea_boulder_sdf(seed=31):
