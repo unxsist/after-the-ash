@@ -34,7 +34,7 @@ const TERRACE := {"hut_small": 3.35, "hut_medium": 3.95, "hut_large": 4.6, "shri
 	"well": 2.2, "woodpile": 2.1, "drying_rack": 1.9, "drying_shelter": 2.5, "granary": 1.9, "potter_yard": 2.7,
 	"weaver_shed": 2.4, "lookout_tower": 2.1}
 ## Homes' platforms reach this much further out in front of the door: the household's yard.
-const YARD := 1.4
+const YARD := 1.2
 ## Platform top surface per asset: turf, earth or tilled.
 const TERRACE_TOP := {"fire_ring": "plaza", "woodpile": "earth", "drying_rack": "turf", "well": "turf",
 	"drying_shelter": "earth", "granary": "earth", "potter_yard": "earth", "weaver_shed": "earth",
@@ -78,6 +78,9 @@ var _path_local: Array = []  # Array[Vector2] per path
 var _batches := {}
 ## Household yards (worn earth before the door): {at: Vector2, out: Vector2, r: float, top: float}.
 var _yards: Array[Dictionary] = []
+var _why := {}
+## Homes the village should have (tried first in each slot until placed).
+var _wishes: Array = ["hut_double", "hut_porch", "hut_annex", "hut_large", "hut_porch", "hut_double", "hut_medium"]
 ## Field plots' centres (granaries stand near them).
 var _field_spots: Array[Vector2] = []
 ## Platforms: {center: Vector2, outline: Array[Vector2] (absolute local, CCW), top: float, kind: String,
@@ -288,6 +291,8 @@ func _layout() -> void:
 	_lap("shrine")
 	# The long hall on the far side of the plaza from the shrine.
 	var hall_at := _best_site(21.0, 25.0, 7.6, 1.5, 12, (-shrine_at).angle(), 1.1)
+	if hall_at == Vector2.INF:
+		hall_at = _best_site(19.0, 30.0, 7.6, 1.2, 24)  # (anywhere on the ring, when the far side is steep)
 	if hall_at != Vector2.INF:
 		var hall := _place("hall", hall_at, -hall_at, 7.6)
 		_hut_pois(hall, "hall")
@@ -295,15 +300,17 @@ func _layout() -> void:
 	_lap("hall")
 	# Huts in loose rings, doors facing the fire: the inner rings now, the outer ones after the
 	# fields have found their ground.
+	# The storehouse near the plaza, its wide door toward the fire.
+	var store_at := _best_site(16.0, 32.0, _reach("storehouse"), 1.0, 16)
+	if store_at == Vector2.INF:
+		store_at = _best_site(12.0, 55.0, _reach("storehouse"), 0.5, 60)
+	if store_at != Vector2.INF:
+		var store := _place("storehouse", store_at, -store_at, _reach("storehouse"))
+		_door_paths(store, 1.5)
 	var count := clampi(int(r / 5.0), 8, 14)
 	var placed := _huts([17.5, 27.0, 36.0], count)
 
 	_lap("huts")
-	# The storehouse on the second ring, its wide door to the plaza.
-	var store_at := _best_site(19.0, 30.0, _reach("storehouse"), 1.2, 16)
-	if store_at != Vector2.INF:
-		var store := _place("storehouse", store_at, -store_at, _reach("storehouse"))
-		_door_paths(store, 1.5)
 	# The spring basin under its little roof, near the plaza, a trough beside it.
 	var well_at := _best_site(9.5, 16.0, 2.2, 1.2, 16, shrine_at.angle() + 1.3, 1.6)
 	if well_at != Vector2.INF:
@@ -320,13 +327,17 @@ func _layout() -> void:
 	for k in 2:
 		var id := "drying_rack" if k == 0 else "drying_shelter"
 		var at := _best_site(9.0, 28.0, TERRACE[id], 1.0, 16)
+		if at == Vector2.INF:
+			at = _best_site(9.0, 44.0, TERRACE[id], 0.8, 30)
 		if at != Vector2.INF:
 			var rec := _place(id, at, at.orthogonal() if k == 0 else -at, TERRACE[id])
 			_path_job(at - at.normalized() * (TERRACE[id] + 0.1), Vector2.ZERO, 1.1)
 			_work_pois(rec)
 	# The weaver's shed and the potter's yard, a little way out.
 	for id in ["weaver_shed", "potter_yard"]:
-		var at := _best_site(18.0, 36.0, TERRACE[id], 1.2, 16)
+		var at := _best_site(26.0, 44.0, TERRACE[id], 1.2, 16)
+		if at == Vector2.INF:
+			at = _best_site(12.0, 50.0, TERRACE[id], 0.8, 40)
 		if at != Vector2.INF:
 			var rec := _place(id, at, -at, TERRACE[id])
 			_path_job(at - at.normalized() * (TERRACE[id] + 0.1), Vector2.ZERO, 1.3)
@@ -336,7 +347,7 @@ func _layout() -> void:
 	_fields()
 	_granaries()
 	_lap("fields")
-	placed += _huts([44.0, 51.0, 36.0], count - placed)
+	placed += _huts([44.0, 51.0, 36.0, 27.0], count - placed)
 	print("village: %d of %d huts placed" % [placed, count])
 	_woodpile()
 	_entrance()
@@ -357,7 +368,9 @@ func _layout() -> void:
 	_lap("garden, bunting, batches")
 
 
-## Round huts on rings of radius `rings` (metres), up to `count`; returns how many were placed.
+## Homes on rings of radius `rings` (metres), up to `count`, doors facing the fire; returns how many were
+## placed. Each slot tries the kinds in a weighted random order and takes the first that fits there (the
+## long double huts need the room the small ones don't).
 func _huts(rings: Array, count: int) -> int:
 	var placed := 0
 	for rr: float in rings:
@@ -366,20 +379,61 @@ func _huts(rings: Array, count: int) -> int:
 		for k in slots:
 			if placed >= count:
 				break
-			var id: String = KIT_HUTS[_pick(HUT_WEIGHTS)]
-			for attempt in 16:
-				if attempt == 10:
-					id = "hut_small"  # a tight spot: try the smallest
-				var tr := _reach(id)
-				var a := a0 + TAU * (k + _rng.randf_range(-0.4, 0.4)) / slots
-				var p := Vector2(cos(a), sin(a)) * (rr + _rng.randf_range(-3.5, 3.5))
-				if p.length() + tr > radius_m * 0.95 or not _site_ok(p, tr, 1.0):
-					continue
-				var hut := _place(id, p, -p, tr)
-				_hut_pois(hut, id)
-				placed += 1
-				break
+			var done := false
+			# The distinctive homes first (a wish carries over to the next slot when it doesn't fit).
+			var order := _hut_order()
+			if not _wishes.is_empty():
+				order.erase(_wishes[0])
+				order.push_front(_wishes[0])
+			for id: String in order:
+				for attempt in 7:
+					var a := a0 + TAU * (k + _rng.randf_range(-0.4, 0.4)) / slots
+					var p := Vector2(cos(a), sin(a)) * (rr + _rng.randf_range(-3.5, 3.5))
+					var pc := _plat_center(id, p, -p)
+					var pr := _plat_radius(id)
+					if pc.length() + pr > radius_m * 0.95 or not _site_ok(pc, pr, 0.6):
+						continue
+					var hut := _place(id, p, -p, pr, false)
+					_occupied.append(Vector3(pc.x, pc.y, pr))
+					hut.plat_c = pc
+					hut.plat_r = pr
+					_hut_pois(hut, id)
+					placed += 1
+					done = true
+					_wishes.erase(id)
+					break
+				if done:
+					break
 	return placed
+
+
+## The home kinds in a weighted random order (HUT_WEIGHTS).
+func _hut_order() -> Array:
+	var ids := KIT_HUTS.duplicate()
+	var w: Array = HUT_WEIGHTS.duplicate()
+	var out := []
+	while not ids.is_empty():
+		var x := _rng.randf() * (w.reduce(func(a: float, b: float) -> float: return a + b, 0.0) as float)
+		var i := 0
+		while i < w.size() - 1 and x > float(w[i]):
+			x -= float(w[i])
+			i += 1
+		out.append(ids[i])
+		ids.remove_at(i)
+		w.remove_at(i)
+	return out
+
+
+## Centre of an asset's platform in the local plane (at `p`, facing `face`) and the radius of a circle
+## round it that holds the whole platform.
+func _plat_center(id: String, p: Vector2, face: Vector2) -> Vector2:
+	var pl := _plat(id)
+	return _plane(p, face, float(pl.x), float(pl.z)) if not pl.is_empty() else p
+
+
+func _plat_radius(id: String) -> float:
+	var pl := _plat(id)
+	return maxf(float(pl.a), float(pl.b)) if not pl.is_empty() else 0.0
 
 
 ## A random index from weights.
@@ -720,10 +774,10 @@ func _woodpile() -> void:
 	# Out by the trees: high life just beyond the spot.
 	var best := Vector2.INF
 	var best_score := -INF
-	for k in 64:
+	for k in 160:
 		var a := _rng.randf() * TAU
-		var p := Vector2(cos(a), sin(a)) * _rng.randf_range(radius_m * 0.45, radius_m * 0.75)
-		if not _site_ok(p, 2.1, 1.0):
+		var p := Vector2(cos(a), sin(a)) * _rng.randf_range(radius_m * 0.35, radius_m * 0.85)
+		if not _site_ok(p, 2.1, 0.8):
 			continue
 		var life_v := data.surface_at(dir_at(p * 1.15)).g - _ground_span(p, 2.1).x * 0.1
 		if life_v > best_score:
@@ -919,11 +973,11 @@ func _garden() -> void:
 						_rng.randf_range(-0.5, 0.5)), 0.6, 1.0))
 			# Tall grass in waves, short grass between.
 			var t := smoothstep(-0.35, 0.25, tall.get_noise_2d(p.x, p.y))
-			for k in (1 if t < 0.5 else 2):
-				if _rng.randf() < 0.35 + 0.6 * t:
+			for k in (1 if t < 0.6 else 2):
+				if _rng.randf() < 0.2 + 0.5 * t:
 					meadow.meadow_grass.append(_veg_xf(_cell_center(i, j) + Vector2(_rng.randf_range(-0.5, 0.5),
 						_rng.randf_range(-0.5, 0.5)), lerpf(0.55, 0.85, t), lerpf(0.8, 1.25, t)))
-			if _rng.randf() < 0.45 * (1.0 - t):
+			if _rng.randf() < 0.3 + 0.4 * (1.0 - t):
 				grass.append(_veg_xf(p, 0.7, 1.15))
 	_plant("bloom_grass", grass, 110.0, false)
 	_plant("bloom_flowers", flowers, 160.0, false)
@@ -1697,6 +1751,11 @@ func _granaries() -> void:
 		if best != Vector2.INF:
 			_place("granary", best, f - best, TERRACE.granary)
 			made += 1
+	if made == 0:
+		# no room by the fields: a granary on the village's outer ring
+		var at := _best_site(30.0, radius_m * 0.9, TERRACE.granary, 0.6, 40)
+		if at != Vector2.INF:
+			_place("granary", at, -at, TERRACE.granary)
 
 
 ## The lookout tower on the highest dry ground near the edge, its ladder toward the village.
@@ -1760,12 +1819,12 @@ func _compounds() -> void:
 			if not _in_parts(rec, at, 0.6):
 				_prop(item[0], at, dv)
 			sgn = -sgn
-		if rec.terrace >= 0 and _rng.randf() < 0.5:
+		if rec.terrace >= 0 and (_yards.size() % 2 == 1 or rec.id == "hut_double"):
 			_yard_fence(rec, c, out)
 			fenced += 1
 		if _rng.randf() < 0.4 and _kitchen_garden(rec, c, out):
 			gardens += 1
-	print("village: %d yards, %d fenced, %d kitchen gardens" % [_yards.size(), fenced, gardens])
+	print("village: %d yards, %d fenced, %d kitchen gardens %s" % [_yards.size(), fenced, gardens, _why])
 
 
 ## A batched prop at `p` facing `face`, if there is room (`r` keeps others away; 0 = only its footprint).
@@ -1816,18 +1875,30 @@ func _yard_fence(rec: Dictionary, c: Vector2, out: Vector2) -> void:
 
 ## A small kitchen garden beside a home: one tilled bed edged with stone, two rows of vegetables.
 func _kitchen_garden(rec: Dictionary, c: Vector2, out: Vector2) -> bool:
-	var reach := _reach(rec.id)
-	for attempt in 12:
+	var pc: Vector2 = rec.get("plat_c", c)
+	var pr: float = rec.get("plat_r", _reach(rec.id))
+	for attempt in 14:
 		var sgn := 1.0 if attempt % 2 == 0 else -1.0
-		var ang := out.angle() + sgn * _rng.randf_range(1.5, 2.4)
+		var ang := out.angle() + sgn * _rng.randf_range(0.7, 2.6)
 		var dv := Vector2(cos(ang), sin(ang))
-		var p := c + dv * (reach + 1.8)
-		var along := dv.orthogonal()
 		var size := Vector2(_rng.randf_range(2.6, 3.4), _rng.randf_range(1.5, 1.9))
 		var rad := size.length() * 0.5 + 0.3
-		if p.length() + rad > radius_m * 0.95 or not _free(p, rad, 0.4) or not _dry(p, rad):
+		var p := pc + dv * (pr + rad + 0.5)
+		var along := dv.orthogonal()
+		if p.length() + rad > radius_m * 0.95:
+			_why["edge"] = _why.get("edge", 0) + 1
 			continue
-		if _ground_span(p, rad).x > 0.9:
+		if not _free(p, rad, 0.4):
+			_why["occupied"] = _why.get("occupied", 0) + 1
+			continue
+		if not _dry(p, rad):
+			_why["wet"] = _why.get("wet", 0) + 1
+			continue
+		if _ground_span(p, rad).x > _max_span(rad):
+			_why["steep"] = _why.get("steep", 0) + 1
+			continue
+		if _near_lane(p, rad + 0.4):
+			_why["lane"] = _why.get("lane", 0) + 1
 			continue
 		_occupied.append(Vector3(p.x, p.y, rad))
 		var xforms := {}
@@ -1945,6 +2016,16 @@ func _lane_edges() -> void:
 				next += 1.32
 			s += seg
 	print("village: %d runs of lane-edge stones" % n)
+
+
+## Is any lane within `r` of `p` (its centre line plus half its width)?
+func _near_lane(p: Vector2, r: float) -> bool:
+	for pi in _path_local.size():
+		var hw: float = float(_path_widths[pi]) * 0.5
+		for q: Vector2 in _path_local[pi]:
+			if p.distance_to(q) < r + hw:
+				return true
+	return false
 
 
 ## Not on a platform, a field or another building (before the garden raster exists: the occupancy list).

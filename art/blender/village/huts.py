@@ -736,18 +736,18 @@ def hut_porch():
 
 def storehouse():
     """A long, low woven store under a golden straw roof, sacks and baskets by its wide door."""
-    kit = roundhouse("storehouse", 3.5, 2.2, 1.75, 1.6, 0.55, [(math.pi / 2, 1.5)], seed=41, banner_cells=(2,),
-                     roof="thatch", wall="wattle", herbs=0, lanterns_per_door=1, ribs=(-1.6, 0.0, 1.6))
+    kit = roundhouse("storehouse", 2.85, 1.9, 1.7, 1.45, 0.5, [(math.pi / 2, 1.4)], seed=41, banner_cells=(2,),
+                     roof="thatch", wall="wattle", herbs=0, lanterns_per_door=1, ribs=(-1.2, 0.0, 1.2))
     g = kit.geo
     rng = random.Random(43)
-    for k, (x, y) in enumerate([(-1.55, 2.75), (-1.2, 3.05), (-1.85, 3.15), (1.45, 2.8), (1.75, 3.1)]):
+    for k, (x, y) in enumerate([(-1.45, 2.45), (-1.1, 2.75), (-1.75, 2.85), (1.35, 2.5), (1.65, 2.8)]):
         if k < 3:
             vk.sack(g, kit, Vector((x, y, -0.02)), rng, height=rng.uniform(0.5, 0.62), radius=rng.uniform(0.2, 0.25))
         else:
             vk.basket(g, kit, Vector((x, y, -0.02)), rng, radius=0.27, height=0.36,
                       filled=("clay" if k == 3 else "herbs", (1.2, 0.95, 0.4) if k == 3 else (0.7, 0.75, 0.5)))
-    vk.sack(g, kit, Vector((-1.45, 2.95, 0.5)), rng, height=0.42, radius=0.2, tint=(0.85, 0.78, 0.62))
-    kit.meta["plat"] = {"x": 0.0, "z": -0.4, "a": 4.6, "b": 3.6}
+    vk.sack(g, kit, Vector((-1.35, 2.65, 0.5)), rng, height=0.42, radius=0.2, tint=(0.85, 0.78, 0.62))
+    kit.meta["plat"] = {"x": 0.0, "z": -0.45, "a": 3.85, "b": 3.15}
     return kit
 
 

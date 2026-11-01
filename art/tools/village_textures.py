@@ -180,9 +180,32 @@ def v2() -> None:
         rgba = vp.load(path)
         if rgba[..., 3].min() > 0.99:
             rgba = vp.chroma_key(rgba, (255, 0, 255))
+        if name == "village_wildflowers":
+            rgba = straw_heads(rgba)
         rgba = vp.bleed(rgba)
         vp.save(rgba, OUT / f"{name}.png")
         print(f"{name}: cards, coverage {(rgba[..., 3] > 0.5).mean():.2f}")
+
+
+def straw_heads(rgba):
+    """The wildflower atlas came back with pink seed heads on its tall grass (and a magenta cast on the
+    stems after keying): shift pink and magenta hues to ripe straw gold in the grass, daisy and buttercup
+    cells; the lupins (bottom right) keep their violet."""
+    out = rgba.copy()
+    n = rgba.shape[0] // 2
+    rgb = rgba[..., :3]
+    mx = rgb.max(-1)
+    mn = rgb.min(-1)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    # pink / mauve / magenta: red well above green, green no higher than blue (gold has green >> blue)
+    pink = np.clip((r - g) * 3.0, 0, 1) * np.clip(1.0 - (g - b) * 7.0, 0, 1)
+    val = mx
+    gold = np.dstack([val * 0.78, val * 0.66, val * 0.36])  # ripe ochre, not pale straw (bright from above)
+    mask = np.ones(rgba.shape[:2], bool)
+    mask[n:, n:] = False  # the lupins
+    w = (pink * mask)[..., None]
+    out[..., :3] = rgb * (1 - w) + gold * w
+    return out
 
 
 if __name__ == "__main__":

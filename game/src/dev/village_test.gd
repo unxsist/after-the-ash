@@ -12,6 +12,10 @@ extends Node3D
 ##   views: game, game-far (Main's camera at its village presets: what the player sees), high (150 m),
 ##          overview (118 m), low (62 m), close (34 m), street, fire (eye level)
 ##   --kit [--hour=H]    the kit gallery (one image: <shot>_kit_<hour>.jpg)
+##   --cpu               the real village on the real ground without the planet renderer: heights and
+##                       life from the world cache (user://world_cache/, written by a normal run), a
+##                       plain terrain patch, no wild scatter, Main's camera presets (game, game-far,
+##                       game-plaza) and eye-level (fire). Light enough to run outside the render lock.
 ##   --kit-focus=ID      frame one kit asset up close
 
 var main: Node3D
@@ -36,6 +40,9 @@ func _ready() -> void:
 		return
 	if Shot.args.has("kit"):
 		_kit_gallery()
+		return
+	if Shot.args.has("cpu"):
+		_cpu_village()
 		return
 	for kv in [["view", "overview"], ["clouds", "0"]]:
 		if not Shot.args.has(kv[0]):
@@ -283,12 +290,135 @@ func _kit_gallery() -> void:
 	_exit()
 
 
-func _kit_sky(h: float) -> void:
+# --- The village without the planet renderer -------------------------------------------------
+
+func _cpu_village() -> void:
+	data = PlanetData.new()
+	var dir := DirAccess.open("user://world_cache/")
+	var newest := ""
+	var newest_t := 0
+	if dir:
+		for f in dir.get_files():
+			var t := FileAccess.get_modified_time("user://world_cache/" + f)
+			if f.ends_with(".bin") and t > newest_t:
+				newest_t = t
+				newest = f
+	if newest == "":
+		push_error("village_test --cpu: no world cache; run a normal render once")
+		_exit()
+		return
+	var file := FileAccess.open_compressed("user://world_cache/" + newest, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	for v in file.get_var():
+		data.oases.append(v)
+	for face in 6:
+		data._heights.append(file.get_var())
+		data._surface.append(file.get_var())
+	print("village_test: world from ", newest)
+	var o := data.oases[0]
+	village = Village.new()
+	village.name = "Village"
+	add_child(village)
+	village.build(data, Vector3(o.x, o.y, o.z), float(Shot.arg("radius", "60")), null)
+	_report()
+	if Shot.args.has("layout-only"):
+		_exit()
+		return
+	_cpu_ground(village.center, 150.0)
+	var pc := PlanetCamera.new()
+	pc.data = data
+	add_child(pc)
+	main = null
+	var views := String(Shot.arg("views", Shot.arg("view", "game"))).split(",", false)
+	var hours := String(Shot.arg("hours", Shot.arg("hour", "10"))).split(",", false)
+	var base := String(Shot.arg("shot", "the working notes")).get_basename()
+	var sky_nodes: Array[Node] = []
+	for h in hours:
+		for n in sky_nodes:
+			n.queue_free()
+		sky_nodes = _kit_sky(float(h), village.center, false)
+		village.set_hour(float(h))
+		village.life.snap()
+		for v in views:
+			var presets := {"game": [42.0, -22.0], "game-far": [95.0, -14.0], "game-plaza": [16.0, -42.0]}
+			if presets.has(v):
+				pc.look_from(village.center, presets[v][0], deg_to_rad(float(Shot.arg("heading", "25"))), presets[v][1])
+				pc.snap()
+				pc.make_current()
+			else:
+				var c := village.center
+				var heart := c * (data.radius + data.height_at(c))
+				var from := _street_spot(5.6 if v == "fire" else 12.5)
+				var eye := from * (data.radius + village.ground_h(village.local_of(from))) + from * (1.7 if v == "fire" else 2.1)
+				cam.fov = 50.0 if v == "fire" else 55.0
+				cam.look_at_from_position(eye, heart + c * (0.5 if v == "fire" else 1.6), from)
+				cam.make_current()
+			await _capture("%s_%s_%s.jpg" % [base, v, h.replace(".", "")])
+	_exit()
+
+
+## A plain terrain patch round the village (green where the land lives, ash elsewhere) and the sea.
+func _cpu_ground(c: Vector3, size: float) -> void:
+	var t := c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := c.cross(t)
+	var n := 150
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var origin := c * data.radius
+	for j in n + 1:
+		for i in n + 1:
+			var p := Vector2(i, j) / n * size - Vector2(size, size) * 0.5
+			var d := (c + (t * p.x + b * p.y) / data.radius).normalized()
+			var h := data.height_at(d)
+			var s := data.surface_at(d)
+			var green := Color(0.2, 0.3, 0.1).lerp(Color(0.25, 0.33, 0.12), s.b)
+			var ash := Color(0.42, 0.4, 0.38)
+			var col := ash.lerp(green, smoothstep(0.2, 0.5, s.g))
+			if h < 0.6:
+				col = Color(0.55, 0.5, 0.4)
+			st.set_color(col)
+			st.set_normal(d)
+			st.add_vertex(d * (data.radius + h - 0.2) - origin)  # (under the village's own meadow)
+	for j in n:
+		for i in n:
+			var k := j * (n + 1) + i
+			st.add_index(k); st.add_index(k + n + 1); st.add_index(k + 1)
+			st.add_index(k + 1); st.add_index(k + n + 1); st.add_index(k + n + 2)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	mi.material_override = mat
+	add_child(mi)
+	mi.global_position = origin
+	var sea := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = data.radius
+	sm.height = data.radius * 2.0
+	sm.radial_segments = 256
+	sm.rings = 128
+	sea.mesh = sm
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.05, 0.16, 0.22)
+	wm.roughness = 0.15
+	sea.material_override = wm
+	add_child(sea)
+
+
+func _kit_sky(h: float, up := Vector3.UP, ground := true) -> Array[Node]:
 	# The sun's elevation from the hour (equinox-like arc); azimuth swings east to west.
 	var e := sin((h - 6.0) / 12.0 * PI) * 62.0
 	var az := lerpf(-100.0, -260.0, (h - 6.0) / 12.0)
-	var sun_dir := _dir(Vector2(e, az))
-	var moon_dir := _dir(Vector2(40.0, 20.0))
+	# (directions in the local frame of `up`: the gallery stands at the top of its sphere, the village
+	# wherever its oasis is)
+	var frame := Basis.IDENTITY
+	if not up.is_equal_approx(Vector3.UP):
+		var ax := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+		frame = Basis(ax, up, ax.cross(up)).orthonormalized()
+	var sun_dir := frame * _dir(Vector2(e, az))
+	var moon_dir := frame * _dir(Vector2(40.0, 20.0))
+	var made: Array[Node] = []
 	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)
 	RenderingServer.global_shader_parameter_set("moon_direction", moon_dir)
 	RenderingServer.global_shader_parameter_set("wind", Vector3(1.0, 0.0, 0.3))
@@ -297,6 +427,7 @@ func _kit_sky(h: float) -> void:
 	var sun_col := Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.58, 0.32), warm)
 	RenderingServer.global_shader_parameter_set("sun_color", sun_col)
 	var sun := DirectionalLight3D.new()
+	made.append(sun)
 	sun.basis = Basis.looking_at(-sun_dir, Vector3.UP if absf(sun_dir.y) < 0.99 else Vector3.FORWARD)
 	sun.light_color = sun_col
 	sun.light_energy = 1.3 * smoothstep(-3.0, 8.0, e)
@@ -306,7 +437,8 @@ func _kit_sky(h: float) -> void:
 	sun.directional_shadow_max_distance = 120.0
 	add_child(sun)
 	var moon := DirectionalLight3D.new()
-	moon.basis = Basis.looking_at(-moon_dir, Vector3.UP)
+	made.append(moon)
+	moon.basis = Basis.looking_at(-moon_dir, Vector3.UP if absf(moon_dir.y) < 0.99 else Vector3.FORWARD)
 	moon.light_color = Color(0.62, 0.72, 1.0)
 	moon.light_energy = 0.14
 	moon.visible = e < 0.0
@@ -332,6 +464,9 @@ func _kit_sky(h: float) -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	made.append(we)
+	if not ground:
+		return made
 	# Ground: a big sphere with the moss texture.
 	var mesh := SphereMesh.new()
 	mesh.radius = R
@@ -347,6 +482,7 @@ func _kit_sky(h: float) -> void:
 	mat.set_shader_parameter("tint", Color(0.8, 0.85, 0.7))
 	mi.material_override = mat
 	add_child(mi)
+	return made
 
 
 func _dir(elev_azi: Vector2) -> Vector3:
