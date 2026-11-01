@@ -450,6 +450,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
                          kit.m("ivy"), rng, bend=0.15 + 0.3 * f, ao=lerp(0.85, 0.6, f), flutter=0.8,
                          up_hint=Vector((0, 0, 1)))
     meta["footprint"] = round(max(a, b) + 0.35, 3)
+    meta["eave"] = round(z_e, 3)  # height of the thatch lip at the eave radius (a, b)
     kit.meta = meta
     return kit
 

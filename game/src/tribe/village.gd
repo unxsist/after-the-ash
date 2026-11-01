@@ -316,7 +316,8 @@ func _layout() -> void:
 	_grove()
 	_lap("posts, clutter, grove")
 	_garden()
-	_lap("garden")
+	_bunting()
+	_lap("garden, bunting")
 
 
 ## A random index from weights.
@@ -1019,6 +1020,145 @@ func _plant(id: String, xforms: Array, view_range: float, shadows: bool) -> void
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(mmi)
 	mmi.global_position = origin
+
+
+## Strings of little cloth flags between neighbouring huts near the plaza, tied to the thatch lips.
+func _bunting() -> void:
+	var homes: Array = buildings.filter(func(b: Dictionary) -> bool: return b.id in KIT_HUTS or b.id == "hall")
+	var pairs: Array = []
+	for i in homes.size():
+		for j in range(i + 1, homes.size()):
+			var a: Dictionary = homes[i]
+			var b: Dictionary = homes[j]
+			var pa: Vector2 = a.local
+			var pb: Vector2 = b.local
+			var d := pa.distance_to(pb)
+			var gap := d - float(kit.info(a.id).get("a", 3.0)) - float(kit.info(b.id).get("a", 3.0))
+			if gap < 3.0 or gap > 11.0 or (pa + pb).length() * 0.5 > 34.0:
+				continue
+			# Nothing else under the string.
+			var clear := true
+			for o in buildings:
+				if o == a or o == b or float(o.radius) < 1.0:
+					continue
+				var ol: Vector2 = o.local
+				var t := clampf((ol - pa).dot(pb - pa) / (d * d), 0.0, 1.0)
+				if ol.distance_to(pa.lerp(pb, t)) < float(o.radius) + 0.5:
+					clear = false
+					break
+			if clear:
+				pairs.append([(pa + pb).length() + gap, a, b])
+	pairs.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var used := {}
+	var rope := SurfaceTool.new()
+	rope.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var flags := SurfaceTool.new()
+	flags.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var origin := center * (data.radius + height(Vector2.ZERO))
+	var tints: Array = TribeDefs.BLOOM_PALETTE.values()
+	var made := 0
+	for pr in pairs:
+		var a: Dictionary = pr[1]
+		var b: Dictionary = pr[2]
+		if used.get(a.id + str(a.local), 0) >= 2 or used.get(b.id + str(b.local), 0) >= 2:
+			continue
+		used[a.id + str(a.local)] = used.get(a.id + str(a.local), 0) + 1
+		used[b.id + str(b.local)] = used.get(b.id + str(b.local), 0) + 1
+		var ends: Array[Vector3] = []
+		for e: Array in [[a, b], [b, a]]:
+			var h: Dictionary = e[0]
+			var o: Dictionary = e[1]
+			var info := kit.info(h.id)
+			var toward := ((o.pos as Vector3) - (h.pos as Vector3))
+			var up: Vector3 = h.dir
+			toward = (toward - up * up.dot(toward)).normalized()
+			# On the hall (an ellipse), the lip radius toward the other end.
+			var lb: Basis = h.basis
+			var lx := toward.dot(lb.x)
+			var lz := toward.dot(lb.z)
+			var ra := float(info.get("a", 3.0))
+			var rb := float(info.get("b", ra))
+			var r := 1.0 / sqrt((lx * lx) / (ra * ra) + (lz * lz) / (rb * rb))
+			ends.append((h.pos as Vector3) + toward * (r - 0.25) + up * (float(info.get("eave", 2.0)) + 0.32))
+		_string(ends[0], ends[1], origin, rope, flags, tints)
+		made += 1
+		if made >= 7:
+			break
+	if made == 0:
+		return
+	var m := ArrayMesh.new()
+	rope.commit(m)
+	m.surface_set_material(0, kit.materials.rope)
+	flags.commit(m)
+	m.surface_set_material(1, kit.materials.ribbon)
+	var mi := MeshInstance3D.new()
+	mi.name = "Bunting"
+	mi.mesh = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 260.0
+	add_child(mi)
+	mi.global_position = origin
+	print("village: %d strings of bunting" % made)
+
+
+## One sagging string from `a` to `b` (world) with triangular flags every ~0.42 m.
+func _string(a: Vector3, b: Vector3, origin: Vector3, rope: SurfaceTool, flags: SurfaceTool, tints: Array) -> void:
+	var L := a.distance_to(b)
+	var up := ((a + b) * 0.5).normalized()
+	var sag := 0.25 + 0.05 * L
+	var n := maxi(4, int(L / 0.42))
+	var along := (b - a) / L
+	var side := along.cross(up).normalized()
+	var prev := a
+	for k in range(1, n + 1):
+		var f := float(k) / n
+		var p := a.lerp(b, f) - up * sag * 4.0 * f * (1.0 - f)
+		# The rope: a thin flat ribbon facing up and sideways (two crossed strips).
+		for w: Vector3 in [side * 0.012, up * 0.012]:
+			var i0 := _vtx(rope, prev - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0, 0))
+			_vtx(rope, prev + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(1, 0))
+			_vtx(rope, p + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(1, 1))
+			_vtx(rope, p - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0, 1))
+			_quad(rope, i0)
+		if k < n:
+			# A flag hanging from the rope: a triangle (two rows so it can sway at the tip).
+			var tint: Color = tints[_rng.randi() % tints.size()]
+			tint = tint.lerp(Color(0.95, 0.9, 0.78), 0.25)
+			var w := 0.15
+			var h := _rng.randf_range(0.26, 0.34)
+			var tw := along.rotated(up, _rng.randf_range(-0.12, 0.12))
+			var u0 := _rng.randf()
+			var fn := (side + up * 0.15).normalized()
+			var i0 := _vtx(flags, p - tw * w, origin, Color(tint.r, tint.g, tint.b, 0.0), Vector2(u0, 0.0), fn)
+			_vtx(flags, p + tw * w, origin, Color(tint.r, tint.g, tint.b, 0.0), Vector2(u0 + 0.12, 0.0), fn)
+			_vtx(flags, p - up * h + side * _rng.randf_range(-0.04, 0.04), origin,
+				Color(tint.r * 0.85, tint.g * 0.85, tint.b * 0.85, 1.0), Vector2(u0 + 0.06, 0.2), fn)
+			flags.add_index(i0)
+			flags.add_index(i0 + 1)
+			flags.add_index(i0 + 2)
+		prev = p
+
+
+var _vcount := {}
+
+
+func _vtx(st: SurfaceTool, p: Vector3, origin: Vector3, col: Color, uv: Vector2, nrm := Vector3.ZERO) -> int:
+	var i: int = _vcount.get(st, 0)
+	st.set_color(col)
+	st.set_uv(uv)
+	st.set_normal(nrm if nrm != Vector3.ZERO else p.normalized())
+	st.add_vertex(p - origin)
+	_vcount[st] = i + 1
+	return i
+
+
+func _quad(st: SurfaceTool, i0: int) -> void:
+	st.add_index(i0)
+	st.add_index(i0 + 1)
+	st.add_index(i0 + 2)
+	st.add_index(i0)
+	st.add_index(i0 + 2)
+	st.add_index(i0 + 3)
 
 
 # --- Paths -------------------------------------------------------------------------------------

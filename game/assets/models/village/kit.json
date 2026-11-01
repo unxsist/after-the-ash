@@ -177,6 +177,7 @@
     ]
    }
   ],
+  "eave": 2.25,
   "footprint": 6.75,
   "height": 4.9,
   "lanterns": [
@@ -337,6 +338,7 @@
     ]
    }
   ],
+  "eave": 2.1,
   "footprint": 3.95,
   "height": 4.6,
   "lanterns": [
@@ -455,6 +457,7 @@
     ]
    }
   ],
+  "eave": 2.0,
   "footprint": 3.3,
   "height": 4.15,
   "lanterns": [
@@ -561,6 +564,7 @@
     ]
    }
   ],
+  "eave": 1.9,
   "footprint": 2.7,
   "height": 3.7,
   "lanterns": [
