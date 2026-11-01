@@ -301,13 +301,16 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteAr
 	f.append_array([focus_point.x, focus_point.y, focus_point.z, focus_clear])
 	var radii := [0.0, 0.0, 0.0, 0.0]
 	var all_storms: Array = storms + natural_storms
+	var flashes := [0.0, 0.0, 0.0, 0.0]
 	for i in 4:
 		if i < all_storms.size():
 			var st: Dictionary = all_storms[i]
 			var d: Vector3 = st.dir
 			f.append_array([d.x, d.y, d.z, st.intensity])
 			radii[i] = st.radius
+			flashes[i] = float(st.get("flash", 0.0))
 		else:
 			f.append_array([0.0, 1.0, 0.0, 0.0])
 	f.append_array(radii)
+	f.append_array(flashes)
 	return f.to_byte_array()

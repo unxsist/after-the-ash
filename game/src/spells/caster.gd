@@ -286,7 +286,8 @@ func _ground_under_mouse() -> Dictionary:
 
 
 func _add_storm(up: Vector3, radius_m: float, duration: float) -> void:
-	_storms.append({dir = up, radius = radius_m / data.radius, intensity = 0.0, hold = duration, fade = 0.0})
+	_storms.append({dir = up, radius = radius_m / data.radius, intensity = 0.0, hold = duration, fade = 0.0,
+		flash = 0.0, next_flash = randf_range(2.0, 5.0)})
 	if _storms.size() > 4:
 		_storms.pop_front()
 
@@ -301,8 +302,17 @@ func _update_storms(delta: float) -> void:
 			s.intensity = minf(s.intensity + delta / 3.0, 1.0)
 		else:
 			s.intensity -= delta / 6.0
+		# Lightning: a bright double flicker now and then, thunder a moment later.
+		s.next_flash -= delta
+		if s.next_flash <= 0.0 and s.intensity > 0.6:
+			s.flash = 1.0
+			s.next_flash = randf_range(3.0, 9.0)
+			var strike: Vector3 = s.dir * (data.radius + 70.0)
+			_later(randf_range(0.4, 1.6), func() -> void: _sfx(&"thunder", strike))
+		s.flash = maxf(s.flash - delta * 5.0, 0.0)
+		var flick: float = s.flash * (0.6 + 0.4 * sin(s.flash * 40.0))
 		if s.intensity > 0.0 or s.hold > 0.0:
-			out.append({dir = s.dir, radius = s.radius, intensity = maxf(s.intensity, 0.0)})
+			out.append({dir = s.dir, radius = s.radius, intensity = maxf(s.intensity, 0.0), flash = flick})
 	_storms = _storms.filter(func(s: Dictionary) -> bool: return s.intensity > 0.0 or s.hold > 0.0)
 	atmosphere.storms = out
 

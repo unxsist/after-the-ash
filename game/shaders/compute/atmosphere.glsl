@@ -26,6 +26,7 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 focus;      // xyz = the point the camera looks at, w = how strongly clouds clear in front of it
 	vec4 storm[4];   // xyz = centre direction, w = intensity (0 = none)
 	vec4 storm_radius; // angular radius of each storm
+	vec4 storm_flash;  // lightning brightness inside each storm (0 = none)
 } P;
 layout(set = 0, binding = 3) uniform sampler3D shape_tex;
 layout(set = 0, binding = 4) uniform sampler3D detail_tex;
@@ -103,6 +104,18 @@ vec3 weather_dir(vec3 p) {
 	float a = P.cloud_wind.w;
 	vec3 d = normalize(p);
 	return vec3(d.x * cos(a) - d.z * sin(a), d.y, d.x * sin(a) + d.z * cos(a));
+}
+
+// Lightning: the light of a flash inside a storm cloud at a point (a soft glow around the strike).
+float flash_at(vec3 p) {
+	vec3 d = normalize(p);
+	float f = 0.0;
+	for (int i = 0; i < 4; i++) {
+		if (P.storm_flash[i] <= 0.0) continue;
+		float ang = acos(clamp(dot(d, P.storm[i].xyz), -1.0, 1.0));
+		f = max(f, P.storm_flash[i] * exp(-pow(ang / (P.storm_radius[i] * 0.45), 2.0)));
+	}
+	return f;
 }
 
 // Storm clouds gathered by Rain spells: 0..1 at a point.
@@ -238,6 +251,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			vec3 S = (sun_light * (1.0 - storm * 0.8) + ambient * mix(vec3(1.0), vec3(0.42, 0.46, 0.55), storm)) * dens * sigma;
 			// Storm banks are slate grey even from above.
 			S *= 1.0 - storm * 0.55;
+			S += vec3(0.75, 0.8, 1.0) * flash_at(pos) * storm * 6.0 * dens * sigma;
 			float sample_t = exp(-dens * sigma * dt);
 			// Energy-conserving integration (Hillaire).
 			lum += trans * (S - S * sample_t) / max(dens * sigma, 1e-5);
