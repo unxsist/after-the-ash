@@ -66,6 +66,7 @@ func build(planet: PlanetData, center_dir: Vector3, radius: float, scatter_node:
 	scatter = scatter_node
 	radius_m = radius
 	kit = VillageKit.get_kit()
+	kit.warm()
 	_rng.seed = hash(center_dir) & 0x7fffffff
 	center = _find_heart(center_dir.normalized(), radius * 0.3)
 	_frame_at(center)

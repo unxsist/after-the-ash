@@ -23,6 +23,7 @@ var materials := {}
 var meta := {}
 var _meshes := {}
 var _veg := {}
+var _warming := {}  # glb path -> true while loading on a worker thread
 
 
 static func get_kit() -> VillageKit:
@@ -45,6 +46,16 @@ func info(id: String) -> Dictionary:
 	return meta.get(id, {})
 
 
+## Starts loading every kit model on worker threads (call before building; mesh() then waits only
+## for the one it needs).
+func warm() -> void:
+	for id: String in meta:
+		var path := MODELS + id + ".glb"
+		if not _meshes.has(id) and not _warming.has(path) and ResourceLoader.exists(path):
+			if ResourceLoader.load_threaded_request(path, "PackedScene", true) == OK:
+				_warming[path] = true
+
+
 ## The asset's mesh with the kit materials on its surfaces (cached).
 func mesh(id: String) -> ArrayMesh:
 	if _meshes.has(id):
@@ -54,7 +65,13 @@ func mesh(id: String) -> ArrayMesh:
 		push_warning("village kit: missing " + path)
 		return null
 	var t0 := Time.get_ticks_usec()
-	var scene: Node = (load(path) as PackedScene).instantiate()
+	var packed: PackedScene
+	if _warming.has(path):
+		_warming.erase(path)
+		packed = ResourceLoader.load_threaded_get(path) as PackedScene
+	if packed == null:
+		packed = load(path) as PackedScene
+	var scene: Node = packed.instantiate()
 	var mi := _find_mesh(scene)
 	var m: ArrayMesh = mi.mesh.duplicate() if mi else null
 	scene.free()
