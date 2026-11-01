@@ -426,6 +426,7 @@ const MAP_COLORS := {
 	"rock_boulder_moss": Color(0.0, 0.5, 0.5),
 	"ash_stump_charred": Color(0.05, 0.05, 0.05), "ash_shrub_dead": Color(0.45, 0.35, 0.3),
 	"ash_snag_bleached": Color(1, 1, 1), "ash_log_fallen": Color(0.3, 0.15, 0.1),
+	"ash_stilled_tall": Color(0.62, 0.62, 0.68), "ash_stilled_gnarled": Color(0.42, 0.42, 0.48),
 }
 ## Kinds left off the map (too many, they hide the rest).
 const MAP_SKIP := ["bloom_grass", "bloom_flowers", "bloom_ferns", "rock_medium_a", "rock_medium_b"]
@@ -570,6 +571,7 @@ func _draw_map(sc: Scatter) -> void:
 	var px := int(Shot.arg("map-px", "800"))
 	var oi := int(Shot.arg("oasis", "0"))
 	var only := String(Shot.arg("map-kinds", "")).split(",", false)
+	var legend := {}
 	var c := Vector3(_map_data.oases[oi].x, _map_data.oases[oi].y, _map_data.oases[oi].z).normalized()
 	var tn := c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
 	var bn := c.cross(tn)
@@ -601,6 +603,9 @@ func _draw_map(sc: Scatter) -> void:
 				continue
 			var k = slot.kind
 			var kc: Color = MAP_COLORS.get(k.id, Color.from_hsv(float(hash(k.id) % 1000) / 1000.0, 0.8, 0.9))
+			if not legend.has(k.id):
+				legend[k.id] = true
+				print("legend %s %d %d %d" % [k.id, kc.r8, kc.g8, kc.b8])
 			var rad := maxi(1, int(k.radius * 0.6 / mpp))
 			for ch in slot.chunks:
 				if ch == null:

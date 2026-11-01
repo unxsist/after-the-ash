@@ -245,7 +245,7 @@
     "category": "bloom",
     "height_m": 13.26,
     "radius_m": 4.35,
-    "density_hint": 0.016,
+    "density_hint": 0.008,
     "slope_max_deg": 32,
     "notes": "Clump of three white birches. The pioneer: first trees on newly living ground. Scale 0.8-1.15.",
     "far_scene": "res://assets/models/bloom/bloom_birch_far.tscn"

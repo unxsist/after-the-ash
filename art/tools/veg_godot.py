@@ -269,7 +269,7 @@ ASSETS = {
               "hillsides. Scale 0.8-1.25."),
     "bloom_birch": dict(
         category="bloom", materials=["bark_birch", "leaves_birch"],
-        density_hint=0.016, slope_max_deg=32,
+        density_hint=0.008, slope_max_deg=32,
         notes="Clump of three white birches. The pioneer: first trees on newly living ground. "
               "Scale 0.8-1.15."),
     "bloom_broom": dict(
