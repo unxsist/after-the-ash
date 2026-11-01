@@ -31,8 +31,8 @@ const int LAYERS = 17;
 // Meters of ground per texture tile, normal-map strength and albedo scale, per layer
 // (tile sizes from materials.json; ash is pale in the source and toned down to read against clouds).
 const float tile_m[17] = {5.0, 9.0, 4.0, 4.0, 5.0, 3.0, 3.0, 5.0, 5.0, 10.0, 4.0, 2.5, 4.0, 3.0, 3.0, 4.0, 5.0};
-const float normal_strength[17] = {0.9, 1.1, 0.7, 0.8, 0.7, 1.0, 0.8, 1.0, 1.0, 1.2, 0.6, 1.0, 1.1, 0.8, 0.8, 0.7, 0.9};
-const float albedo_scale[17] = {0.4, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.0};
+const float normal_strength[17] = {0.55, 1.1, 0.7, 0.8, 0.7, 1.0, 0.8, 1.0, 1.0, 1.2, 0.6, 1.0, 1.1, 0.8, 0.8, 0.7, 0.9};
+const float albedo_scale[17] = {0.44, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.0};
 // Far away a layer is sampled with tiles this many times larger: detail at the scale the eye can see,
 // and no visible repetition (the near scale fades out between NEAR_END and FAR_START meters).
 const float far_mult[17] = {4.0, 3.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 4.0, 3.0, 4.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0};
@@ -207,7 +207,7 @@ void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3
 	bool cl = is_cliff_layer(layer);
 	float s = 1.0 / tile_m[layer];
 	// Bigger tiles keep their pattern but not their full relief (giant ripples would corrugate the land).
-	vec3 nk = vec3(1.0, 0.7, 0.45);
+	vec3 nk = vec3(1.0, 0.6, 0.4);
 	if (kd.x > 0.01) layer_scale(layer, cl, s, kd.x, p, up, n, dpdx, dpdy, tw, a, nx, r);
 	if (kd.y > 0.01) {
 		vec3 n0 = nx;
@@ -224,6 +224,8 @@ void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3
 	nx /= ks;
 	r /= ks;
 	alb = vec4(a.rgb * albedo_scale[layer], a.a);
+	// Soft powder: the ash keeps its ripples but at a third less contrast than the source.
+	if (layer == 0) alb.rgb = mix(vec3(0.46 * albedo_scale[0]), alb.rgb, 0.68);
 	if (layer == 0 || layer == 7) alb.rgb *= vec3(1.0, 0.97, 0.92); // ash is warm grey, never snow
 	nrm = normalize(n + nx);
 	rough = r;

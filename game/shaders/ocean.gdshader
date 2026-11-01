@@ -106,8 +106,8 @@ void fragment() {
 		foam = breaking * clamp(lip * (0.7 + 0.3 * lace) + bore * 0.8, 0.0, 1.0);
 		// Scraps of lace drifting in the shallows, and a ribbon of foam right where the sea meets the sand.
 		float shallows = 1.0 - smoothstep(0.1, 1.0, column);
-		foam = max(foam, shallows * lace * smoothstep(0.5, 0.9, fn * 1.6) * 0.3);
-		foam = max(foam, (1.0 - smoothstep(0.0, 0.25, min(column, path * 0.6))) * (0.3 + 0.5 * lace));
+		foam = max(foam, shallows * lace * smoothstep(0.55, 0.95, fn * 1.6) * 0.25);
+		foam = max(foam, (1.0 - smoothstep(0.0, 0.22, min(column, path * 0.6))) * (0.15 + 0.45 * lace) * smoothstep(0.2, 0.5, fn * 1.6));
 		foam *= surf_far;
 	}
 	foam = clamp(foam, 0.0, 1.0) * 0.9;
