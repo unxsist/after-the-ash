@@ -464,7 +464,7 @@ func _update_gaze(delta: float) -> void:
 		var yaw := atan2(g.x, -g.z)
 		var pitch := atan2(g.y, Vector2(g.x, g.z).length())
 		var on := (1.0 - smoothstep(4.0, 9.0, d)) * (1.0 - smoothstep(0.9, 1.3, absf(yaw)))
-		want = Vector2(clampf(yaw, -0.32, 0.32), clampf(pitch, -0.2, 0.2)) * on
+		want = Vector2(clampf(yaw, -0.22, 0.22), clampf(pitch, -0.12, 0.12)) * on
 	_saccade_in -= delta
 	if _saccade_in <= 0.0:
 		_saccade_in = _rng.randf_range(0.6, 2.6)

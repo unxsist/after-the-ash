@@ -102,7 +102,7 @@ scene.camera = cam
 frames = []
 for vname in views:
     a = math.radians(VIEWS[vname])
-    d = Vector((math.sin(a), math.cos(a), 0.0)) * 5.0
+    d = Vector((math.sin(a), math.cos(a), 0.4 if opts.get("high") else 0.0)) * 5.0
     cam.location = target + d
     look = (target - cam.location).normalized()
     cam.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()

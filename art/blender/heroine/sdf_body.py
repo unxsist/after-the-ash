@@ -490,7 +490,9 @@ def sd_sash(p):
 MANTLE = ((0.25, 0.45, 0.80, 1.15, 1.42),
           (0.306, 0.304, 0.296, 0.282, 0.200),   # half width: edges beyond the arms, hanging straight
           (0.272, 0.256, 0.216, 0.158, 0.105))   # depth behind the axis
-MANTLE_EDGE = ((1.15, 1.24, 1.30, 1.35, 1.39, 1.44), (106.0, 104.0, 98.0, 86.0, 74.0, 62.0))
+# The front edge: behind the arms below, over the whole top of the shoulders above (the cut used to run
+# across the shoulder tops and opened a gap under the collar).
+MANTLE_EDGE = ((1.15, 1.24, 1.30, 1.35, 1.39, 1.44), (106.0, 102.0, 92.0, 72.0, 56.0, 46.0))
 HEM_M_EDGE = 106.0
 
 

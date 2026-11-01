@@ -35,7 +35,7 @@ void fragment() {
 	col *= mix(0.8, iris_bright, iris);
 	// The sclera: a soft warm off-white (never paper white), darker toward the corners.
 	float corner = smoothstep(0.30, 0.70, abs(c.x));
-	col = mix(col, col * vec3(0.80, 0.72, 0.68), (0.35 + 0.65 * corner) * (1.0 - iris));
+	col = mix(col, col * vec3(0.74, 0.66, 0.62) * mix(0.9, 0.75, corner), 1.0 - iris);
 	// The upper lid's shadow across the top of the eyeball.
 	col *= mix(0.42, 1.0, smoothstep(0.15, 0.40, UV.y));
 	float ao = COLOR.g;
