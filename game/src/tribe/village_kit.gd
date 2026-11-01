@@ -159,8 +159,8 @@ func _build_materials() -> void:
 	var fire := FIRE_COLOR
 	materials = {
 		# Daub: the GPT clay is orange; pull it toward the concept's warm tan and cream.
-		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.62, brightness = 1.08,
-			tint = Color(1.1, 0.97, 0.76), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.14}),
+		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 1.22,
+			tint = Color(1.12, 1.0, 0.8), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.14}),
 		"wattle": _surface(TEX + "village_wattle", {uv_scale = 1.1, roughness_value = 0.9, normal_strength = 1.2,
 			saturation = 0.85}),
 		"wood": _surface(VEG + "bark_broadleaf", {uv_scale = 1.6, uv_scale2 = Vector2(1.0, 0.6),
