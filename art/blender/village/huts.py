@@ -292,14 +292,17 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     p_exp, q_exp = 2.1, 1.55
     rseed = sseed + 7
 
+    # The living dome sits inside the thatch roll, so a golden rim of straw rings it seen from above.
+    RA, RB = A - 0.17, B - 0.17
+
     def dome_xy(th, s):
-        # point on the roof at angle th and fraction s (1 = eave line, 0 = apex)
-        return Vector((A * math.cos(th) * s, B * math.sin(th) * s, 0))
+        # point on the roof at angle th and fraction s (1 = inside the thatch roll, 0 = apex)
+        return Vector((RA * math.cos(th) * s, RB * math.sin(th) * s, 0))
 
     def roof_z(s):
         s = min(max(s, 0.0), 1.0)
         phi = math.acos(s ** (p_exp / 2))
-        return z_e + 0.22 + roof_h * math.sin(phi) ** (2 / q_exp)
+        return z_e + 0.36 + roof_h * math.sin(phi) ** (2 / q_exp)
 
     def lumps(th, s):
         p = dome_xy(th, s)
@@ -309,9 +312,9 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     # thatch: soffit (underside, from the wall top out to the lip) and the outer lip
     def jag(j):
         return 0.06 * math.sin(j * 2.7) + 0.04 * math.sin(j * 5.1 + 1.0)
-    thatch_rows = [  # (offset from the wall line, z): soffit, then the fat straw lip under the moss
+    thatch_rows = [  # (offset from the wall line, z): soffit, then the fat straw roll round the moss
         (-0.1, wall_h + 0.2), (overhang * 0.55, z_e - 0.1), (overhang - 0.02, z_e - 0.3),
-        (overhang + 0.1, z_e - 0.05), (overhang + 0.07, z_e + 0.18),
+        (overhang + 0.12, z_e - 0.04), (overhang + 0.12, z_e + 0.2), (overhang - 0.06, z_e + 0.37),
     ]
 
     def thatch_fn(i, j):
@@ -322,7 +325,9 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         p = fp.p(th, d, z)
         n_out = fp.n(th)
         n = (Vector((0, 0, -1)) * (1.0 if i < 2 else 0.2) + n_out * (0.2 if i < 2 else 1.0)).normalized()
-        ao = [0.42, 0.55, 0.8, 1.0, 0.95][i]
+        if i == 5:
+            n = (n_out * 0.4 + Vector((0, 0, 1))).normalized()
+        ao = [0.42, 0.55, 0.8, 1.0, 1.0, 0.92][i]
         return p, n, (fp.arc(0, th, 16) if j < seg else perim, i * 0.25), C((1, 0.96, 0.9), ao)
     vk.grid(g, len(thatch_rows) - 1, seg, thatch_fn, kit.m("thatch"))
 
@@ -338,18 +343,16 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         th = 2 * math.pi * j / seg
         s = s_of(i)
         if i == 0:
-            p = fp.p(th, overhang + 0.06, z_e + 0.16)
+            p = fp.p(th, overhang - 0.19, z_e + 0.33)  # tucked in behind the top of the roll
         else:
             p = dome_xy(th, s)
             p.z = roof_z(s) + lumps(th, s) * smoothstep(0.0, 0.25, 1 - s + 0.1)
-            if i == 1:
-                p = p + fp.n(th) * 0.06  # the moss cushion rolls over the lip
         u = A * math.cos(th), B * math.sin(th)
         ao = lerp(0.82, 1.0, smoothstep(1.0, 0.6, s))
         q = dome_xy(th, s)
         patch = vk.fbm((q.x, q.y, 3.0), 0.5, rseed + 9, 2)
-        moss = (0.7, 0.84, 0.55)
-        meadow = (1.1, 1.08, 0.76)
+        moss = (0.74, 0.86, 0.56)
+        meadow = (1.16, 1.06, 0.72)
         k = smoothstep(-0.25, 0.3, patch)
         tint = tuple(lerp(moss[c], meadow[c], k) for c in range(3))
         sun = smoothstep(0.6, 0.0, s) * 0.12  # the crown is a little sun-bleached
@@ -381,8 +384,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     for x in ribs:
         pts = []
         for k in range(17):
-            y = lerp(-B * 0.98, B * 0.98, k / 16)
-            s = math.sqrt((x / A) ** 2 + (y / B) ** 2)
+            y = lerp(-RB * 0.98, RB * 0.98, k / 16)
+            s = math.sqrt((x / RA) ** 2 + (y / RB) ** 2)
             if s >= 1.0:
                 continue
             pts.append(Vector((x, y, roof_z(s) + 0.1)))
@@ -411,14 +414,14 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
                 continue
         p, n = roof_point(th, s)
         up = (n * 0.55 + Vector((0, 0, 0.45))).normalized()
-        if s > 0.84:
-            # shaggy grass hanging over the eave
-            up = (n * 0.5 + fp.n(th) * 0.6 - Vector((0, 0, 0.1))).normalized()
+        if s > 0.93:
+            # a little grass leaning out over the straw roll
+            up = (n * 0.6 + fp.n(th) * 0.35).normalized()
         if flower:
             vk.tuft(g, p - n * 0.04, up, kit.m("flowers"), rng, 0.34, 0.42, cards=2, bend=0.15, ao0=0.6)
         else:
-            h = lerp(0.42, 0.32, s) * rng.uniform(0.8, 1.25) * (1.25 if s > 0.84 else 1.0)
-            vk.tuft(g, p - n * 0.05, up, kit.m("grass"), rng, h * 1.35, 0.6, cards=2, bend=0.2, ao0=0.55)
+            h = lerp(0.42, 0.32, s) * rng.uniform(0.8, 1.25)
+            vk.tuft(g, p - n * 0.05, up, kit.m("roof_grass"), rng, h * 1.35, 0.6, cards=2, bend=0.2, ao0=0.55)
     # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
     placed = 0
     for k in range(int(area * 8.0)):

@@ -9,6 +9,8 @@ extends Node3D
 ##       --shot-size=1280x720 [--views=overview,street,fire] [--hours=9,18.2,22] [--radius=60] [--frames=6]
 ## Saves <shot>_<view>_<hour>.jpg for every view and hour.
 ##   --view=V --hour=H   a single view / hour (same as --views / --hours with one entry)
+##   views: game, game-far (Main's camera at its village presets: what the player sees), high (150 m),
+##          overview (118 m), low (62 m), close (34 m), street, fire (eye level)
 ##   --kit [--hour=H]    the kit gallery (one image: <shot>_kit_<hour>.jpg)
 ##   --kit-focus=ID      frame one kit asset up close
 
@@ -110,6 +112,16 @@ func _set_view(view: String, h: float) -> void:
 	var heading := deg_to_rad(float(Shot.arg("heading", "30")))
 	var north := (Vector3.UP - up * up.y).normalized().rotated(up, heading)
 	match view:
+		"game", "game-far":
+			# What the player sees: Main's own camera and its `village` / `village-far` presets, framing
+			# the oasis centre with the default heading.
+			var views: Dictionary = (main.get_script() as GDScript).get_script_constant_map().get("VIEWS", {})
+			var preset: Array = views.get("village" if view == "game" else "village-far", [48.0, 6.0])
+			main.sky.set_local_hour(main.oasis_dir, h)
+			main.camera.look_from(main.oasis_dir, preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
+			main.camera.snap()
+			main.camera.make_current()
+			return
 		"overview", "high", "low", "close":
 			# God-camera views: three-quarter from ~120 m like the concept, steep from 150 m, 60 m, 34 m.
 			var preset: Array = {"overview": [118.0, 42.0], "high": [150.0, 60.0], "low": [62.0, 36.0],
@@ -120,6 +132,7 @@ func _set_view(view: String, h: float) -> void:
 			var target := heart + north * (4.0 if dist > 100.0 else 1.0)
 			cam.fov = 45.0
 			cam.look_at_from_position(eye, target, up)
+			cam.make_current()
 			main.camera.look_from(c, dist, heading)
 		"street":
 			# Eye level on the way in, looking at the fire across the village.
@@ -127,12 +140,14 @@ func _set_view(view: String, h: float) -> void:
 			var eye := from * (data.radius + data.height_at(from)) + from * 2.1
 			cam.fov = 55.0
 			cam.look_at_from_position(eye, heart + up * 1.6, from)
+			cam.make_current()
 			main.camera.look_from(c, 14.0, heading)
 		"fire":
 			var from := _street_spot(5.6)
 			var eye := from * (data.radius + data.height_at(from)) + from * 1.7
 			cam.fov = 50.0
 			cam.look_at_from_position(eye, heart + up * 0.5, from)
+			cam.make_current()
 			main.camera.look_from(c, 8.0, heading)
 		_:
 			push_warning("unknown view " + view)

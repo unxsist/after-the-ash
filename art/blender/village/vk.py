@@ -32,8 +32,8 @@ OUT_DIR = os.path.join(vc.MODELS, CATEGORY)
 SURFACES = ["daub", "wattle", "wood", "carved", "roof", "thatch", "stone", "carved_stone", "cloth",
             "gourd", "rope", "interior", "logend", "ember", "earth", "clay", "water", "totem",
             "grass", "flowers", "ivy", "leaves", "blossom", "herbs", "bark", "stonewall", "ribbon", "crop",
-            "shrine_floor"]
-FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop"}
+            "shrine_floor", "roof_grass"]
+FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass"}
 
 PALETTE = {
     "moss": (0.33, 0.45, 0.22), "leaf": (0.5, 0.66, 0.3), "cream": (0.9, 0.85, 0.72),

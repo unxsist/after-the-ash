@@ -167,10 +167,13 @@ func _build_materials() -> void:
 			tint = Color(0.82, 0.72, 0.62), roughness_value = 0.9, saturation = 0.8}),
 		"carved": _surface(TEX + "village_wood_carved", {uv_scale = 2.4, roughness_value = 0.8,
 			normal_strength = 1.3, tint = Color(1.05, 0.98, 0.9)}),
-		# Living roofs: a lighter, warmer meadow green than the wild trees, so huts read from above.
+		# Living roofs: sunlit dry meadow and straw tones, far warmer than the wild trees' greens, so
+		# the huts read as roofs from the god camera.
 		"roof": _surface(TEX + "village_living_roof", {uv_scale = 0.62, roughness_value = 0.95,
-			normal_strength = 1.0, saturation = 1.0, brightness = 1.1, tint = Color(1.1, 1.07, 0.84),
+			normal_strength = 1.0, saturation = 0.85, brightness = 1.12, tint = Color(1.18, 1.08, 0.74),
 			hue_variation = 0.18}),
+		"roof_grass": _foliage(VEG + "grass_clump.png", {tint = Color(0.98, 0.9, 0.55), wind_bend = 0.12,
+			flutter = 0.02, alpha_cut = 0.4, translucency = 0.7, translucency_color = Color(0.85, 0.75, 0.3)}),
 		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.3, uv_scale2 = Vector2(1.0, 1.6),
 			roughness_value = 0.95, normal_strength = 1.2, tint = Color(1.1, 0.95, 0.7)}),
 		"stone": _surface(VEG + "rock_surface", {triplanar = 1.4, roughness_value = 0.85,
@@ -206,7 +209,8 @@ func _build_materials() -> void:
 		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
 		# the fire; its circle spans the platform (Village.TERRACE.fire_ring, metres from the centre).
 		"terrace_plaza": _surface(TEX + "village_plaza", {uv_scale = 0.96 / (2.0 * 6.3),
-			uv_offset = Vector2(0.5, 0.5), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.0}),
+			uv_offset = Vector2(0.5, 0.5), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.0,
+			saturation = 0.8, brightness = 1.22, tint = Color(1.08, 1.03, 0.94)}),
 		"shrine_floor": _surface(TEX + "village_shrine_floor", {roughness_value = 0.8, normal_strength = 1.1,
 			hue_variation = 0.0}),
 		"terrace_tilled": _surface(TEX + "village_tilled", {uv_scale = 0.5, roughness_value = 1.0,

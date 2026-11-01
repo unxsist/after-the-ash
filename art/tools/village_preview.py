@@ -33,7 +33,7 @@ COLORS = {
     "blossom": (0.98, 0.85, 0.88), "herbs": (0.4, 0.5, 0.25), "bark": (0.3, 0.22, 0.16),
     "crop": (0.45, 0.6, 0.2),
 }
-FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop"}
+FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass"}
 
 
 def arg(name, default):
@@ -50,8 +50,8 @@ TEXTURED = {
     "wattle": ("village/village_wattle", 1.1, 1.1, (1, 1, 1), 0.85),
     "wood": ("vegetation/bark_broadleaf", 1.6, 0.96, (0.82, 0.72, 0.62), 0.8),
     "carved": ("village/village_wood_carved", 2.4, 2.4, (1.05, 0.98, 0.9), 1.0),
-    "roof": ("village/village_living_roof", 0.62, 0.62, (1, 1, 1), 1.05),
-    "thatch": ("village/village_thatch", 1.3, 2.08, (0.95, 0.88, 0.75), 1.0),
+    "roof": ("village/village_living_roof", 0.62, 0.62, (1.18, 1.08, 0.74), 0.85),
+    "thatch": ("village/village_thatch", 1.3, 2.08, (1.1, 0.95, 0.7), 1.0),
     "stonewall": ("village/village_stone", 0.75, 0.75, (1, 1, 1), 1.0),
     "carved_stone": ("village/village_carved_stone", 1.0, 1.0, (1, 1, 1), 0.85),
     "cloth": ("village/village_banners", 1.0, 1.0, (1, 1, 1), 1.0),
@@ -63,6 +63,7 @@ TEXTURED = {
     "totem": ("village/village_totem", 1.0, 1.0, (1, 1, 1), 1.0),
     "stone": ("vegetation/rock_surface", 1.4, 1.4, (1.0, 0.97, 0.92), 1.0),
     "grass": ("vegetation/grass_clump", 1, 1, (1, 1, 1), 1.0),
+    "roof_grass": ("vegetation/grass_clump", 1, 1, (1.25, 1.1, 0.65), 0.8),
     "flowers": ("vegetation/flowers_clump", 1, 1, (1, 1, 1), 1.0),
     "ivy": ("vegetation/leaf_bush", 1, 1, (1, 1, 1), 1.0),
     "leaves": ("vegetation/leaf_broad_a", 1, 1, (1, 1, 1), 1.0),

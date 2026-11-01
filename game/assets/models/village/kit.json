@@ -157,7 +157,7 @@
   "b": 4.4,
   "chimney": [
    0.0,
-   5.7285,
+   5.8685,
    -0.0
   ],
   "doors": [
@@ -255,9 +255,10 @@
    "grass",
    "flowers",
    "ivy",
-   "blossom"
+   "blossom",
+   "roof_grass"
   ],
-  "tris": 13678,
+  "tris": 13850,
   "wall": [
    6.4,
    3.6
@@ -330,7 +331,7 @@
   "b": 4.3,
   "chimney": [
    0.0,
-   5.4963,
+   5.6363,
    -0.0
   ],
   "doors": [
@@ -398,9 +399,10 @@
    "grass",
    "flowers",
    "ivy",
-   "blossom"
+   "blossom",
+   "roof_grass"
   ],
-  "tris": 8806,
+  "tris": 8856,
   "wall": [
    3.6,
    3.6
@@ -449,7 +451,7 @@
   "b": 3.5700000000000003,
   "chimney": [
    0.0,
-   4.9828,
+   5.1228,
    -0.0
   ],
   "doors": [
@@ -517,9 +519,10 @@
    "grass",
    "flowers",
    "ivy",
-   "blossom"
+   "blossom",
+   "roof_grass"
   ],
-  "tris": 6881,
+  "tris": 6973,
   "wall": [
    2.95,
    2.95
@@ -556,7 +559,7 @@
   "b": 2.9000000000000004,
   "chimney": [
    0.0,
-   4.545,
+   4.685,
    -0.0
   ],
   "doors": [
@@ -624,9 +627,10 @@
    "grass",
    "flowers",
    "ivy",
-   "blossom"
+   "blossom",
+   "roof_grass"
   ],
-  "tris": 5984,
+  "tris": 6048,
   "wall": [
    2.35,
    2.35

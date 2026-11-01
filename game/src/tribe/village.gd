@@ -1426,32 +1426,19 @@ func _apply_exclusions() -> void:
 	_exclude(center, radius_m * 0.92)
 	for e in _excl:
 		_exclude(e[0], e[1])
-	print("village: %d exclusions, scatter has _tiles: %s" % [_excl.size(), "_tiles" in scatter])
-	# Scatter.add_exclusion only re-evaluates tiles whose data changed, so plants already growing in
-	# the village would stay. Make the touched tiles look again.
-	if "_tiles" in scatter:
-		# Finish the passes Scatter has under way first: a pass resumed mid-tile would skip the cells
-		# before its cursor, and the plants there would never see the clearing.
-		scatter.process_queue(INF)
-		var regions := {}
-		for e in _excl:
-			regions[PlanetData.region_of(e[0])] = true
-		# Every region the clearing touches.
-		for j in range(-6, 7):
-			for i in range(-6, 7):
-				var p := Vector2(i, j) * radius_m / 6.0
-				if p.length() <= radius_m:
-					regions[PlanetData.region_of(dir_at(p))] = true
-		for key in regions:
-			var tile = scatter._tiles.get(key)
-			if tile:
-				tile.seen = false
-		scatter.refresh_regions(regions.keys(), true)
-		# Cleared plants wither over Scatter.WITHER_SECONDS (plus a staggered start); at build time skip
-		# straight past that so the village stands in clear ground from the first frame.
-		scatter.time += Scatter.WITHER_SECONDS + 4.0
-		scatter.refresh_regions(regions.keys(), true)
-		scatter.update(INF)
+	# Clear now rather than at the end of the frame, then skip past the withering so the village
+	# stands in open ground from the first frame.
+	scatter.flush_exclusions()
+	var regions := {}
+	for j in range(-6, 7):
+		for i in range(-6, 7):
+			var p := Vector2(i, j) * radius_m / 6.0
+			if p.length() <= radius_m:
+				regions[PlanetData.region_of(dir_at(p))] = true
+	scatter.time += Scatter.WITHER_SECONDS + 4.0
+	scatter.refresh_regions(regions.keys(), true)
+	scatter.update(INF)
+	print("village: %d exclusions" % _excl.size())
 
 
 ## Scatter.add_exclusion() four times, offset by half its sampling step: it steps through the disc
