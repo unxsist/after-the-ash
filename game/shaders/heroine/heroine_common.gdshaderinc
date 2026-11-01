@@ -71,7 +71,9 @@ vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) 
 	vec3 rim_day = rim_tint.rgb * (0.4 + 0.6 * sun_color.rgb) * (0.35 + 0.65 * sun_up);
 	vec3 rim_night = vec3(0.22, 0.32, 0.55) * (0.45 + 0.55 * moon_up);
 	vec3 rim = mix(rim_night, rim_day, day) + vec3(1.0, 0.55, 0.28) * dusk * 0.5;
-	e += rim * f * rim_strength * mix(0.6, 1.0, ao);
+	// The rim is light reflected by the surface, so it takes the surface's colour (dark wool stays
+	// green at grazing angles instead of turning beige).
+	e += rim * f * rim_strength * mix(0.6, 1.0, ao) * (albedo * 1.8 + 0.03);
 	return e;
 }
 

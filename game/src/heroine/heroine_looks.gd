@@ -18,7 +18,7 @@ static func materials() -> Dictionary:
 		wrap_rgb = Vector3(0.45, 0.24, 0.17), roughness = 0.6, specular = 0.28, blush = 0.4, ao_direct = 0.65,
 		rim_strength = 0.2,
 	})
-	var eye := _mat("heroine_eye", {iris_tex = _t("iris"), rim_strength = 0.0})
+	var eye := _mat("heroine_eye", {iris_tex = _t("iris"), iris_bright = 0.78, rim_strength = 0.0})
 	var cloth := func(params: Dictionary) -> ShaderMaterial:
 		return _mat("heroine_cloth", params)
 	var hem := _t("hem_mask")
@@ -34,7 +34,7 @@ static func materials() -> Dictionary:
 		}),
 		"over": cloth.call({
 			albedo_tex = _t("mantle_wool"), normal_tex = _t("mantle_wool_n"), uv_scale = Vector2(1.6, 1.6),
-			tint = Color(1.05, 1.1, 0.9), normal_depth = 0.6, roughness = 0.92, sheen = 0.7,
+			tint = Color(0.95, 1.0, 0.8), normal_depth = 0.6, roughness = 0.92, sheen = 0.6,
 			sheen_tint = Color(0.8, 0.95, 0.7), wrap = 0.3, lining = Color(0.55, 0.6, 0.5),
 			trim_tex = _t("trim"), trim = 1.0, trim_tint = Color(1.25, 1.06, 0.78), ash = 0.75,
 			ash_color = Color(0.42, 0.43, 0.4), flutter = 0.02, rim_strength = 0.35,
@@ -60,12 +60,12 @@ static func materials() -> Dictionary:
 		}),
 		"wrap": cloth.call({
 			albedo_tex = _t("wrap"), normal_tex = _t("wrap_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(1.15, 1.05, 0.95), normal_depth = 1.4, roughness = 0.62, specular = 0.4, sheen = 0.2,
+			tint = Color(0.95, 0.86, 0.78), normal_depth = 1.2, roughness = 0.7, specular = 0.22, sheen = 0.15,
 			flutter = 0.0, rim_strength = 0.3,
 		}),
 		"wood": cloth.call({
 			albedo_tex = _t("wood"), normal_tex = _t("wood_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(1.12, 0.94, 0.72), normal_depth = 1.5, roughness = 0.55, specular = 0.4, sheen = 0.1,
+			tint = Color(1.02, 0.86, 0.62), normal_depth = 1.5, roughness = 0.55, specular = 0.35, sheen = 0.1,
 			wrap = 0.15, flutter = 0.0, rim_strength = 0.3,
 		}),
 		"hair": _mat("heroine_hair", {
