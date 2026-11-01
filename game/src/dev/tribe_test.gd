@@ -281,7 +281,7 @@ func _pick_site(o: Vector4) -> Vector3:
 			var a := i * TAU / 24.0
 			var d := c if ring == 0.0 else c.rotated((t * cos(a) + b * sin(a)).normalized(), o.w * ring)
 			var h := data.height_at(d)
-			if h < 2.0 or h > 16.0:
+			if h < 1.5 or h > 11.0:
 				continue
 			var rough := 0.0
 			for k in 12:
@@ -289,8 +289,9 @@ func _pick_site(o: Vector4) -> Vector3:
 				for r in [12.0, 26.0]:
 					var hk := data.height_at((d + dk * r / data.radius).normalized())
 					rough += absf(hk - h) + (20.0 if hk < 0.8 else 0.0)
-			var life := data.surface_at(d).g
-			var score := rough + absf(life - 0.45) * 30.0
+			# meadow, not forest and not ash: moderate life, little ash
+			var surf := data.surface_at(d)
+			var score := rough + absf(surf.g - 0.5) * 60.0 + surf.r * 40.0
 			if score < best_score:
 				best_score = score
 				best = d

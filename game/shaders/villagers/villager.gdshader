@@ -31,9 +31,9 @@ uniform float height = 1.7;
 uniform vec3 view_origin = vec3(0.0, 1000.0, 0.0);
 uniform float fade_start = 260.0;
 uniform float fade_end = 340.0;
-uniform float far_boost = 0.35;
-uniform float boost_start = 45.0;
-uniform float boost_end = 190.0;
+uniform float far_boost = 0.6;
+uniform float boost_start = 22.0;
+uniform float boost_end = 170.0;
 uniform float rim_strength = 0.45;
 uniform float wrap = 0.4;
 // 1 = palette by seed, 2 = atlas tint mask, 3 = per-instance colour data, 4 = instance custom data
@@ -102,7 +102,7 @@ void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float d = distance(origin, view_origin);
 	v_fade = 1.0 - smoothstep(fade_start, fade_end, d);
-	float boost = 1.0 + far_boost * smoothstep(boost_start, boost_end, d);
+	float boost = 1.0 + far_boost * pow(clamp((d - boost_start) / (boost_end - boost_start), 0.0, 1.0), 0.7);
 	if (vis < 0.5 || v_fade <= 0.0) {
 		p = vec3(0.0);  // collapsed: nothing to rasterize
 	}

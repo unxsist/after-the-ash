@@ -330,7 +330,7 @@ func flush() -> void:
 
 
 ## Distance fade and far readability boost (meters from view_origin).
-func set_view_range(fade_start: float, fade_end: float, far_boost := 0.35) -> void:
+func set_view_range(fade_start: float, fade_end: float, far_boost := 0.6) -> void:
 	for v in _variants:
 		v.mat.set_shader_parameter("fade_start", fade_start)
 		v.mat.set_shader_parameter("fade_end", fade_end)

@@ -24,6 +24,9 @@ const FIRE_DANCE_R := 3.0
 const FIRE_SIT_R := [4.6, 5.7, 6.8]
 const DANCE_OMEGA := 0.11  # rad/s the dancing ring turns
 
+## Emitted when setup() has spawned everyone (setup waits for Village.built if the village isn't ready).
+signal populated
+
 enum State { WALK, ACT, INSIDE }
 
 var data: PlanetData
@@ -134,6 +137,7 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 	for a in _agents:
 		_decide(a, true)
 	set_process(true)
+	populated.emit()
 
 
 func agent_count() -> int:
