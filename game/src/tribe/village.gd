@@ -1342,6 +1342,9 @@ func _plaza_posts() -> void:
 	var rope := SurfaceTool.new()
 	rope.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var gourds: Array = []
+	# The strings are put out a little after midnight, like the lantern posts (shells and halos).
+	var lit_nodes: Array = []
+	var owner := life.add_owner(lit_nodes, 24.4)
 	for k in n:
 		var a: Dictionary = posts[k]
 		var b: Dictionary = posts[(k + 1) % n]
@@ -1370,7 +1373,7 @@ func _plaza_posts() -> void:
 			var q := pa.lerp(pb, f) - up * sag * 4.0 * f * (1.0 - f)
 			var yaw := (pb - pa).normalized().rotated(up, _rng.randf() * TAU)
 			gourds.append(Transform3D(Basis.looking_at((yaw - up * up.dot(yaw)).normalized(), up), q))
-			life.add_halo(q - up * 0.2, 0.45, -1, 0.5)
+			life.add_halo(q - up * 0.2, 0.45, owner, 0.5)
 	var mesh := ArrayMesh.new()
 	rope.commit(mesh)
 	mesh.surface_set_material(0, kit.materials.rope)
@@ -1382,6 +1385,7 @@ func _plaza_posts() -> void:
 	add_child(mi)
 	mi.global_position = origin
 	_multimesh("gourd_small", gourds, 260.0, false)
+	lit_nodes.append(get_child(get_child_count() - 1))
 
 
 ## One sagging string from `a` to `b` (world) with triangular flags every ~0.36 m.
