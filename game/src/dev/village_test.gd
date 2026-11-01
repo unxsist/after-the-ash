@@ -199,9 +199,13 @@ func _capture(path: String) -> void:
 const R := 400.0
 const KIT_ROWS := [
 	["hall", "hut_large", "hut_medium", "hut_small"],
-	["shrine", "fire_ring", "bench", "well", "totem_round", "totem_plank"],
-	["woodpile", "chopping_block", "drying_rack", "fence", "fence_gate", "lantern_post"],
-	["crop_grain", "crop_bean", "crop_squash", "crop_chard", "basket", "basket_tall", "jar", "jar_small", "stool"],
+	["hut_double", "hut_annex", "hut_porch", "storehouse"],
+	["shrine", "fire_ring", "bench", "well", "totem_round", "totem_plank", "lookout_tower"],
+	["granary", "drying_shelter", "potter_yard", "weaver_shed", "woodpile", "chopping_block", "drying_rack"],
+	["fence", "fence_gate", "fence_low", "fence_low_gate", "lantern_post", "carved_post", "canopy", "screen"],
+	["pots_a", "pots_b", "pots_c", "pot_tall", "ladder", "tools", "mats", "planter_log", "trough", "path_edge"],
+	["crop_grain", "crop_bean", "crop_squash", "crop_chard", "basket", "basket_tall", "jar", "jar_small", "stool",
+		"meadow_grass", "meadow_daisy", "meadow_buttercup", "meadow_lupin"],
 ]
 
 

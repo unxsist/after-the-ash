@@ -519,7 +519,7 @@ def canopy():
         for i in range(rows):
             for j in range(cols):
                 q = (ids[i][j], ids[i][j + 1], ids[i + 1][j + 1], ids[i + 1][j])
-                g.face(q[::-1] if side_sgn > 0 else q, kit.m("canopy"))
+                g.face(q if side_sgn > 0 else q[::-1], kit.m("canopy"))
     for k in range(6):
         p = corners[3].lerp(corners[2], (k + 0.5) / 6) - Vector((0, 0, 0.02))
         vk.ribbon(g, p, Vector((0, 0, -1)), rng.uniform(0.2, 0.32), 0.07, kit.m("ribbon"), rng,
@@ -663,6 +663,42 @@ def fence_low_gate():
     return fence_low("fence_low_gate", gate=True)
 
 
+def plaza_post():
+    """A tall carved post at the plaza's rim: a painted banner on a cross-arm, a gourd lantern at the
+    arm's end, ribbons; strings of small lanterns run from its top to the next post."""
+    rng = random.Random(271)
+    kit = vk.Kit("plaza_post")
+    g = kit.geo
+    vk.trim_post(g, kit, Vector((0, 0, -0.4)), Vector((0, 0, 2.95)), 0.12, 0, rng, sides=8, plain_foot=0.7, knob=True)
+    arm0, arm1 = Vector((-0.15, 0.02, 2.6)), Vector((0.75, 0.02, 2.6))
+    vk.log_piece(g, arm0, arm1, 0.045, kit, rng, tint=(0.9, 0.84, 0.74))
+    lash(g, kit, Vector((0, 0.02, 2.6)), Vector((0, 0, 1)), 0.13)
+    vk.cloth(g, Vector((0.33, 0.07, 2.56)), Vector((1, 0, 0)), Vector((0, 0, -1)), 0.5, 1.35, kit.m("cloth"), rng,
+             cols=3, rows=7, fold=0.03, cell=0)
+    glow = vk.gourd_lantern(g, kit, arm1 - Vector((0.03, 0, 0.04)), length=0.22, rng=rng)
+    for k in range(3):
+        a = 2 * math.pi * k / 3 + 1.0
+        vk.ribbon(g, Vector((math.cos(a) * 0.13, math.sin(a) * 0.13, 2.8)), Vector((0, 0, -1)), rng.uniform(0.7, 1.1),
+                  0.08, kit.m("ribbon"), rng, tint=RIBBON_TINTS[(k * 2 + 1) % 6])
+    for a in range(6):
+        s_ = rng.uniform(0.12, 0.17)
+        ang = 2 * math.pi * a / 6
+        vk.stone(g, Vector((math.cos(ang) * 0.26, math.sin(ang) * 0.26, 0)), (s_ * 1.2, s_, s_ * 0.7), rng,
+                 kit.m("stone"), subdiv=1, sink=s_ * 0.3, half=True)
+    kit.meta = {"radius": 0.45, "footprint": 0.35, "height": 3.2, "lanterns": [vk.to_godot(glow)],
+                "hook": vk.to_godot(Vector((0, 0, 2.9)))}
+    return kit
+
+
+def gourd_small():
+    """A small gourd lantern on a short cord: strung on lines across the plaza (origin = hang point)."""
+    rng = random.Random(281)
+    kit = vk.Kit("gourd_small")
+    glow = vk.gourd_lantern(kit.geo, kit, Vector((0, 0, 0)), length=0.12, scale=0.62, rng=rng)
+    kit.meta = {"radius": 0.1, "glow": vk.to_godot(glow)}
+    return kit
+
+
 # ---------------------------------------------------------------- the meadow
 
 def meadow(asset_id, cell, height, width, cards, seed, bend=0.4):
@@ -697,7 +733,7 @@ BUILDERS = {
     "planter_log": planter_log, "trough": trough, "carved_post": carved_post,
     "path_edge": path_edge, "path_edge_b": path_edge_b, "fence_low": fence_low, "fence_low_gate": fence_low_gate,
     "meadow_grass": meadow_grass, "meadow_daisy": meadow_daisy, "meadow_buttercup": meadow_buttercup,
-    "meadow_lupin": meadow_lupin,
+    "meadow_lupin": meadow_lupin, "plaza_post": plaza_post, "gourd_small": gourd_small,
 }
 
 if __name__ == "__main__":

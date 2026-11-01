@@ -580,11 +580,16 @@ def pot(geo, kit, center, shape, height, row, rng, tint=(1, 1, 1), sides=14, lid
     for k in range(1, len(prof)):
         cum.append(cum[-1] + math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]))
     out_len = cum[lip_k] if cum[lip_k] > 0 else 1.0
-    vb = 1.0 - (row + 1) * 0.25 + 0.006
+    # as many strips up the pot as keep the paint undistorted (the atlas is 1024 px around, 256 px a
+    # strip): tall pots get two or three bands of design, squat cups one
+    circ = 2 * math.pi * max(r for r, _ in prof) / wraps
+    k = max(1, min(4, round(4.0 * out_len / circ)))
+    row = min(row, 4 - k)
+    vb = 1.0 - (row + k) * 0.25 + 0.006
     for i, ring in enumerate(idx):
         f = min(cum[i] / out_len, 1.0) if i <= lip_k else 1.0
         for j, vi in enumerate(ring):
-            geo.uv[vi] = (wraps * j / (len(ring) - 1), vb + f * 0.238)
+            geo.uv[vi] = (wraps * j / (len(ring) - 1), vb + f * (0.25 * k - 0.012))
     if lid:
         r_lid = prof[-2][0] * 1.05
         lathe(geo, [(r_lid, height), (r_lid * 0.85, height + height * 0.06), (r_lid * 0.25, height + height * 0.1),

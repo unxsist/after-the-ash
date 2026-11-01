@@ -235,6 +235,19 @@
   ],
   "tris": 526
  },
+ "gourd_small": {
+  "glow": [
+   0.0,
+   -0.2496,
+   -0.0
+  ],
+  "radius": 0.1,
+  "surfaces": [
+   "gourd",
+   "rope"
+  ],
+  "tris": 192
+ },
  "granary": {
   "footprint": 1.5,
   "height": 4.2,
@@ -1439,6 +1452,35 @@
    "herbs"
   ],
   "tris": 92
+ },
+ "plaza_post": {
+  "footprint": 0.35,
+  "height": 3.2,
+  "hook": [
+   0.0,
+   2.9,
+   -0.0
+  ],
+  "lanterns": [
+   [
+    0.72,
+    2.131,
+    -0.02
+   ]
+  ],
+  "radius": 0.45,
+  "surfaces": [
+   "wood",
+   "carved",
+   "stone",
+   "cloth",
+   "gourd",
+   "rope",
+   "logend",
+   "ribbon",
+   "trim"
+  ],
+  "tris": 770
  },
  "pot_tall": {
   "radius": 0.45,

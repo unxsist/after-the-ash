@@ -268,6 +268,7 @@ func _layout() -> void:
 		var a := TAU * k / 10.0
 		var p := Vector2(cos(a), sin(a)) * 2.3
 		_poi(TribeDefs.Poi.FIRE, p, -p, 2)
+	_plaza_posts()
 
 	_lap("plaza")
 	# The shrine beside the plaza, on the gentlest side.
@@ -842,13 +843,16 @@ func _clutter() -> void:
 					var at: Vector2 = door - out * 0.6 + along + out * _rng.randf_range(-0.1, 0.15)
 					var id: String = items[_rng.randi() % items.size()]
 					_place(id, at, out.rotated(_rng.randf_range(-1.0, 1.0)), 0.0, false)
+					_occupied.append(Vector3(at.x, at.y, 0.3))
 		# Firewood stacked against the wall round the side.
 		if rec.id in KIT_HUTS and _rng.randf() < 0.7:
 			var b: Basis = rec.basis
 			var side := _flat(b * Vector3(1.0 if _rng.randf() < 0.5 else -1.0, 0.0, 0.0))
 			var wall: float = float(info.get("wall", [3.0])[0])
 			var at: Vector2 = (rec.local as Vector2) + side * (wall + 0.32)
-			_place("firewood", at, side, 0.0, false)
+			if not _in_parts(rec, at, 0.5):
+				_place("firewood", at, side, 0.0, false)
+				_occupied.append(Vector3(at.x, at.y, 0.55))
 	# Stools, baskets, pots and planters round the plaza.
 	for k in 10:
 		var a := TAU * (k + _rng.randf_range(0.2, 0.8)) / 10.0
@@ -1147,7 +1151,8 @@ func _lawn_cover() -> void:
 					var gx := height(p + Vector2(2.0, 0)) - height(p - Vector2(2.0, 0))
 					var gy := height(p + Vector2(0, 2.0)) - height(p - Vector2(0, 2.0))
 					var grad := Vector2(gx, gy).length() / 4.0
-					a *= 1.0 - smoothstep(0.6, 1.0, grad + noise.get_noise_2d(p.y, p.x) * 0.15)
+					# (the meadow holds on moderate slopes: only real rock faces stay bare)
+					a *= 1.0 - smoothstep(0.9, 1.45, grad + noise.get_noise_2d(p.y, p.x) * 0.15)
 			_lawn[k] = a
 	# Soften: no single-cell holes or islands.
 	for _blur in 2:
@@ -1301,6 +1306,63 @@ func _bunting() -> void:
 	add_child(mi)
 	mi.global_position = origin
 	print("village: %d strings of bunting" % made)
+
+
+## Carved banner posts round the plaza's rim (between the benches), strung together with small gourd
+## lanterns that light up at dusk.
+func _plaza_posts() -> void:
+	var posts: Array[Dictionary] = []
+	var n := 6
+	var a0 := TAU * 0.5 / 5.0 + 0.3  # (between two benches)
+	for k in n:
+		var a := a0 + TAU * k / n
+		var p := Vector2(cos(a), sin(a)) * 5.75
+		posts.append(_place("plaza_post", p, (-p).rotated(0.5), 0.45))
+	var hook := _v3(kit.info("plaza_post").get("hook", [0, 2.9, 0]))
+	var origin := center * (data.radius + height(Vector2.ZERO))
+	var rope := SurfaceTool.new()
+	rope.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gourds: Array = []
+	for k in n:
+		var a: Dictionary = posts[k]
+		var b: Dictionary = posts[(k + 1) % n]
+		var pa: Vector3 = (a.pos as Vector3) + (a.basis as Basis) * hook
+		var pb: Vector3 = (b.pos as Vector3) + (b.basis as Basis) * hook
+		var L := pa.distance_to(pb)
+		var up := ((pa + pb) * 0.5).normalized()
+		var side := (pb - pa).cross(up).normalized()
+		var sag := 0.35 + 0.05 * L
+		var m := maxi(4, int(L / 0.25))
+		var prev := pa
+		for i in range(1, m + 1):
+			var f := float(i) / m
+			var q := pa.lerp(pb, f) - up * sag * 4.0 * f * (1.0 - f)
+			for w: Vector3 in [side * 0.012, up * 0.012]:
+				var i0 := _vtx(rope, prev - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0, 0))
+				_vtx(rope, prev + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(1, 0))
+				_vtx(rope, q + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(1, 1))
+				_vtx(rope, q - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0, 1))
+				_quad(rope, i0)
+			prev = q
+		# small gourds every ~0.65 m along the cord
+		var g_n := maxi(2, int(L / 0.65))
+		for i in range(1, g_n):
+			var f := float(i) / g_n
+			var q := pa.lerp(pb, f) - up * sag * 4.0 * f * (1.0 - f)
+			var yaw := (pb - pa).normalized().rotated(up, _rng.randf() * TAU)
+			gourds.append(Transform3D(Basis.looking_at((yaw - up * up.dot(yaw)).normalized(), up), q))
+			life.add_halo(q - up * 0.2, 0.45, -1, 0.5)
+	var mesh := ArrayMesh.new()
+	rope.commit(mesh)
+	mesh.surface_set_material(0, kit.materials.rope)
+	var mi := MeshInstance3D.new()
+	mi.name = "LanternStrings"
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 260.0
+	add_child(mi)
+	mi.global_position = origin
+	_multimesh("gourd_small", gourds, 260.0, false)
 
 
 ## One sagging string from `a` to `b` (world) with triangular flags every ~0.36 m.
