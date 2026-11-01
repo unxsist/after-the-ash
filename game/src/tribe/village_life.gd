@@ -239,6 +239,9 @@ func add_light(pos: Vector3, energy: float, light_range: float, owner := -1) -> 
 
 ## Builds the halo MultiMesh (call once everything is added).
 func finish() -> void:
+	print("village light: %d real lights (%d with shadows), %d ground pools, %d halos, %d households" % [
+		_lights.size() + (1 if _fire_light else 0), 1 if _fire_light else 0, _pools.size(), _halo_list.size(),
+		_owners.size()])
 	if _halo_list.is_empty():
 		return
 	var mm := MultiMesh.new()
