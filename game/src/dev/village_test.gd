@@ -183,14 +183,14 @@ func _set_view(view: String, h: float) -> void:
 		"street":
 			# Eye level on the way in, looking at the fire across the village.
 			var from := _street_spot(12.5)
-			var eye := from * (data.radius + data.height_at(from)) + from * 2.1
+			var eye := from * (data.radius + village.ground_h(village.local_of(from))) + from * 2.1
 			cam.fov = 55.0
 			cam.look_at_from_position(eye, heart + up * 1.6, from)
 			cam.make_current()
 			main.camera.look_from(c, 14.0, heading)
 		"fire":
 			var from := _street_spot(5.6)
-			var eye := from * (data.radius + data.height_at(from)) + from * 1.7
+			var eye := from * (data.radius + village.ground_h(village.local_of(from))) + from * 1.7
 			cam.fov = 50.0
 			cam.look_at_from_position(eye, heart + up * 0.5, from)
 			cam.make_current()
