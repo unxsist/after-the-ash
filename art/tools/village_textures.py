@@ -200,7 +200,7 @@ def straw_heads(rgba):
     # pink / mauve / magenta: red well above green, green no higher than blue (gold has green >> blue)
     pink = np.clip((r - g) * 3.0, 0, 1) * np.clip(1.0 - (g - b) * 7.0, 0, 1)
     val = mx
-    gold = np.dstack([val * 0.78, val * 0.66, val * 0.36])  # ripe ochre, not pale straw (bright from above)
+    gold = np.dstack([val * 0.84, val * 0.76, val * 0.38])  # ripe yellow-ochre, not pale straw (bright from above)
     mask = np.ones(rgba.shape[:2], bool)
     mask[n:, n:] = False  # the lupins
     w = (pink * mask)[..., None]

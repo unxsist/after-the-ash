@@ -221,7 +221,7 @@ func _build_materials() -> void:
 		"totem": _surface(TEX + "village_totem", {roughness_value = 0.8, normal_strength = 1.3}),
 		# Platform tops (Village terraces): turf round the huts, trodden earth, tilled fields.
 		"terrace_turf": _surface(TEX + "village_meadow", {uv_scale = 0.36, roughness_value = 0.95,
-			tint = Color(0.9, 0.92, 0.8), saturation = 0.85, normal_strength = 0.8}),
+			tint = Color(0.93, 1.0, 0.8), saturation = 0.98, normal_strength = 0.8}),
 		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
 			tint = Color(0.92, 0.86, 0.78)}),
 		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
@@ -266,7 +266,7 @@ func _build_materials() -> void:
 			card_variation = 0.05}),
 		"meadow": _foliage(TEX + "village_wildflowers.png", {wind_bend = 0.24, flutter = 0.05, alpha_cut = 0.36,
 			translucency = 0.9, translucency_color = Color(0.7, 0.75, 0.3), hue_variation = 0.1,
-			tint = Color(0.92, 0.98, 0.86)}),
+			tint = Color(0.95, 1.04, 0.86)}),
 	}
 	# The water material needs a white albedo texture to tint (no texture -> white default).
 	set_glow(0.0, 0.25)
