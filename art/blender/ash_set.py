@@ -19,6 +19,7 @@ import veg_common as vc  # noqa: E402
 import veg_tree as vt  # noqa: E402
 
 
+
 def done(geo, cat, asset_id, flat=False):
     print(f"{asset_id}: {geo.tri_count()} tris")
     ob = vc.to_object(geo, "mesh", flat=flat)
@@ -175,7 +176,8 @@ def ash_crystal_small():
 
 def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr, min_radius,
                  snap=0.45, wiggle_amp=0.35, crystals=6, lean=0.3, tropism=0.25, step=0.35,
-                 influence=2.4, kill=0.6, trunk_top=None):
+                 influence=2.4, kill=0.6, trunk_top=None, crack=True, roots=0, bark_tile=0.7,
+                 ridges=0.06):
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
     attractors = crown.sample(rng, n_attr, shell=0.3)
@@ -213,7 +215,7 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
         if ch[0] is root:
             for i, p in enumerate(rp):
                 rr[i] *= 1.0 + 0.4 * math.exp(-max(p.z, 0) / 0.45)
-            rf = vc.buttress(5, 0.9, 0.7, seed=seed, ridges=0.06)
+            rf = vc.buttress(5, 0.9, 0.7, seed=seed, ridges=ridges)
         sides = 10 if r0 > 0.2 else 6 if r0 > 0.09 else 5 if r0 > 0.05 else 4
         u_tiles = max(1, round(2 * math.pi * r0 / 0.7))
 
@@ -221,7 +223,7 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
             p = rp[i]
             ao = vc.lerp(0.45, 1.0, min(1.0, max(p.z, 0) / 1.2))
             return (0.0, 0.0, ao, 0.0)
-        vc.tube(geo, rp, rr, sides, 0, col, uv_scale_v=0.7, u_tiles=u_tiles, radius_fn=rf)
+        vc.tube(geo, rp, rr, sides, 0, col, uv_scale_v=bark_tile, u_tiles=u_tiles, radius_fn=rf)
         ring = geo.last_ring
         end_r = rr[-1]
         tang = (rp[-1] - rp[-2]).normalized()
@@ -244,6 +246,12 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
     for p, tang, r in sites:
         crystal_cluster(geo, p - tang * r * 0.3, (tang + Vector((0, 0, 0.6))).normalized(), rng, 1,
                         rng.randint(3, 5), (r * 2.5, r * 6.0), 0.16, 0.6, base_r=r, ao_base=0.5)
+    if roots:
+        vt.build_roots(geo, 0, base_radius, roots, rng, reach=(2.0, 3.2), bark_tile=bark_tile, ao=0.55)
+    if not crack:
+        print(f"{asset_id}: wood {wood} tris")
+        done(geo, "ash", asset_id)
+        return
     # a crack in the trunk
     trunk_pts = [x.p for x in nodes[:len(trunk)]]
     zc = 0.25 * crown_base + 0.6
@@ -313,7 +321,225 @@ def ash_stilled_snag():
     done(geo, "ash", "ash_stilled_snag")
 
 
+# ------------------------------------------------------------------ dead flora (v2)
+
+def jagged_end(geo, ring, centre, tang, rng, depth, mat=0, col=(0.0, 0.0, 0.6, 0.0), sink=0.3):
+    """Breaks a tube end: splintered rim and a sunken centre."""
+    for vi in ring[:-1]:
+        geo.co[vi] = geo.co[vi] + tang * rng.uniform(-0.5, 1.0) * depth
+    geo.co[ring[-1]] = geo.co[ring[0]].copy()
+    c = geo.vert(centre - tang * depth * sink, tang, (0.5, 0.5), col)
+    for k in range(len(ring) - 1):
+        geo.face((ring[k], ring[k + 1], c), mat)
+
+
+def ash_stump_charred():
+    # A burnt stump: a thick, fire-hollowed trunk end snapped at chest height, splayed roots.
+    rng = random.Random(141)
+    geo = vc.Geo(["bark"])
+    pts, radii = [], []
+    n = 6
+    top = 1.15
+    for i in range(n + 1):
+        t = i / n
+        pts.append(Vector((0.08 * t * t, 0.05 * t, vc.lerp(-0.4, top, t))))
+        radii.append(0.42 * (1 - 0.18 * t) * (1 + 0.45 * math.exp(-max(pts[-1].z, 0) / 0.35)))
+
+    def col(i, t):
+        return (0.0, 0.0, vc.lerp(0.45, 0.95, min(1.0, max(pts[i].z, 0) / 0.9)), 0.0)
+    vc.tube(geo, pts, radii, 14, 0, col, uv_scale_v=0.6, u_tiles=4,
+            radius_fn=vc.buttress(6, 0.8, 0.45, seed=1.3, ridges=0.07))
+    ring = geo.last_ring
+    # one side burnt lower than the other, then a charred hollow
+    for k, vi in enumerate(ring[:-1]):
+        a = k / (len(ring) - 1) * math.tau
+        geo.co[vi] = geo.co[vi] + Vector((0, 0, -0.45 * max(0.0, math.cos(a - 0.8)) + rng.uniform(-0.12, 0.2)))
+    geo.co[ring[-1]] = geo.co[ring[0]].copy()
+    inner = []
+    for k, vi in enumerate(ring):
+        q = geo.co[vi]
+        c = Vector((pts[-1].x, pts[-1].y, q.z))
+        p = c + (q - c) * 0.72 - Vector((0, 0, 0.08))
+        inner.append(geo.vert(p, -(q - c), (k / (len(ring) - 1) * 4, 0.0), (0.0, 0.0, 0.35, 0.0)))
+    for k in range(len(ring) - 1):
+        geo.face((ring[k], ring[k + 1], inner[k + 1], inner[k]), 0)
+    hollow = geo.vert(Vector((pts[-1].x, pts[-1].y, top - 0.55)), (0, 0, 1), (0.5, 0.5), (0.0, 0.0, 0.2, 0.0))
+    for k in range(len(inner) - 1):
+        geo.face((inner[k], inner[k + 1], hollow), 0)
+    vt.build_roots(geo, 0, 0.42, 6, rng, reach=(2.2, 3.4), thick=(0.32, 0.45), rise=0.2, bark_tile=0.6,
+                   ao=0.6)
+    done(geo, "ash", "ash_stump_charred")
+
+
+def ash_snag_bleached():
+    # A tall dead tree bleached silver by sun and ash wind: twisted, most limbs snapped short.
+    stilled_tree("ash_snag_bleached", 157, height=7.5, crown_base=3.4,
+                 lobes=[((0.4, 0, 5.6), (2.6, 2.4, 2.4)), ((-0.4, 0.3, 6.9), (1.4, 1.4, 1.0))],
+                 base_radius=0.3, n_attr=260, min_radius=0.035, snap=0.6, wiggle_amp=0.4,
+                 crystals=0, lean=0.35, tropism=0.35, crack=False, roots=5, bark_tile=0.8, ridges=0.12)
+
+
+def ash_shrub_dead():
+    # A dead twiggy shrub: bare, wiry stems, no leaves, ~1.3 m.
+    rng = random.Random(163)
+    crown = vt.Crown([vt.Lobe((0, 0, 0.75), (0.9, 0.85, 0.65)), vt.Lobe((0.3, 0.2, 1.05), (0.5, 0.5, 0.35))])
+    attractors = crown.sample(rng, 260, shell=0.6)
+    trunk = [Vector((0, 0, -0.15)), Vector((0, 0, 0.04))]
+    nodes = vt.grow(trunk, attractors, 0.11, 0.8, 0.16, tropism=Vector((0, 0, 0.15)))
+    vt.wiggle(nodes, 0.06, 1.4, seed=7, keep=2)
+    vt.finish(nodes, 0.045, 0.006)
+    geo = vc.Geo(["bark"])
+    vt.build_bark(geo, nodes, 0, 2.0, 1.5, 0.0055, crown, bark_tile=0.3, flare=0.0, rng=rng,
+                  sides_for=lambda r: 4 if r > 0.02 else 3, ao_floor=0.5)
+    # Bark colours: no sway (the vertex R channel is the bend weight).
+    for i, c in enumerate(geo.col):
+        geo.col[i] = (0.0, c[1], c[2], c[3])
+    done(geo, "ash", "ash_shrub_dead")
+
+
+def ash_log_fallen():
+    # A fallen, charred trunk lying half-sunk in the ash, its root end torn, a snapped limb.
+    rng = random.Random(171)
+    geo = vc.Geo(["bark"])
+    pts, radii = [], []
+    n = 12
+    L = 5.2
+    for i in range(n + 1):
+        t = i / n
+        x = vc.lerp(-L * 0.45, L * 0.55, t)
+        pts.append(Vector((x, 0.18 * math.sin(t * 2.6), 0.1 + 0.06 * math.sin(t * 4.0))))
+        radii.append(0.38 * (1 - 0.35 * t) * (1 + 0.3 * math.exp(-t / 0.08)))
+
+    def col(i, t):
+        return (0.0, 0.0, 0.85, 0.0)
+    vc.tube(geo, pts, radii, 10, 0, col, uv_scale_v=0.6, u_tiles=3,
+            frame0=Vector((0, 0, 1)), radius_fn=lambda i, a, p: 1.0 + 0.06 * math.sin(a * 7 + p.x * 1.3))
+    end = geo.last_ring
+    jagged_end(geo, end, pts[-1], (pts[-1] - pts[-2]).normalized(), rng, radii[-1] * 1.4)
+    # root end: splayed stubs of torn roots
+    for k in range(5):
+        a = k / 5 * math.tau + rng.uniform(-0.3, 0.3)
+        d = Vector((-0.6, math.cos(a), math.sin(a))).normalized()
+        sp = [pts[0] + d * (0.15 + 0.35 * j) for j in range(4)]
+        sr = [0.13, 0.1, 0.07, 0.04]
+        vc.tube(geo, sp, sr, 5, 0, col, uv_scale_v=0.6, u_tiles=1, cap_end=True)
+    # a snapped limb stub
+    d = Vector((0.4, 0.3, 0.85)).normalized()
+    base = pts[7]
+    sp = [base + d * (0.25 * j) for j in range(5)]
+    vc.tube(geo, sp, [0.14, 0.12, 0.11, 0.1, 0.09], 6, 0, col, uv_scale_v=0.6, u_tiles=1)
+    jagged_end(geo, geo.last_ring, sp[-1], d, rng, 0.15)
+    # sink it: everything shifts down so the underside is buried
+    for i, co in enumerate(geo.co):
+        geo.co[i] = co - Vector((0, 0, 0.16))
+    done(geo, "ash", "ash_log_fallen")
+
+
+def ash_crystal_geode():
+    # A boulder split open by the crystals inside it: a rough ash-crusted shell (rock shader) around a
+    # cavity full of blades pointing inward and up.
+    rng = random.Random(181)
+    geo = vc.Geo(["crystal", "ash"])
+    R, rows, segs = 1.25, 9, 20
+    cut = 0.62  # the shell is cut by a tilted plane; the cavity opens on the +x, +z side
+    plane_n = Vector((0.55, 0.0, 0.84)).normalized()
+    outer, inner = [], []
+    for i in range(rows + 1):
+        th = math.pi * i / rows  # 0 = top
+        o_row, i_row = [], []
+        for j in range(segs):
+            a = math.tau * j / segs
+            d = Vector((math.sin(th) * math.cos(a), math.sin(th) * math.sin(a), math.cos(th)))
+            bump = 1.0 + 0.12 * vc.noise.noise(d * 2.2 + Vector((3, 1, 2))) + 0.05 * vc.noise.noise(d * 6.0)
+            po = d * R * bump
+            depth = po.dot(plane_n) - cut
+            if depth > 0:  # flatten onto the cut plane (with a ragged rim)
+                po -= plane_n * depth * (0.85 + 0.15 * vc.noise.noise(d * 5.0))
+            po.z = po.z * 0.82 + 0.35
+            o_row.append(po)
+            i_row.append(d * R * 0.72 * bump * Vector((1, 1, 0.82)) + Vector((0, 0, 0.35)))
+        outer.append(o_row)
+        inner.append(i_row)
+    ids = []
+    for i in range(rows + 1):
+        row = []
+        for j in range(segs):
+            p = outer[i][j]
+            n = (p - Vector((0, 0, 0.35))).normalized()
+            ao = vc.lerp(0.55, 1.0, vc.smoothstep(-0.2, 0.8, n.z))
+            row.append(geo.vert(p, n, (p.x, p.y), (0.0, 0.0, ao, 0.6)))
+        ids.append(row)
+    for i in range(rows):
+        for j in range(segs):
+            j2 = (j + 1) % segs
+            geo.face((ids[i][j], ids[i + 1][j], ids[i + 1][j2], ids[i][j2]), 1)
+    # the cavity: a dark inner floor where the cut opened it
+    for k in range(26):
+        a = rng.uniform(0, math.tau)
+        rr = R * 0.55 * math.sqrt(rng.uniform(0.0, 1.0))
+        base = Vector((rr * math.cos(a), rr * math.sin(a), 0.0)) + plane_n * 0.35
+        base.z = max(base.z, 0.25)
+        axis = (plane_n * 1.2 + vc.rand_unit(rng) * 0.6 - base * 0.4).normalized()
+        L = rng.uniform(0.35, 1.05)
+        crystal(geo, base, axis, L, L * rng.uniform(0.14, 0.22), 0, rng, ao_base=0.3)
+    shards(geo, rng, 0, 6, 1.9, (0.15, 0.4), z=0.15)
+    done(geo, "ash", "ash_crystal_geode")
+
+
+def ash_crystal_toppled():
+    # A great spire that fell: three broken lengths lying in a furrow of ash, shards strewn around.
+    rng = random.Random(191)
+    geo = vc.Geo(["crystal", "ash"])
+    mound(geo, 2.2, 0.35, 1, rng, rings=5, segs=16, seed=4.0)
+    first = len(geo.co)
+    mound(geo, 1.4, 0.28, 1, rng, rings=4, segs=12, seed=5.0)
+    for i, co in enumerate(geo.co):
+        geo.co[i] = Vector((co.x * 1.6 + (1.6 if i >= first else 0.0), co.y * 0.8, co.z))
+    segs = [(Vector((-2.2, -0.1, 0.2)), Vector((1.0, 0.08, 0.32)), 2.2, 0.5),
+            (Vector((0.25, 0.1, 0.12)), Vector((1.0, -0.12, 0.08)), 1.6, 0.44),
+            (Vector((2.0, -0.25, 0.1)), Vector((1.0, 0.25, -0.05)), 1.4, 0.38)]
+    for base, axis, L, r in segs:
+        crystal(geo, base, axis, L, r, 0, rng, flat_ratio=0.75, tip_len=0.2 if L < 1.5 else 0.05)
+    crystal_cluster(geo, Vector((-2.4, 0.0, 0.25)), Vector((0.2, 0.0, 1.0)), rng, 0, 4, (0.4, 1.0), 0.16,
+                    0.5, base_r=0.35)
+    shards(geo, rng, 0, 14, 2.6, (0.18, 0.5), z=0.2)
+    done(geo, "ash", "ash_crystal_toppled")
+
+
+def ash_crystal_crown():
+    # A ring of blades leaning outward around a sunken crater, like a crown left in the ash.
+    rng = random.Random(197)
+    geo = vc.Geo(["crystal", "ash"])
+    mound(geo, 2.3, 0.6, 1, rng, rings=6, segs=20, seed=6.0)
+    # sink the centre into a crater
+    for i, co in enumerate(geo.co):
+        r = Vector((co.x, co.y)).length
+        geo.co[i] = Vector((co.x, co.y, co.z - 0.75 * math.exp(-(r / 0.9) ** 2)))
+    n = 13
+    for k in range(n):
+        a = k / n * math.tau + rng.uniform(-0.15, 0.15)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        base = d * rng.uniform(0.75, 0.95) + Vector((0, 0, 0.3))
+        lean = rng.uniform(0.35, 0.7)
+        L = rng.uniform(1.3, 2.7)
+        crystal(geo, base, (Vector((0, 0, 1)) + d * lean).normalized(), L, L * rng.uniform(0.13, 0.18), 0, rng)
+    for k in range(7):
+        a = rng.uniform(0, math.tau)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        crystal(geo, d * rng.uniform(1.2, 1.6) + Vector((0, 0, 0.2)),
+                (Vector((0, 0, 1)) + d * rng.uniform(0.6, 1.2)).normalized(), rng.uniform(0.5, 1.0), 0.1, 0, rng)
+    shards(geo, rng, 0, 10, 2.4, (0.15, 0.4), z=0.3)
+    done(geo, "ash", "ash_crystal_crown")
+
+
 BUILDERS = {
+    "ash_stump_charred": ash_stump_charred,
+    "ash_snag_bleached": ash_snag_bleached,
+    "ash_shrub_dead": ash_shrub_dead,
+    "ash_log_fallen": ash_log_fallen,
+    "ash_crystal_geode": ash_crystal_geode,
+    "ash_crystal_toppled": ash_crystal_toppled,
+    "ash_crystal_crown": ash_crystal_crown,
     "ash_stilled_tall": ash_stilled_tall,
     "ash_stilled_gnarled": ash_stilled_gnarled,
     "ash_stilled_snag": ash_stilled_snag,

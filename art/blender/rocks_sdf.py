@@ -1,0 +1,273 @@
+"""Rocks v2: sculpted coastal, hill and forest rocks, plus scree and pebble patches.
+
+blender -b --python art/blender/rocks_sdf.py [-- id ... --voxel=0.05 --bake=1024]
+
+The big rocks are signed distance fields (numpy) meshed with OpenVDB into a dense high-poly mesh,
+decimated to the game mesh and baked high to low (tangent normals, <id>_n.png) with Cycles, using the
+sculpt helpers of art/blender/sites/site_common.py. Vertex colours follow the rock convention
+(art/blender/README.md): B = ambient occlusion (from the field), A = convexity for edge wear. The
+scree and pebble patches are many small low-poly stones in one mesh (no bake; rock.gdshader's triplanar
+detail is enough at their size).
+
+Conventions: 1 unit = 1 m, Z-up, origin at the base centre, the ground at z = 0 (rocks reach below).
+"""
+import math
+import os
+import random
+import sys
+
+HERE = os.path.dirname(__file__)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "sites"))
+import bmesh  # noqa: E402
+import bpy  # noqa: E402
+import numpy as np  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+import site_common as sc  # noqa: E402
+import veg_common as vc  # noqa: E402
+from site_common import box, ellipsoid, length, smax, smin  # noqa: E402
+
+ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+ARGS = dict(a[2:].split("=", 1) for a in ARGV if a.startswith("--") and "=" in a)
+IDS = [a for a in ARGV if not a.startswith("--")]
+VOXEL = float(ARGS.get("voxel", "0"))  # 0 = per-rock default
+BAKE = int(ARGS.get("bake", "1024"))
+OUT = os.path.join(vc.MODELS, "rocks")
+
+
+def hash1(x):
+    return np.modf(np.sin(x * 12.9898 + 4.1414) * 43758.5453)[0] % 1.0
+
+
+def strata(z, h, nz, P, wobble=0.35):
+    """Bedding: layer index and position inside the layer (0..1) of wavy sedimentary beds."""
+    zz = z / h + wobble * nz.fbm(P * 0.18, 2)
+    layer = np.floor(zz)
+    return layer, zz - layer
+
+
+def bevel(f, w=0.14):
+    """1 at a bedding joint, 0 inside the layer."""
+    return np.clip(1.0 - np.minimum(f, 1.0 - f) / w, 0.0, 1.0) ** 2
+
+
+def cracks(nz, P, freq, width=0.08):
+    """Thin crack lines (0..1) from the zero crossings of noise."""
+    return np.clip(1.0 - np.abs(nz.fbm(P * freq, 3)) / width, 0.0, 1.0) ** 2
+
+
+# ---------------------------------------------------------------- shapes
+
+def sea_stack_sdf(seed=11):
+    nz = sc.Noise(seed)
+
+    def f(P):
+        x, y, z = P[:, 0], P[:, 1], P[:, 2]
+        H = 11.0
+        layer, fr = strata(z, 0.95, nz, P)
+        r1, r2 = hash1(layer), hash1(layer + 37.0)
+        t = np.clip(z / H, 0.0, 1.0)
+        w = 1.0 - 0.3 * t ** 1.4
+        w = w * (1.0 - 0.3 * np.exp(-((z - 0.9) / 0.6) ** 2))  # wave-cut notch
+        w = w * (1.0 + 0.09 * (r1 - 0.5))
+        q = np.stack([x / w - 0.3 * (r2 - 0.5), y / w - 0.25 * (r1 - 0.5), z], 1)
+        d = box(q, (0.0, 0.0, H * 0.5 - 1.5), (2.3, 1.8, H * 0.5 + 1.5), 0.9) * w
+        # a rounded, broken summit leaning one way
+        d = smax(d, (z - H) + 0.4 * x + 0.6 * nz.fbm(P * 0.35, 3), 0.9)
+        d += 0.09 * bevel(fr)
+        # vertical joints and fine weathering
+        ang = np.arctan2(y, x)
+        d += 0.12 * np.clip(1.0 - np.abs(np.sin(ang * 2.5 + nz.fbm(P * 0.3, 2) * 2.0)) * 6.0, 0.0, 1.0)
+        d += 0.16 * nz.fbm(P * 0.45, 4) + 0.04 * nz.fbm(P * 2.2, 3)
+        d += 0.05 * cracks(nz, P + 7.0, 0.9)
+        return d
+    return f, (-4.2, -3.6, -2.6), (4.2, 3.6, 11.6)
+
+
+def ledge_sdf(seed=21):
+    """Three stacked slabs, the upper ones jutting out further (front = -Y). Deep, so the back
+    disappears into a slope."""
+    nz = sc.Noise(seed)
+
+    def f(P):
+        x, y, z = P[:, 0], P[:, 1], P[:, 2]
+        d = None
+        for k, (z0, th, front, half_w) in enumerate(((-0.2, 0.75, -1.4, 2.6), (0.5, 0.55, -1.9, 2.4),
+                                                       (1.0, 0.65, -2.4, 2.2))):
+            yc = (front + 3.5) * 0.5
+            b = box(P, (0.15 * k, yc, z0 + th * 0.5), (half_w, (3.5 - front) * 0.5, th * 0.5), 0.18)
+            b += 0.1 * nz.fbm(P * np.array([0.4, 0.4, 1.6], np.float32) + k * 5.0, 3)
+            d = b if d is None else smin(d, b, 0.12)
+        # broken front edges
+        d += 0.18 * np.clip(-y / 2.4, 0.0, 1.0) * nz.fbm(P * 0.9 + 3.0, 3)
+        d += 0.035 * nz.fbm(P * 2.5, 3) + 0.04 * cracks(nz, P, 0.7)
+        # cut away underneath so it doesn't need to sit flat
+        return smax(d, -(z + 0.6), 0.1)
+    return f, (-3.2, -3.4, -0.9), (3.4, 3.8, 2.1)
+
+
+def sea_boulder_sdf(seed=31):
+    """A smooth, sea-rounded boulder with honeycomb pits on its weather side."""
+    nz = sc.Noise(seed)
+
+    def f(P):
+        d = ellipsoid(P, (0.0, 0.0, 0.45), (1.25, 1.0, 0.85))
+        d = smin(d, ellipsoid(P, (0.55, 0.3, 0.3), (0.8, 0.7, 0.6)), 0.35)
+        d += 0.08 * nz.fbm(P * 0.9, 3)
+        # tafoni: cellular pits, mostly on the upper +x side
+        cell = np.abs(nz.perlin(P * 3.2)) + 0.6 * np.abs(nz.perlin(P * 6.1 + 2.0))
+        side = np.clip(0.4 + 0.6 * (P[:, 0] + P[:, 2] * 0.5) / 1.2, 0.0, 1.0)
+        d += 0.06 * np.clip(0.35 - cell, 0.0, 1.0) / 0.35 * side
+        return d
+    return f, (-1.6, -1.4, -0.6), (1.9, 1.5, 1.45)
+
+
+def outcrop_sdf(seed=41):
+    """Tilted bedrock fins breaking through the ground: four parallel slabs dipping ~60 degrees."""
+    nz = sc.Noise(seed)
+    rot = sc.rot_matrix((1.0, 0.0, 0.0), -28.0)
+
+    def f(P):
+        Q = P @ rot.T
+        d = None
+        for k, (y0, th, top, x0, half) in enumerate(((-1.3, 0.55, 2.6, 0.2, 2.6), (-0.6, 0.5, 3.4, -0.3, 2.9),
+                                                       (0.1, 0.6, 2.9, 0.4, 2.4), (0.85, 0.45, 2.0, -0.5, 2.0))):
+            b = box(Q, (x0, y0, top * 0.5 - 0.6), (half, th * 0.5, top * 0.5 + 0.6), 0.2)
+            # eroded, rounded tops of different heights
+            b = smax(b, Q[:, 2] - top + 0.5 * nz.fbm(Q * 0.5 + k * 3.0, 3) + 0.4 * np.abs(Q[:, 0] - x0) / half, 0.4)
+            d = b if d is None else smin(d, b, 0.15)
+        d += 0.12 * nz.fbm(P * 0.6, 4) + 0.035 * nz.fbm(P * 2.4, 3)
+        d += 0.06 * cracks(nz, P, 0.8)
+        return d
+    return f, (-3.6, -3.0, -1.0), (3.6, 3.2, 4.0)
+
+
+def boulder_moss_sdf(seed=51):
+    """An old forest boulder: soft, rounded, half-sunk, a cleft through it."""
+    nz = sc.Noise(seed)
+
+    def f(P):
+        d = ellipsoid(P, (0.0, 0.0, 0.35), (1.35, 1.15, 0.95))
+        d = smin(d, ellipsoid(P, (-0.7, 0.4, 0.15), (0.8, 0.7, 0.65)), 0.4)
+        d += 0.14 * nz.fbm(P * 0.7, 3) + 0.03 * nz.fbm(P * 2.5, 2)
+        # the cleft
+        d = smax(d, -(np.abs(P[:, 0] * 0.9 + P[:, 1] * 0.4 - 0.25) - 0.05 + 0.15 * (P[:, 2] - 1.0)), 0.12)
+        return d
+    return f, (-2.0, -1.5, -0.7), (1.6, 1.6, 1.4)
+
+
+SHAPES = {
+    # id: (sdf factory, voxel, triangles, bake extrusion, ray)
+    "rock_sea_stack": (sea_stack_sdf, 0.06, 3200, 0.12, 0.3),
+    "rock_ledge": (ledge_sdf, 0.04, 2600, 0.08, 0.2),
+    "rock_sea_boulder": (sea_boulder_sdf, 0.025, 1800, 0.05, 0.12),
+    "rock_outcrop": (outcrop_sdf, 0.04, 3000, 0.08, 0.2),
+    "rock_boulder_moss": (boulder_moss_sdf, 0.03, 2000, 0.06, 0.15),
+}
+
+
+def build_sculpt(asset_id):
+    factory, voxel, tris, extrusion, ray = SHAPES[asset_id]
+    sdf, lo, hi = factory()
+    verts, quads = sc.sdf_to_mesh(sdf, lo, hi, VOXEL or voxel)
+    high = sc.mesh_object("high", verts, quads)
+    low = sc.decimate_copy(high, "mesh", tris)
+    sc.triangulate(low)
+    sc.smart_uv(low, angle=66.0, margin=0.006, smooth_iters=20)
+    low.data.materials.clear()
+    low.data.materials.append(vc.make_material("rock"))
+    baked = sc.bake_set(low, high, BAKE, extrusion, ray, ao=False)
+    sc.save_png(os.path.join(OUT, asset_id + "_n.png"), baked["normal"], mode="RGB")
+    v = sc.vert_array(low)
+    n = sc.vert_normals(low)
+    ao = sc.sdf_ao(sdf, v, n, steps=(0.08, 0.2, 0.45, 0.9, 1.6), strength=1.15)
+    ao *= np.clip(0.55 + v[:, 2] / 0.7, 0.0, 1.0) ** 0.6  # darker where it meets the ground
+    e = 0.12
+    lap = np.zeros(len(v), np.float32)
+    for k in range(3):
+        o = np.zeros(3, np.float32)
+        o[k] = e
+        lap += sdf(v + o) + sdf(v - o)
+    conv = np.clip(0.5 + lap / 6.0 / e * 3.0, 0.0, 1.0)
+    zero = np.zeros_like(ao)
+    col = sc.set_point_colors(low, "Color", np.stack([zero, zero, np.clip(ao, 0.15, 1.0), conv], 1))
+    low.data.color_attributes.active_color = col
+    bpy.data.objects.remove(high)
+    print(f"{asset_id}: {sc.tri_count(low)} tris, dims {[round(d, 2) for d in low.dimensions]}")
+    vc.export(low, "rocks", asset_id)
+
+
+# ---------------------------------------------------------------- patches of small stones
+
+def stone(geo, rng, centre, size, angular, ground_z=0.0):
+    """One small stone: a jittered low-poly ellipsoid (angular = sharper, flatter facets)."""
+    rows, segs = (3, 6) if size < 0.12 else (4, 7)
+    sx, sy, sz = size * rng.uniform(0.9, 1.3), size * rng.uniform(0.7, 1.0), size * rng.uniform(0.4, 0.7)
+    yaw = rng.uniform(0, math.tau)
+    cy, syaw = math.cos(yaw), math.sin(yaw)
+    ids = []
+    for i in range(rows + 1):
+        th = math.pi * i / rows
+        row = []
+        for j in range(segs if 0 < i < rows else 1):
+            a = math.tau * (j + 0.5 * (i % 2)) / segs
+            d = Vector((math.sin(th) * math.cos(a), math.sin(th) * math.sin(a), math.cos(th)))
+            j_ = 1.0 + rng.uniform(-0.18, 0.18) * (1.6 if angular else 0.6)
+            p = Vector((d.x * sx * j_, d.y * sy * j_, d.z * sz * j_))
+            if angular:
+                p.z = max(p.z, -sz * 0.35)
+            p = Vector((p.x * cy - p.y * syaw, p.x * syaw + p.y * cy, p.z)) + centre
+            nrm = Vector((d.x / sx, d.y / sy, d.z / sz))
+            ao = vc.lerp(0.35, 1.0, vc.smoothstep(ground_z - 0.02, ground_z + sz * 1.2, p.z))
+            row.append(geo.vert(p, nrm, (p.x, p.y), (0.0, 0.0, ao, 0.75 if angular else 0.55)))
+        ids.append(row)
+    top, bot = ids[0][0], ids[-1][0]
+    n = segs
+    for j in range(n):
+        geo.face((top, ids[1][j], ids[1][(j + 1) % n]))
+    for i in range(1, rows - 1):
+        for j in range(n):
+            j2 = (j + 1) % n
+            geo.face((ids[i][j], ids[i + 1][j], ids[i + 1][j2], ids[i][j2]))
+    for j in range(n):
+        geo.face((ids[rows - 1][(j + 1) % n], ids[rows - 1][j], bot))
+
+
+def patch(asset_id, seed, count, half, sizes, angular):
+    rng = random.Random(seed)
+    geo = vc.Geo(["rock"])
+    placed = []
+    tries = 0
+    while len(placed) < count and tries < count * 40:
+        tries += 1
+        x, y = rng.uniform(-half[0], half[0]), rng.uniform(-half[1], half[1])
+        edge = (x / half[0]) ** 2 + (y / half[1]) ** 2
+        if edge > 1.0 or rng.random() < edge ** 1.5:
+            continue  # sparser toward the rim
+        s = rng.uniform(*sizes) * (1.0 - 0.45 * edge) * (1.0 if rng.random() > 0.12 else 1.7)
+        if any((Vector((x, y)) - Vector((px, py))).length < (s + ps) * 0.8 for px, py, ps in placed):
+            continue
+        placed.append((x, y, s))
+        stone(geo, rng, Vector((x, y, s * rng.uniform(0.05, 0.25))), s, angular)
+    print(f"{asset_id}: {len(placed)} stones, {geo.tri_count()} tris")
+    ob = vc.to_object(geo, "mesh", flat=angular)
+    vc.export(ob, "rocks", asset_id)
+
+
+def rock_scree():
+    patch("rock_scree", 61, 60, (2.4, 1.8), (0.1, 0.3), True)
+
+
+def rock_pebbles():
+    patch("rock_pebbles", 71, 90, (1.8, 1.4), (0.05, 0.13), False)
+
+
+BUILDERS = {k: (lambda k=k: build_sculpt(k)) for k in SHAPES}
+BUILDERS["rock_scree"] = rock_scree
+BUILDERS["rock_pebbles"] = rock_pebbles
+
+if __name__ == "__main__":
+    for name in IDS or BUILDERS:
+        vc.reset()
+        BUILDERS[name]()

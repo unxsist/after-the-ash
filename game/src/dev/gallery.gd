@@ -1,7 +1,9 @@
 extends Node3D
 ## Asset gallery: the vegetation, crystal and rock set standing on a patch of a 400 m planet, centred
 ## on (0, 400, 0) so "up" is +Y and the planet lighting include works.
-## User args (after `--`): --gallery=bloom|ash|rocks|all   --time=day|dusk|night
+## User args (after `--`): --gallery=trees|bloom|ash|rocks|all|lod   --time=day|dusk|night
+##   lod: every tree with a far LOD, the near mesh in front and the far one behind it
+##   --far   use the far LOD (catalog far_scene) wherever there is one
 ##   --fast   cheaper shadows and no SSAO, for quick iteration on the software-rendered dev VM
 ##   --focus=ID   frame one asset up close
 ## Works with the Shot autoload, e.g.
@@ -12,20 +14,31 @@ const CATALOG := "res://assets/models/catalog.json"
 
 ## Rows per group, back to front. Ids missing from the catalog are skipped.
 const LAYOUT := {
+	"trees": [
+		["bloom_oak_giant"],
+		["bloom_oak", "bloom_willow", "bloom_olive", "bloom_birch"],
+		["bloom_beech", "bloom_cypress", "bloom_blossom", "bloom_thuja"],
+	],
 	"bloom": [
-		["bloom_oak", "bloom_cypress", "bloom_blossom", "bloom_thuja", "bloom_beech"],
-		["bloom_bush_round", "bloom_ferns", "bloom_bush_wide", "bloom_flowers", "bloom_grass"],
+		["bloom_bush_round", "bloom_broom", "bloom_bush_wide"],
+		["bloom_reeds", "bloom_tallgrass", "bloom_wildflowers", "bloom_ferns", "bloom_moss", "bloom_flowers",
+				"bloom_grass"],
 	],
 	"ash": [
-		["ash_stilled_tall", "ash_stilled_gnarled", "ash_stilled_snag"],
-		["ash_crystal_spire", "ash_crystal_cluster", "ash_crystal_small"],
+		["ash_snag_bleached", "ash_stilled_tall", "ash_stilled_gnarled", "ash_stilled_snag"],
+		["ash_stump_charred", "ash_log_fallen", "ash_shrub_dead", "ash_crystal_spire"],
+		["ash_crystal_toppled", "ash_crystal_geode", "ash_crystal_crown", "ash_crystal_cluster",
+				"ash_crystal_small"],
 	],
 	"rocks": [
-		["rock_cliff", "rock_boulder_round", "rock_boulder_flat"],
-		["rock_medium_a", "rock_medium_b"],
+		["rock_sea_stack", "rock_ledge", "rock_outcrop"],
+		["rock_boulder_round", "rock_boulder_moss", "rock_boulder_flat", "rock_sea_boulder"],
+		["rock_scree", "rock_pebbles", "rock_medium_a", "rock_medium_b"],
 	],
 }
-const GROUND_COVER := ["bloom_grass", "bloom_flowers", "bloom_ferns"]
+const GROUND_COVER := ["bloom_grass", "bloom_flowers", "bloom_ferns", "bloom_tallgrass", "bloom_wildflowers"]
+## Ground cover laid as a meadow around the groups (the rest of GROUND_COVER only stands in its row).
+const MEADOW := ["bloom_grass", "bloom_flowers", "bloom_ferns"]
 
 ## Sun elevation / azimuth (degrees) per time of day.
 const TIMES := {
@@ -42,6 +55,7 @@ var _focus := Vector3.ZERO
 var _ash_from := 1e5
 var _clearings: Array[Vector3] = []  # (x, z, radius) kept free of ground cover
 var _placed := {}  # id -> Transform3D
+var _far_ids: Array = []
 
 
 func _ready() -> void:
@@ -52,10 +66,17 @@ func _ready() -> void:
 	_sky_and_lights()
 	var bounds := Rect2()
 	var ash_from := 1e5 if group != "ash" else -1e5
-	if group == "all":
-		# The three groups on an arc around the camera: bloom left, rocks ahead, ash right, with
+	if group == "lod":
+		var row: Array = []
+		for id in catalog:
+			if catalog[id].has("far_scene"):
+				row.append(id)
+		_far_ids = row.duplicate()
+		bounds = _place_rows([row, row], Vector2.ZERO, 0.0, [false, true])
+	elif group == "all":
+		# The groups on an arc around the camera: trees and bloom left, rocks ahead, ash right, with
 		# the ground turning from green to ash between rocks and ash.
-		var arc := [["bloom", -0.55], ["rocks", 0.0], ["ash", 0.55]]
+		var arc := [["trees", -0.62], ["bloom", -0.2], ["rocks", 0.18], ["ash", 0.62]]
 		for i in arc.size():
 			var ang: float = arc[i][1]
 			var r := _place_group(arc[i][0], Vector2(sin(ang), -cos(ang)) * 33.0, ang)
@@ -66,7 +87,7 @@ func _ready() -> void:
 		bounds = _place_group(group, Vector2.ZERO, 0.0)
 	_ash_from = ash_from
 	_ground(ash_from)
-	if group in ["bloom", "all"]:
+	if group in ["bloom", "trees", "all"]:
 		_ground_cover_field(bounds.expand(Vector2(bounds.position.x, 12.0)) if group == "all" else bounds)
 	_camera(bounds)
 
@@ -95,6 +116,14 @@ func upright(pos: Vector3, yaw: float, s: float) -> Transform3D:
 ## camera on the +z side. Returns the tangent-plane bounds.
 func _place_group(g: String, origin: Vector2, angle: float) -> Rect2:
 	var rows: Array = LAYOUT[g]
+	var far := []
+	for r in rows:
+		far.append(Shot.args.has("far"))
+	return _place_rows(rows, origin, angle, far)
+
+
+## Places rows (back to front); far[i] picks the far LOD scenes for row i.
+func _place_rows(rows: Array, origin: Vector2, angle: float, far: Array) -> Rect2:
 	var z := 0.0
 	var rect := Rect2(origin, Vector2.ZERO)
 	var row_widths := []
@@ -120,12 +149,14 @@ func _place_group(g: String, origin: Vector2, angle: float) -> Rect2:
 			var r := float(a.radius_m) * 0.95
 			x += r
 			var p := origin + Vector2(x, zr - 4.0 * (rows.size() - 1)).rotated(angle)
-			var inst: Node3D = load(a.scene).instantiate()
+			var use_far: bool = far[ri] and a.has("far_scene")
+			var inst: Node3D = load(a.far_scene if use_far else a.scene).instantiate()
 			add_child(inst)
 			if float(a.height_m) < 2.5 and not GROUND_COVER.has(id):
 				_clearings.append(Vector3(p.x, p.y, r * 1.1))
-			inst.global_transform = upright(surface(p.x, p.y), _rng.randf() * TAU, 1.0)
-			_placed[id] = inst.global_transform
+			inst.global_transform = upright(surface(p.x, p.y), 0.6 if group == "lod" else _rng.randf() * TAU, 1.0)
+			if not _placed.has(id):
+				_placed[id] = inst.global_transform
 			rect = rect.expand(p - Vector2(r, r)).expand(p + Vector2(r, r))
 			x += r
 		z = zr + depth + 1.5
@@ -157,7 +188,7 @@ static func _first_mesh_instance(n: Node) -> MeshInstance3D:
 ## scatter will: x = random seed, y = ash dusting that rises toward the +x (blighted) side.
 func _ground_cover_field(bounds: Rect2) -> void:
 	var area := bounds.grow(6.0)
-	for id in GROUND_COVER:
+	for id in MEADOW:
 		if not catalog.has(id):
 			continue
 		var mm := MultiMesh.new()

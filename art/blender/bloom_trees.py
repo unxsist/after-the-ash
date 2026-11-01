@@ -262,10 +262,10 @@ def bloom_willow():
     tree("bloom_willow", 93, [Stem(trunk, 0.36, limbs=limbs, roots=5)],
          [((0, 0, 7.0), (4.6, 4.4, 2.6)), ((1.2, 0.6, 8.2), (2.6, 2.6, 1.6)),
           ((-1.6, -1.0, 6.6), (2.6, 2.6, 1.8))],
-         n_attr=1000, n_cards=300, card_size=(1.1, 1.5), leaf_mats=["leaves"], height=9.2,
+         n_attr=1000, n_cards=130, card_size=(0.8, 1.1), leaf_mats=["leaves"], height=9.2,
          step=0.32, influence=2.4, kill=0.5, tropism=0.25, clumps=14, clump_r=(1.2, 1.9),
-         ridges=0.07, root_reach=(2.0, 3.2), wiggle_amp=0.25,
-         hang={"count": 460, "width": 0.85, "ground": 0.6, "length": (0.5, 0.95), "segs": 4},
+         ridges=0.07, root_reach=(2.0, 3.2), wiggle_amp=0.25, bulge=0.3,
+         hang={"count": 420, "width": 0.7, "ground": 0.5, "length": (0.35, 0.97), "segs": 4},
          far_cards=50)
 
 
@@ -282,9 +282,9 @@ def bloom_olive():
     tree("bloom_olive", 133, stems,
          [((0.5, 0.4, 4.2), (4.0, 3.6, 1.7)), ((-2.6, -0.8, 3.6), (2.2, 2.4, 1.4)),
           ((1.8, -2.4, 3.9), (2.0, 1.9, 1.3)), ((2.6, 1.9, 4.6), (1.8, 1.8, 1.1))],
-         n_attr=900, n_cards=520, card_size=(0.8, 1.15), leaf_mats=["leaves"], height=5.8,
-         step=0.26, influence=1.9, kill=0.42, tropism=0.05, min_radius=0.03, clumps=18,
-         clump_r=(0.8, 1.35), wiggle_amp=0.45, ridges=0.14, root_reach=(1.6, 2.6), ao_floor=0.3,
+         n_attr=900, n_cards=640, card_size=(0.8, 1.15), leaf_mats=["leaves"], height=5.8,
+         step=0.26, influence=1.9, kill=0.42, tropism=0.05, min_radius=0.03, clumps=26,
+         clump_r=(1.1, 1.7), wiggle_amp=0.45, ridges=0.14, root_reach=(1.6, 2.6), ao_floor=0.42,
          lobes_n=4, far_cards=80)
 
 
@@ -300,10 +300,10 @@ def bloom_birch():
         c = pts[-1] + d * 0.6
         h = [12.0, 10.0, 8.2][k]
         lobes.append(((c.x, c.y, (top + h) * 0.5 + 0.4), (1.9 - 0.2 * k, 1.8 - 0.2 * k, (h - top) * 0.55)))
-    tree("bloom_birch", 153, stems, lobes, n_attr=900, n_cards=420, card_size=(0.75, 1.05),
+    tree("bloom_birch", 153, stems, lobes, n_attr=900, n_cards=500, card_size=(0.7, 1.0),
          leaf_mats=["leaves"], height=12.0, step=0.28, influence=1.9, kill=0.42, tropism=0.35,
-         min_radius=0.025, clumps=16, clump_r=(0.7, 1.15), wiggle_amp=0.2, root_reach=(1.4, 2.2),
-         ao_floor=0.35, far_cards=70, flare=0.35)
+         min_radius=0.025, clumps=20, clump_r=(0.85, 1.3), wiggle_amp=0.2, root_reach=(1.4, 2.2),
+         ao_floor=0.45, far_cards=70, flare=0.35, crown_normal_mix=0.55)
 
 
 def conifer(asset_id, seed, height, profile, n_cards, card_size, base_radius, branch_every,
