@@ -821,6 +821,12 @@ func _garden() -> void:
 				grass.append(_veg_xf(p, 0.7, 1.25))
 			if d > R * 0.7 and drift < -0.25 and _rng.randf() < 0.35:
 				ferns.append(_veg_xf(p + Vector2(0.3, 0.2), 0.7, 1.2))
+	# Fireflies rise from the flower drifts at dusk (a sample of them, a metre or two up).
+	var ff := PackedVector3Array()
+	for k in mini(flowers.size(), 400):
+		var xf: Transform3D = flowers[_rng.randi() % flowers.size()]
+		ff.append(xf.origin + xf.origin.normalized() * _rng.randf_range(0.5, 2.2))
+	life.add_fireflies(ff, center * (data.radius + height(Vector2.ZERO)), center)
 	_plant("bloom_grass", grass, 120.0, false)
 	_plant("bloom_flowers", flowers, 200.0, false)
 	_plant("bloom_ferns", ferns, 130.0, false)

@@ -51,6 +51,8 @@ var _halo_list: Array[Dictionary] = []
 var _halos: MultiMeshInstance3D
 var _halo_mat: ShaderMaterial
 var _fire_pools: Array[Decal] = []
+var _fireflies: GPUParticles3D
+var _firefly_mat: ShaderMaterial
 var _hour := 12.0
 var _rng := RandomNumberGenerator.new()
 var _manual := false
@@ -184,6 +186,48 @@ func random_bedtime() -> float:
 	if x < 0.8:
 		return _rng.randf_range(23.4, 25.5)
 	return 31.0
+
+
+## Fireflies drifting over the gardens from dusk to the small hours: one emitter, spawning at
+## `points` (world positions a little above the plants), wandering on turbulence, blinking.
+func add_fireflies(points: PackedVector3Array, center_pos: Vector3, up: Vector3) -> void:
+	if points.is_empty():
+		return
+	var basis := _frame(up)
+	var inv := Transform3D(basis, center_pos).affine_inverse()
+	var img := Image.create(points.size(), 1, false, Image.FORMAT_RGBF)
+	for i in points.size():
+		var q := inv * points[i]
+		img.set_pixel(i, 0, Color(q.x, q.y, q.z))
+	var pm := _pm(180.0, 0.05, 0.25)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.emission_point_texture = ImageTexture.create_from_image(img)
+	pm.emission_point_count = points.size()
+	pm.gravity = up * 0.03
+	pm.damping_min = 0.2
+	pm.damping_max = 0.5
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 1.2
+	pm.turbulence_noise_scale = 4.0
+	pm.turbulence_noise_speed_random = 0.4
+	pm.turbulence_influence_min = 0.05
+	pm.turbulence_influence_max = 0.15
+	pm.scale_min = 0.05
+	pm.scale_max = 0.08
+	pm.lifetime_randomness = 0.4
+	# Blink: two soft pulses over a life.
+	pm.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 1)], [0.3, Color(1, 1, 1, 0.15)],
+		[0.45, Color(1, 1, 1, 0.0)], [0.62, Color(1, 1, 1, 0.9)], [0.8, Color(1, 1, 1, 0.1)], [1.0, Color(1, 1, 1, 0)]])
+	_firefly_mat = _mat(GLOW, {tex = load(FX + "sparkle.png"), orient = 0, tex_color = 0.0, energy = 6.0,
+		min_pixels = 1.6, soft_distance = 0.05})
+	_firefly_mat.set_shader_parameter("intensity", 1.0)
+	var box := AABB(Vector3(-70, -12, -70), Vector3(140, 30, 140))
+	_fireflies = _particles("Fireflies", mini(points.size(), 220), 6.0, pm, _firefly_mat, box, basis, center_pos)
+	(_fireflies.draw_pass_1 as QuadMesh).material = _firefly_mat
+	_fireflies.process_material = pm
+	# (the quads tint from the colour ramp's alpha; their colour is the firefly's)
+	pm.color = Color(0.78, 1.0, 0.42)
+	_fireflies.amount_ratio = 0.0
 
 
 ## A pool of light on the ground (a decal light cookie, emission only): `kind` is a cookie (fire,
@@ -331,6 +375,11 @@ func _process(delta: float) -> void:
 		_fire_light.visible = glow > 0.02 or flame > 0.5
 	for c in _chimneys:
 		c.amount_ratio = clampf(smoke, 0.05, 1.0)
+	if _fireflies:
+		# Out from dusk until the small hours.
+		var night := glow * (1.0 - smoothstep(26.0, 28.5, _hour if _hour >= 12.0 else _hour + 24.0))
+		_fireflies.amount_ratio = clampf(night, 0.0, 1.0)
+		_fireflies.emitting = night > 0.05
 	# Households going to bed (and waking).
 	for o in _owners:
 		var lit := lerpf(maxf(float(o.lit), 0.0), float(o.goal), k_owner)
@@ -380,6 +429,8 @@ func _all_particles() -> Array[GPUParticles3D]:
 	if _flames:
 		out.append_array([_flames, _sparks, _fire_smoke])
 	out.append_array(_chimneys)
+	if _fireflies:
+		out.append(_fireflies)
 	return out
 
 
