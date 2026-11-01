@@ -188,7 +188,7 @@ func step(dt: float) -> void:
 		var moving := a.state == State.WALK or a.dancer
 		if moving and (i + _frame) % HEIGHT_EVERY == 0:
 			a.ground_goal = _height(a.xy)
-		var settled := absf(a.ground - a.ground_goal) < 0.002 and absf(wrapf(a.want_heading - a.heading, -PI, PI)) < 0.001
+		var settled := a.want_heading == a.heading and absf(a.ground - a.ground_goal) < 0.002
 		a.ground = lerpf(a.ground, a.ground_goal, minf(1.0, dt * 8.0))
 		if moving or not settled or a.dirty:
 			crowd.set_xform(a.h, _xform(a))
@@ -494,7 +494,7 @@ func _walk(a: Agent, dt: float) -> void:
 		v *= lerpf(0.55, 1.0, d / 1.2)  # slow down to stop
 	var dir := to / d
 	# separation from nearby walkers and people standing about
-	if (a.h + _frame) % 2 == 0:
+	if (a.h + _frame) % 3 == 0:
 		a.push = _separation(a)
 	var mv := (dir * v + a.push).limit_length(v * 1.25)
 	a.want_heading = mv.angle() if mv.length() > 0.05 else a.want_heading
@@ -513,7 +513,12 @@ func _play_walk(a: Agent) -> void:
 
 
 func _turn(a: Agent, dt: float) -> void:
+	if a.want_heading == a.heading:
+		return
 	var diff := wrapf(a.want_heading - a.heading, -PI, PI)
+	if absf(diff) < 0.0005:
+		a.heading = a.want_heading
+		return
 	a.heading += clampf(diff, -TURN_RATE * dt, TURN_RATE * dt)
 
 
@@ -749,38 +754,40 @@ func _dijkstra(s: int, e: int) -> PackedInt32Array:
 
 # --- movement helpers ---------------------------------------------------------------------------------
 
+func _cell(xy: Vector2) -> int:
+	return (floori(xy.x / 1.5) + 4096) * 8192 + floori(xy.y / 1.5) + 4096
+
+
 func _build_grid() -> void:
 	_grid.clear()
 	for i in _agents.size():
 		var a := _agents[i]
 		if a.state == State.INSIDE:
 			continue
-		var k := Vector2i(floori(a.xy.x / 1.5), floori(a.xy.y / 1.5))
-		if _grid.has(k):
-			_grid[k].append(i)
-		else:
-			_grid[k] = [i]
+		var k := _cell(a.xy)
+		var cell: PackedInt32Array = _grid.get(k, PackedInt32Array())
+		cell.append(i)
+		_grid[k] = cell
 
 
 func _separation(a: Agent) -> Vector2:
 	var push := Vector2.ZERO
-	var k := Vector2i(floori(a.xy.x / 1.5), floori(a.xy.y / 1.5))
+	var k := _cell(a.xy)
 	var sep := SEPARATION * (0.75 if a.child else 1.0)
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var cell: Array = _grid.get(k + Vector2i(dx, dy), [])
-			for j in cell:
-				var b := _agents[j]
-				if b == a:
-					continue
-				var d := a.xy - b.xy
-				var l := d.length()
-				var want := sep if b.state == State.WALK else sep + 0.25
-				if l < want and l > 0.001:
-					# walkers yield to people who are busy; between walkers, both step aside
-					push += d / l * (want - l) * (2.5 if b.state != State.WALK else 1.6)
-				elif l <= 0.001:
-					push += Vector2.from_angle(a.heading + PI * 0.5) * 0.3
+	for dk in [-8193, -8192, -8191, -1, 0, 1, 8191, 8192, 8193]:
+		var cell: PackedInt32Array = _grid.get(k + dk, PackedInt32Array())
+		for j in cell:
+			var b := _agents[j]
+			if b == a:
+				continue
+			var d := a.xy - b.xy
+			var l := d.length()
+			var want := sep if b.state == State.WALK else sep + 0.25
+			if l < want and l > 0.001:
+				# walkers yield to people who are busy; between walkers, both step aside
+				push += d / l * (want - l) * (2.5 if b.state != State.WALK else 1.6)
+			elif l <= 0.001:
+				push += Vector2.from_angle(a.heading + PI * 0.5) * 0.3
 	return push
 
 

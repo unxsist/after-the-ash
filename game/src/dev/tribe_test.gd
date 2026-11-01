@@ -326,13 +326,18 @@ func _flat_sim() -> void:
 		add_child(t)
 		t.set_hour(h)
 		t.setup(flat, v, count)
-		var cpu := _cpu_ns()
 		var steps := int(age / 0.1)
 		for i in steps:
 			t.step(0.1)
-			if i % 3 == 0:
-				t.crowd.flush()
-		print("flat: %05.2f h  %.2f ms cpu per step  %s" % [h, (_cpu_ns() - cpu) / 1e6 / steps, t.stats()])
+		# then 60 fps frames as the game runs them: step + buffer upload
+		var cpu := _cpu_ns()
+		var worst := 0
+		for i in 300:
+			var c0 := _cpu_ns()
+			t.step(1.0 / 60.0)
+			t.crowd.flush()
+			worst = maxi(worst, _cpu_ns() - c0)
+		print("flat: %05.2f h  %.3f ms cpu per frame (worst %.2f)  %s" % [h, (_cpu_ns() - cpu) / 1e6 / 300.0, worst / 1e6, t.stats()])
 		t.queue_free()
 		await get_tree().process_frame
 	get_tree().quit()

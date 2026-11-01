@@ -69,6 +69,8 @@ class Look:
 	var height := 1.7
 	var buf := PackedFloat32Array()
 	var members: Array[Inst] = []
+	var layout_dirty := true  # someone appeared or vanished: re-pack every shown instance
+	var any_dirty := true
 
 
 class Inst:
@@ -82,6 +84,8 @@ class Inst:
 	var phase_b := 0.0
 	var look := Color(0, 1, 0, 0)
 	var shown := true
+	var slot := -1  # index in the variant's buffer while shown
+	var dirty := true
 
 
 func setup(capacity := 256) -> void:
@@ -162,11 +166,17 @@ func count() -> int:
 
 
 func set_xform(h: int, t: Transform3D) -> void:
-	_insts[h].xform = t
+	var inst := _insts[h]
+	inst.xform = t
+	inst.dirty = true
+	inst.variant.any_dirty = true
 
 
 func set_shown(h: int, shown: bool) -> void:
-	_insts[h].shown = shown
+	var inst := _insts[h]
+	if inst.shown != shown:
+		inst.shown = shown
+		inst.variant.layout_dirty = true
 
 
 func is_shown(h: int) -> bool:
@@ -175,6 +185,7 @@ func is_shown(h: int) -> bool:
 
 func set_look(h: int, look: Color) -> void:
 	_insts[h].look = look
+	_touch(_insts[h])
 
 
 func set_load(h: int, load_id: int) -> void:
@@ -182,6 +193,7 @@ func set_load(h: int, load_id: int) -> void:
 	var flags := floori(c.b / 4.0)
 	c.b = load_id + flags * 4
 	_insts[h].look = c
+	_touch(_insts[h])
 
 
 func current_clip(h: int) -> StringName:
@@ -222,16 +234,18 @@ func play(h: int, clip: StringName, rate := 1.0, phase := -1.0) -> void:
 	var ph := phase if phase >= 0.0 else randf()
 	inst.t0 = time - ph * dur / inst.rate
 	inst.blend_start = time
+	_touch(inst)
 
 
 ## Changes the playback rate keeping the phase continuous.
 func set_rate(h: int, rate: float) -> void:
 	var inst := _insts[h]
 	rate = maxf(rate, 0.01)
-	if is_equal_approx(rate, inst.rate):
-		return
+	if absf(rate - inst.rate) < inst.rate * 0.01:
+		return  # under 1%: not worth a phase shift (and an upload)
 	inst.t0 = time - (time - inst.t0) * inst.rate / rate
 	inst.rate = rate
+	_touch(inst)
 
 
 ## A random outfit, skin and hair for a variant (COLOR packing, see villager.gdshader).
@@ -258,42 +272,59 @@ func _process(delta: float) -> void:
 	flush()
 
 
-## Uploads every variant's instances (shown ones only) and the clock.
+func _touch(inst: Inst) -> void:
+	inst.dirty = true
+	inst.variant.any_dirty = true
+
+
+## Uploads what changed this frame (only shown instances are packed, so hidden ones cost nothing),
+## and the clock.
 func flush() -> void:
 	for v in _variants:
-		var buf := v.buf
-		var n := 0
-		var cap := v.mm.instance_count
-		for inst in v.members:
-			if not inst.shown or n >= cap:
-				continue
-			var o := n * STRIDE
-			var b := inst.xform.basis
-			var p := inst.xform.origin
-			buf[o] = b.x.x
-			buf[o + 1] = b.y.x
-			buf[o + 2] = b.z.x
-			buf[o + 3] = p.x
-			buf[o + 4] = b.x.y
-			buf[o + 5] = b.y.y
-			buf[o + 6] = b.z.y
-			buf[o + 7] = p.y
-			buf[o + 8] = b.x.z
-			buf[o + 9] = b.y.z
-			buf[o + 10] = b.z.z
-			buf[o + 11] = p.z
-			var c := inst.look
-			buf[o + 12] = c.r
-			buf[o + 13] = c.g
-			buf[o + 14] = c.b
-			buf[o + 15] = c.a
-			buf[o + 16] = inst.clip_a + 8 * inst.clip_b + 64 * floorf(inst.phase_b * 512.0)
-			buf[o + 17] = inst.t0
-			buf[o + 18] = inst.rate
-			buf[o + 19] = inst.blend_start
-			n += 1
-		v.mm.visible_instance_count = n
-		RenderingServer.multimesh_set_buffer(v.mm.get_rid(), buf)
+		if v.layout_dirty:
+			var n := 0
+			for inst in v.members:
+				if inst.shown and n < v.mm.instance_count:
+					inst.slot = n
+					inst.dirty = true
+					n += 1
+				else:
+					inst.slot = -1
+			v.mm.visible_instance_count = n
+			v.layout_dirty = false
+			v.any_dirty = true
+		if v.any_dirty:
+			var buf := v.buf
+			for inst in v.members:
+				if not inst.dirty or inst.slot < 0:
+					continue
+				inst.dirty = false
+				var o := inst.slot * STRIDE
+				var b := inst.xform.basis
+				var p := inst.xform.origin
+				buf[o] = b.x.x
+				buf[o + 1] = b.y.x
+				buf[o + 2] = b.z.x
+				buf[o + 3] = p.x
+				buf[o + 4] = b.x.y
+				buf[o + 5] = b.y.y
+				buf[o + 6] = b.z.y
+				buf[o + 7] = p.y
+				buf[o + 8] = b.x.z
+				buf[o + 9] = b.y.z
+				buf[o + 10] = b.z.z
+				buf[o + 11] = p.z
+				var c := inst.look
+				buf[o + 12] = c.r
+				buf[o + 13] = c.g
+				buf[o + 14] = c.b
+				buf[o + 15] = c.a
+				buf[o + 16] = inst.clip_a + 8 * inst.clip_b + 64 * floorf(inst.phase_b * 512.0)
+				buf[o + 17] = inst.t0
+				buf[o + 18] = inst.rate
+				buf[o + 19] = inst.blend_start
+			RenderingServer.multimesh_set_buffer(v.mm.get_rid(), buf)
+			v.any_dirty = false
 		v.mat.set_shader_parameter("crowd_time", time)
 		v.mat.set_shader_parameter("view_origin", view_origin)
 
