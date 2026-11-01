@@ -99,7 +99,11 @@ func place(at_dir: Vector3, face: Vector3) -> void:
 	dir = at_dir.normalized()
 	facing = _tangent(face)
 	_height_ready = false
+	busy = false
+	_cast_time = -1.0
+	HeroineLooks.set_all(&"pulse", 0.0)
 	_state = &"idle"
+	_idle_time = 0.0
 	_play(&"idle")
 	_update_transform(0.0)
 
@@ -221,8 +225,8 @@ func _end_cast() -> void:
 	HeroineLooks.set_all(&"pulse", 0.0)
 	_state = &"idle"
 	_idle_time = 0.0
-	if _notify and _arc_to(_target) > ARRIVE_DIST:
-		_start_walk()
+	if _notify:
+		_start_walk()  # a walk_to() that came in during the cast (emits `arrived` if already there)
 	else:
 		_play(&"idle", 0.4)
 
