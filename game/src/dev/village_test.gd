@@ -1,0 +1,364 @@
+extends Node3D
+## Village harness. Loads the real planet through main.tscn, builds the Bloom village at the first
+## oasis and captures views of it; or (--kit) shows the building kit on a patch of ground at
+## (0, 400, 0) without the planet (fast, for modelling and materials).
+##
+## Run from game/ (the Shot autoload must be active: frames are captured from its viewport):
+##   XDG_DATA_HOME=/tmp/xdg-village godot --rendering-driver vulkan --fixed-fps 4 \
+##       res://scenes/dev/village_test.tscn -- --shot=the working notes \
+##       --shot-size=1280x720 [--views=overview,street,fire] [--hours=9,18.2,22] [--radius=60] [--frames=6]
+## Saves <shot>_<view>_<hour>.jpg for every view and hour.
+##   --view=V --hour=H   a single view / hour (same as --views / --hours with one entry)
+##   --kit [--hour=H]    the kit gallery (one image: <shot>_kit_<hour>.jpg)
+##   --kit-focus=ID      frame one kit asset up close
+
+var main: Node3D
+var data: PlanetData
+var village: Village
+var cam: Camera3D
+
+
+func _ready() -> void:
+	Shot.hold()  # never released: this script captures its own frames and quits
+	cam = Camera3D.new()
+	cam.fov = 50.0
+	cam.near = 0.1
+	cam.far = 12000.0
+	add_child(cam)
+	if Shot.args.has("kit"):
+		_kit_gallery()
+		return
+	for kv in [["view", "overview"], ["clouds", "0"]]:
+		if not Shot.args.has(kv[0]):
+			Shot.args[kv[0]] = kv[1]
+	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	add_child(main)
+	main.data.generated.connect(_on_generated, CONNECT_DEFERRED)
+
+
+func _on_generated() -> void:
+	data = main.data
+	var scatter: Scatter = main.get_node_or_null("Scatter")
+	main.sky.paused = true
+	if Shot.args.has("probe"):
+		_probe()
+		get_tree().quit()
+		return
+	village = Village.new()
+	village.name = "Village"
+	add_child(village)
+	var o := data.oases[0]
+	var before := _trees_near(scatter, Vector3(o.x, o.y, o.z), 45.0)
+	village.build(data, Vector3(o.x, o.y, o.z), float(Shot.arg("radius", "60")), scatter)
+	print("village_test: scatter instances within 45 m: %d before, %d after" % [before,
+		_trees_near(scatter, village.center, 45.0)])
+	_report()
+	if Shot.args.has("layout-only"):
+		get_tree().quit()
+		return
+	cam.make_current()
+	if not Shot.args.has("ui"):
+		_hide_ui.call_deferred()
+	var views := String(Shot.arg("views", Shot.arg("view", "overview"))).split(",", false)
+	var hours := String(Shot.arg("hours", Shot.arg("hour", "18.2"))).split(",", false)
+	var base := String(Shot.arg("shot", "the working notes")).get_basename()
+	for h in hours:
+		for v in views:
+			_set_view(v, float(h))
+			await _capture("%s_%s_%s.jpg" % [base, v, h.replace(".", "")])
+	get_tree().quit()
+
+
+func _report() -> void:
+	var counts := {}
+	for p in village.pois:
+		var k: String = TribeDefs.Poi.keys()[p.type]
+		counts[k] = counts.get(k, 0) + 1
+	var ids := {}
+	for b in village.buildings:
+		ids[b.id] = ids.get(b.id, 0) + 1
+	print("village_test: pois ", counts)
+	print("village_test: buildings ", ids)
+	# Sanity: everything sits on the walking surface (terrain or its platform), sunk in a little.
+	var worst := 0.0
+	for b in village.buildings:
+		var gh: float = data.radius + village.ground_h(b.local)
+		var d: float = (b.pos as Vector3).length() - gh
+		worst = maxf(worst, absf(d))
+		if d > 0.05 or d < -0.6:
+			print("village_test: %s sits %.2f m off the ground" % [b.id, d])
+	print("village_test: worst base offset %.2f m" % worst)
+
+
+## Camera for a named view at local hour `h`.
+func _set_view(view: String, h: float) -> void:
+	var c := village.center
+	var up := c
+	var heart := c * (data.radius + data.height_at(c))
+	main.sky.set_local_hour(c, h)
+	village.set_hour(h)
+	village.life.snap()
+	var heading := deg_to_rad(float(Shot.arg("heading", "30")))
+	var north := (Vector3.UP - up * up.y).normalized().rotated(up, heading)
+	match view:
+		"overview":
+			# A three-quarter view from about 120 m, like the concept.
+			var dist := float(Shot.arg("dist", "118"))
+			var elev := deg_to_rad(float(Shot.arg("elev", "42")))
+			var eye := heart - north * cos(elev) * dist + up * sin(elev) * dist
+			var target := heart + north * 4.0
+			cam.fov = 45.0
+			cam.look_at_from_position(eye, target, up)
+			main.camera.look_from(c, 110.0, heading)
+		"street":
+			# Eye level on the way in, looking at the fire across the village.
+			var from := _street_spot(12.5)
+			var eye := from * (data.radius + data.height_at(from)) + from * 2.1
+			cam.fov = 55.0
+			cam.look_at_from_position(eye, heart + up * 1.6, from)
+			main.camera.look_from(c, 14.0, heading)
+		"fire":
+			var from := _street_spot(5.6)
+			var eye := from * (data.radius + data.height_at(from)) + from * 1.7
+			cam.fov = 50.0
+			cam.look_at_from_position(eye, heart + up * 0.5, from)
+			main.camera.look_from(c, 8.0, heading)
+		_:
+			push_warning("unknown view " + view)
+	main.camera.snap()
+
+
+## A ground direction `dist` metres from the heart with a clear line of sight to it (no buildings
+## near the line), preferring the camera heading.
+func _street_spot(dist: float) -> Vector3:
+	var best := village.dir_at(Vector2(dist, 0))
+	var best_score := INF
+	var pref := deg_to_rad(float(Shot.arg("street-angle", "-1000")))
+	for k in 48:
+		var a := TAU * k / 48.0
+		var p := Vector2(cos(a), sin(a)) * dist
+		var score := 0.0
+		for b in village.buildings:
+			var bl: Vector2 = b.local
+			if bl.length() < 0.5:
+				continue
+			var r: float = b.radius
+			# distance from the building to the segment heart..p
+			var t := clampf(bl.dot(p) / p.length_squared(), 0.0, 1.0)
+			var dd := bl.distance_to(p * t)
+			if dd < r + 0.8:
+				score += (r + 0.8 - dd) * (2.0 if t > 0.3 else 0.5)
+		if pref > -100.0:
+			score += absf(angle_difference(a, pref)) * 0.5
+		if score < best_score:
+			best_score = score
+			best = village.dir_at(p)
+	return best
+
+
+func _capture(path: String) -> void:
+	for i in int(Shot.arg("frames", "6")):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = Shot._vp.get_texture().get_image()
+	var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+	img.save_jpg(abs_path, 0.9)
+	print("village_test: saved ", abs_path)
+
+
+# --- Kit gallery (no planet) -------------------------------------------------------------------
+
+const R := 400.0
+const KIT_ROWS := [
+	["hall", "hut_large", "hut_medium", "hut_small"],
+	["shrine", "fire_ring", "bench", "well", "totem_round", "totem_plank"],
+	["woodpile", "chopping_block", "drying_rack", "fence", "fence_gate", "lantern_post"],
+	["crop_grain", "crop_bean", "crop_squash", "crop_chard", "basket", "basket_tall", "jar", "jar_small", "stool"],
+]
+
+
+func _surface(x: float, z: float) -> Vector3:
+	return Vector3(x, R, z).normalized() * R
+
+
+func _upright(pos: Vector3, yaw: float) -> Transform3D:
+	var up := pos.normalized()
+	var fwd := up.cross(Vector3.RIGHT).normalized()
+	var b := Basis(up.cross(fwd), up, -fwd).orthonormalized().rotated(up, yaw)
+	return Transform3D(b, pos)
+
+
+func _kit_gallery() -> void:
+	var h := float(Shot.arg("hour", "15"))
+	_kit_sky(h)
+	var kit := VillageKit.get_kit()
+	var life := VillageLife.new()
+	life.kit = kit
+	add_child(life)
+	var focus := String(Shot.arg("kit-focus", ""))
+	var z := -26.0
+	var placed := {}
+	for row in KIT_ROWS:
+		var widths: Array = row.map(func(id): return float(kit.info(id).get("radius", 1.0)) * 2.0 + 1.2)
+		var total: float = widths.reduce(func(a, b): return a + b, 0.0)
+		var x := -total * 0.5
+		var depth: float = widths.max()
+		z += depth * 0.5
+		for i in row.size():
+			var id: String = row[i]
+			x += widths[i] * 0.5
+			var mi := MeshInstance3D.new()
+			mi.mesh = kit.mesh(id)
+			add_child(mi)
+			# Fronts (Godot -Z) face the camera at +Z: turn 180 degrees.
+			mi.global_transform = _upright(_surface(x, z), PI)
+			placed[id] = mi.global_transform
+			if id == "fire_ring":
+				life.add_fire(mi.global_position + mi.global_basis.y * 0.05, mi.global_basis.y)
+			if kit.info(id).has("chimney"):
+				life.add_chimney(mi.global_transform * VillageTestUtil.v3(kit.info(id).chimney), mi.global_basis.y)
+			x += widths[i] * 0.5
+		z += depth * 0.5 + 1.0
+	life.set_hour(h)
+	life.snap()
+	cam.make_current()
+	if placed.has(focus):
+		var xf: Transform3D = placed[focus]
+		var info := kit.info(focus)
+		var size := maxf(float(info.get("height", 2.0)), float(info.get("radius", 1.0)) * 2.0)
+		var d := size * 1.3 + 1.5
+		cam.look_at_from_position(xf.origin + Vector3(d * 0.45, size * 0.45 + d * 0.25, d),
+			xf.origin + Vector3(0, size * 0.35, 0), Vector3.UP)
+	else:
+		cam.fov = 55.0
+		cam.look_at_from_position(_surface(0, 26) + Vector3.UP * 13.0, _surface(0, -6) + Vector3.UP * 1.0, Vector3.UP)
+	var base := String(Shot.arg("shot", "the working notes")).get_basename()
+	await _capture("%s_kit%s_%s.jpg" % [base, ("_" + focus) if focus != "" else "", String(Shot.arg("hour", "15")).replace(".", "")])
+	get_tree().quit()
+
+
+func _kit_sky(h: float) -> void:
+	# The sun's elevation from the hour (equinox-like arc); azimuth swings east to west.
+	var e := sin((h - 6.0) / 12.0 * PI) * 62.0
+	var az := lerpf(-100.0, -260.0, (h - 6.0) / 12.0)
+	var sun_dir := _dir(Vector2(e, az))
+	var moon_dir := _dir(Vector2(40.0, 20.0))
+	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)
+	RenderingServer.global_shader_parameter_set("moon_direction", moon_dir)
+	RenderingServer.global_shader_parameter_set("wind", Vector3(1.0, 0.0, 0.3))
+	SpellFx.wind = Vector3(1.0, 0.0, 0.3)
+	var warm := 1.0 - smoothstep(4.0, 25.0, e)
+	var sun_col := Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.58, 0.32), warm)
+	RenderingServer.global_shader_parameter_set("sun_color", sun_col)
+	var sun := DirectionalLight3D.new()
+	sun.basis = Basis.looking_at(-sun_dir, Vector3.UP if absf(sun_dir.y) < 0.99 else Vector3.FORWARD)
+	sun.light_color = sun_col
+	sun.light_energy = 1.3 * smoothstep(-3.0, 8.0, e)
+	sun.visible = e > -2.0
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.2
+	sun.directional_shadow_max_distance = 120.0
+	add_child(sun)
+	var moon := DirectionalLight3D.new()
+	moon.basis = Basis.looking_at(-moon_dir, Vector3.UP)
+	moon.light_color = Color(0.62, 0.72, 1.0)
+	moon.light_energy = 0.14
+	moon.visible = e < 0.0
+	add_child(moon)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.36, 0.47, 0.62).lerp(Color(0.02, 0.03, 0.06), smoothstep(5.0, -8.0, e))
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.02, 0.025, 0.035)
+	env.ambient_light_energy = 0.15
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = lerpf(0.9, 2.0, smoothstep(5.0, -8.0, e))
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.2
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.ssao_enabled = true
+	env.ssao_radius = 1.5
+	env.ssao_intensity = 1.4
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	# Ground: a big sphere with the moss texture.
+	var mesh := SphereMesh.new()
+	mesh.radius = R
+	mesh.height = R * 2.0
+	mesh.radial_segments = 256
+	mesh.rings = 128
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/village/village.gdshader")
+	mat.set_shader_parameter("albedo_tex", load("res://assets/textures/vegetation/moss_surface.png"))
+	mat.set_shader_parameter("triplanar", 0.5)
+	mat.set_shader_parameter("tint", Color(0.8, 0.85, 0.7))
+	mi.material_override = mat
+	add_child(mi)
+
+
+func _dir(elev_azi: Vector2) -> Vector3:
+	var e := deg_to_rad(elev_azi.x)
+	var a := deg_to_rad(elev_azi.y)
+	return Vector3(cos(e) * sin(a), sin(e), cos(e) * cos(a)).normalized()
+
+
+class VillageTestUtil:
+	static func v3(a) -> Vector3:
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+
+## Hides the game UI (spell bar) in the shot viewport.
+func _hide_ui() -> void:
+	for c in Shot.ui_parent().get_children():
+		if c is CanvasLayer:
+			c.visible = false
+
+
+## Prints a map of the ground around the first oasis: height (m) and slope class per 4 m cell.
+func _probe() -> void:
+	var o := data.oases[0]
+	var c := Vector3(o.x, o.y, o.z)
+	var v := Village.new()
+	v.data = data
+	v.center = c
+	v._t = c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
+	v._b = c.cross(v._t)
+	print("probe: oasis radius %.0f m, centre height %.1f" % [o.w * data.radius, data.height_at(c)])
+	var step := 4.0
+	for j in range(-18, 19):
+		var row := ""
+		for i in range(-18, 19):
+			var p := Vector2(i, -j) * step
+			var h := v.height(p)
+			var span := v._ground_span(p, 3.5)
+			var life := data.surface_at(v.dir_at(p)).g
+			var ch := "~" if h < 0.7 else ("#" if span.x > 1.6 else ("+" if span.x > 0.95 else ("." if life < 0.3 else "o")))
+			row += ch
+		print("probe: ", row, "   ", "%.0f" % v.height(Vector2(0, -j) * step))
+	v.free()
+
+
+## Scatter instances (all kinds) within `r` metres of a direction, from the MultiMesh buffers.
+func _trees_near(scatter: Scatter, dir: Vector3, r: float) -> int:
+	if scatter == null:
+		return -1
+	var n := 0
+	var c := dir.normalized() * data.radius
+	for mmi in scatter.find_children("*", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+		if mm == null:
+			continue
+		var xf0: Transform3D = (mmi as Node3D).global_transform
+		for i in mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count:
+			var p: Vector3 = xf0 * mm.get_instance_transform(i).origin
+			if p.normalized().angle_to(dir) * data.radius < r:
+				n += 1
+	return n

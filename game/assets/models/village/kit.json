@@ -1,0 +1,798 @@
+{
+ "basket": {
+  "radius": 0.35,
+  "surfaces": [
+   "wattle",
+   "flowers"
+  ],
+  "tris": 184
+ },
+ "basket_tall": {
+  "radius": 0.3,
+  "surfaces": [
+   "wattle"
+  ],
+  "tris": 144
+ },
+ "bench": {
+  "radius": 1.2,
+  "seats": [
+   [
+    -0.6,
+    0.0,
+    0.35
+   ],
+   [
+    0.0,
+    0.0,
+    0.35
+   ],
+   [
+    0.6,
+    0.0,
+    0.35
+   ]
+  ],
+  "surfaces": [
+   "wood",
+   "cloth",
+   "logend"
+  ],
+  "tris": 92
+ },
+ "chopping_block": {
+  "radius": 0.9,
+  "surfaces": [
+   "wood",
+   "stone",
+   "logend"
+  ],
+  "tris": 162,
+  "work": [
+   [
+    0.0,
+    0.0,
+    0.8
+   ]
+  ]
+ },
+ "crop_bean": {
+  "height": 0.85,
+  "radius": 0.425,
+  "surfaces": [
+   "crop"
+  ],
+  "tris": 12
+ },
+ "crop_chard": {
+  "height": 0.7,
+  "radius": 0.375,
+  "surfaces": [
+   "crop"
+  ],
+  "tris": 12
+ },
+ "crop_grain": {
+  "height": 1.0,
+  "radius": 0.45,
+  "surfaces": [
+   "crop"
+  ],
+  "tris": 12
+ },
+ "crop_squash": {
+  "height": 0.6,
+  "radius": 0.475,
+  "surfaces": [
+   "crop"
+  ],
+  "tris": 12
+ },
+ "drying_rack": {
+  "radius": 1.8,
+  "surfaces": [
+   "wattle",
+   "wood",
+   "cloth",
+   "rope",
+   "logend",
+   "herbs"
+  ],
+  "tris": 422
+ },
+ "fence": {
+  "length": 2.4,
+  "radius": 1.2,
+  "surfaces": [
+   "wattle",
+   "wood",
+   "carved",
+   "logend"
+  ],
+  "tris": 164
+ },
+ "fence_gate": {
+  "length": 2.4,
+  "radius": 1.2,
+  "surfaces": [
+   "wattle",
+   "wood",
+   "carved",
+   "logend",
+   "ribbon"
+  ],
+  "tris": 160
+ },
+ "fire_ring": {
+  "flame": [
+   0.0,
+   0.12,
+   -0.0
+  ],
+  "light": [
+   0.0,
+   0.75,
+   -0.0
+  ],
+  "radius": 1.6,
+  "surfaces": [
+   "wood",
+   "stone",
+   "logend",
+   "ember"
+  ],
+  "tris": 1218
+ },
+ "hall": {
+  "a": 7.2,
+  "b": 4.4,
+  "chimney": [
+   0.0,
+   5.9285,
+   -0.0
+  ],
+  "doors": [
+   {
+    "out": [
+     -0.2322,
+     0.0,
+     -0.9727
+    ],
+    "pos": [
+     -2.709,
+     0.0,
+     -4.1894
+    ]
+   },
+   {
+    "out": [
+     0.2322,
+     0.0,
+     -0.9727
+    ],
+    "pos": [
+     2.709,
+     0.0,
+     -4.1894
+    ]
+   }
+  ],
+  "footprint": 6.75,
+  "height": 5.3,
+  "lanterns": [
+   [
+    -1.5811,
+    1.6983,
+    -3.9651
+   ],
+   [
+    -3.614,
+    1.6963,
+    -3.4799
+   ],
+   [
+    3.614,
+    1.6824,
+    -3.4799
+   ],
+   [
+    1.5811,
+    1.6294,
+    -3.9651
+   ]
+  ],
+  "lights": [
+   {
+    "kind": "hearth",
+    "pos": [
+     -2.291,
+     1.0,
+     -2.4386
+    ]
+   },
+   {
+    "kind": "hearth",
+    "pos": [
+     2.291,
+     1.0,
+     -2.4386
+    ]
+   },
+   {
+    "kind": "inside",
+    "pos": [
+     0.0,
+     1.1,
+     -0.0
+    ]
+   }
+  ],
+  "radius": 7.2,
+  "surfaces": [
+   "daub",
+   "wattle",
+   "wood",
+   "carved",
+   "roof",
+   "thatch",
+   "stone",
+   "cloth",
+   "gourd",
+   "rope",
+   "interior",
+   "logend",
+   "clay",
+   "grass",
+   "flowers",
+   "ivy",
+   "blossom"
+  ],
+  "tris": 11454,
+  "wall": [
+   6.4,
+   3.6
+  ]
+ },
+ "hut_large": {
+  "a": 4.3,
+  "b": 4.3,
+  "chimney": [
+   0.0,
+   5.4963,
+   -0.0
+  ],
+  "doors": [
+   {
+    "out": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "pos": [
+     0.0,
+     0.0,
+     -4.5
+    ]
+   }
+  ],
+  "footprint": 3.95,
+  "height": 4.8,
+  "lanterns": [
+   [
+    0.995,
+    1.5034,
+    -4.02
+   ],
+   [
+    -0.995,
+    1.508,
+    -4.02
+   ]
+  ],
+  "lights": [
+   {
+    "kind": "hearth",
+    "pos": [
+     0.0,
+     1.0,
+     -2.7
+    ]
+   },
+   {
+    "kind": "inside",
+    "pos": [
+     0.0,
+     1.1,
+     -0.0
+    ]
+   }
+  ],
+  "radius": 4.3,
+  "surfaces": [
+   "daub",
+   "wattle",
+   "wood",
+   "carved",
+   "roof",
+   "thatch",
+   "stone",
+   "cloth",
+   "gourd",
+   "rope",
+   "interior",
+   "logend",
+   "clay",
+   "grass",
+   "flowers",
+   "ivy",
+   "blossom"
+  ],
+  "tris": 7400,
+  "wall": [
+   3.6,
+   3.6
+  ]
+ },
+ "hut_medium": {
+  "a": 3.5700000000000003,
+  "b": 3.5700000000000003,
+  "chimney": [
+   0.0,
+   4.9328,
+   -0.0
+  ],
+  "doors": [
+   {
+    "out": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "pos": [
+     0.0,
+     0.0,
+     -3.85
+    ]
+   }
+  ],
+  "footprint": 3.3,
+  "height": 4.3,
+  "lanterns": [
+   [
+    0.945,
+    1.3783,
+    -3.37
+   ],
+   [
+    -0.945,
+    1.435,
+    -3.37
+   ]
+  ],
+  "lights": [
+   {
+    "kind": "hearth",
+    "pos": [
+     0.0,
+     1.0,
+     -2.05
+    ]
+   },
+   {
+    "kind": "inside",
+    "pos": [
+     0.0,
+     1.1,
+     -0.0
+    ]
+   }
+  ],
+  "radius": 3.57,
+  "surfaces": [
+   "daub",
+   "wattle",
+   "wood",
+   "carved",
+   "roof",
+   "thatch",
+   "stone",
+   "cloth",
+   "gourd",
+   "rope",
+   "interior",
+   "logend",
+   "clay",
+   "grass",
+   "flowers",
+   "ivy",
+   "blossom"
+  ],
+  "tris": 6097,
+  "wall": [
+   2.95,
+   2.95
+  ]
+ },
+ "hut_small": {
+  "a": 2.9000000000000004,
+  "b": 2.9000000000000004,
+  "chimney": [
+   0.0,
+   4.445,
+   -0.0
+  ],
+  "doors": [
+   {
+    "out": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "pos": [
+     0.0,
+     0.0,
+     -3.25
+    ]
+   }
+  ],
+  "footprint": 2.7,
+  "height": 3.8,
+  "lanterns": [
+   [
+    0.945,
+    1.3043,
+    -2.77
+   ],
+   [
+    -0.945,
+    1.3435,
+    -2.77
+   ]
+  ],
+  "lights": [
+   {
+    "kind": "hearth",
+    "pos": [
+     0.0,
+     1.0,
+     -1.45
+    ]
+   },
+   {
+    "kind": "inside",
+    "pos": [
+     0.0,
+     1.1,
+     -0.0
+    ]
+   }
+  ],
+  "radius": 2.9,
+  "surfaces": [
+   "daub",
+   "wattle",
+   "wood",
+   "carved",
+   "roof",
+   "thatch",
+   "stone",
+   "cloth",
+   "gourd",
+   "rope",
+   "interior",
+   "logend",
+   "clay",
+   "grass",
+   "flowers",
+   "ivy",
+   "blossom"
+  ],
+  "tris": 5510,
+  "wall": [
+   2.35,
+   2.35
+  ]
+ },
+ "jar": {
+  "radius": 0.3,
+  "surfaces": [
+   "clay"
+  ],
+  "tris": 216
+ },
+ "jar_small": {
+  "radius": 0.22,
+  "surfaces": [
+   "clay"
+  ],
+  "tris": 216
+ },
+ "lantern_post": {
+  "lanterns": [
+   [
+    0.0,
+    1.561,
+    -0.52
+   ]
+  ],
+  "radius": 0.4,
+  "surfaces": [
+   "wood",
+   "carved",
+   "stone",
+   "gourd",
+   "rope"
+  ],
+  "tris": 532
+ },
+ "shrine": {
+  "canopy": 6.78,
+  "height": 9.0,
+  "lamps": [
+   [
+    0.0207,
+    0.97,
+    -1.6672
+   ],
+   [
+    -1.4002,
+    0.97,
+    0.8633
+   ],
+   [
+    1.4205,
+    0.97,
+    0.7981
+   ]
+  ],
+  "lanterns": [
+   [
+    -1.8892,
+    3.3737,
+    -1.5062
+   ],
+   [
+    0.5841,
+    5.0288,
+    2.9981
+   ],
+   [
+    1.3664,
+    4.6424,
+    3.4867
+   ],
+   [
+    -3.0419,
+    3.8754,
+    -0.3242
+   ],
+   [
+    -0.9191,
+    3.7225,
+    -2.6652
+   ],
+   [
+    2.4852,
+    4.9922,
+    0.2939
+   ]
+  ],
+  "pray": [
+   {
+    "out": [
+     0.9757,
+     0.0,
+     -0.219
+    ],
+    "pos": [
+     3.8053,
+     0.0,
+     -0.8541
+    ]
+   },
+   {
+    "out": [
+     0.8674,
+     0.0,
+     -0.4976
+    ],
+    "pos": [
+     3.383,
+     0.0,
+     -1.9405
+    ]
+   },
+   {
+    "out": [
+     0.6816,
+     0.0,
+     -0.7317
+    ],
+    "pos": [
+     2.6584,
+     0.0,
+     -2.8536
+    ]
+   },
+   {
+    "out": [
+     0.435,
+     0.0,
+     -0.9004
+    ],
+    "pos": [
+     1.6964,
+     0.0,
+     -3.5117
+    ]
+   },
+   {
+    "out": [
+     0.1494,
+     0.0,
+     -0.9888
+    ],
+    "pos": [
+     0.5828,
+     0.0,
+     -3.8562
+    ]
+   },
+   {
+    "out": [
+     -0.1494,
+     0.0,
+     -0.9888
+    ],
+    "pos": [
+     -0.5828,
+     0.0,
+     -3.8562
+    ]
+   },
+   {
+    "out": [
+     -0.435,
+     0.0,
+     -0.9004
+    ],
+    "pos": [
+     -1.6964,
+     0.0,
+     -3.5117
+    ]
+   },
+   {
+    "out": [
+     -0.6816,
+     0.0,
+     -0.7317
+    ],
+    "pos": [
+     -2.6584,
+     0.0,
+     -2.8536
+    ]
+   },
+   {
+    "out": [
+     -0.8674,
+     0.0,
+     -0.4976
+    ],
+    "pos": [
+     -3.383,
+     0.0,
+     -1.9405
+    ]
+   },
+   {
+    "out": [
+     -0.9757,
+     0.0,
+     -0.219
+    ],
+    "pos": [
+     -3.8053,
+     0.0,
+     -0.8541
+    ]
+   }
+  ],
+  "radius": 3.3,
+  "surfaces": [
+   "stone",
+   "carved_stone",
+   "gourd",
+   "rope",
+   "clay",
+   "grass",
+   "flowers",
+   "leaves",
+   "blossom",
+   "bark",
+   "stonewall",
+   "ribbon"
+  ],
+  "top": 0.85,
+  "tris": 14189
+ },
+ "stool": {
+  "radius": 0.25,
+  "surfaces": [
+   "wood",
+   "logend"
+  ],
+  "tris": 70
+ },
+ "totem_plank": {
+  "height": 4.5,
+  "radius": 0.65,
+  "surfaces": [
+   "wood",
+   "carved",
+   "stone",
+   "totem",
+   "ribbon"
+  ],
+  "tris": 460
+ },
+ "totem_round": {
+  "height": 4.65,
+  "radius": 0.7,
+  "surfaces": [
+   "wood",
+   "carved",
+   "stone",
+   "totem",
+   "ribbon"
+  ],
+  "tris": 656
+ },
+ "well": {
+  "radius": 1.6,
+  "spout": [
+   0.0,
+   0.89,
+   0.52
+  ],
+  "surface": [
+   0.0,
+   0.47,
+   -0.0
+  ],
+  "surfaces": [
+   "carved",
+   "stone",
+   "carved_stone",
+   "logend",
+   "water",
+   "grass",
+   "flowers",
+   "stonewall"
+  ],
+  "tris": 1134,
+  "water": [
+   0.0,
+   0.0,
+   -1.55
+  ]
+ },
+ "woodpile": {
+  "radius": 1.6,
+  "surfaces": [
+   "wood",
+   "thatch",
+   "logend",
+   "grass"
+  ],
+  "tris": 1388,
+  "work": [
+   [
+    0.0,
+    0.0,
+    -1.3
+   ]
+  ]
+ }
+}

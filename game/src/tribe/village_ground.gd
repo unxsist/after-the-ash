@@ -1,0 +1,296 @@
+class_name VillageGround
+extends RefCounted
+## Terrain-hugging meshes for the village floor: trodden earth paths and plaza, tilled fields. Vertices
+## follow PlanetData's ground a few centimetres up; COLOR.r carries the distance from the edge (the
+## shader frays it), COLOR.g the wear, UV the texture position in metres.
+
+const SHADER := preload("res://shaders/village/village_ground.gdshader")
+const TEX := "res://assets/textures/village/"
+
+var data: PlanetData
+## Height above the ground (m): clears the terrain's triangles without showing a step.
+var lift := 0.1
+var _st := SurfaceTool.new()
+var _count := 0
+
+
+func _init(planet: PlanetData) -> void:
+	data = planet
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+
+static func path_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("albedo_tex", load(TEX + "village_earth_path.png"))
+	m.set_shader_parameter("normal_tex", load(TEX + "village_earth_path_n.png"))
+	m.set_shader_parameter("uv_scale", 0.45)
+	m.set_shader_parameter("tint", Color(0.95, 0.88, 0.8))
+	m.render_priority = -2
+	return m
+
+
+static func field_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("albedo_tex", load(TEX + "village_tilled.png"))
+	m.set_shader_parameter("normal_tex", load(TEX + "village_tilled_n.png"))
+	m.set_shader_parameter("uv_scale", 0.5)
+	m.set_shader_parameter("edge_soft", 0.25)
+	m.set_shader_parameter("raggedness", 0.35)
+	m.set_shader_parameter("normal_strength", 1.2)
+	m.set_shader_parameter("wear_tint", Color(1.0, 1.0, 1.0))
+	m.render_priority = -1
+	return m
+
+
+## World position on the ground under a direction (lifted).
+func ground(dir: Vector3, extra := 0.0) -> Vector3:
+	return dir * (data.radius + data.height_at(dir) + lift + extra)
+
+
+## Ground normal under a direction (from the height field).
+func normal(dir: Vector3) -> Vector3:
+	var up := dir.normalized()
+	var t := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := up.cross(t)
+	var e := 0.8
+	var k := e / data.radius
+	var hx := data.height_at((up + t * k).normalized()) - data.height_at((up - t * k).normalized())
+	var hy := data.height_at((up + b * k).normalized()) - data.height_at((up - b * k).normalized())
+	return (up - t * hx / (2.0 * e) - b * hy / (2.0 * e)).normalized()
+
+
+func _vert(dir: Vector3, uv: Vector2, edge: float, wear: float, origin: Vector3) -> void:
+	_st.set_color(Color(clampf(edge, 0.0, 1.0), wear, 0.0, 1.0))
+	_st.set_uv(uv)
+	_st.set_normal(normal(dir))
+	_st.add_vertex(ground(dir) - origin)
+	_count += 1
+
+
+## A strip along `pts` (ground directions), `width` metres across, fraying at the sides and ends.
+func add_strip(pts: Array, width: float, origin: Vector3, wear := 0.5) -> void:
+	if pts.size() < 2:
+		return
+	var cols := 4
+	var along := 0.0
+	var rows: Array = []
+	for i in pts.size():
+		var p: Vector3 = pts[i]
+		var prev: Vector3 = pts[maxi(i - 1, 0)]
+		var next: Vector3 = pts[mini(i + 1, pts.size() - 1)]
+		var tangent := (next - prev)
+		tangent = (tangent - p * p.dot(tangent)).normalized()
+		var side := p.cross(tangent).normalized()
+		if i > 0:
+			along += (p - prev).length() * data.radius
+		rows.append([p, side, along])
+	var total: float = rows[rows.size() - 1][2]
+	var base := _count
+	for r in rows:
+		var p: Vector3 = r[0]
+		var side: Vector3 = r[1]
+		var s: float = r[2]
+		# Width breathes a little along the path.
+		var w := width * (1.0 + 0.18 * sin(s * 0.37 + width) + 0.1 * sin(s * 1.1))
+		var end := minf(smoothstep(0.0, 1.6, s), smoothstep(0.0, 1.6, total - s))
+		for c in cols + 1:
+			var f := float(c) / cols * 2.0 - 1.0
+			var d := (p + side * (f * w * 0.5) / data.radius).normalized()
+			var edge := (1.0 - absf(f)) * 1.6 * end
+			_vert(d, Vector2(f * w * 0.5, s), edge, wear * (1.0 - absf(f)), origin)
+	for i in rows.size() - 1:
+		for c in cols:
+			var a := base + i * (cols + 1) + c
+			var b := a + cols + 1
+			_st.add_index(a); _st.add_index(a + 1); _st.add_index(b)
+			_st.add_index(a + 1); _st.add_index(b + 1); _st.add_index(b)
+
+
+## A round patch of worn earth: `radius` metres around `center` (a direction), fraying at the rim.
+func add_disc(center: Vector3, radius: float, origin: Vector3, wear := 0.7, rings := 8, sides := 36) -> void:
+	var up := center.normalized()
+	var t := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := up.cross(t)
+	var base := _count
+	_vert(up, Vector2.ZERO, 1.6, wear, origin)
+	for ri in range(1, rings + 1):
+		var f := float(ri) / rings
+		for s in sides:
+			var a := TAU * s / sides
+			var r := radius * f * (1.0 + 0.08 * sin(a * 3.0 + radius) + 0.05 * sin(a * 7.0))
+			var off := t * cos(a) * r + b * sin(a) * r
+			var d := (up + off / data.radius).normalized()
+			_vert(d, Vector2(off.dot(t), off.dot(b)), (1.0 - f) * 3.2, wear * (1.0 - f * f), origin)
+	for s in sides:
+		var a := base + 1 + s
+		var n := base + 1 + (s + 1) % sides
+		_st.add_index(base); _st.add_index(n); _st.add_index(a)
+	for ri in range(1, rings):
+		for s in sides:
+			var a := base + 1 + (ri - 1) * sides + s
+			var a2 := base + 1 + (ri - 1) * sides + (s + 1) % sides
+			var b2 := a + sides
+			var b3 := a2 + sides
+			_st.add_index(a); _st.add_index(a2); _st.add_index(b2)
+			_st.add_index(a2); _st.add_index(b3); _st.add_index(b2)
+
+
+## A rectangle (field plot): centre direction, unit tangent `axis` along the rows, size (along, across).
+## UV.y runs along the rows so the tilled furrows follow them.
+func add_rect(center: Vector3, axis: Vector3, size: Vector2, origin: Vector3, step := 0.6) -> void:
+	var up := center.normalized()
+	var u := (axis - up * up.dot(axis)).normalized()
+	var v := up.cross(u)
+	var nu := maxi(2, int(size.x / step))
+	var nv := maxi(2, int(size.y / step))
+	var base := _count
+	for j in nv + 1:
+		for i in nu + 1:
+			var x := (float(i) / nu - 0.5) * size.x
+			var y := (float(j) / nv - 0.5) * size.y
+			var d := (up + (u * x + v * y) / data.radius).normalized()
+			var edge := minf(minf(x + size.x * 0.5, size.x * 0.5 - x), minf(y + size.y * 0.5, size.y * 0.5 - y))
+			_vert(d, Vector2(y, x), edge * 1.4, 0.0, origin)
+	for j in nv:
+		for i in nu:
+			var a := base + j * (nu + 1) + i
+			var b := a + nu + 1
+			_st.add_index(a); _st.add_index(b); _st.add_index(a + 1)
+			_st.add_index(a + 1); _st.add_index(b); _st.add_index(b + 1)
+
+
+## The finished mesh (or null if nothing was added).
+func commit(material: Material) -> ArrayMesh:
+	if _count == 0:
+		return null
+	var m := _st.commit()
+	m.surface_set_material(0, material)
+	return m
+
+
+# --- Terraces ----------------------------------------------------------------------------------
+
+## A levelled platform: a flat top at `top_h` (metres above sea level) held by a battered dry-stone
+## retaining wall wherever the ground falls away, an `outline` of local points (metres, counter-
+## clockwise seen from above) around `center` in the tangent frame (t, b). Returns nothing; the top
+## goes to `top_st`, the walls to `wall_st` (begin()'d SurfaceTools, indexed).
+static func terrace(planet: PlanetData, center: Vector3, t: Vector3, b: Vector3, outline: Array, top_h: float,
+		origin: Vector3, top_st: SurfaceTool, wall_st: SurfaceTool, counts: Array,
+		uv_axes: Array = [Vector2(1, 0), Vector2(0, 1)]) -> void:
+	var up := center.normalized()
+	var n := outline.size()
+	var r_top := planet.radius + top_h
+	# Top: a fan from the centre (flat at top_h; the sphere's curvature is negligible here).
+	var base: int = counts[0]
+	var ua: Vector2 = uv_axes[0]
+	var va: Vector2 = uv_axes[1]
+	top_st.set_color(Color(1, 1, 1, 0))
+	top_st.set_normal(up)
+	top_st.set_uv(Vector2.ZERO)
+	top_st.add_vertex(up * r_top - origin)
+	for k in n:
+		var q: Vector2 = outline[k]
+		var d := (up + (t * q.x + b * q.y) / planet.radius).normalized()
+		top_st.set_normal(d)
+		# a touch darker toward the rim, where the wall shades it
+		top_st.set_color(Color(0.92, 0.92, 0.92, 0))
+		top_st.set_uv(Vector2(q.dot(ua), q.dot(va)))
+		top_st.add_vertex(d * r_top - origin)
+	for k in n:
+		top_st.add_index(base)
+		top_st.add_index(base + 1 + (k + 1) % n)
+		top_st.add_index(base + 1 + k)
+	counts[0] = base + 1 + n
+	# Wall: from a coping lip just above the top down past the ground, leaning back into the bank.
+	var wb: int = counts[1]
+	var u := 0.0
+	for k in n + 1:
+		var q: Vector2 = outline[k % n]
+		var qn: Vector2 = outline[(k + 1) % n]
+		var qp: Vector2 = outline[(k - 1 + n) % n]
+		var out2 := (qn - qp).orthogonal().normalized() * -1.0  # outward for a CCW outline
+		if k > 0:
+			u += q.distance_to(outline[k - 1])
+		var d := (up + (t * q.x + b * q.y) / planet.radius).normalized()
+		var foot_q := q + out2 * 0.35
+		var dfoot := (up + (t * foot_q.x + b * foot_q.y) / planet.radius).normalized()
+		var ground := planet.height_at(dfoot)
+		var bottom := minf(ground - 0.4, top_h - 0.05)
+		var drop := top_h - bottom
+		var out3 := (t * out2.x + b * out2.y).normalized()
+		var top_p := d * (r_top + 0.1) + out3 * 0.04
+		var bot_p := (up + (t * (q.x + out2.x * 0.18 * drop) + b * (q.y + out2.y * 0.18 * drop)) / planet.radius).normalized() * (planet.radius + bottom)
+		var nrm := (out3 + up * 0.18).normalized()
+		var ao := 1.0
+		wall_st.set_normal(nrm)
+		wall_st.set_color(Color(ao, ao, ao, 0.0))
+		wall_st.set_uv(Vector2(u, 0.1))
+		wall_st.add_vertex(top_p - origin)
+		wall_st.set_color(Color(0.6, 0.6, 0.6, 0.0))
+		wall_st.set_uv(Vector2(u, -drop))
+		wall_st.add_vertex(bot_p - origin)
+		# Coping: a short ledge from the wall top back over the edge of the top surface.
+		wall_st.set_normal(up)
+		wall_st.set_color(Color(0.9, 0.9, 0.9, 0.0))
+		wall_st.set_uv(Vector2(u, 0.35))
+		wall_st.add_vertex(d * (r_top + 0.1) - out3 * 0.22 - origin)
+	for k in n:
+		var a := wb + k * 3
+		var c := a + 3
+		wall_st.add_index(a); wall_st.add_index(c); wall_st.add_index(a + 1)
+		wall_st.add_index(c); wall_st.add_index(c + 1); wall_st.add_index(a + 1)
+		wall_st.add_index(a + 2); wall_st.add_index(c + 2); wall_st.add_index(a)
+		wall_st.add_index(c + 2); wall_st.add_index(c); wall_st.add_index(a)
+	counts[1] = wb + (n + 1) * 3
+
+
+## Stone steps from a terrace edge down to the ground: `at` (local metres) on the edge, `out` the
+## outward unit direction, `width`. Boxes go to `wall_st`.
+static func steps(planet: PlanetData, center: Vector3, t: Vector3, b: Vector3, at: Vector2, out: Vector2,
+		width: float, top_h: float, origin: Vector3, wall_st: SurfaceTool, counts: Array) -> void:
+	var up := center.normalized()
+	var side := out.orthogonal()
+	var h := top_h
+	for k in 12:
+		var q := at + out * (0.18 + 0.36 * k)
+		var d := (up + (t * q.x + b * q.y) / planet.radius).normalized()
+		var ground := planet.height_at(d)
+		if h - ground < 0.12:
+			break
+		var step_top := maxf(h - 0.2, ground + 0.02)
+		# One box: top at step_top, down into the ground.
+		var c0 := q - out * 0.2
+		var c1 := q + out * 0.2
+		var corners: Array[Vector2] = [c0 - side * width * 0.5, c0 + side * width * 0.5, c1 + side * width * 0.5, c1 - side * width * 0.5]
+		var tops: Array[Vector3] = []
+		var bots: Array[Vector3] = []
+		for c in corners:
+			var dc := (up + (t * c.x + b * c.y) / planet.radius).normalized()
+			tops.append(dc * (planet.radius + step_top))
+			bots.append(dc * (planet.radius + ground - 0.3))
+		var base: int = counts[1]
+		# top face
+		for i in 4:
+			wall_st.set_normal(up)
+			wall_st.set_color(Color(1, 1, 1, 0))
+			wall_st.set_uv(Vector2(corners[i].x, corners[i].y) * 1.3)
+			wall_st.add_vertex(tops[i] - origin)
+		wall_st.add_index(base); wall_st.add_index(base + 2); wall_st.add_index(base + 1)
+		wall_st.add_index(base); wall_st.add_index(base + 3); wall_st.add_index(base + 2)
+		base += 4
+		# sides
+		for i in 4:
+			var j := (i + 1) % 4
+			var nrm := ((tops[i] + tops[j]) * 0.5 - (tops[0] + tops[2]) * 0.5).normalized()
+			for v: Vector3 in [tops[i], tops[j], bots[j], bots[i]]:
+				wall_st.set_normal(nrm)
+				wall_st.set_color(Color(0.8, 0.8, 0.8, 0))
+				wall_st.set_uv(Vector2((v - tops[0]).dot(Vector3(t.x, t.y, t.z)) * 1.3, (v - tops[0]).dot(up) * 1.3))
+				wall_st.add_vertex(v - origin)
+			wall_st.add_index(base); wall_st.add_index(base + 1); wall_st.add_index(base + 2)
+			wall_st.add_index(base); wall_st.add_index(base + 2); wall_st.add_index(base + 3)
+			base += 4
+		counts[1] = base
+		h = step_top
