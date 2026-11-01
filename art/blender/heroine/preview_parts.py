@@ -22,10 +22,21 @@ while i < len(argv):
     opts[argv[i].lstrip("-")] = argv[i + 1]
     i += 2
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
+if "blend" in opts:
+    bpy.ops.wm.open_mainfile(filepath=opts["blend"])
+else:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
+for ob in list(scene.objects):
+    if ob.type == "CAMERA":
+        bpy.data.objects.remove(ob)
 
-if "glb" in opts:
+if "blend" in opts:
+    if opts.get("pose"):
+        rig = bpy.data.objects.get("rig")
+        rig.animation_data.action = bpy.data.actions[opts["pose"]]
+        scene.frame_set(int(opts.get("frame", "1")))
+elif "glb" in opts:
     bpy.ops.import_scene.gltf(filepath=opts["glb"])
     if opts.get("pose"):
         for ob in scene.objects:
@@ -47,7 +58,7 @@ else:
             m.ratio = dec
         for p in me.polygons:
             p.use_smooth = True
-    if opts.get("eyes", "1") == "1":
+    if opts.get("eyes", "1") == "1" and "blend" not in opts:
         sys.path.insert(0, HERE)
         import hero_dims as D
         for s in (1, -1):
