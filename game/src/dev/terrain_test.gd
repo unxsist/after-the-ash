@@ -15,6 +15,7 @@ extends Node
 ## --tt-frames=N      frames per shot (default 14); --tt-warm=N extra frames before the first (default 10)
 ## --tt-no-veg        hide the vegetation (fast terrain iteration)
 ## --tt-spots         print the spots found and quit
+## --tt-bench         measure the render time of each view instead of saving it (use with --tt-no-veg)
 ## Pass main's own flags too (--view=mid so main skips the title, --no-settlement, --clouds=0, --season=X).
 
 const MAIN := "res://scenes/main.tscn"
@@ -65,12 +66,29 @@ func _run() -> void:
 		_aim(spot, view, hour, parts[3] if parts.size() > 3 else "")
 		for i in frames:
 			await get_tree().process_frame
+		if Shot.args.has("tt-bench"):
+			await _bench(spec)
+			continue
 		await RenderingServer.frame_post_draw
 		var img: Image = Shot._vp.get_texture().get_image()
 		var name := "%s_%s_%s.jpg" % [spot.replace(":", "_"), view, str(hour).replace(".", "h")]
 		img.save_jpg(out.path_join(name), 0.9)
 		print("[terrain_test] %s (%.0f s)" % [out.path_join(name), (Time.get_ticks_msec() - t0) / 1000.0])
 	_quit()
+
+
+## Render time of the shot viewport (GPU time; on lavapipe that is the software rasterizer's time).
+func _bench(spec: String) -> void:
+	var rid: RID = Shot._vp.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	var total := 0.0
+	var n := 6
+	for i in n:
+		await RenderingServer.frame_post_draw
+		total += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	print("[terrain_test] bench %s: %.1f ms per frame (GPU)" % [spec, total / n])
 
 
 func _aim(spot: String, view: String, hour: float, heading_arg: String) -> void:
