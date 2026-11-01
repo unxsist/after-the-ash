@@ -5,9 +5,10 @@
 
 Reads game/assets/textures/terrain/materials.json (its order is the shader's layer order) and writes
 game/assets/textures/terrain/arrays/{albedo,normal}_array.png plus .import files that make Godot
-import them as 9-slice 2D arrays with mipmaps and VRAM compression.
+import them as 2D arrays (one slice per material) with mipmaps and VRAM compression.
 """
 import json
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -50,6 +51,8 @@ def main() -> None:
         imp = path.with_suffix(".png.import")
         if not imp.exists():
             imp.write_text(IMPORT.format(n=len(tiles)))
+        else:  # keep Godot's uid and paths, update the slice count
+            imp.write_text(re.sub(r"slices/vertical=\d+", f"slices/vertical={len(tiles)}", imp.read_text()))
         print(f"{path.relative_to(ROOT)}: {len(tiles)} x {w}x{h}")
 
 

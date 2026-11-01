@@ -33,7 +33,7 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parents[2]
 INBOX = ROOT / "art/inbox"
 OUT = ROOT / "game/assets/textures/terrain"
-PREVIEW = ROOT / "build/terrain"
+PREVIEW = ROOT / "art/work/terrain_previews"
 WORK = ROOT / "art/work"
 SIZE = 1024
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
@@ -65,11 +65,12 @@ class Material:
 
 # Priority order (also the order in materials.json).
 MATERIALS = [
-    Material("ash", "ash_a.png", 5.0, albedo=0.46, sat=0.35, tint=(0.97, 0.99, 1.03), contrast=0.85,
-             bands=((0.7, 3.0, 0.25), (3.0, 14.0, 0.8), (14.0, 60.0, 1.0)), normal=0.9,
+    Material("ash", "ash_v2_b.png", 5.0, albedo=0.46, sat=0.35, tint=(0.97, 0.99, 1.03), contrast=0.95,
+             bands=((0.7, 3.0, 0.25), (3.0, 14.0, 0.9), (14.0, 60.0, 1.0)), normal=1.0,
              rough=0.93, rough_var=-0.04, glints=1.0,
-             notes="Pale powdery ash with soft wind ripples. Bright specks are crystal glints: roughness drops to "
-                   "~0.15 there, so they sparkle under a low sun."),
+             notes="Wind-sculpted powdery ash (v2): asymmetric ripples whose crests run along the image Y axis (the "
+                   "wind blew along +X), so the shader turns the top-down projection with the prevailing wind. "
+                   "Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."),
     Material("rock", "rock_a.png", 6.0, albedo=0.19, sat=0.62, contrast=0.85,
              bands=((0.7, 3.0, 0.6), (3.0, 16.0, 1.0), (16.0, 64.0, 0.9)), normal=1.4,
              rough=0.82, rough_var=-0.08,
@@ -104,6 +105,40 @@ MATERIALS = [
              bands=((0.7, 3.0, 0.8), (3.0, 16.0, 1.0), (16.0, 64.0, 0.8)), normal=1.4,
              rough=0.72, rough_var=-0.10, glints=0.3,
              notes="Dark volcanic rock for the Ember world and cooled lava."),
+    # Texture set v2 (assets pass 1): coasts, cliffs, river banks and the living ground.
+    Material("cliff", "cliff_a.png", 10.0, albedo=0.2, sat=0.85, contrast=0.95, flatten=0.8,
+             bands=((0.7, 3.0, 0.6), (3.0, 16.0, 1.0), (16.0, 64.0, 0.9)), normal=1.5,
+             rough=0.82, rough_var=-0.08,
+             notes="Stratified cliff face seen straight on: buff sandstone, grey siltstone, shale partings and rusty "
+                   "iron bands. Strata run along the image X axis; the shader maps V to the height (up the planet)."),
+    Material("wet_sand", "wet_sand_a.png", 4.0, albedo=0.17, sat=0.85, contrast=0.95,
+             bands=((0.7, 3.0, 0.6), (3.0, 14.0, 0.8), (14.0, 60.0, 0.4)), normal=0.6,
+             rough=0.42, rough_var=-0.05, rough_noise=0.06,
+             notes="Firm wet sand of the swash zone with faint swash arcs, bubble holes and shell grit. Glossy."),
+    Material("pebbles", "pebbles_a.png", 2.5, albedo=0.15, sat=0.9, contrast=0.92,
+             bands=((0.7, 3.0, 0.4), (1.0, 4.0, 1.0, "smooth"), (3.0, 16.0, 0.6)), normal=1.2,
+             rough=0.7, rough_var=-0.12, rough_noise=0.05,
+             notes="Shingle and river gravel: rounded pebbles and cobbles in coarse sand, for steep beaches and gravel bars."),
+    Material("shore_rock", "shore_rock_a.png", 4.0, albedo=0.07, sat=0.9, contrast=0.92,
+             bands=((0.7, 3.0, 0.6), (3.0, 16.0, 1.0), (16.0, 64.0, 0.8)), normal=1.3,
+             rough=0.45, rough_var=0.15, rough_noise=0.05,
+             notes="Tide-line rock with barnacles, limpets, dark weed and small pools. Wet crevices glossy, tops drier."),
+    Material("mud", "mud_a.png", 3.0, albedo=0.06, sat=0.9, contrast=0.92,
+             bands=((0.7, 3.0, 0.5), (3.0, 14.0, 1.0), (14.0, 60.0, 0.6)), normal=0.8,
+             rough=0.4, rough_var=0.2, rough_noise=0.04,
+             notes="Wet riverbank mud with pocks, drying lumps and reed fragments. Glossy in the hollows."),
+    Material("forest_floor", "forest_floor_a.png", 3.0, albedo=0.08, sat=0.9, contrast=0.9,
+             bands=((0.7, 2.5, 1.0), (2.5, 10.0, 0.9), (10.0, 40.0, 0.4)), normal=1.0,
+             rough=0.85, rough_var=-0.08,
+             notes="Leaf litter, twigs and moss under old trees."),
+    Material("meadow", "meadow_a.png", 4.0, albedo=0.13, sat=1.0, contrast=0.9,
+             bands=((0.7, 2.5, 1.0), (2.5, 10.0, 0.8), (10.0, 40.0, 0.3)), normal=0.9,
+             rough=0.78, rough_var=-0.10,
+             notes="Flowering meadow: grass with clover patches and small daisies, buttercups and violets."),
+    Material("burnt", "burnt_a.png", 5.0, albedo=0.035, sat=0.6, contrast=0.92,
+             bands=((0.7, 3.0, 0.6), (2.0, 10.0, 0.8, "abs"), (10.0, 40.0, 0.5)), normal=1.1,
+             rough=0.9, rough_var=-0.04,
+             notes="Burn scar on the ash plains: charred crust, charcoal and pale ash flakes."),
 ]
 BY_NAME = {m.name: m for m in MATERIALS}
 

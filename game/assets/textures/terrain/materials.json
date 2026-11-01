@@ -6,7 +6,7 @@
     "roughness": 0.93,
     "albedo": "ash_albedo.png",
     "normal": "ash_nrm.png",
-    "notes": "Pale powdery ash with soft wind ripples. Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."
+    "notes": "Wind-sculpted powdery ash (v2): asymmetric ripples whose crests run along the image Y axis (the wind blew along +X), so the shader turns the top-down projection with the prevailing wind. Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."
   },
   {
     "name": "rock",
@@ -79,5 +79,77 @@
     "albedo": "basalt_albedo.png",
     "normal": "basalt_nrm.png",
     "notes": "Dark volcanic rock for the Ember world and cooled lava."
+  },
+  {
+    "name": "cliff",
+    "tile_m": 10.0,
+    "normal_strength": 1.0,
+    "roughness": 0.82,
+    "albedo": "cliff_albedo.png",
+    "normal": "cliff_nrm.png",
+    "notes": "Stratified cliff face seen straight on: buff sandstone, grey siltstone, shale partings and rusty iron bands. Strata run along the image X axis; the shader maps V to the height (up the planet)."
+  },
+  {
+    "name": "wet_sand",
+    "tile_m": 4.0,
+    "normal_strength": 1.0,
+    "roughness": 0.42,
+    "albedo": "wet_sand_albedo.png",
+    "normal": "wet_sand_nrm.png",
+    "notes": "Firm wet sand of the swash zone with faint swash arcs, bubble holes and shell grit. Glossy."
+  },
+  {
+    "name": "pebbles",
+    "tile_m": 2.5,
+    "normal_strength": 1.0,
+    "roughness": 0.7,
+    "albedo": "pebbles_albedo.png",
+    "normal": "pebbles_nrm.png",
+    "notes": "Shingle and river gravel: rounded pebbles and cobbles in coarse sand, for steep beaches and gravel bars."
+  },
+  {
+    "name": "shore_rock",
+    "tile_m": 4.0,
+    "normal_strength": 1.0,
+    "roughness": 0.45,
+    "albedo": "shore_rock_albedo.png",
+    "normal": "shore_rock_nrm.png",
+    "notes": "Tide-line rock with barnacles, limpets, dark weed and small pools. Wet crevices glossy, tops drier."
+  },
+  {
+    "name": "mud",
+    "tile_m": 3.0,
+    "normal_strength": 1.0,
+    "roughness": 0.4,
+    "albedo": "mud_albedo.png",
+    "normal": "mud_nrm.png",
+    "notes": "Wet riverbank mud with pocks, drying lumps and reed fragments. Glossy in the hollows."
+  },
+  {
+    "name": "forest_floor",
+    "tile_m": 3.0,
+    "normal_strength": 1.0,
+    "roughness": 0.85,
+    "albedo": "forest_floor_albedo.png",
+    "normal": "forest_floor_nrm.png",
+    "notes": "Leaf litter, twigs and moss under old trees."
+  },
+  {
+    "name": "meadow",
+    "tile_m": 4.0,
+    "normal_strength": 1.0,
+    "roughness": 0.78,
+    "albedo": "meadow_albedo.png",
+    "normal": "meadow_nrm.png",
+    "notes": "Flowering meadow: grass with clover patches and small daisies, buttercups and violets."
+  },
+  {
+    "name": "burnt",
+    "tile_m": 5.0,
+    "normal_strength": 1.0,
+    "roughness": 0.9,
+    "albedo": "burnt_albedo.png",
+    "normal": "burnt_nrm.png",
+    "notes": "Burn scar on the ash plains: charred crust, charcoal and pale ash flakes."
   }
 ]

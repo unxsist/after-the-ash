@@ -1,9 +1,12 @@
 // The sea: a sphere at sea level. Light is absorbed along the real path through the water (from the
 // depth buffer), the seabed shows through with refraction, and the surface reflects a sky estimate.
+// Near the coast, swells roll in along the depth contours, steepen, break into a white line and run up
+// the beach as swash (drawn by terrain.gdshader on the same surf clock); foam lace drifts behind them.
 shader_type spatial;
 render_mode cull_back, depth_draw_always, specular_schlick_ggx;
 
 #include "res://shaders/include/planet_light.gdshaderinc"
+#include "res://shaders/terrain/terrain_common.gdshaderinc"
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
@@ -19,6 +22,10 @@ uniform vec3 ash_water_color : source_color = vec3(0.30, 0.34, 0.34);
 uniform vec3 absorption = vec3(0.45, 0.11, 0.07);
 uniform float wave_scale = 18.0;
 uniform float wave_strength = 0.35;
+
+// Shoals: the turquoise of shallow water over pale sand, strongest between SHOAL_MIN and SHOAL_MAX meters.
+const vec3 SHOAL_COLOR = vec3(0.025, 0.24, 0.25);
+const float TEXEL = 0.003068;
 
 varying vec3 v_world;
 varying float v_cloud;
@@ -46,21 +53,6 @@ vec3 sample_waves(vec3 p, vec3 up) {
 	return normalize(up + n - up * dot(n, up));
 }
 
-// Rough estimate of the sky seen in a direction from a point on the planet.
-vec3 sky_estimate(vec3 dir, vec3 up) {
-	float e = dot(up, sun_direction);
-	float day = smoothstep(-0.1, 0.3, e);
-	float h = clamp(dot(dir, up), 0.0, 1.0);
-	vec3 zenith = vec3(0.10, 0.25, 0.60);
-	vec3 horizon = vec3(0.55, 0.70, 0.85);
-	vec3 sky = mix(horizon, zenith, pow(h, 0.5)) * day;
-	float dusk = smoothstep(-0.2, 0.0, e) * (1.0 - smoothstep(0.0, 0.35, e));
-	float toward_sun = pow(max(dot(normalize(dir - up * dot(dir, up)), normalize(sun_direction - up * e)), 0.0), 3.0);
-	sky += vec3(1.0, 0.45, 0.2) * dusk * toward_sun * (1.0 - h) * 1.2;
-	sky += vec3(0.01, 0.015, 0.03) * (1.0 - day);
-	return sky * 1.15;
-}
-
 void fragment() {
 	vec3 up = normalize(v_world);
 	vec3 n = sample_waves(v_world, up);
@@ -79,6 +71,46 @@ void fragment() {
 
 	float seabed = textureLod(height_map, up, 0.0).r;
 	float column = max(-seabed, 0.0);
+	float fn = texture(foam_noise, v_world.xz * 0.11 + vec2(TIME * 0.01)).r * texture(foam_noise, v_world.zy * 0.07 - vec2(TIME * 0.013)).r;
+
+	// Surf: swells roll in along the depth contours (toward rising seabed), grow as the water shoals and
+	// break into foam in the last meter or so, landing on the beach as the terrain's swash.
+	float foam = 0.0;
+	float surf_far = 1.0 - smoothstep(420.0, 900.0, dist);
+	if (column < 7.5 && surf_far > 0.0) {
+		vec3 t = normalize(cross(up, abs(up.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+		vec3 b = cross(up, t);
+		float e = TEXEL * 1.5;
+		float hx = textureLod(height_map, normalize(up + t * e), 0.0).r - textureLod(height_map, normalize(up - t * e), 0.0).r;
+		float hy = textureLod(height_map, normalize(up + b * e), 0.0).r - textureLod(height_map, normalize(up - b * e), 0.0).r;
+		vec3 grad = (t * hx + b * hy) / (2.0 * e * planet_radius);   // seabed rise per meter, pointing to shore
+		float gl = length(grad);
+		float cs = sqrt(max(column, 0.25));
+		float x = surf_clock(v_world, TIME) - SURF_TRAVEL * cs;
+		float u = fract(x);
+		// Steep face toward the shore (u -> 1, the crest arriving), long gentle back after it passes.
+		float back = exp(-u * 6.0);
+		float face = exp(-(1.0 - u) * 26.0);
+		float dprof = -6.0 * back + 26.0 * face;
+		vec3 du = grad * (SURF_TRAVEL * 0.5 / cs);                  // how fast the wave phase changes per meter
+		float grow = smoothstep(7.5, 2.5, column) * (1.0 - smoothstep(0.9, 0.2, column) * 0.6);
+		float amp = 0.35 * grow * (0.7 + 0.6 * surf_strength(v_world, floor(x)));
+		vec3 slope_v = du * dprof * amp;
+		slope_v /= max(1.0, length(slope_v) * 2.5);                  // keep it gentle
+		n = normalize(n - slope_v * (1.0 - far_k * 0.4));
+		// Breaking: in shallow water the crest spills into a white line, then a foamy bore runs on behind it.
+		float breaking = smoothstep(1.8, 0.8, column + (fn - 0.25) * 0.8) * smoothstep(0.0, 0.02, gl);
+		float lace = dist < 160.0 ? foam_lace(v_world, TIME) : fbm2o(v_world * 0.9 + vec3(TIME * 0.05));
+		float lip = smoothstep(0.9, 0.995, u) + exp(-u * 30.0);
+		float bore = exp(-u * 4.5) * lace;
+		foam = breaking * clamp(lip * (0.7 + 0.3 * lace) + bore * 0.8, 0.0, 1.0);
+		// Scraps of lace drifting in the shallows, and a ribbon of foam right where the sea meets the sand.
+		float shallows = 1.0 - smoothstep(0.1, 1.0, column);
+		foam = max(foam, shallows * lace * smoothstep(0.55, 0.95, fn * 1.6) * 0.25);
+		foam = max(foam, (1.0 - smoothstep(0.0, 0.22, min(column, path * 0.6))) * (0.15 + 0.45 * lace) * smoothstep(0.2, 0.5, fn * 1.6));
+		foam *= surf_far;
+	}
+	foam = clamp(foam, 0.0, 1.0) * 0.9;
 
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec2 refr_uv = SCREEN_UV + vn.xy * 0.03 * smoothstep(0.0, 4.0, path) / max(dist * 0.02, 1.0);
@@ -92,7 +124,10 @@ void fragment() {
 	float day = daylight(v_world);
 	v_cloud = cloud_shadow(v_world);
 	float ash = texture(surface_map, up).r;
+	// Water colour by depth: clear in the first meter, turquoise over the shoals, deep blue offshore.
+	float shoal = smoothstep(0.3, 1.6, column) * (1.0 - smoothstep(3.0, 9.0, column));
 	vec3 body = mix(shallow_color, deep_color, 1.0 - exp(-column * 0.09));
+	body = mix(body, SHOAL_COLOR, shoal * 0.55);
 	body = mix(body, ash_water_color * mix(0.6, 1.0, exp(-column * 0.1)), ash * 0.55);
 	vec3 lit = body * (sky_ambient(v_world, up) * 1.4 + sun_color.rgb * max(dot(up, sun_direction), 0.0) * 0.55 * v_cloud);
 	vec3 trans = exp(-absorption * path * 0.6);
@@ -100,21 +135,20 @@ void fragment() {
 
 	float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
 	fres *= mix(1.0, 0.7, far_k);
-	vec3 refl = sky_estimate(reflect(-V, n), up) * mix(0.75, 1.0, v_cloud);
+	vec3 refl = sky_estimate(reflect(-V, n), up, sun_direction) * mix(0.75, 1.0, v_cloud);
 
-	// Foam where the sea meets the shore, pulsing slowly.
-	float shore = 1.0 - smoothstep(0.0, 0.45, min(column, path * 0.5));
-	float fn = texture(foam_noise, v_world.xz * 0.11 + vec2(TIME * 0.01)).r * texture(foam_noise, v_world.zy * 0.07 - vec2(TIME * 0.013)).r;
-	float band = 0.5 + 0.5 * sin(column * 9.0 - TIME * 1.1 + fn * 6.0);
-	float foam = clamp(shore * (0.25 + band * 0.6) * smoothstep(0.12, 0.4, fn * 1.6), 0.0, 1.0) * 0.85;
-	foam *= 1.0 - smoothstep(180.0, 520.0, dist); // foam lines would outline every coast from orbit
+	// Beyond the surf's range the coast keeps a soft pale fringe, fading out toward orbit (foam lines
+	// would outline every coast from space).
+	float fringe = (1.0 - smoothstep(0.0, 0.5, min(column, path * 0.5))) * smoothstep(0.12, 0.4, fn * 1.6) * 0.5;
+	foam = max(foam, fringe * (1.0 - surf_far) * (1.0 - smoothstep(600.0, 1100.0, dist)));
 
-	ALBEDO = vec3(0.85, 0.88, 0.88) * foam;
+	vec3 foam_col = mix(vec3(0.85, 0.88, 0.88), vec3(0.66, 0.65, 0.6), smoothstep(0.3, 0.7, ash));
+	ALBEDO = foam_col * foam;
 	ROUGHNESS = mix(mix(0.04, 0.16, far_k), 0.7, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.5 * (1.0 - foam);
 	NORMAL = vn;
-	EMISSION = mix(water + refl * fres * (0.25 + 0.75 * day), vec3(0.0), foam) + vec3(0.85) * foam * sky_ambient(v_world, up);
+	EMISSION = mix(water + refl * fres * (0.25 + 0.75 * day), vec3(0.0), foam) + foam_col * foam * sky_ambient(v_world, up);
 }
 
 void light() {
