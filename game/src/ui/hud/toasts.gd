@@ -50,7 +50,8 @@ func _process(delta: float) -> void:
 	var y := TOP
 	var k := 1.0 - exp(-delta * 7.0)
 	for t: _Toast in _items.duplicate():
-		t.age += delta
+		# Screenshots take seconds per frame: toasts stay put there.
+		t.age += 0.0 if Kit.quick() else delta
 		if t.age > LIFE and not t.leaving:
 			t.leave()
 		if t.leaving:

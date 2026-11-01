@@ -6,11 +6,11 @@ extends Control
 const Kit := preload("res://src/ui/hud/hud_kit.gd")
 const Beacon := preload("res://src/ui/hud/beacon.gd")
 
-## Arrows keep this far from the screen edges: below the info cluster and objectives at the top, above
-## the spell bar at the bottom.
+## Arrows keep this far from the screen edges, above the spell bar at the bottom, and out of the top
+## corners where the info cluster and the objectives live.
 const EDGE := 70.0
-const EDGE_TOP := 300.0
 const EDGE_BOTTOM := 300.0
+const CORNER := Vector2(580, 300)
 const GLYPH := 74.0
 
 ## Where 3D beacons live (set by GameUI: a Node3D in the world).
@@ -146,7 +146,7 @@ class _Marker extends Control:
 		var p := Kit.to_canvas(cam, top, canvas)
 		var sp := Vector2(p.x, p.y)
 		var behind := p.z < 0.0
-		var inner := Rect2(Vector2(EDGE, EDGE_TOP), view - Vector2(EDGE * 2.0, EDGE_TOP + EDGE_BOTTOM))
+		var inner := Rect2(Vector2(EDGE, EDGE), view - Vector2(EDGE * 2.0, EDGE + EDGE_BOTTOM))
 		var on := not behind and Rect2(Vector2.ZERO, view).grow(-20.0).has_point(sp)
 		var k := 1.0 - exp(-delta * 6.0)
 		if Kit.quick():
@@ -177,6 +177,12 @@ class _Marker extends Control:
 		var tx := half.x / maxf(absf(dir.x), 1e-4)
 		var ty := half.y / maxf(absf(dir.y), 1e-4)
 		var edge := inner.get_center() + dir * minf(tx, ty)
+		# Out of the top corners: along the top edge toward the middle, down the sides below them.
+		if edge.y < CORNER.y and (edge.x < CORNER.x or edge.x > view.x - CORNER.x):
+			if ty <= tx:
+				edge.x = clampf(edge.x, CORNER.x, view.x - CORNER.x)
+			else:
+				edge.y = CORNER.y
 		var nudge := sin(_t * 3.0) * 5.0
 		_arrow.rotation = dir.angle()
 		_arrow.position = edge + dir * nudge - _arrow.size * 0.5

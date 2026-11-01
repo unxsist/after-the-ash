@@ -17,7 +17,7 @@ func _init() -> void:
 	_ring = Decal.new()
 	_ring.texture_albedo = Kit.hud_tex("walk_ring.png")
 	_ring.texture_emission = Kit.hud_tex("walk_ring_glow.png")
-	_ring.emission_energy = 1.6
+	_ring.emission_energy = 2.0
 	_ring.albedo_mix = 0.4
 	_ring.upper_fade = 0.3
 	_ring.lower_fade = 0.3
@@ -33,7 +33,7 @@ func ping(pos: Vector3) -> void:
 	transform = Transform3D(Basis(x, up, x.cross(up).normalized()), pos)
 	var cam := Kit.camera()
 	var dist := cam.global_position.distance_to(pos) if cam else 80.0
-	_radius = clampf(dist * 0.025, 2.0, 14.0)
+	_radius = clampf(dist * 0.035, 2.5, 18.0)
 	_age = 0.0 if not Kit.quick() else LIFE * 0.3
 	visible = true
 	_update()
@@ -42,7 +42,8 @@ func ping(pos: Vector3) -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	_age += delta
+	# Screenshots take seconds per frame: the ring stays open there.
+	_age += 0.0 if Kit.quick() else delta
 	if _age >= LIFE:
 		visible = false
 		return

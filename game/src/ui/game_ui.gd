@@ -289,7 +289,19 @@ func _unhandled_input(event: InputEvent) -> void:
 ## a marker, chatter and a walk ring around the middle of the view, for screenshots of the HUD in the
 ## real game.
 func _dev_sample() -> void:
-	await get_tree().process_frame
+	# Wait for the camera to settle into its view (the first frames may still be the loading pose).
+	var still := 0
+	var last := Transform3D()
+	for i in 300:
+		await get_tree().process_frame
+		var cam := Shot.view_camera()
+		if cam == null:
+			continue
+		var t := cam.global_transform
+		still = still + 1 if t.origin.distance_to(last.origin) < 0.05 and t.basis.z.dot(last.basis.z) > 0.99999 else 0
+		last = t
+		if still >= 3:
+			break
 	set_objectives("The First Rain", [
 		{id = &"walk", text = "Walk to the shrine", progress = -1.0, done = true},
 		{id = &"rain", text = "Bring rain to the terraced fields", progress = 0.4, done = false},
