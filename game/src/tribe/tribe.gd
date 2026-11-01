@@ -88,6 +88,7 @@ class Agent:
 	var base_speed := 1.0  # ground speed of the walk / carry clip at rate 1
 	var hops := 0  # children at play: dashes left before they decide again
 	var pace := 1.0  # walking speed multiplier for this trip (children at play run)
+	var fade_t := 0.0  # seconds until a hut dissolve finishes (vanish: then hide; appear: then clear)
 	var push := Vector2.ZERO  # cached separation (refreshed every other frame)
 	var prefs := {}  # work kind -> weight
 
@@ -188,8 +189,14 @@ func step(dt: float) -> void:
 			State.ACT:
 				_act(a, dt)
 			State.INSIDE:
+				if a.fade_t > 0.0:
+					a.fade_t -= dt
+					if a.fade_t <= 0.0:
+						crowd.set_shown(a.h, false)
+						crowd.set_flag(a.h, 2, false)
+						a.xy = _poi_xy(a.home)
 				a.timer -= dt
-				if a.timer <= 0.0:
+				if a.timer <= 0.0 and a.fade_t <= 0.0:
 					_decide(a)
 		if a.state == State.INSIDE:
 			continue
@@ -386,6 +393,7 @@ func _go_rest(a: Agent, warm: bool) -> void:
 
 ## Starts walking (or, when warm, appears there already busy, or part-way along the trip).
 func _travel(a: Agent, target: Vector2, then: StringName, warm: bool) -> void:
+	var was_inside := a.state == State.INSIDE and not warm
 	a.on_arrive = then
 	a.route = _route(a.xy, target)
 	a.route_i = 0
@@ -411,6 +419,10 @@ func _travel(a: Agent, target: Vector2, then: StringName, warm: bool) -> void:
 	a.state = State.WALK
 	crowd.set_shown(a.h, true)
 	_play_walk(a)
+	if was_inside:
+		# out through the door
+		crowd.appear(a.h, &"walk" if a.load == 0 else &"carry", a.speed * a.pace)
+		a.fade_t = 0.65
 
 
 func _arrive(a: Agent) -> void:
@@ -420,8 +432,8 @@ func _arrive(a: Agent) -> void:
 	match a.on_arrive:
 		&"inside":
 			a.state = State.INSIDE
-			crowd.set_shown(a.h, false)
-			a.xy = _poi_xy(a.home)
+			crowd.vanish(a.h)  # steps in through the door
+			a.fade_t = 0.65
 		&"fire":
 			a.state = State.ACT
 			var fc := _poi_xy(_fire)
@@ -509,6 +521,10 @@ func _act(a: Agent, dt: float) -> void:
 
 
 func _walk(a: Agent, dt: float) -> void:
+	if a.fade_t > 0.0:
+		a.fade_t -= dt
+		if a.fade_t <= 0.0:
+			crowd.set_flag(a.h, 4, false)
 	if a.route_i >= a.route.size():
 		_arrive(a)
 		return

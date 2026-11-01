@@ -196,6 +196,32 @@ func set_load(h: int, load_id: int) -> void:
 	_touch(_insts[h])
 
 
+## Look flags (COLOR.b, see villager.gdshader): 1 = no flowers, 2 = dissolving away, 4 = dissolving in.
+func set_flag(h: int, flag: int, on: bool) -> void:
+	var c := _insts[h].look
+	var load_id := int(c.b) % 4
+	var flags := floori(c.b / 4.0)
+	flags = (flags | flag) if on else (flags & ~flag)
+	c.b = load_id + flags * 4
+	_insts[h].look = c
+	_touch(_insts[h])
+
+
+## Dissolves a villager away over 0.6 s (playing `clip`), e.g. stepping into a hut; hide it afterwards.
+func vanish(h: int, clip := &"idle") -> void:
+	set_flag(h, 4, false)
+	set_flag(h, 2, true)
+	play(h, clip, 1.0)
+
+
+## Shows a villager and dissolves it in over 0.6 s while it starts `clip`; clear flag 4 afterwards.
+func appear(h: int, clip: StringName, rate := 1.0) -> void:
+	set_flag(h, 2, false)
+	set_flag(h, 4, true)
+	set_shown(h, true)
+	play(h, clip, rate, 0.0)
+
+
 func current_clip(h: int) -> StringName:
 	return StringName(clip_names[_insts[h].clip_a])
 

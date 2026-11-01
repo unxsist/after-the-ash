@@ -11,7 +11,8 @@
 //   INSTANCE_CUSTOM.w = crowd time clip A started (the cross-fade from B runs for blend_time)
 //   COLOR.r = palette index of cloth A + 16 * cloth B + 256 * cloth C
 //   COLOR.g = skin tone (multiplies the atlas skin, ~0.6..1.3) + 4 * hair tone (0..1, light to dark)
-//   COLOR.b = carried load (0 none, 1 basket, 2 jar, 3 wood) + 4 * flags (1 = no flowers)
+//   COLOR.b = carried load (0 none, 1 basket, 2 jar, 3 wood) + 4 * flags (1 = no flowers,
+//             2 = dissolving away since clip A started, 4 = dissolving in since clip A started)
 //   COLOR.a = random seed 0..1
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
@@ -102,6 +103,14 @@ void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float d = distance(origin, view_origin);
 	v_fade = 1.0 - smoothstep(fade_start, fade_end, d);
+	// stepping into a hut (flag 2) or out of it (flag 4): a short dissolve from the clip's start
+	float since = clamp((crowd_time - INSTANCE_CUSTOM.w) / 0.6, 0.0, 1.0);
+	if ((flags & 2) != 0) {
+		v_fade = min(v_fade, 1.0 - since);
+	}
+	if ((flags & 4) != 0) {
+		v_fade = min(v_fade, since);
+	}
 	float boost = 1.0 + far_boost * pow(clamp((d - boost_start) / (boost_end - boost_start), 0.0, 1.0), 0.7);
 	if (vis < 0.5 || v_fade <= 0.0) {
 		p = vec3(0.0);  // collapsed: nothing to rasterize
