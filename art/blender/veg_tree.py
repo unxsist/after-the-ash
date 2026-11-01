@@ -363,7 +363,7 @@ def build_crown(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng
     return len(chosen)
 
 
-def build_roots(geo, mat, trunk_r, count, rng, reach=(2.2, 3.4), thick=(0.36, 0.5), rise=0.25,
+def build_roots(geo, mat, trunk_r, count, rng, reach=(2.2, 3.4), thick=(0.4, 0.56), rise=0.3,
                 sink=0.45, bark_tile=0.6, ao=0.5, sides=6, base_z=0.0, centre=None, wander=0.25):
     """Surface roots: tubes that leave the trunk a little above the ground, flare out along it in
     gentle arcs and dive under it, so the tree grips the ground. Bend weight 0 (they don't sway)."""
@@ -381,8 +381,8 @@ def build_roots(geo, mat, trunk_r, count, rng, reach=(2.2, 3.4), thick=(0.36, 0.
         for s in range(segs + 1):
             t = s / segs
             horiz = trunk_r * 0.25 + length * t
-            # high where it leaves the trunk, an arched hump, then down into the soil
-            z = base_z + (rise + r0 * 0.4) * (1 - t) ** 1.6 - sink * t ** 2.4 - r0 * 0.55 * t
+            # high where it leaves the trunk, a long arched hump, then down into the soil
+            z = base_z + (rise + r0 * 0.5) * (1 - t) ** 1.15 - sink * t ** 3.0 - r0 * 0.35 * t
             p = centre + d * horiz + side * (curl * length * t * t) + Vector((0, 0, z))
             pts.append(p)
             radii.append(r0 * (1.0 - 0.72 * t ** 0.8) + 0.012)

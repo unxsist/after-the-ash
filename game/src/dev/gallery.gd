@@ -352,6 +352,10 @@ func _camera(bounds: Rect2) -> void:
 		var size := maxf(h, float(a.radius_m) * 2.0)
 		var base: Vector3 = _placed[focus].origin
 		var d := size * 1.25 + 1.0
+		if Shot.args.has("base"):
+			# the foot of the asset: roots, flare, how it meets the ground
+			h = float(Shot.arg("base", "3")) if Shot.arg("base", "") != "" else 3.0
+			d = h * 2.2 + 2.0
 		add_child(cam)
 		cam.look_at_from_position(base + Vector3(d * 0.35, h * 0.55 + d * 0.22, d),
 				base + Vector3(0, h * 0.45, 0), Vector3.UP)

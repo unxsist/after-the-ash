@@ -73,11 +73,11 @@ DEAD = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "wind
 MATERIALS.update({
     "bark_oak_old": ("bloom", "bark", {
         "albedo_tex": "tex:bark_oak_old.png", "normal_tex": "tex:bark_oak_old_n.png", **BARK,
-        "moss_amount": 0.6, "moss_height": 2.4, "tint": (0.95, 0.92, 0.9, 1.0), "normal_strength": 1.3,
+        "moss_amount": 0.35, "moss_height": 2.0, "tint": (0.95, 0.92, 0.9, 1.0), "normal_strength": 1.3,
         "wind_bend": LEAF["wind_bend"]}),
     "bark_giant": ("bloom", "bark", {
         "albedo_tex": "tex:bark_oak_old.png", "normal_tex": "tex:bark_oak_old_n.png", **BARK,
-        "moss_amount": 0.75, "moss_height": 3.5, "tint": (0.92, 0.9, 0.88, 1.0), "normal_strength": 1.5,
+        "moss_amount": 0.45, "moss_height": 3.0, "tint": (0.92, 0.9, 0.88, 1.0), "normal_strength": 1.5,
         "wind_bend": 0.25}),
     "bark_birch": ("bloom", "bark", {
         "albedo_tex": "tex:bark_birch.png", "normal_tex": "tex:bark_birch_n.png", **BARK,
