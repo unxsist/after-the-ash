@@ -514,7 +514,7 @@ func _fields() -> void:
 		if not _free(p, rad, 1.0) or not _dry(p, rad):
 			continue
 		var span := _ground_span(p, rad)
-		if span.x > 2.6 or span.y < 0.9:
+		if span.x > 3.2 or span.y < 0.9:
 			continue
 		# Damp ground is better: take dry spots only when running out of tries.
 		var moist := data.surface_at(dir_at(p)).b
@@ -527,55 +527,77 @@ func _fields() -> void:
 func _make_field(p: Vector2, size: Vector2, along: Vector2) -> void:
 	_occupied.append(Vector3(p.x, p.y, size.length() * 0.5 + 0.7))
 	var across := along.orthogonal()
-	var hx := size.x * 0.5 + 0.7
-	var hy := size.y * 0.5 + 0.7
-	var outline: Array = []
-	for c: Vector2 in [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy), Vector2(-hx, hy)]:
-		outline.append(p + along * c.x + across * c.y)
-	# Densify the edges so the retaining wall follows the ground.
-	var dense: Array = []
-	for i in 4:
-		var a: Vector2 = outline[i]
-		var b: Vector2 = outline[(i + 1) % 4]
-		var n := maxi(2, int(a.distance_to(b) / 0.8))
-		for k in n:
-			dense.append(a.lerp(b, float(k) / n))
-	if not _ccw(dense):
-		dense.reverse()
-	var top := -INF
-	for q in dense:
-		top = maxf(top, height(q))
-	for q in dense:
-		top = maxf(top, height(p.lerp(q, 0.5)))
-	top = maxf(top, height(p))
-	_add_terrace(p, dense, top, "tilled", [across, along])
-	_excl.append([dir_at(p), size.length() * 0.5 + 1.5])
-	# Crops in rows along `along`.
+	# Terraced: the plot steps down the slope in beds, each levelled on its own dry-stone platform.
+	# Split it across whichever axis falls more.
+	var fall_along := absf(height(p + along * size.x * 0.5) - height(p - along * size.x * 0.5))
+	var fall_across := absf(height(p + across * size.y * 0.5) - height(p - across * size.y * 0.5))
+	var split_across := fall_across >= fall_along
+	var fall := maxf(fall_along, fall_across)
+	var beds := clampi(int(round(fall / 0.45)) + 1, 2, 4)
 	var crops := ["crop_grain", "crop_bean", "crop_squash", "crop_chard"]
-	var kind: String = crops[_rng.randi() % crops.size()]
-	var kind2: String = crops[_rng.randi() % crops.size()]
-	var rows := int(size.y / 0.85)
-	var per := int(size.x / 0.65)
+	var first := _rng.randi() % crops.size()
 	var xforms: Dictionary = {}
-	for i in rows:
-		var y := (float(i) + 0.5) / rows * size.y - size.y * 0.5
-		var k: String = kind if i < rows / 2 else kind2
-		for j in per:
-			if _rng.randf() < 0.07:
-				continue
-			var x := (float(j) + 0.5) / per * size.x - size.x * 0.5 + _rng.randf_range(-0.1, 0.1)
-			var lp := p + along * x + across * (y + _rng.randf_range(-0.06, 0.06))
-			var d := dir_at(lp)
-			var s := _rng.randf_range(0.75, 1.15)
-			var basis := Basis.looking_at(_flat3(along.rotated(_rng.randf() * TAU)), d).scaled(Vector3.ONE * s)
-			if not xforms.has(k):
-				xforms[k] = []
-			xforms[k].append(Transform3D(basis, d * (data.radius + top - 0.02)))
+	var gap := 0.3
+	for bi in beds:
+		# The bed's centre and size in the plot frame (x along, y across).
+		var bsize := size
+		var boff := Vector2.ZERO
+		if split_across:
+			bsize.y = (size.y - gap * (beds - 1)) / beds
+			boff.y = -size.y * 0.5 + bsize.y * 0.5 + bi * (bsize.y + gap)
+		else:
+			bsize.x = (size.x - gap * (beds - 1)) / beds
+			boff.x = -size.x * 0.5 + bsize.x * 0.5 + bi * (bsize.x + gap)
+		var bc := p + along * boff.x + across * boff.y
+		var hx := bsize.x * 0.5 + 0.35
+		var hy := bsize.y * 0.5 + 0.35
+		var outline: Array = []
+		for c: Vector2 in [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy), Vector2(-hx, hy)]:
+			outline.append(bc + along * c.x + across * c.y)
+		var dense: Array = []
+		for i in 4:
+			var a: Vector2 = outline[i]
+			var b: Vector2 = outline[(i + 1) % 4]
+			var n := maxi(2, int(a.distance_to(b) / 0.7))
+			for k in n:
+				dense.append(a.lerp(b, float(k) / n))
+		if not _ccw(dense):
+			dense.reverse()
+		var top := height(bc)
+		for q in dense:
+			top = maxf(top, height(q))
+			top = maxf(top, height(bc.lerp(q, 0.5)))
+		_add_terrace(bc, dense, top, "tilled", [across, along])
+		# Crop rows along the bed's long side; neighbouring beds grow different things.
+		var long_x := bsize.x >= bsize.y
+		var row_dir := along if long_x else across
+		var row_side := across if long_x else along
+		var length := bsize.x if long_x else bsize.y
+		var width := bsize.y if long_x else bsize.x
+		var rows := maxi(1, int(width / 0.8))
+		var per := maxi(2, int(length / 0.55))
+		var kind_a: String = crops[(first + bi) % crops.size()]
+		var kind_b: String = crops[(first + bi + 2) % crops.size()] if _rng.randf() < 0.35 else kind_a
+		for i in rows:
+			var y := (float(i) + 0.5) / rows * width - width * 0.5
+			var k: String = kind_a if i < (rows + 1) / 2 else kind_b
+			for j in per:
+				if _rng.randf() < 0.05:
+					continue
+				var x := (float(j) + 0.5) / per * length - length * 0.5 + _rng.randf_range(-0.08, 0.08)
+				var lp := bc + row_dir * x + row_side * (y + _rng.randf_range(-0.06, 0.06))
+				var d := dir_at(lp)
+				var sc := _rng.randf_range(0.95, 1.35)
+				var basis := Basis.looking_at(_flat3(along.rotated(_rng.randf() * TAU)), d).scaled(Vector3.ONE * sc)
+				if not xforms.has(k):
+					xforms[k] = []
+				xforms[k].append(Transform3D(basis, d * (data.radius + top - 0.02)))
+	_excl.append([dir_at(p), size.length() * 0.5 + 1.5])
 	for k in xforms:
-		_multimesh(k, xforms[k], 160.0)
-	# Willow fence round the plot with a gate toward the village.
-	var fx := size.x * 0.5 + 0.35
-	var fy := size.y * 0.5 + 0.35
+		_multimesh(k, xforms[k], 200.0)
+	# Willow fence round the whole plot with a gate toward the village.
+	var fx := size.x * 0.5 + 0.75
+	var fy := size.y * 0.5 + 0.75
 	var toward := -p.normalized()
 	var sides := [[Vector2(-fx, -fy), Vector2(fx, -fy)], [Vector2(fx, -fy), Vector2(fx, fy)],
 		[Vector2(fx, fy), Vector2(-fx, fy)], [Vector2(-fx, fy), Vector2(-fx, -fy)]]
