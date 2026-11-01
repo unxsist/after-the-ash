@@ -13,7 +13,8 @@ extends Node3D
 ## (b) --planet: the real planet, the heroine standing at the first oasis, seen from 20, 60 and 150 m:
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- --planet \
 ##       --shot=the working notes --shot-size=1280x720 [--dists=20,60,150]
-##       [--hour=17.5] [--cast] [--heading=DEG]
+##       [--hours=16.5,18.6] [--cast] [--heading=DEG]
+##   She faces out over the ash from the edge of the oasis; --cast adds a cast at the first distance.
 ##
 ## Pass --fixed-fps 4 (before --): every frame then advances the clock by --step seconds (slowed with
 ## Engine.time_scale), so animation times and particles are exact.
@@ -242,13 +243,16 @@ func _on_generated() -> void:
 	data = main.data
 	main.sky.paused = true
 	var spot := _pick_spot()
-	var heading := deg_to_rad(float(Shot.arg("heading", "35")))
-	main.sky.set_local_hour(spot, float(Shot.arg("hour", "16.5")))
+	var o := data.oases[0]
+	# She faces out over the ash, the oasis at her back; the camera stands in front of her.
+	var out := (spot - Vector3(o.x, o.y, o.z).normalized()).normalized()
+	out = (out - spot * out.dot(spot)).normalized()
+	var turn := deg_to_rad(float(Shot.arg("heading", "0")))
+	var face := out.rotated(spot, turn)
 	hero = Heroine.new()
 	main.add_child(hero)
 	hero.setup(data)
-	var face := _tangent_frame(spot, heading)
-	hero.place(spot, -face.z)
+	hero.place(spot, face)
 	hero.set_idle_spot(spot)
 	cam = Camera3D.new()
 	cam.fov = 45.0
@@ -258,17 +262,33 @@ func _on_generated() -> void:
 	cam.current = true
 	await _frames(4)
 	var dists := _floats(String(Shot.arg("dists", "20,60,150")))
-	for d in dists:
-		_frame_planet(spot, heading, d)
-		if Shot.args.has("cast"):
-			var target := data.surface_point((spot + (-face.z) * 18.0 / data.radius).normalized())
-			_clock = 0.0
-			hero.play_cast(target, Color(0.5, 0.78, 0.3))
-			await _wait_until(1.15)
-		else:
-			await _frames(int(Shot.arg("frames", "6")))
-		await _capture("%s_%03dm.jpg" % [_base, int(d)])
+	for hour in _floats(String(Shot.arg("hours", Shot.arg("hour", "16.5")))):
+		main.sky.set_local_hour(spot, hour)
+		for d in dists:
+			_frame_planet(spot, face, d)
+			if Shot.args.has("cast") and d == dists[0]:
+				var target := data.surface_point((spot + face * 16.0 / data.radius + face.cross(spot) * 6.0 / data.radius).normalized())
+				_clock = 0.0
+				hero.play_cast(target, Color(0.5, 0.82, 0.32))
+				await _wait_until(float(Shot.arg("cast-at", "1.15")))
+				_hide_ui()
+				await _capture("%s_%04.1fh_%03dm_cast.jpg" % [_base, hour, int(d)])
+				await _wait_until(2.4)
+			else:
+				await _frames(int(Shot.arg("frames", "6")))
+			_hide_ui()
+			await _capture("%s_%04.1fh_%03dm.jpg" % [_base, hour, int(d)])
 	get_tree().quit()
+
+
+func _hide_ui() -> void:
+	if Shot.args.has("ui") or Shot._vp == null:
+		return
+	for c in Shot._vp.get_children():
+		if c is CanvasLayer:
+			c.visible = false
+		elif c is CanvasItem:
+			(c as CanvasItem).visible = false
 
 
 ## Dry, gentle ground at the edge of the first oasis, so she stands where life meets ash.
@@ -306,15 +326,15 @@ func _tangent_frame(d: Vector3, heading: float) -> Basis:
 	return Basis(right, up, -north)
 
 
-## A god's-eye view: `dist` metres from her, looking down at about 35-60 degrees.
-func _frame_planet(spot: Vector3, heading: float, dist: float) -> void:
-	var f := _tangent_frame(spot, heading)
+## A god's-eye view: `dist` metres from her, in front of her and a little to the side, looking down
+## at 30-55 degrees.
+func _frame_planet(spot: Vector3, face: Vector3, dist: float) -> void:
+	var up := spot.normalized()
 	var base := hero.global_position
-	var pitch := deg_to_rad(lerpf(30.0, 55.0, clampf((dist - 20.0) / 130.0, 0.0, 1.0)))
-	# From in front of her and a little to the side.
-	var back := (-f.z).rotated(f.y, deg_to_rad(25.0))
-	var eye := base + back * cos(pitch) * dist + f.y * sin(pitch) * dist
-	cam.look_at_from_position(eye, base + f.y * 0.9, f.y)
+	var pitch := deg_to_rad(lerpf(28.0, 55.0, clampf((dist - 20.0) / 130.0, 0.0, 1.0)))
+	var fwd := face.rotated(up, deg_to_rad(28.0))
+	var eye := base + fwd * cos(pitch) * dist + up * sin(pitch) * dist
+	cam.look_at_from_position(eye, base + up * 0.9, up)
 
 
 # --- Capture -----------------------------------------------------------------------------------

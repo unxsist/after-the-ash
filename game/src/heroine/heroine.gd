@@ -395,11 +395,22 @@ func _update_glow(_delta: float) -> void:
 	var pulse := 0.0
 	if _cast_time >= 0.0:
 		pulse = smoothstep(0.25, CAST_RELEASE, _cast_time) * exp(-maxf(_cast_time - CAST_RELEASE, 0.0) * 3.0)
+	# From the god's-eye view she must stay findable: further away, the ground glow widens and
+	# brightens and the ember's halo grows, so she reads as a soft warm light on the land. Close
+	# up both stay subtle.
+	var cam := get_viewport().get_camera_3d()
+	var cd := cam.global_position.distance_to(global_position) if cam else 10.0
+	var far := smoothstep(14.0, 130.0, cd)
 	_ember_light.global_position = tip
 	_ember_light.light_energy = lerpf(1.5, 0.45, day) * (1.0 + pulse * 3.0)
 	if pulse > 0.0:
 		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, pulse * 0.7)
 	_halo.global_position = tip
-	_halo_mat.set_shader_parameter("energy", lerpf(2.2, 0.9, day) * (1.0 + pulse * 2.5))
-	_aura.emission_energy = lerpf(1.0, 0.07, day)
+	_halo_mat.set_shader_parameter("energy", lerpf(2.2, 0.9, day) * (1.0 + pulse * 2.5) * (1.0 + far * 2.0))
+	_halo_mat.set_shader_parameter("min_pixels", lerpf(5.0, 10.0, far))
+	var near_e := lerpf(1.0, 0.07, day)
+	var far_e := lerpf(1.6, 1.1, day)
+	_aura.emission_energy = lerpf(near_e, far_e, far)
+	var size := lerpf(3.6, 11.0, far)
+	_aura.size = Vector3(size, 3.0 + far * 3.0, size)
 	HeroineLooks.set_all(&"ember_pos", Vector4(tip.x, tip.y, tip.z, lerpf(0.35, 0.06, day) * (1.0 + pulse * 2.0)))
