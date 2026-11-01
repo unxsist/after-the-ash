@@ -13,6 +13,7 @@ var sky: TimeOfDay
 var _mm: MultiMesh
 var _flocks: Array[Dictionary] = []
 var _fireflies: GPUParticles3D
+var fireflies_enabled := false
 
 
 func _ready() -> void:
@@ -72,7 +73,9 @@ func _process(delta: float) -> void:
 			_mm.set_instance_transform(i, xf)
 			_mm.set_instance_custom_data(i, Color(b.phase, b.flap_speed, b.glide, 0.0))
 			i += 1
-	_update_fireflies(focus, day, near)
+	# Fireflies are off for now: on this renderer they read as big green discs, not tiny lights.
+	if fireflies_enabled:
+		_update_fireflies(focus, day, near)
 
 
 ## A new flock somewhere near the view, over living land or a coast.
