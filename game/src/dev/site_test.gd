@@ -48,9 +48,10 @@ func _on_generated() -> void:
 	main.add_child(site)
 	var t0 := Time.get_ticks_msec()
 	site.build(data, spot, scatter)
-	# excluded plants wither over 8 s of scatter time: let them go before the shots
-	scatter.time += 12.0
-	scatter.update(INF)
+	# excluded plants go over scatter time (trees hold on 12 s, then wither for 8): let them go
+	for i in 8:
+		scatter.time += 4.0
+		scatter.update(INF)
 	print("site_test: built in %d ms at height %.1f m" % [Time.get_ticks_msec() - t0, data.height_at(spot)])
 	main.sky.paused = true
 	main.sky.set_local_hour(spot, float(Shot.arg("hour", "16.5")))

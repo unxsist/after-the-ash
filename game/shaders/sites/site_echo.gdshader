@@ -10,9 +10,9 @@ uniform sampler2D wisps : hint_default_black, filter_linear_mipmap, repeat_enabl
 uniform float intensity = 1.0;
 uniform float dissolve : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 rim_color : source_color = vec4(1.0, 0.86, 0.6, 1.0);
-uniform vec4 body_color : source_color = vec4(0.72, 0.8, 1.0, 1.0);
+uniform vec4 body_color : source_color = vec4(0.8, 0.86, 1.0, 1.0);
 uniform vec4 hot_color : source_color = vec4(1.0, 0.97, 0.9, 1.0);
-uniform float energy = 3.2;
+uniform float energy = 2.8;
 uniform float flow_speed = 0.05;
 uniform float wisp_scale = 0.07;
 
@@ -57,9 +57,12 @@ void fragment() {
 	float alive = smoothstep(cut, cut + 0.06, v_h * 0.85 + n_d * 0.3);
 	float edge = smoothstep(cut - 0.02, cut + 0.04, v_h * 0.85 + n_d * 0.3) * (1.0 - alive) * step(0.001, dissolve);
 	float hair = v_hair;
-	float body = (0.07 + 0.2 * form * form) * (1.0 - hair * 0.5) + flow * (0.18 + hair * 0.45) + flow2 * 0.08;
-	vec3 col = body_color.rgb * body + rim_color.rgb * rim * (0.9 + flow * 0.8);
-	col = mix(col, hot_color.rgb * (body + rim) * 1.6, 0.25);
+	// mostly clear, threaded with filaments of light; the face holds a faint inner glow
+	float fil = smoothstep(0.32, 0.85, flow);
+	float body = (0.02 + 0.09 * form * form) * (1.0 - hair * 0.6) + fil * (0.3 + hair * 0.35);
+	float sparkle = pow(flow2, 5.0) * 1.2;
+	vec3 col = mix(body_color.rgb, rim_color.rgb, 0.4) * body + rim_color.rgb * rim * (1.3 + fil)
+			+ hot_color.rgb * sparkle;
 	col *= base * alive;
 	col += hot_color.rgb * edge * 3.0;
 	ALBEDO = col * energy * intensity;

@@ -27,7 +27,7 @@ uniform float seed = 0.0;
 
 // --- state ---
 uniform float ash : hint_range(0.0, 1.0) = 1.0;
-uniform vec4 ash_color : source_color = vec4(0.78, 0.77, 0.76, 1.0);
+uniform vec4 ash_color : source_color = vec4(0.86, 0.85, 0.83, 1.0);
 uniform float moss : hint_range(0.0, 1.0) = 0.0;
 uniform float moss_scale = 0.9;
 uniform vec4 moss_tint : source_color = vec4(0.82, 0.95, 0.62, 1.0);
