@@ -2,10 +2,10 @@
  "fps": 15,
  "variants": {
   "woman": {
-   "vertices": 1906,
-   "triangles": 2838,
+   "vertices": 1940,
+   "triangles": 2902,
    "frames": 291,
-   "height": 2.024,
+   "height": 2.014,
    "clips": {
     "idle": {
      "start": 0,
@@ -114,10 +114,10 @@
    }
   },
   "elder_woman": {
-   "vertices": 1708,
-   "triangles": 2608,
+   "vertices": 1742,
+   "triangles": 2672,
    "frames": 373,
-   "height": 1.941,
+   "height": 1.916,
    "clips": {
     "idle": {
      "start": 0,
@@ -170,10 +170,10 @@
    }
   },
   "elder_man": {
-   "vertices": 1770,
-   "triangles": 2680,
+   "vertices": 1804,
+   "triangles": 2744,
    "frames": 373,
-   "height": 2.037,
+   "height": 2.03,
    "clips": {
     "idle": {
      "start": 0,
@@ -229,7 +229,7 @@
    "vertices": 1628,
    "triangles": 2342,
    "frames": 239,
-   "height": 1.504,
+   "height": 1.415,
    "clips": {
     "idle": {
      "start": 0,
@@ -285,7 +285,7 @@
    "vertices": 1620,
    "triangles": 2348,
    "frames": 239,
-   "height": 1.57,
+   "height": 1.483,
    "clips": {
     "idle": {
      "start": 0,
