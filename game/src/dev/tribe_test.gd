@@ -12,6 +12,9 @@ extends Node3D
 ##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
 ##
 ##   --bench   time the tribe's update for --count agents over 600 steps and quit
+## Flat mode (headless, no GPU): a stand-in planet and the fake village; prints what people do at
+## several hours and the CPU cost per step. Fast check of the behaviour:
+##   godot --headless res://scenes/dev/tribe_test.tscn -- --flat [--count=150] [--age=90]
 
 const R := 400.0
 
@@ -23,6 +26,9 @@ var crowd: Crowd
 
 
 func _ready() -> void:
+	if Shot.args.has("flat"):
+		_flat_sim.call_deferred()
+		return
 	if Shot.args.has("lineup"):
 		_lineup()
 		return
@@ -281,3 +287,44 @@ func _bench() -> void:
 	var total := Time.get_ticks_usec() - t0
 	print("bench: %d agents, %.3f ms per step (avg), worst %.3f ms" % [tribe.agent_count(), total / 600.0 / 1000.0, worst / 1000.0])
 	print("bench: ", tribe.stats())
+
+
+# --- Flat mode -----------------------------------------------------------------------------------------
+
+class FlatData extends PlanetData:
+	func height_at(dir: Vector3) -> float:
+		return 3.0 + 2.0 * sin(dir.x * 40.0) * cos(dir.z * 30.0)
+
+
+func _flat_sim() -> void:
+	var flat := FlatData.new()
+	var center := Vector3(0.3, 0.8, 0.5).normalized()
+	var v := FakeVillage.new()
+	add_child(v)
+	v.build(flat, center, 38.0)
+	var count := int(Shot.arg("count", "150"))
+	var age := float(Shot.arg("age", "90"))
+	print("flat: %d places, %d huts, %d path points" % [v.pois.size(), v.pois_of(TribeDefs.Poi.HUT).size(),
+		v.pois_of(TribeDefs.Poi.PATH).size()])
+	for h in [6.5, 9.0, 12.5, 15.0, 18.5, 22.0, 1.0]:
+		var t := Tribe.new()
+		t.manual = true
+		add_child(t)
+		t.set_hour(h)
+		t.setup(flat, v, count)
+		var cpu := _cpu_ns()
+		var steps := int(age / 0.1)
+		for i in steps:
+			t.step(0.1)
+			if i % 3 == 0:
+				t.crowd.flush()
+		print("flat: %05.2f h  %.2f ms cpu per step  %s" % [h, (_cpu_ns() - cpu) / 1e6 / steps, t.stats()])
+		t.queue_free()
+		await get_tree().process_frame
+	get_tree().quit()
+
+
+## CPU time of this thread (ns, Linux): wall time is useless on a loaded machine.
+static func _cpu_ns() -> int:
+	var f := FileAccess.open("/proc/thread-self/schedstat", FileAccess.READ)
+	return int(f.get_line().split(" ")[0]) if f else 0

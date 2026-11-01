@@ -55,6 +55,16 @@ VARIANTS = {
 }
 
 
+# Stylisation: bigger heads and hands, sturdier limbs read better from 15-150 m.
+for _name, _P in VARIANTS.items():
+    _k = 1.08 if _name in ("girl", "boy") else 1.13
+    for _key in ("head", "head_w", "head_d"):
+        _P[_key] *= _k
+    _P["arm_r"] *= 1.15
+    _P["thigh_r"] *= 1.08
+    _P["hand"] *= 1.12
+
+
 def rect(name):
     return ATLAS["rects"][name]
 
@@ -421,8 +431,8 @@ class Builder:
     def neck(self):
         P = self.P
         n0, h0 = self.j("neck"), self.j("head")
-        r = P["head_w"] * 0.25
-        rings = [tube_ring(n0 + np.array([0, 0, -0.03]), (0, 0, 1), r * 1.15),
+        r = P["head_w"] * 0.27
+        rings = [tube_ring(n0 + np.array([0, 0, -0.03]), (0, 0, 1), r * 1.2),
                  tube_ring(n0 + np.array([0, 0, 0.02]), (0, 0, 1), r),
                  tube_ring(h0 + np.array([0, 0.0, 0.02]), (0, 0, 1), r * 0.95)]
         z0, z1 = n0[2], h0[2]
@@ -679,7 +689,7 @@ class Builder:
         d = norm(wr - fo)
         sx = 1 if s == "L" else -1
         L = P["hand"]
-        r = P["arm_r"] * 0.62
+        r = P["arm_r"] * 0.7
         # palm faces inward (toward the body), the thumb forward
         side = norm(np.cross(d, [0, -1, 0])) * sx
         prof = [(0.0, 0.85, 0.6), (0.2, 1.0, 0.55), (0.5, 1.12, 0.48), (0.8, 0.95, 0.42), (1.0, 0.55, 0.3)]

@@ -5,7 +5,7 @@
    "vertices": 1876,
    "triangles": 2806,
    "frames": 359,
-   "height": 1.993,
+   "height": 2.024,
    "clips": {
     "idle": {
      "start": 0,
@@ -61,7 +61,7 @@
    "vertices": 1630,
    "triangles": 2432,
    "frames": 359,
-   "height": 2.055,
+   "height": 2.087,
    "clips": {
     "idle": {
      "start": 0,
@@ -117,7 +117,7 @@
    "vertices": 1678,
    "triangles": 2576,
    "frames": 460,
-   "height": 1.91,
+   "height": 1.941,
    "clips": {
     "idle": {
      "start": 0,
@@ -173,7 +173,7 @@
    "vertices": 1770,
    "triangles": 2680,
    "frames": 460,
-   "height": 2.005,
+   "height": 2.037,
    "clips": {
     "idle": {
      "start": 0,
@@ -285,7 +285,7 @@
    "vertices": 1620,
    "triangles": 2348,
    "frames": 294,
-   "height": 1.552,
+   "height": 1.57,
    "clips": {
     "idle": {
      "start": 0,
