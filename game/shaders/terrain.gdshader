@@ -202,6 +202,7 @@ void fragment() {
 	float crystal = surf.a;
 
 	vec3 lava_glow = vec3(0.0);
+	vec3 blight_glow = vec3(0.0);
 	vec3 n = ground_normal(d, 1.0);
 	// Materials follow the broader shape of the land, not every 1 m erosion rill.
 	float slope = 1.0 - dot(ground_normal(d, 3.0), up);
@@ -296,6 +297,21 @@ void fragment() {
 		tone *= mix(0.95, 1.05, bands);
 		tone *= 1.0 + max(lee, 0.0) * 0.12 - max(-lee, 0.0) * 0.05;
 		albedo = mix(albedo, albedo * tone, ash_area);
+	}
+
+	// The blight front: where ash meets the living land, crystalline veins creep into the green
+	// (pale, branching cracks), glowing a faint cold blue at night.
+	float front = smoothstep(0.08, 0.35, life) * smoothstep(0.15, 0.45, ash) * (1.0 - rock);
+	if (front > 0.01) {
+		vec3 vq = p * 0.35;
+		float v1 = fbm3(vq);
+		float v2 = fbm3(vq * 2.1 + 5.0);
+		float vein = 1.0 - smoothstep(0.0, 0.035 + 0.03 * v2, abs(v1 - 0.5));
+		vein = max(vein, (1.0 - smoothstep(0.0, 0.025, abs(v2 - 0.5))) * 0.7);
+		vein *= front;
+		albedo = mix(albedo, vec3(0.62, 0.66, 0.7), vein * 0.85);
+		rough = mix(rough, 0.35, vein);
+		blight_glow = vec3(0.35, 0.6, 0.85) * vein * 0.35;
 	}
 
 	// Winter: snow settles on the high ground (the snowline sinks through the season) and frost on the
@@ -415,6 +431,7 @@ void fragment() {
 	EMISSION += vec3(0.9, 0.95, 1.0) * glints * facing * daylight(p) * 6.0;
 	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
 	EMISSION += lava_glow;
+	EMISSION += blight_glow * (1.0 - daylight(p)) * (0.7 + 0.3 * sin(TIME * 0.8 + fbm3(p * 0.1) * 6.0));
 
 	// Caustics: sunlight focused by the waves dances on the shallow seabed.
 	if (h < 0.0 && h > -9.0) {
