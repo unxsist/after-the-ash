@@ -9,6 +9,8 @@ extends Node3D
 ##       --shot-size=1280x720 [--views=overview,street,fire] [--hours=9,18.2,22] [--radius=60] [--frames=6]
 ## Saves <shot>_<view>_<hour>.jpg for every view and hour.
 ##   --view=V --hour=H   a single view / hour (same as --views / --hours with one entry)
+##   views: game, game-far (Main's camera at its village presets: what the player sees), high (150 m),
+##          overview (118 m), low (62 m), close (34 m), street, fire (eye level)
 ##   --kit [--hour=H]    the kit gallery (one image: <shot>_kit_<hour>.jpg)
 ##   --kit-focus=ID      frame one kit asset up close
 
@@ -25,6 +27,13 @@ func _ready() -> void:
 	cam.near = 0.1
 	cam.far = 12000.0
 	add_child(cam)
+	if Shot.args.has("check"):
+		# Compile check (headless, no planet): every village script and shader parses.
+		for s in [Village, VillageKit, VillageLife, VillageGround]:
+			print("village_test: ", (s as Script).resource_path, " ok")
+		print("village_test: kit materials ", VillageKit.get_kit().materials.size())
+		get_tree().quit()
+		return
 	if Shot.args.has("kit"):
 		_kit_gallery()
 		return
@@ -42,19 +51,21 @@ func _on_generated() -> void:
 	main.sky.paused = true
 	if Shot.args.has("probe"):
 		_probe()
-		get_tree().quit()
+		_exit()
 		return
-	village = Village.new()
-	village.name = "Village"
-	add_child(village)
 	var o := data.oases[0]
-	var before := _trees_near(scatter, Vector3(o.x, o.y, o.z), 45.0)
-	village.build(data, Vector3(o.x, o.y, o.z), float(Shot.arg("radius", "60")), scatter)
-	print("village_test: scatter instances within 45 m: %d before, %d after" % [before,
-		_trees_near(scatter, village.center, 45.0)])
+	if main.get("village") is Village:
+		# Main builds the village (and the heroine) at the first oasis, like the real game.
+		village = main.village
+	else:
+		village = Village.new()
+		village.name = "Village"
+		add_child(village)
+		village.build(data, Vector3(o.x, o.y, o.z), float(Shot.arg("radius", "60")), scatter)
+	print("village_test: scatter instances within 45 m of the heart: %d" % _trees_near(scatter, village.center, 45.0))
 	_report()
 	if Shot.args.has("layout-only"):
-		get_tree().quit()
+		_exit()
 		return
 	cam.make_current()
 	if not Shot.args.has("ui"):
@@ -66,7 +77,7 @@ func _on_generated() -> void:
 		for v in views:
 			_set_view(v, float(h))
 			await _capture("%s_%s_%s.jpg" % [base, v, h.replace(".", "")])
-	get_tree().quit()
+	_exit()
 
 
 func _report() -> void:
@@ -101,27 +112,42 @@ func _set_view(view: String, h: float) -> void:
 	var heading := deg_to_rad(float(Shot.arg("heading", "30")))
 	var north := (Vector3.UP - up * up.y).normalized().rotated(up, heading)
 	match view:
-		"overview":
-			# A three-quarter view from about 120 m, like the concept.
-			var dist := float(Shot.arg("dist", "118"))
-			var elev := deg_to_rad(float(Shot.arg("elev", "42")))
+		"game", "game-far":
+			# What the player sees: Main's own camera and its `village` / `village-far` presets, framing
+			# the oasis centre with the default heading.
+			var views: Dictionary = (main.get_script() as GDScript).get_script_constant_map().get("VIEWS", {})
+			var preset: Array = views.get("village" if view == "game" else "village-far", [48.0, 6.0])
+			main.sky.set_local_hour(main.oasis_dir, h)
+			main.camera.look_from(main.oasis_dir, preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
+			main.camera.snap()
+			main.camera.make_current()
+			return
+		"overview", "high", "low", "close":
+			# God-camera views: three-quarter from ~120 m like the concept, steep from 150 m, 60 m, 34 m.
+			var preset: Array = {"overview": [118.0, 42.0], "high": [150.0, 60.0], "low": [62.0, 36.0],
+				"close": [34.0, 30.0]}[view]
+			var dist := float(Shot.arg("dist", str(preset[0])))
+			var elev := deg_to_rad(float(Shot.arg("elev", str(preset[1]))))
 			var eye := heart - north * cos(elev) * dist + up * sin(elev) * dist
-			var target := heart + north * 4.0
+			var target := heart + north * (4.0 if dist > 100.0 else 1.0)
 			cam.fov = 45.0
 			cam.look_at_from_position(eye, target, up)
-			main.camera.look_from(c, 110.0, heading)
+			cam.make_current()
+			main.camera.look_from(c, dist, heading)
 		"street":
 			# Eye level on the way in, looking at the fire across the village.
 			var from := _street_spot(12.5)
 			var eye := from * (data.radius + data.height_at(from)) + from * 2.1
 			cam.fov = 55.0
 			cam.look_at_from_position(eye, heart + up * 1.6, from)
+			cam.make_current()
 			main.camera.look_from(c, 14.0, heading)
 		"fire":
 			var from := _street_spot(5.6)
 			var eye := from * (data.radius + data.height_at(from)) + from * 1.7
 			cam.fov = 50.0
 			cam.look_at_from_position(eye, heart + up * 0.5, from)
+			cam.make_current()
 			main.camera.look_from(c, 8.0, heading)
 		_:
 			push_warning("unknown view " + view)
@@ -235,7 +261,7 @@ func _kit_gallery() -> void:
 		cam.look_at_from_position(_surface(0, 26) + Vector3.UP * 13.0, _surface(0, -6) + Vector3.UP * 1.0, Vector3.UP)
 	var base := String(Shot.arg("shot", "the working notes")).get_basename()
 	await _capture("%s_kit%s_%s.jpg" % [base, ("_" + focus) if focus != "" else "", String(Shot.arg("hour", "15")).replace(".", "")])
-	get_tree().quit()
+	_exit()
 
 
 func _kit_sky(h: float) -> void:
@@ -346,12 +372,13 @@ func _probe() -> void:
 	v.free()
 
 
-## Scatter instances (all kinds) within `r` metres of a direction, from the MultiMesh buffers.
+## Live scatter instances (all kinds, not withering) within `r` metres of a direction, from the
+## MultiMesh buffers; prints the kinds found.
 func _trees_near(scatter: Scatter, dir: Vector3, r: float) -> int:
 	if scatter == null:
 		return -1
 	var n := 0
-	var c := dir.normalized() * data.radius
+	var kinds := {}
 	for mmi in scatter.find_children("*", "MultiMeshInstance3D", true, false):
 		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
 		if mm == null:
@@ -360,5 +387,19 @@ func _trees_near(scatter: Scatter, dir: Vector3, r: float) -> int:
 		for i in mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count:
 			var p: Vector3 = xf0 * mm.get_instance_transform(i).origin
 			if p.normalized().angle_to(dir) * data.radius < r:
+				if mm.use_custom_data and mm.get_instance_custom_data(i).a > 0.0:
+					continue  # withering
 				n += 1
+				kinds[mmi.name] = kinds.get(mmi.name, 0) + 1
+	if n > 0:
+		print("village_test: live wild plants near the heart: ", kinds)
 	return n
+
+
+## Quits at once: a normal quit of the planet scene on lavapipe can hang for a long time (once for
+## 36 minutes while holding the machine's render lock), like Shot's hard exit.
+func _exit() -> void:
+	if Shot.args.has("clean-quit"):
+		get_tree().quit()
+		return
+	OS.kill(OS.get_process_id())

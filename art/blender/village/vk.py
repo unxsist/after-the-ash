@@ -31,8 +31,9 @@ OUT_DIR = os.path.join(vc.MODELS, CATEGORY)
 # Every material slot the kit uses (village_kit.gd has a material for each).
 SURFACES = ["daub", "wattle", "wood", "carved", "roof", "thatch", "stone", "carved_stone", "cloth",
             "gourd", "rope", "interior", "logend", "ember", "earth", "clay", "water", "totem",
-            "grass", "flowers", "ivy", "leaves", "blossom", "herbs", "bark", "stonewall", "ribbon", "crop"]
-FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop"}
+            "grass", "flowers", "ivy", "leaves", "blossom", "herbs", "bark", "stonewall", "ribbon", "crop",
+            "shrine_floor", "roof_grass"]
+FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass"}
 
 PALETTE = {
     "moss": (0.33, 0.45, 0.22), "leaf": (0.5, 0.66, 0.3), "cream": (0.9, 0.85, 0.72),
@@ -374,7 +375,7 @@ def log_piece(geo, p0, p1, r, kit, rng, bark_mat="wood", tint=(1, 1, 1), sides=7
     nn = -up
     ids = [geo.vert(a, nn, (0, 0), C(end_tint)), geo.vert(b, nn, (2 * r, 0), C(end_tint)),
            geo.vert(c2, nn, (2 * r, L), C(end_tint)), geo.vert(d2, nn, (0, L), C(end_tint))]
-    geo.face(ids, kit.m("logend"))
+    geo.face(ids[::-1], kit.m("logend"))  # wound to face -up, like its normal
     for e, (c, nn) in enumerate(((p0, -t), (p1, t))):
         ids = [geo.vert(c + side * x * r + up * y * r, nn, (0.5 + 0.5 * x, 0.5 * y), C(end_tint)) for x, y in arc]
         center = geo.vert(c, nn, (0.5, 0.0), C(end_tint))

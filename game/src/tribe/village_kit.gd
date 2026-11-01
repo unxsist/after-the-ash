@@ -22,6 +22,8 @@ static var _shared: VillageKit
 var materials := {}
 var meta := {}
 var _meshes := {}
+var _veg := {}
+var _warming := {}  # glb path -> true while loading on a worker thread
 
 
 static func get_kit() -> VillageKit:
@@ -44,6 +46,16 @@ func info(id: String) -> Dictionary:
 	return meta.get(id, {})
 
 
+## Starts loading every kit model on worker threads (call before building; mesh() then waits only
+## for the one it needs).
+func warm() -> void:
+	for id: String in meta:
+		var path := MODELS + id + ".glb"
+		if not _meshes.has(id) and not _warming.has(path) and ResourceLoader.exists(path):
+			if ResourceLoader.load_threaded_request(path, "PackedScene", true) == OK:
+				_warming[path] = true
+
+
 ## The asset's mesh with the kit materials on its surfaces (cached).
 func mesh(id: String) -> ArrayMesh:
 	if _meshes.has(id):
@@ -53,7 +65,13 @@ func mesh(id: String) -> ArrayMesh:
 		push_warning("village kit: missing " + path)
 		return null
 	var t0 := Time.get_ticks_usec()
-	var scene: Node = (load(path) as PackedScene).instantiate()
+	var packed: PackedScene
+	if _warming.has(path):
+		_warming.erase(path)
+		packed = ResourceLoader.load_threaded_get(path) as PackedScene
+	if packed == null:
+		packed = load(path) as PackedScene
+	var scene: Node = packed.instantiate()
 	var mi := _find_mesh(scene)
 	var m: ArrayMesh = mi.mesh.duplicate() if mi else null
 	scene.free()
@@ -71,6 +89,37 @@ func mesh(id: String) -> ArrayMesh:
 	_meshes[id] = m
 	print("village kit: %s loaded in %.1f ms" % [id, (Time.get_ticks_usec() - t0) / 1000.0])
 	return m
+
+
+## A Bloom vegetation model (res://assets/models/bloom/<id>.tscn, as Scatter uses them) with its
+## materials and node transform baked in, for the village's own planting: [mesh, local Transform3D].
+func veg(id: String) -> Array:
+	if _veg.has(id):
+		return _veg[id]
+	var path := "res://assets/models/bloom/%s.tscn" % id
+	if not ResourceLoader.exists(path):
+		push_warning("village kit: missing " + path)
+		return []
+	var root := (load(path) as PackedScene).instantiate()
+	var mi := _find_mesh(root)
+	var out: Array = []
+	if mi:
+		var baked: Mesh = mi.mesh.duplicate()
+		for i in baked.get_surface_count():
+			var mat := mi.get_active_material(i)
+			if mat:
+				baked.surface_set_material(i, mat)
+		var local := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != root and n is Node3D:
+			local = (n as Node3D).transform * local
+			n = n.get_parent()
+		if root is Node3D and mi != root:
+			local = (root as Node3D).transform * local
+		out = [baked, local]
+	root.free()
+	_veg[id] = out
+	return out
 
 
 ## Sets the village's light: lanterns and interiors glow with `glow` (0..1), embers with `embers`.
@@ -126,19 +175,24 @@ func _bloom(file: String) -> Material:
 func _build_materials() -> void:
 	var fire := FIRE_COLOR
 	materials = {
-		# Daub: the GPT clay is orange; pull it toward the concept's pale cream-ochre.
-		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.38, brightness = 1.2,
-			tint = Color(1.12, 1.0, 0.8), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.12}),
+		# Daub: the GPT clay is orange; pull it toward the concept's warm tan and cream.
+		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 1.22,
+			tint = Color(1.12, 1.0, 0.8), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.14}),
 		"wattle": _surface(TEX + "village_wattle", {uv_scale = 1.1, roughness_value = 0.9, normal_strength = 1.2,
 			saturation = 0.85}),
 		"wood": _surface(VEG + "bark_broadleaf", {uv_scale = 1.6, uv_scale2 = Vector2(1.0, 0.6),
 			tint = Color(0.82, 0.72, 0.62), roughness_value = 0.9, saturation = 0.8}),
 		"carved": _surface(TEX + "village_wood_carved", {uv_scale = 2.4, roughness_value = 0.8,
 			normal_strength = 1.3, tint = Color(1.05, 0.98, 0.9)}),
+		# Living roofs: sunlit dry meadow and straw tones, far warmer than the wild trees' greens, so
+		# the huts read as roofs from the god camera.
 		"roof": _surface(TEX + "village_living_roof", {uv_scale = 0.62, roughness_value = 0.95,
-			normal_strength = 1.0, saturation = 1.05, hue_variation = 0.18}),
+			normal_strength = 1.0, saturation = 0.85, brightness = 1.12, tint = Color(1.18, 1.08, 0.74),
+			hue_variation = 0.18}),
+		"roof_grass": _foliage(VEG + "grass_clump.png", {tint = Color(0.98, 0.9, 0.55), wind_bend = 0.12,
+			flutter = 0.02, alpha_cut = 0.4, translucency = 0.7, translucency_color = Color(0.85, 0.75, 0.3)}),
 		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.3, uv_scale2 = Vector2(1.0, 1.6),
-			roughness_value = 0.95, normal_strength = 1.2, tint = Color(0.95, 0.88, 0.75)}),
+			roughness_value = 0.95, normal_strength = 1.2, tint = Color(1.1, 0.95, 0.7)}),
 		"stone": _surface(VEG + "rock_surface", {triplanar = 1.4, roughness_value = 0.85,
 			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
 		"stonewall": _surface(TEX + "village_stone", {uv_scale = 0.75, roughness_value = 0.9, normal_strength = 1.2}),
@@ -169,6 +223,13 @@ func _build_materials() -> void:
 			tint = Color(0.82, 0.86, 0.72), saturation = 0.9}),
 		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
 			tint = Color(0.92, 0.86, 0.78)}),
+		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
+		# the fire; its circle spans the platform (Village.TERRACE.fire_ring, metres from the centre).
+		"terrace_plaza": _surface(TEX + "village_plaza", {uv_scale = 0.96 / (2.0 * 6.3),
+			uv_offset = Vector2(0.5, 0.5), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.0,
+			saturation = 0.8, brightness = 1.12, tint = Color(1.08, 1.03, 0.94)}),
+		"shrine_floor": _surface(TEX + "village_shrine_floor", {roughness_value = 0.8, normal_strength = 1.1,
+			hue_variation = 0.0}),
 		"terrace_tilled": _surface(TEX + "village_tilled", {uv_scale = 0.5, roughness_value = 1.0,
 			normal_strength = 1.3}),
 		"grass": _bloom("grass"),

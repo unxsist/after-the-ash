@@ -15,6 +15,8 @@ uniform bool has_normal = false;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float uv_scale = 1.0;
 uniform vec2 uv_scale2 = vec2(1.0, 1.0);
+// Added after scaling (round unique textures centred on a platform: the plaza).
+uniform vec2 uv_offset = vec2(0.0, 0.0);
 uniform float normal_strength = 1.0;
 uniform float roughness_value = 0.85;
 uniform float specular_value = 0.35;
@@ -39,6 +41,8 @@ uniform float flutter = 0.0;
 uniform float cells = 0.0;
 
 instance uniform float variant = 0.0;
+// Per building (VillageLife): 1 = its lanterns and hearth are lit, 0 = its people have gone to bed.
+instance uniform float lit = 1.0;
 
 varying vec3 v_world;
 varying vec3 v_obj;
@@ -105,7 +109,7 @@ vec4 village_sample(sampler2D tex, vec2 uv, vec3 obj, vec3 obj_n) {
 void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float time, vec3 world, vec3 obj,
 		vec3 obj_n, float vv, float flicker, out vec3 albedo, out vec3 emission, out float rough, out float ao,
 		out vec3 nmap, out bool use_nmap) {
-	vec2 st = uv * uv_scale * uv_scale2;
+	vec2 st = uv * uv_scale * uv_scale2 + uv_offset;
 	if (cells > 0.0) {
 		// Banner cloth: shift the baked first cell to the variant's cell.
 		st.x += floor(vv * cells) / cells;
@@ -130,7 +134,7 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 	nmap = has_normal ? village_sample(normal_tex, st, obj, obj_n).rgb : vec3(0.5, 0.5, 1.0);
 	emission = albedo * sky_ambient(world, wn) * ambient_strength;
 	if (emit_mode > 0 && emit_energy > 0.0) {
-		float e = emit_energy * flicker;
+		float e = emit_energy * flicker * (emit_mode == 3 ? 1.0 : lit);
 		if (emit_mode == 1) {
 			// Gourd lantern: the shell glows from inside, brightest through the carved pattern.
 			float pat = smoothstep(0.35, 0.75, l);
