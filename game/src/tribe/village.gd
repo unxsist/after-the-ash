@@ -863,7 +863,7 @@ func _garden() -> void:
 	var trees := {"bloom_blossom": [], "bloom_cypress": [], "bloom_beech": []}
 	var spots: Array[Vector2] = []
 	for k in 260:
-		if trees.bloom_blossom.size() >= 8:
+		if trees.bloom_blossom.size() >= 7:
 			break
 		var a := _rng.randf() * TAU
 		var q := Vector2(cos(a), sin(a)) * _rng.randf_range(11.0, R * 0.8)
@@ -1045,7 +1045,8 @@ func _lawn_cover() -> void:
 func _tree_clear(p: Vector2, crown: float, others: Array[Vector2], spacing: float) -> bool:
 	for rec in buildings:
 		if rec.id in KIT_HUTS or rec.id == "hall" or rec.id == "shrine" or rec.id == "fire_ring":
-			var r: float = 7.0 if rec.id == "shrine" else float(rec.radius)
+			# (the plaza stays open to the sky: dancing, smoke and sparks)
+			var r: float = 7.0 if rec.id == "shrine" else (TERRACE.fire_ring + 2.5 if rec.id == "fire_ring" else float(rec.radius))
 			if p.distance_to(rec.local) < r + crown + 0.6:
 				return false
 	for q in others:
