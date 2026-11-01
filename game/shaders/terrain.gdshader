@@ -301,7 +301,7 @@ void fragment() {
 
 	// The blight front: where ash meets the living land, crystalline veins creep into the green
 	// (pale, branching cracks), glowing a faint cold blue at night.
-	float front = smoothstep(0.08, 0.35, life) * smoothstep(0.15, 0.45, ash) * (1.0 - rock);
+	float front = smoothstep(0.1, 0.35, life) * smoothstep(0.25, 0.55, ash) * (1.0 - rock) * (1.0 - smoothstep(0.65, 0.9, life));
 	if (front > 0.01) {
 		vec3 vq = p * 0.35;
 		float v1 = fbm3(vq);
@@ -309,9 +309,9 @@ void fragment() {
 		float vein = 1.0 - smoothstep(0.0, 0.035 + 0.03 * v2, abs(v1 - 0.5));
 		vein = max(vein, (1.0 - smoothstep(0.0, 0.025, abs(v2 - 0.5))) * 0.7);
 		vein *= front;
-		albedo = mix(albedo, vec3(0.62, 0.66, 0.7), vein * 0.85);
+		albedo = mix(albedo, vec3(0.5, 0.53, 0.56), vein * 0.6);
 		rough = mix(rough, 0.35, vein);
-		blight_glow = vec3(0.35, 0.6, 0.85) * vein * 0.35;
+		blight_glow = vec3(0.3, 0.5, 0.75) * vein * 0.06;
 	}
 
 	// Winter: snow settles on the high ground (the snowline sinks through the season) and frost on the
