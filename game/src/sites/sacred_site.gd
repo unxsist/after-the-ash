@@ -847,7 +847,7 @@ func _build_echo() -> void:
 	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_echo.add_child(hair)
 	# over the head, looking out over the dais and a little down
-	_echo_base = _head.position + Vector3(0.0, 5.0, 5.0)
+	_echo_base = _head.position + Vector3(0.0, 3.5, 5.5)
 	_echo.position = _echo_base
 	_echo.basis = Basis(Vector3.RIGHT, deg_to_rad(10.0)).scaled(Vector3.ONE * 0.52)
 	_echo.visible = false

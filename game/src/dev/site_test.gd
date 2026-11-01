@@ -13,7 +13,7 @@ extends Node
 
 const VIEWS := {
 	# camera position and look target in the site frame (Y up, +Z toward the oasis, head at -Z)
-	"close": [Vector3(20.0, 13.0, 26.0), Vector3(-6.0, 6.5, -8.0)],
+	"close": [Vector3(21.0, 13.0, 28.0), Vector3(-6.0, 9.0, -8.0)],
 	"wide": [Vector3(-17.0, 15.0, 33.0), Vector3(2.5, 4.5, -11.0)],
 	"front": [Vector3(13.0, 8.5, 25.0), Vector3(-1.0, 6.0, -14.0)],
 	"ground": [Vector3(6.0, 1.8, 14.0), Vector3(-2.0, 7.0, -24.0)],
