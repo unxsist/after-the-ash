@@ -337,6 +337,36 @@ func _clear_vegetation(scatter: Scatter, center: Vector3, radius_m: float) -> vo
 	while scatter.time < until:
 		scatter.time += 0.5
 		scatter.update(INF)
+	# and whatever still stands in the disc is hidden outright (dev harness only)
+	var hidden := 0
+	for key in regions:
+		var tile = scatter._tiles.get(key)
+		if tile == null:
+			continue
+		for slot in tile.slots:
+			if slot == null:
+				continue
+			for ci in slot.chunks.size():
+				var ch = slot.chunks[ci]
+				if ch == null:
+					continue
+				var buf: PackedFloat32Array = ch.buf
+				var changed := false
+				for i in buf.size() / 16:
+					var o := i * 16
+					if buf[o] == 0.0 and buf[o + 5] == 0.0:
+						continue
+					var p := Vector3(buf[o + 3], buf[o + 7], buf[o + 11])
+					if p.normalized().angle_to(center) * data.radius < radius_m:
+						for k in [0, 1, 2, 4, 5, 6, 8, 9, 10]:
+							buf[o + k] = 0.0
+						changed = true
+						hidden += 1
+				if changed:
+					ch.buf = buf
+					ch.dirty = true
+					scatter._flush(tile, slot, ci)
+	print("tribe_test: cleared the village (%d plants hidden)" % hidden)
 
 
 ## Saves a frame of the shot viewport (relative paths: repo root).
