@@ -110,13 +110,14 @@ func _set_view(view: String, h: float) -> void:
 	var heading := deg_to_rad(float(Shot.arg("heading", "30")))
 	var north := (Vector3.UP - up * up.y).normalized().rotated(up, heading)
 	match view:
-		"overview", "high", "low":
-			# God-camera views: three-quarter from ~120 m like the concept, steep from 150 m, close at 60 m.
-			var preset: Array = {"overview": [118.0, 42.0], "high": [150.0, 60.0], "low": [62.0, 36.0]}[view]
+		"overview", "high", "low", "close":
+			# God-camera views: three-quarter from ~120 m like the concept, steep from 150 m, 60 m, 34 m.
+			var preset: Array = {"overview": [118.0, 42.0], "high": [150.0, 60.0], "low": [62.0, 36.0],
+				"close": [34.0, 30.0]}[view]
 			var dist := float(Shot.arg("dist", str(preset[0])))
 			var elev := deg_to_rad(float(Shot.arg("elev", str(preset[1]))))
 			var eye := heart - north * cos(elev) * dist + up * sin(elev) * dist
-			var target := heart + north * (4.0 if view != "low" else 2.0)
+			var target := heart + north * (4.0 if dist > 100.0 else 1.0)
 			cam.fov = 45.0
 			cam.look_at_from_position(eye, target, up)
 			main.camera.look_from(c, dist, heading)
