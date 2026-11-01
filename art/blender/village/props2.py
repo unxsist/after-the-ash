@@ -346,7 +346,7 @@ def weaver_shed():
         vk.trim_post(g, kit, Vector((x, ly, -0.3)), Vector((x, ly, 1.95)), 0.06, 1, rng, sides=6, plain_foot=0.3)
     vk.log_piece(g, Vector((-0.85, ly, 1.8)), Vector((0.85, ly, 1.8)), 0.05, kit, rng)
     vk.log_piece(g, Vector((-0.85, ly + 0.05, 0.45)), Vector((0.85, ly + 0.05, 0.45)), 0.055, kit, rng)
-    for side_sgn in (1, -1):
+    for side_sgn in (1, -1):  # (back to back: the canopy material is one-sided)
         ids = [g.vert(Vector((x, ly + 0.02 * side_sgn, z)), Vector((0, side_sgn, 0)), ((x + 0.65) * 0.9, z * 0.9),
                       C((1, 1, 1), 0.95)) for x, z in ((-0.62, 0.48), (0.62, 0.48), (0.62, 1.22), (-0.62, 1.22))]
         g.face(ids if side_sgn > 0 else ids[::-1], kit.m("canopy"))
@@ -519,6 +519,7 @@ def canopy():
         vk.cylinder(g, stake - Vector((0, 0, 0.2)), stake + Vector((0, 0, 0.15)), 0.025, 0.02, 4, kit.m("wood"),
                     col=C((0.85, 0.76, 0.66), 0.8))
     cols, rows = 7, 6
+    # two back-to-back layers (the canopy material is opaque and one-sided)
     for side_sgn in (1, -1):
         ids = []
         for i in range(rows + 1):

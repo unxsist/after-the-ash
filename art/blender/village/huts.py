@@ -271,6 +271,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         front_l = beam0 + tn * 0.2 + Vector((0, 0, 0.06))
         front_r = beam1 - tn * 0.2 + Vector((0, 0, 0.06))
         cols, rows = 6, 5
+        # two back-to-back layers (the canopy material is opaque and one-sided)
         for side_sgn in (1, -1):
             ids = []
             for i in range(rows + 1):

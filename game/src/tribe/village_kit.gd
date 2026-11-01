@@ -255,8 +255,10 @@ func _build_materials() -> void:
 			hue_variation = 0.1}),
 		"trim": _surface(TEX + "village_carved_trim", {roughness_value = 0.8, normal_strength = 1.5,
 			tint = Color(1.08, 1.0, 0.92)}),
-		"canopy": _surface(TEX + "village_canopy", {uv_scale = 0.66, sway = 0.22, flutter = 0.04,
-			roughness_value = 0.95, specular_value = 0.2, hue_variation = 0.05}, CLOTH_SHADER),
+		# (opaque, two back-to-back layers in the models: the two-sided cloth shader self-shadows on
+		# cloth lying face-up to the sun)
+		"canopy": _surface(TEX + "village_canopy", {uv_scale = 0.66, sway = 0.2, roughness_value = 0.95,
+			specular_value = 0.2, hue_variation = 0.05}),
 		# Drying bundles (lavender, sage, garlic, chili) and the meadow's clumps (tall grass, daisies,
 		# buttercups, lupins): card atlases on the foliage shader.
 		"herbs_dry": _foliage(TEX + "village_herbs.png", {wind_bend = 0.06, flutter = 0.02, alpha_cut = 0.4,
