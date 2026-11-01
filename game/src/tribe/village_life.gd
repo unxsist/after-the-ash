@@ -158,14 +158,14 @@ func add_chimney(pos: Vector3, up: Vector3) -> void:
 	mp.damping_max = 0.15
 	mp.angular_velocity_min = -10.0
 	mp.angular_velocity_max = 10.0
-	mp.scale_min = 0.45
-	mp.scale_max = 0.7
+	mp.scale_min = 0.6
+	mp.scale_max = 0.95
 	mp.scale_curve = _curve([[0.0, 0.3], [0.5, 0.75], [1.0, 1.0]])
 	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 0.42)], [1.0, Color(1, 1, 1, 0)]])
 	var mat := _mat(PUFF, {puff_tex = load(FX + "smoke.png"), albedo = Color(0.7, 0.69, 0.67),
 		albedo_base = Color(0.5, 0.48, 0.46), base_height = 2.0, origin = pos, axis = up, erode = 0.6,
 		ambient = 1.05, soft_distance = 0.4, density_gamma = 1.3, opacity = 0.55})
-	var p := _particles("Chimney", 14, 6.5, mp, mat, AABB(Vector3(-6, -1, -6), Vector3(12, 14, 12)), _frame(up), pos, true)
+	var p := _particles("Chimney", 16, 8.0, mp, mat, AABB(Vector3(-7, -1, -7), Vector3(14, 16, 14)), _frame(up), pos, true)
 	_chimneys.append(p)
 
 
@@ -380,7 +380,8 @@ func _process(delta: float) -> void:
 			_fire_light.omni_range = rng_goal
 		_fire_light.visible = glow > 0.02 or flame > 0.5
 	for c in _chimneys:
-		c.amount_ratio = clampf(smoke, 0.05, 1.0)
+		# A thin wisp from every hearth all day (the sign of a home from above), thicker at dusk.
+		c.amount_ratio = clampf(0.45 + 0.55 * smoke, 0.05, 1.0)
 	if _fireflies:
 		# Out from dusk until the small hours.
 		var night := glow * (1.0 - smoothstep(26.0, 28.5, _hour if _hour >= 12.0 else _hour + 24.0))
