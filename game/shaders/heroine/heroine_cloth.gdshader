@@ -54,7 +54,8 @@ void fragment() {
 		nm = mix(nm, vec3(0.5, 0.5, 1.0), a * 0.5);
 	}
 	float alpha = 1.0;
-	if (tear > 0.0 && UV2.x > -1.0 && UV2.x < 0.335) {
+	// (u = 0.332 is the band's edge itself: only the strip below it tears.)
+	if (tear > 0.0 && UV2.x > -1.0 && UV2.x < 0.33) {
 		float d = (UV2.x - 0.35) / 0.30 * TRIM_W + 0.004;
 		float f = clamp(-d / tear_zone, 0.0, 1.0);
 		alpha = texture(hem_mask, vec2(UV2.y * TRIM_V / tear_period, 0.36 + f * 0.6)).r;

@@ -121,7 +121,7 @@ def skin_parts(sdf):
     return out
 
 
-IRIS_R = 0.0064      # iris radius on the eyeball (m); heroine_iris.png's iris spans 60% of the image
+IRIS_R = 0.0061      # iris radius on the eyeball (m); heroine_iris.png's iris spans 60% of the image
 IRIS_UP = 0.0011     # the iris sits a little high, so the upper lid covers its top (a calm gaze)
 
 

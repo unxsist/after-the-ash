@@ -619,10 +619,11 @@ def clip_m(p):
     z = p[:, 2]
     phi = azim(p)
     front = (mantle_edge(z) - np.abs(phi)) * 0.2
-    # The cowl survives the front opening and the neck hole.
-    keep_cowl = sd_cowl(p) - 0.0015
-    return _keep(z - 1.50, np.minimum(neck_hole(p, 0.082, 1.38), keep_cowl), hem_m(phi) - z,
-                 np.minimum(front, keep_cowl))
+    # The cowl survives the front opening and the neck hole, with a margin of cloth around it (so no
+    # gap opens between the roll and the shoulders).
+    keep_cowl = sd_cowl(p) - 0.009
+    return _keep(z - 1.50, np.minimum(neck_hole(p, 0.078, 1.38), keep_cowl), hem_m(phi) - z,
+                 np.minimum(front, sd_cowl(p) - 0.0015))
 
 
 def sd_mantle(p):
