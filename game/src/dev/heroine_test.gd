@@ -14,7 +14,8 @@ extends Node3D
 ## (b) --planet: the real planet, the heroine standing at the first oasis, seen from 20, 60 and 150 m:
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- --planet \
 ##       --shot=the working notes --shot-size=1280x720 [--dists=20,60,150]
-##       [--hours=16.5,18.6] [--cast] [--heading=DEG]
+##       [--hours=16.5,18.6] [--cast] [--heading=DEG] [--cine]
+##   --cine: frame like the cinematic's opening shot (--dists are then camera heights, e.g. 16).
 ##   She faces out over the ash from the edge of the oasis; --cast adds a cast at the first distance.
 ##
 ## Pass --fixed-fps 4 (before --): every frame then advances the clock by --step seconds (slowed with
@@ -266,7 +267,7 @@ func _on_generated() -> void:
 	hero.place(spot, face)
 	hero.set_idle_spot(spot)
 	cam = Camera3D.new()
-	cam.fov = 45.0
+	cam.fov = 50.0 if Shot.args.has("cine") else 45.0
 	cam.near = 0.1
 	cam.far = 12000.0
 	add_child(cam)
@@ -343,6 +344,11 @@ func _frame_planet(spot: Vector3, face: Vector3, dist: float) -> void:
 	var up := spot.normalized()
 	var base := hero.global_position
 	var pitch := deg_to_rad(lerpf(28.0, 55.0, clampf((dist - 20.0) / 130.0, 0.0, 1.0)))
+	if Shot.args.has("cine"):
+		# The cinematic's opening shot (Cinematic: alt 16, tilt 12): PlanetCamera pitches 5.1 degrees
+		# below the horizon at that altitude, so `dist` is the height and the camera stands far off.
+		pitch = deg_to_rad(5.1)
+		dist = dist / sin(pitch)
 	var fwd := face.rotated(up, deg_to_rad(28.0))
 	var eye := base + fwd * cos(pitch) * dist + up * sin(pitch) * dist
 	cam.look_at_from_position(eye, base + up * 0.9, up)

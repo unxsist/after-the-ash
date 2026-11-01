@@ -288,7 +288,7 @@ def garment_parts(sdf):
     return out
 
 
-SASH_KNOT_PHI = 0.30   # the knot sits at her right front (as on the concept)
+SASH_KNOT_PHI = 0.46   # the knot sits at her right front (as on the concept)
 
 
 def sash_knot():
@@ -507,7 +507,7 @@ def collar_roll():
     path, _ = S.cowl_path()
     front = path[len(path) // 2]
     c = front + np.array([0.0, 0.020, -0.004])
-    q = M.Part("clasp", "wood")
+    q = M.Part("clasp", "leather")
     verts, faces = sphere(c, 0.024, 10, 5, scale=(1.0, 0.33, 0.55))
     q.add(verts, faces, np.stack([verts[:, 0] / 0.05 + 0.5, verts[:, 2] / 0.05], 1), None, _cols(len(verts), ao=0.95))
     q.weights["UpperChest"] = np.ones(q.n)

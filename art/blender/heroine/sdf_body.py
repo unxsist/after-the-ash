@@ -488,7 +488,7 @@ def sd_sash(p):
 # The mantle: a heavy felted cloak hanging from the shoulders behind the arms, its hem dipping to a
 # point at the back (mid-calf) and rising to the knees at its front edges.
 MANTLE = ((0.25, 0.45, 0.80, 1.15, 1.42),
-          (0.338, 0.332, 0.312, 0.284, 0.200),   # half width: its edges show beyond the arms
+          (0.306, 0.304, 0.296, 0.282, 0.200),   # half width: edges beyond the arms, hanging straight
           (0.272, 0.256, 0.216, 0.158, 0.105))   # depth behind the axis
 MANTLE_EDGE = ((1.15, 1.24, 1.30, 1.35, 1.39, 1.44), (106.0, 104.0, 98.0, 86.0, 74.0, 62.0))
 HEM_M_EDGE = 106.0
@@ -562,11 +562,13 @@ def sd_cowl(p):
         a0, b0 = path[i], path[i + 1]
         ab = b0 - a0
         t = np.clip(((p - a0) @ ab) / (ab @ ab), 0.0, 1.0)
-        d = np.linalg.norm(p - (a0 + np.outer(t, ab)), axis=1)
+        # A little flatter than round: the bunched wool lies on the shoulders.
+        d = np.linalg.norm((p - (a0 + np.outer(t, ab))) * [1.0, 1.0, 1.3], axis=1)
         k = d < best
         best = np.where(k, d, best)
         aa = a[i] + (a[i + 1] - a[i]) * t
-        bunch = 1.0 + 0.07 * np.sin(aa * 17.0 + 0.4) + 0.04 * np.sin(aa * 37.0 + 1.1)
+        # Gathered unevenly: soft lumps and pinches along the roll.
+        bunch = 1.0 + 0.16 * np.sin(aa * 11.0 + 0.4) + 0.07 * np.sin(aa * 29.0 + 1.1) + 0.04 * np.sin(aa * 53.0)
         rad = np.where(k, cowl_radius(aa) * bunch, rad)
     return best - rad
 
