@@ -209,6 +209,16 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             vk.stone(g, fp.p(th, 0.14 + s * 0.4, 0.0), (s * 1.3, s, s * 0.9), rng, kit.m("stone"), subdiv=1,
                      sink=s * 0.2, half=True, flat=0.6, tint=(1.0, 0.95, 0.86))
 
+    # ---- flowers, grass and ferns at the foot of the wall (the village keeps its own garden)
+    for t0, t1 in runs:
+        L = fp.arc(t0, t1)
+        for k in range(int(L / 0.55)):
+            th = lerp(t0, t1, rng.random())
+            d = rng.uniform(0.25, 0.75)
+            mat = "flowers" if rng.random() < 0.45 else "grass"
+            vk.tuft(g, fp.p(th, d, -0.02), Vector((0, 0, 1)), kit.m(mat), rng, rng.uniform(0.3, 0.5),
+                    rng.uniform(0.4, 0.55), cards=2, bend=0.25, ao0=0.5)
+
     # ---- roof: straw thatch lip and soffit, then the living dome
     A, B = a + overhang, b + overhang
     z_e = wall_h + 0.05

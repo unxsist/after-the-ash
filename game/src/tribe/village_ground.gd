@@ -168,3 +168,129 @@ func commit(material: Material) -> ArrayMesh:
 	var m := _st.commit()
 	m.surface_set_material(0, material)
 	return m
+
+
+# --- Terraces ----------------------------------------------------------------------------------
+
+## A levelled platform: a flat top at `top_h` (metres above sea level) held by a battered dry-stone
+## retaining wall wherever the ground falls away, an `outline` of local points (metres, counter-
+## clockwise seen from above) around `center` in the tangent frame (t, b). Returns nothing; the top
+## goes to `top_st`, the walls to `wall_st` (begin()'d SurfaceTools, indexed).
+static func terrace(planet: PlanetData, center: Vector3, t: Vector3, b: Vector3, outline: Array, top_h: float,
+		origin: Vector3, top_st: SurfaceTool, wall_st: SurfaceTool, counts: Array,
+		uv_axes: Array = [Vector2(1, 0), Vector2(0, 1)]) -> void:
+	var up := center.normalized()
+	var n := outline.size()
+	var r_top := planet.radius + top_h
+	# Top: a fan from the centre (flat at top_h; the sphere's curvature is negligible here).
+	var base: int = counts[0]
+	var ua: Vector2 = uv_axes[0]
+	var va: Vector2 = uv_axes[1]
+	top_st.set_color(Color(1, 1, 1, 0))
+	top_st.set_normal(up)
+	top_st.set_uv(Vector2.ZERO)
+	top_st.add_vertex(up * r_top - origin)
+	for k in n:
+		var q: Vector2 = outline[k]
+		var d := (up + (t * q.x + b * q.y) / planet.radius).normalized()
+		top_st.set_normal(d)
+		# a touch darker toward the rim, where the wall shades it
+		top_st.set_color(Color(0.92, 0.92, 0.92, 0))
+		top_st.set_uv(Vector2(q.dot(ua), q.dot(va)))
+		top_st.add_vertex(d * r_top - origin)
+	for k in n:
+		top_st.add_index(base)
+		top_st.add_index(base + 1 + (k + 1) % n)
+		top_st.add_index(base + 1 + k)
+	counts[0] = base + 1 + n
+	# Wall: from a coping lip just above the top down past the ground, leaning back into the bank.
+	var wb: int = counts[1]
+	var u := 0.0
+	for k in n + 1:
+		var q: Vector2 = outline[k % n]
+		var qn: Vector2 = outline[(k + 1) % n]
+		var qp: Vector2 = outline[(k - 1 + n) % n]
+		var out2 := (qn - qp).orthogonal().normalized() * -1.0  # outward for a CCW outline
+		if k > 0:
+			u += q.distance_to(outline[k - 1])
+		var d := (up + (t * q.x + b * q.y) / planet.radius).normalized()
+		var foot_q := q + out2 * 0.35
+		var dfoot := (up + (t * foot_q.x + b * foot_q.y) / planet.radius).normalized()
+		var ground := planet.height_at(dfoot)
+		var bottom := minf(ground - 0.4, top_h - 0.05)
+		var drop := top_h - bottom
+		var out3 := (t * out2.x + b * out2.y).normalized()
+		var top_p := d * (r_top + 0.1) + out3 * 0.04
+		var bot_p := (up + (t * (q.x + out2.x * 0.18 * drop) + b * (q.y + out2.y * 0.18 * drop)) / planet.radius).normalized() * (planet.radius + bottom)
+		var nrm := (out3 + up * 0.18).normalized()
+		var ao := 1.0
+		wall_st.set_normal(nrm)
+		wall_st.set_color(Color(ao, ao, ao, 0.0))
+		wall_st.set_uv(Vector2(u, 0.1))
+		wall_st.add_vertex(top_p - origin)
+		wall_st.set_color(Color(0.6, 0.6, 0.6, 0.0))
+		wall_st.set_uv(Vector2(u, -drop))
+		wall_st.add_vertex(bot_p - origin)
+		# Coping: a short ledge from the wall top back over the edge of the top surface.
+		wall_st.set_normal(up)
+		wall_st.set_color(Color(0.9, 0.9, 0.9, 0.0))
+		wall_st.set_uv(Vector2(u, 0.35))
+		wall_st.add_vertex(d * (r_top + 0.1) - out3 * 0.22 - origin)
+	for k in n:
+		var a := wb + k * 3
+		var c := a + 3
+		wall_st.add_index(a); wall_st.add_index(c); wall_st.add_index(a + 1)
+		wall_st.add_index(c); wall_st.add_index(c + 1); wall_st.add_index(a + 1)
+		wall_st.add_index(a + 2); wall_st.add_index(c + 2); wall_st.add_index(a)
+		wall_st.add_index(c + 2); wall_st.add_index(c); wall_st.add_index(a)
+	counts[1] = wb + (n + 1) * 3
+
+
+## Stone steps from a terrace edge down to the ground: `at` (local metres) on the edge, `out` the
+## outward unit direction, `width`. Boxes go to `wall_st`.
+static func steps(planet: PlanetData, center: Vector3, t: Vector3, b: Vector3, at: Vector2, out: Vector2,
+		width: float, top_h: float, origin: Vector3, wall_st: SurfaceTool, counts: Array) -> void:
+	var up := center.normalized()
+	var side := out.orthogonal()
+	var h := top_h
+	for k in 12:
+		var q := at + out * (0.18 + 0.36 * k)
+		var d := (up + (t * q.x + b * q.y) / planet.radius).normalized()
+		var ground := planet.height_at(d)
+		if h - ground < 0.12:
+			break
+		var step_top := maxf(h - 0.2, ground + 0.02)
+		# One box: top at step_top, down into the ground.
+		var c0 := q - out * 0.2
+		var c1 := q + out * 0.2
+		var corners: Array[Vector2] = [c0 - side * width * 0.5, c0 + side * width * 0.5, c1 + side * width * 0.5, c1 - side * width * 0.5]
+		var tops: Array[Vector3] = []
+		var bots: Array[Vector3] = []
+		for c in corners:
+			var dc := (up + (t * c.x + b * c.y) / planet.radius).normalized()
+			tops.append(dc * (planet.radius + step_top))
+			bots.append(dc * (planet.radius + ground - 0.3))
+		var base: int = counts[1]
+		# top face
+		for i in 4:
+			wall_st.set_normal(up)
+			wall_st.set_color(Color(1, 1, 1, 0))
+			wall_st.set_uv(Vector2(corners[i].x, corners[i].y) * 1.3)
+			wall_st.add_vertex(tops[i] - origin)
+		wall_st.add_index(base); wall_st.add_index(base + 2); wall_st.add_index(base + 1)
+		wall_st.add_index(base); wall_st.add_index(base + 3); wall_st.add_index(base + 2)
+		base += 4
+		# sides
+		for i in 4:
+			var j := (i + 1) % 4
+			var nrm := ((tops[i] + tops[j]) * 0.5 - (tops[0] + tops[2]) * 0.5).normalized()
+			for v: Vector3 in [tops[i], tops[j], bots[j], bots[i]]:
+				wall_st.set_normal(nrm)
+				wall_st.set_color(Color(0.8, 0.8, 0.8, 0))
+				wall_st.set_uv(Vector2((v - tops[0]).dot(Vector3(t.x, t.y, t.z)) * 1.3, (v - tops[0]).dot(up) * 1.3))
+				wall_st.add_vertex(v - origin)
+			wall_st.add_index(base); wall_st.add_index(base + 1); wall_st.add_index(base + 2)
+			wall_st.add_index(base); wall_st.add_index(base + 2); wall_st.add_index(base + 3)
+			base += 4
+		counts[1] = base
+		h = step_top

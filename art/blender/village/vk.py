@@ -72,7 +72,10 @@ class Kit:
         g.faces = self.geo.faces
         g.fmat = [remap[m] for m in self.geo.fmat]
         ob = vc.to_object(g, "mesh")
-        vc.export(ob, CATEGORY, self.id)
+        export_glb(ob, self.id)
+        # glTF primitives keep the material slot order; Godot maps them by index (no imported
+        # materials: compiling a StandardMaterial3D per slot at load time is slow).
+        self.meta["surfaces"] = [SURFACES[i] for i in used]
         tris = g.tri_count()
         for o in list(vc.bpy.data.objects):
             vc.bpy.data.objects.remove(o)
@@ -81,6 +84,19 @@ class Kit:
         print(f"{self.id}: {tris} tris, surfaces {[SURFACES[i] for i in used]}")
         self.meta["tris"] = tris
         return self.meta
+
+
+def export_glb(ob, asset_id):
+    os.makedirs(OUT_DIR, exist_ok=True)
+    for o in vc.bpy.context.scene.objects:
+        o.select_set(o == ob)
+    vc.bpy.context.view_layer.objects.active = ob
+    path = os.path.join(OUT_DIR, asset_id + ".glb")
+    vc.bpy.ops.export_scene.gltf(
+        filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
+        export_normals=True, export_tangents=False, export_texcoords=True, export_vertex_color="ACTIVE",
+        export_all_vertex_colors=False, export_materials="PLACEHOLDER", export_image_format="NONE")
+    return path
 
 
 def write_meta(meta):

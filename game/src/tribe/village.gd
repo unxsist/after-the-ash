@@ -5,25 +5,31 @@ extends Node3D
 ## Layout (all in a local tangent plane around the heart, metres; see _layout()):
 ##   - the heart is the flattest dry spot near `center`: the stone fire ring on a trodden plaza with
 ##     log benches around it; the shrine (a carved stone dais around the sacred tree) beside it
-##   - the long hall, then 8-14 round huts in two loose rings, doors facing the fire
+##   - the long hall on the far side of the plaza, then 8-14 round huts in loose rings, doors facing
+##     the fire
 ##   - the spring basin and drying racks between the rings, the woodpile and chopping block out by
-##     the trees, fields with crops and willow fences on gentle damp ground at the edge, two totems
-##     flanking the main way in, lantern posts along the paths
-##   - trodden earth paths from every door (and work place) to the plaza, bending around buildings
-## Every site is checked for slope and water; buildings sit on the lowest ground under their footprint
-## (sunk in), never floating. Vegetation is kept off footprints, paths and fields via
-## Scatter.add_exclusion().
+##     the trees, terraced fields with crops and willow fences at the edge (damp ground preferred),
+##     two totems flanking the main way in, lantern posts along the paths, clutter by the doors
+##   - trodden earth paths from every door and work place to the plaza, bending around buildings
+## The oases are hilly, so the Bloom build terraces: every building, the plaza and each field stands
+## on a levelled platform (turf, trodden earth or tilled soil) edged by a dry-stone retaining wall
+## that grows where the ground falls away, with stone steps where a path climbs onto it. Sites are
+## chosen for low relief and dry ground; nothing floats (walls and posts reach below the platform).
+## Vegetation is kept off buildings, paths and fields via Scatter.add_exclusion().
 ##
 ## `pois` lists the places people use (TribeDefs.Poi): {type, pos, up, facing, capacity} plus
 ## optional `sit` (bench seats) and `building` (an index into `buildings`). `paths` holds the path
-## polylines (world positions) for routing.
+## polylines (world positions, on the walking surface) for routing.
 
 signal built
 
 const KIT_HUTS := ["hut_small", "hut_medium", "hut_large"]
 const HUT_CAPACITY := {"hut_small": 2, "hut_medium": 3, "hut_large": 4, "hall": 8}
-## Steepest ground a building accepts (height change over its footprint radius).
-const MAX_SLOPE := 0.2
+## Platform radius per asset (metres; the hall's is an ellipse from its wall size).
+const TERRACE := {"hut_small": 3.35, "hut_medium": 3.95, "hut_large": 4.6, "shrine": 3.75, "fire_ring": 6.3,
+	"well": 2.0, "woodpile": 2.1, "drying_rack": 1.9}
+## Platform top surface per asset: turf, earth or tilled.
+const TERRACE_TOP := {"fire_ring": "earth", "woodpile": "earth", "drying_rack": "earth", "well": "turf"}
 
 var data: PlanetData
 var scatter: Scatter
@@ -33,7 +39,7 @@ var life: VillageLife
 var center := Vector3.UP
 var radius_m := 60.0
 var pois: Array[Dictionary] = []
-## Placed buildings and props: {id, pos (world, on the ground), dir, basis, radius, node}.
+## Placed buildings and props: {id, pos (world, on the ground), dir, basis, radius, node, local}.
 var buildings: Array[Dictionary] = []
 ## Path polylines in world space (PackedVector3Array each), for walking routes.
 var paths: Array = []
@@ -46,6 +52,11 @@ var _b := Vector3.FORWARD  # y
 var _occupied: Array[Vector3] = []  # (x, y, radius) in the local plane
 var _excl: Array = []  # [dir, radius]
 var _path_jobs: Array = []  # [start Vector2, end Vector2, width]
+var _path_widths: Array = []
+var _path_local: Array = []  # Array[Vector2] per path
+## Platforms: {center: Vector2, outline: Array[Vector2] (absolute local, CCW), top: float, kind: String,
+## rect: bool, uv: [Vector2, Vector2]}
+var _terraces: Array[Dictionary] = []
 
 
 ## Lays the village out around `center_dir` (a unit direction) and builds it. Emits `built` (deferred,
@@ -57,22 +68,23 @@ func build(planet: PlanetData, center_dir: Vector3, radius: float, scatter_node:
 	kit = VillageKit.get_kit()
 	_rng.seed = hash(center_dir) & 0x7fffffff
 	center = _find_heart(center_dir.normalized(), radius * 0.3)
-	var up := center
-	_t = up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
-	_b = up.cross(_t)
+	_frame_at(center)
 	life = VillageLife.new()
 	life.name = "Life"
 	life.kit = kit
 	add_child(life)
 	var t0 := Time.get_ticks_msec()
 	_layout()
+	var t1 := Time.get_ticks_msec()
 	_build_ground()
+	var t2 := Time.get_ticks_msec()
 	_apply_exclusions()
+	print("village: layout %d ms, ground %d ms, exclusions %d ms" % [t1 - t0, t2 - t1, Time.get_ticks_msec() - t2])
 	set_hour(hour)
 	life.snap()
 	is_built = true
-	print("village: %d buildings, %d pois, %d paths in %d ms" % [buildings.size(), pois.size(), paths.size(),
-		Time.get_ticks_msec() - t0])
+	print("village: %d buildings, %d terraces, %d pois, %d paths" % [buildings.size(), _terraces.size(),
+		pois.size(), paths.size()])
 	built.emit.call_deferred()
 
 
@@ -89,6 +101,12 @@ func set_hour(h: float) -> void:
 
 
 # --- Local plane <-> planet --------------------------------------------------------------------
+
+func _frame_at(c: Vector3) -> void:
+	center = c
+	_t = c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
+	_b = c.cross(_t)
+
 
 ## Direction for a point (metres) in the tangent plane at the heart.
 func dir_at(p: Vector2) -> Vector3:
@@ -110,26 +128,45 @@ func local_of(dir: Vector3) -> Vector2:
 	return Vector2(flat.dot(_t), flat.dot(_b))
 
 
+## Terrain height (m above sea level) at a local point.
 func height(p: Vector2) -> float:
 	return data.height_at(dir_at(p))
 
 
-## Height spread (max - min) over a disc, and its minimum.
-func _ground_span(p: Vector2, r: float) -> Vector2:
+## Walking surface height: the terrain, or the top of the platform the point stands on.
+func ground_h(p: Vector2) -> float:
+	var h := height(p)
+	for t in _terraces:
+		if p.distance_to(t.center) < t.reach and _inside(t.outline, p):
+			h = maxf(h, t.top)
+	return h
+
+
+## World position on the walking surface at a local point.
+func ground_point(p: Vector2) -> Vector3:
+	var d := dir_at(p)
+	return d * (data.radius + ground_h(p))
+
+
+## Terrain relief over a disc: Vector3(max - min, min, max).
+func _ground_span(p: Vector2, r: float) -> Vector3:
 	var lo := height(p)
 	var hi := lo
-	for k in 10:
-		var a := TAU * k / 10.0
-		for f in [0.55, 1.0]:
+	for k in 12:
+		var a := TAU * k / 12.0
+		for f: float in [0.5, 1.0]:
 			var h := height(p + Vector2(cos(a), sin(a)) * r * f)
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
-	return Vector2(hi - lo, lo)
+	return Vector3(hi - lo, lo, hi)
 
 
-## True where the ground is dry land (not sea, not a pond): heights over sea level with margin.
-func _dry(p: Vector2) -> bool:
-	return height(p) > 0.9 and data.surface2_at(dir_at(p)).g < 0.35
+## Dry land: well above the sea and not under running water.
+func _dry(p: Vector2, r := 0.0) -> bool:
+	for q: Vector2 in [p, p + Vector2(r, 0), p - Vector2(r, 0), p + Vector2(0, r), p - Vector2(0, r)]:
+		if height(q) < 0.9 or data.surface2_at(dir_at(q)).g > 0.35:
+			return false
+	return true
 
 
 func _free(p: Vector2, r: float, gap := 1.0) -> bool:
@@ -139,123 +176,147 @@ func _free(p: Vector2, r: float, gap := 1.0) -> bool:
 	return true
 
 
-## The flattest dry spot within `search` metres of `start`, preferring the middle.
+## The heart: the spot within `search` metres of `start` with the least relief over the plaza and
+## its first ring, preferring the middle.
 func _find_heart(start: Vector3, search: float) -> Vector3:
-	var saved := center
-	center = start
-	_t = start.cross(Vector3.UP if absf(start.y) < 0.95 else Vector3.RIGHT).normalized()
-	_b = start.cross(_t)
+	_frame_at(start)
 	var best := Vector2.ZERO
 	var best_score := INF
-	for ring in 6:
-		var r := search * ring / 5.0
+	for ring in 7:
+		var r := search * ring / 6.0
 		var n := 1 if ring == 0 else 6 + ring * 4
 		for k in n:
 			var p := Vector2(cos(TAU * k / n), sin(TAU * k / n)) * r
-			if height(p) < 1.2:
+			if height(p) < 1.5:
 				continue
-			var span := _ground_span(p, 12.0)
-			var score := span.x + r * 0.04
+			var s1 := _ground_span(p, 6.5)
+			var s2 := _ground_span(p, 16.0)
+			var score := s1.x + s2.x * 0.35 + r * 0.03
 			if score < best_score:
 				best_score = score
 				best = p
-	var d := dir_at(best)
-	center = saved
-	return d
+	return dir_at(best)
+
+
+## Point in polygon (local metres).
+static func _inside(poly: Array, p: Vector2) -> bool:
+	var inside := false
+	var n := poly.size()
+	var j := n - 1
+	for i in n:
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[j]
+		if (a.y > p.y) != (b.y > p.y) and p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x:
+			inside = not inside
+		j = i
+	return inside
 
 
 # --- Layout ------------------------------------------------------------------------------------
 
+var _clock := 0
+
+
+func _lap(what: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _clock > 200:
+		print("village:   %s %d ms" % [what, now - _clock])
+	_clock = now
+
+
 func _layout() -> void:
 	var r := radius_m
-	# The heart: fire, plaza, benches.
-	_place("fire_ring", Vector2.ZERO, Vector2(0, 1), 1.6)
-	_occupied.append(Vector3(0, 0, 5.2))  # the plaza stays open
+	_clock = Time.get_ticks_msec()
+	# The heart: fire and plaza, benches around.
+	_place("fire_ring", Vector2.ZERO, Vector2(0, 1), 6.3)
 	for k in 5:
 		var a := TAU * (k + 0.5) / 5.0 + 0.3
 		var p := Vector2(cos(a), sin(a)) * 3.4
-		_place("bench", p, -p, 0.0)
+		_place("bench", p, -p, 0.0, false)
 		var seat_dir := -p.normalized()
-		for off in [-0.6, 0.0, 0.6]:
-			_poi(TribeDefs.Poi.FIRE, p + seat_dir.orthogonal() * off - seat_dir * 0.35, -p, 1, {sit = true})
+		for off: float in [-0.6, 0.0, 0.6]:
+			_poi(TribeDefs.Poi.FIRE, p + seat_dir.orthogonal() * float(off) - seat_dir * 0.35, -p, 1, {sit = true})
 	for k in 10:
 		var a := TAU * k / 10.0
 		var p := Vector2(cos(a), sin(a)) * 2.3
 		_poi(TribeDefs.Poi.FIRE, p, -p, 2)
 
-	# The shrine beside the plaza, on the flattest side.
-	var shrine_at := _best_site(11.5, 13.5, 4.0, 3.5, 12)
+	_lap("plaza")
+	# The shrine beside the plaza, on the gentlest side.
+	var shrine_at := _best_site(13.5, 16.0, 3.75, 1.5, 16)
 	if shrine_at == Vector2.INF:
-		shrine_at = Vector2(12.0, 0.0)
+		shrine_at = Vector2(14.5, 0.0)
 	var shrine_face := -shrine_at.normalized()
-	var shrine := _place("shrine", shrine_at, shrine_face, 4.6)
-	_occupied.append(Vector3(shrine_at.x, shrine_at.y, 7.5))  # the sacred tree's crown
-	_excl.append([dir_at(shrine_at), 7.0])
+	var shrine := _place("shrine", shrine_at, shrine_face, 3.75)
+	_occupied.append(Vector3(shrine_at.x, shrine_at.y, 6.5))  # the sacred tree's crown
+	_excl.append([dir_at(shrine_at), 8.0])
 	var sb := shrine.basis as Basis
 	for s in kit.info("shrine").get("pray", []):
-		var lp: Vector3 = sb * _v3(s.pos)
-		var lo: Vector3 = sb * _v3(s.out)
-		var wp: Vector3 = shrine.pos + lp
-		_poi_world(TribeDefs.Poi.SHRINE, dir_of(wp), -lo, 2)
-	_path_job(shrine_at + shrine_face * 4.0, Vector2.ZERO, 2.2)
+		var wp: Vector3 = shrine.pos + sb * _v3(s.pos)
+		_poi_world(TribeDefs.Poi.SHRINE, wp.normalized(), -(sb * _v3(s.out)), 2)
+	_path_job(shrine_at + shrine_face * 4.4, Vector2.ZERO, 2.0)
 
+	_lap("shrine")
 	# The long hall on the far side of the plaza from the shrine.
-	var hall_ang := (-shrine_at).angle()
-	var hall_at := _best_site(19.0, 23.0, 7.4, 6.0, 9, hall_ang, 0.9)
+	var hall_at := _best_site(21.0, 25.0, 7.6, 1.5, 12, (-shrine_at).angle(), 1.1)
 	if hall_at != Vector2.INF:
-		var hall := _place("hall", hall_at, -hall_at, 7.4)
+		var hall := _place("hall", hall_at, -hall_at, 7.6)
 		_hut_pois(hall, "hall")
 
-	# Huts in two loose rings, doors facing the fire.
+	_lap("hall")
+	# Huts in loose rings, doors facing the fire.
 	var count := clampi(int(r / 5.0), 8, 14)
 	var placed := 0
-	var ring_radii := [17.0, 27.0, 35.0]
-	for ring in ring_radii.size():
-		var rr: float = ring_radii[ring]
-		var slots := int(TAU * rr / 10.5)
+	for rr: float in [17.5, 27.0, 36.0, 44.0]:
+		var slots := int(TAU * rr / 10.0)
 		var a0 := _rng.randf() * TAU
 		for k in slots:
 			if placed >= count:
 				break
 			var id: String = KIT_HUTS[_pick([0.38, 0.42, 0.2])]
-			var hr: float = kit.info(id).get("radius", 3.5)
-			var a := a0 + TAU * (k + _rng.randf_range(-0.25, 0.25)) / slots
-			var p := Vector2(cos(a), sin(a)) * (rr + _rng.randf_range(-2.0, 2.5))
-			if p.length() + hr > r * 0.92 or not _site_ok(p, hr, 1.8):
-				continue
-			var hut := _place(id, p, -p, hr)
-			_hut_pois(hut, id)
-			placed += 1
+			var tr: float = TERRACE[id]
+			for attempt in 10:
+				var a := a0 + TAU * (k + _rng.randf_range(-0.4, 0.4)) / slots
+				var p := Vector2(cos(a), sin(a)) * (rr + _rng.randf_range(-3.5, 3.5))
+				if p.length() + tr > r * 0.95 or not _site_ok(p, tr, 1.2):
+					continue
+				var hut := _place(id, p, -p, tr)
+				_hut_pois(hut, id)
+				placed += 1
+				break
+	print("village: %d of %d huts placed" % [placed, count])
 
-	# The spring basin between the rings, toward the shrine side.
-	var well_at := _best_site(10.0, 15.0, 1.8, 1.6, 14, shrine_at.angle() + 1.2, 1.4)
+	_lap("huts")
+	# The spring basin near the plaza.
+	var well_at := _best_site(9.5, 16.0, 2.0, 1.2, 16, shrine_at.angle() + 1.3, 1.6)
 	if well_at != Vector2.INF:
-		var well := _place("well", well_at, -well_at, 1.8)
-		var wb := well.basis as Basis
-		var wp: Vector3 = well.pos + wb * _v3(kit.info("well").get("water", [0, 0, -1.5]))
-		_poi_world(TribeDefs.Poi.WATER, dir_of(wp), (well.pos - wp), 2)
-		_path_job(well_at + (-well_at.normalized()) * 1.8, Vector2.ZERO, 1.2)
+		var well := _place("well", well_at, -well_at, 2.0)
+		var wp: Vector3 = well.pos + (well.basis as Basis) * _v3(kit.info("well").get("water", [0, 0, -1.5]))
+		_poi_world(TribeDefs.Poi.WATER, wp.normalized(), well.pos - wp, 2)
+		_path_job(well_at - well_at.normalized() * 2.2, Vector2.ZERO, 1.2)
 
-	# Drying racks near the huts.
+	# Drying racks between the huts.
 	for k in 2:
-		var at := _best_site(9.0, 24.0, 1.8, 1.6, 16)
+		var at := _best_site(9.0, 26.0, 1.9, 1.0, 16)
 		if at != Vector2.INF:
-			_place("drying_rack", at, at.orthogonal(), 1.8)
+			_place("drying_rack", at, at.orthogonal(), 1.9)
+			_path_job(at - at.normalized() * 2.0, Vector2.ZERO, 1.0)
 
-	# Fields on gentle damp ground at the edge.
+	_lap("well, racks")
 	_fields()
-	# The woodpile out by the trees, with the chopping block.
+	_lap("fields")
 	_woodpile()
-	# Two totems flanking the main way in (downhill, away from the shrine).
 	_entrance()
-	# Lantern posts along the paths, clutter by the doors, the grove's edge.
+	_lap("woodpile, entrance")
 	_route_paths()
+	_lap("paths")
 	_lantern_posts()
 	_clutter()
 	_grove()
+	_lap("posts, clutter, grove")
 
 
-## A random hut type from weights.
+## A random index from weights.
 func _pick(weights: Array) -> int:
 	var x := _rng.randf()
 	for i in weights.size():
@@ -265,19 +326,20 @@ func _pick(weights: Array) -> int:
 	return weights.size() - 1
 
 
-## Is a building of radius `r` fine at `p`: dry, gentle, free, inside the village?
-func _site_ok(p: Vector2, r: float, gap := 1.5) -> bool:
-	if not _free(p, r, gap):
-		return false
-	if not _dry(p):
+## Relief a platform of radius `r` may stand on (its retaining wall is at most this tall).
+static func _max_span(r: float) -> float:
+	return clampf(0.8 + 0.4 * r, 1.0, 2.8)
+
+
+## Is a platform of radius `r` fine at `p`: dry, not too steep, free, inside the village?
+func _site_ok(p: Vector2, r: float, gap := 1.2) -> bool:
+	if not _free(p, r, gap) or not _dry(p, r):
 		return false
 	var span := _ground_span(p, r)
-	if span.y < 0.7:
-		return false
-	return span.x <= MAX_SLOPE * r + 0.25
+	return span.y > 0.7 and span.x <= _max_span(r)
 
 
-## The best free site on a ring (lowest slope); `around`/`spread` restrict the angle. INF if none.
+## The best free site on a ring (least relief); `around`/`spread` restrict the angle. INF if none.
 func _best_site(r0: float, r1: float, r: float, gap: float, tries: int, around := INF, spread := PI) -> Vector2:
 	var best := Vector2.INF
 	var best_score := INF
@@ -286,48 +348,64 @@ func _best_site(r0: float, r1: float, r: float, gap: float, tries: int, around :
 		var p := Vector2(cos(a), sin(a)) * _rng.randf_range(r0, r1)
 		if not _site_ok(p, r, gap):
 			continue
-		var score := _ground_span(p, r).x + absf(angle_difference(a, around)) * 0.3 if around != INF else _ground_span(p, r).x
+		var score := _ground_span(p, r).x
+		if around != INF:
+			score += absf(angle_difference(a, around)) * 0.3
 		if score < best_score:
 			best_score = score
 			best = p
 	return best
 
 
-## Places a kit asset at local `p`, facing local direction `face` (its door / front), sunk into the
-## lowest ground under radius `r` (0 = just under its centre). Returns the building record.
+## Places a kit asset at local `p`, its front (door) facing local direction `face`. Assets with a
+## platform (TERRACE, the hall) get one levelled at the highest ground under it; others stand on the
+## walking surface, sunk a little. `r` reserves space (0 = none). Returns the building record.
 func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> Dictionary:
 	var dir := dir_at(p)
 	var up := dir
-	var h := height(p)
-	if r > 0.0:
-		var span := _ground_span(p, r * 0.8)
-		h = lerpf(span.y, h, 0.25)
-	var sink := 0.06 if r > 2.0 else 0.03
-	var pos := dir * (data.radius + h - sink)
 	var fwd3 := _t * face.x + _b * face.y
 	fwd3 = (fwd3 - up * up.dot(fwd3)).normalized()
 	var basis := Basis.looking_at(fwd3, up)
+	var info := kit.info(id)
+	var base_h: float
+	if TERRACE.has(id) or id == "hall":
+		var outline := _outline(id, p, face)
+		var top := -INF
+		for q in outline:
+			top = maxf(top, height(q))
+		for f: float in [0.0, 0.5]:
+			for q in outline:
+				top = maxf(top, height(p.lerp(q, f)))
+		var kind: String = TERRACE_TOP.get(id, "turf")
+		_add_terrace(p, outline, top, kind)
+		base_h = top
+	else:
+		base_h = ground_h(p) - (0.04 if r < 1.0 else 0.08)
+	var pos := dir * (data.radius + base_h)
 	var mi := MeshInstance3D.new()
 	mi.name = "%s_%d" % [id, buildings.size()]
 	mi.mesh = kit.mesh(id)
 	mi.set_instance_shader_parameter("variant", _rng.randf())
+	if r < 1.0:
+		mi.visibility_range_end = 220.0
+		mi.visibility_range_end_margin = 30.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(mi)
 	mi.global_transform = Transform3D(basis, pos)
-	var info := kit.info(id)
 	var rr: float = info.get("radius", r)
 	if occupy and r > 0.0:
 		_occupied.append(Vector3(p.x, p.y, maxf(r, rr)))
+	# Keep trees well clear of roofs (their crowns are wide); small props only need their footprint.
 	var foot: float = info.get("footprint", rr)
-	_excl.append([dir, maxf(foot, 0.6)])
+	_excl.append([dir, (rr + 2.4) if r > 2.0 else maxf(foot, 0.6)])
 	var rec := {id = id, pos = pos, dir = dir, basis = basis, radius = rr, node = mi, local = p}
 	buildings.append(rec)
 	# Lights and smoke that come with the asset.
-	var b := basis
 	if info.has("chimney"):
-		life.add_chimney(pos + b * _v3(info.chimney), up)
+		life.add_chimney(pos + basis * _v3(info.chimney), up)
 	if id == "lantern_post":
 		for l in info.get("lanterns", []):
-			life.add_light(pos + b * _v3(l) + up * 0.05, 1.2, 7.0)
+			life.add_light(pos + basis * _v3(l) + up * 0.05, 1.2, 7.0)
 	if id == "fire_ring":
 		life.add_fire(pos + up * 0.05, up, float(_v3(info.get("light", [0, 0.75, 0])).y))
 	if id == "shrine":
@@ -336,7 +414,51 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 	return rec
 
 
-## Door POIs and the path from a hut's door to the plaza.
+## Platform outline (absolute local points, counter-clockwise) for an asset at `p` facing `face`.
+func _outline(id: String, p: Vector2, face: Vector2) -> Array:
+	var out: Array = []
+	var n := 40
+	var a := 0.0
+	var b := 0.0
+	if id == "hall":
+		var wall: Array = kit.info("hall").get("wall", [6.4, 3.6])
+		a = float(wall[0]) + 1.1
+		b = float(wall[1]) + 1.1
+		n = 56
+	else:
+		a = TERRACE[id]
+		b = a
+	# The asset's local x (right) and forward in the plane.
+	var fw := face.normalized()
+	var right := -fw.orthogonal()
+	var seed := _rng.randf() * TAU
+	for k in n:
+		var ang := TAU * k / n
+		var wob := 1.0 + 0.035 * sin(ang * 3.0 + seed) + 0.02 * sin(ang * 7.0 + seed * 2.0)
+		var q := right * cos(ang) * a * wob + fw * sin(ang) * b * wob
+		out.append(p + q)
+	if not _ccw(out):
+		out.reverse()
+	return out
+
+
+static func _ccw(poly: Array) -> bool:
+	var s := 0.0
+	for i in poly.size():
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % poly.size()]
+		s += a.x * b.y - b.x * a.y
+	return s > 0.0
+
+
+func _add_terrace(p: Vector2, outline: Array, top: float, kind: String, uv := [Vector2(1, 0), Vector2(0, 1)]) -> void:
+	var reach := 0.0
+	for q in outline:
+		reach = maxf(reach, p.distance_to(q))
+	_terraces.append({center = p, outline = outline, top = top, kind = kind, reach = reach + 0.1, uv = uv})
+
+
+## Door POIs, a light at each door and the path from the door to the plaza.
 func _hut_pois(rec: Dictionary, id: String) -> void:
 	var b: Basis = rec.basis
 	var info := kit.info(id)
@@ -345,77 +467,96 @@ func _hut_pois(rec: Dictionary, id: String) -> void:
 		var wp: Vector3 = rec.pos + b * _v3(d.pos)
 		var out: Vector3 = b * _v3(d.out)
 		var cap := ceili(float(HUT_CAPACITY.get(id, 3)) / maxi(doors.size(), 1))
-		_poi_world(TribeDefs.Poi.HUT, dir_of(wp), out, cap, {building = buildings.size() - 1})
-		# A warm light spilling out of the doorway at night.
-		life.add_light(wp - out * 0.6 + rec.dir * 1.2, 1.4, 6.0)
-		_path_job(local_of(wp) + _flat(out) * 0.4, Vector2.ZERO, 1.3)
+		_poi_world(TribeDefs.Poi.HUT, wp.normalized(), out, cap, {building = buildings.size() - 1})
+		# Warm light spilling out of the doorway at night (it also lights the gourd lanterns).
+		life.add_light(wp - out * 0.5 + (rec.dir as Vector3) * 1.3, 1.5, 6.5)
+		_path_job(local_of(wp) + _flat(out) * 0.3, Vector2.ZERO, 1.3)
 
 
 func _fields() -> void:
 	var made := 0
 	var r := radius_m
-	for attempt in 60:
+	for attempt in 120:
 		if made >= 3:
 			break
 		var a := _rng.randf() * TAU
-		var p := Vector2(cos(a), sin(a)) * _rng.randf_range(r * 0.55, r * 0.8)
-		var size := Vector2(_rng.randf_range(7.0, 9.5), _rng.randf_range(4.5, 6.0))
-		var rad := size.length() * 0.5
-		if not _free(p, rad, 1.5) or not _dry(p):
+		var p := Vector2(cos(a), sin(a)) * _rng.randf_range(r * 0.6, r * 0.85)
+		var size := Vector2(_rng.randf_range(6.5, 9.0), _rng.randf_range(4.0, 5.5))
+		var rad := size.length() * 0.5 + 0.7
+		if not _free(p, rad, 1.0) or not _dry(p, rad):
 			continue
 		var span := _ground_span(p, rad)
-		if span.x > 0.9 or span.y < 0.8:
+		if span.x > 2.6 or span.y < 0.9:
 			continue
-		# Damp ground is better: skip dry spots unless we are running out of tries.
+		# Damp ground is better: take dry spots only when running out of tries.
 		var moist := data.surface_at(dir_at(p)).b
-		if moist < 0.25 and attempt < 40:
+		if moist < 0.22 and attempt < 50:
 			continue
 		_make_field(p, size, Vector2(-sin(a), cos(a)))
 		made += 1
 
 
-var _field_jobs: Array = []
-
-
 func _make_field(p: Vector2, size: Vector2, along: Vector2) -> void:
-	_occupied.append(Vector3(p.x, p.y, size.length() * 0.5))
-	_field_jobs.append([p, size, along])
+	_occupied.append(Vector3(p.x, p.y, size.length() * 0.5 + 0.7))
 	var across := along.orthogonal()
+	var hx := size.x * 0.5 + 0.7
+	var hy := size.y * 0.5 + 0.7
+	var outline: Array = []
+	for c: Vector2 in [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy), Vector2(-hx, hy)]:
+		outline.append(p + along * c.x + across * c.y)
+	# Densify the edges so the retaining wall follows the ground.
+	var dense: Array = []
+	for i in 4:
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[(i + 1) % 4]
+		var n := maxi(2, int(a.distance_to(b) / 0.8))
+		for k in n:
+			dense.append(a.lerp(b, float(k) / n))
+	if not _ccw(dense):
+		dense.reverse()
+	var top := -INF
+	for q in dense:
+		top = maxf(top, height(q))
+	for q in dense:
+		top = maxf(top, height(p.lerp(q, 0.5)))
+	top = maxf(top, height(p))
+	_add_terrace(p, dense, top, "tilled", [across, along])
+	_excl.append([dir_at(p), size.length() * 0.5 + 1.5])
 	# Crops in rows along `along`.
 	var crops := ["crop_grain", "crop_bean", "crop_squash", "crop_chard"]
 	var kind: String = crops[_rng.randi() % crops.size()]
 	var kind2: String = crops[_rng.randi() % crops.size()]
-	var rows := int(size.y / 0.9)
-	var per := int(size.x / 0.7)
+	var rows := int(size.y / 0.85)
+	var per := int(size.x / 0.65)
 	var xforms: Dictionary = {}
 	for i in rows:
 		var y := (float(i) + 0.5) / rows * size.y - size.y * 0.5
 		var k: String = kind if i < rows / 2 else kind2
 		for j in per:
-			var x := (float(j) + 0.5) / per * size.x - size.x * 0.5 + _rng.randf_range(-0.12, 0.12)
-			if _rng.randf() < 0.08:
+			if _rng.randf() < 0.07:
 				continue
-			var lp := p + along * x + across * (y + _rng.randf_range(-0.08, 0.08))
+			var x := (float(j) + 0.5) / per * size.x - size.x * 0.5 + _rng.randf_range(-0.1, 0.1)
+			var lp := p + along * x + across * (y + _rng.randf_range(-0.06, 0.06))
 			var d := dir_at(lp)
 			var s := _rng.randf_range(0.75, 1.15)
 			var basis := Basis.looking_at(_flat3(along.rotated(_rng.randf() * TAU)), d).scaled(Vector3.ONE * s)
 			if not xforms.has(k):
 				xforms[k] = []
-			xforms[k].append(Transform3D(basis, d * (data.radius + data.height_at(d) - 0.03)))
+			xforms[k].append(Transform3D(basis, d * (data.radius + top - 0.02)))
 	for k in xforms:
-		_multimesh(k, xforms[k], 140.0)
-	# Willow fence on three sides, a gate on the side facing the village.
-	var hx := size.x * 0.5 + 0.6
-	var hy := size.y * 0.5 + 0.6
+		_multimesh(k, xforms[k], 160.0)
+	# Willow fence round the plot with a gate toward the village.
+	var fx := size.x * 0.5 + 0.35
+	var fy := size.y * 0.5 + 0.35
 	var toward := -p.normalized()
-	var sides := [[Vector2(-hx, -hy), Vector2(hx, -hy)], [Vector2(hx, -hy), Vector2(hx, hy)],
-		[Vector2(hx, hy), Vector2(-hx, hy)], [Vector2(-hx, hy), Vector2(-hx, -hy)]]
+	var sides := [[Vector2(-fx, -fy), Vector2(fx, -fy)], [Vector2(fx, -fy), Vector2(fx, fy)],
+		[Vector2(fx, fy), Vector2(-fx, fy)], [Vector2(-fx, fy), Vector2(-fx, -fy)]]
 	var gate_side := 0
 	var best := -INF
 	for si in 4:
 		var mid: Vector2 = (sides[si][0] + sides[si][1]) * 0.5
-		var w := p + along * mid.x + across * mid.y
-		var score := (w - p).normalized().dot(toward)
+		var w := along * mid.x + across * mid.y
+		var score := w.normalized().dot(toward)
 		if score > best:
 			best = score
 			gate_side = si
@@ -427,7 +568,7 @@ func _make_field(p: Vector2, size: Vector2, along: Vector2) -> void:
 		_fence_run(wa, wb, si == gate_side)
 		if si == gate_side:
 			var gate := (wa + wb) * 0.5
-			_path_job(gate + (gate - p).normalized() * 1.0, Vector2.ZERO, 1.2)
+			_path_job(gate + (gate - p).normalized() * 0.2, Vector2.ZERO, 1.2)
 	# Farm spots between the rows.
 	for i in 6:
 		var lp := p + along * _rng.randf_range(-size.x * 0.4, size.x * 0.4) + across * _rng.randf_range(-size.y * 0.4, size.y * 0.4)
@@ -444,89 +585,87 @@ func _fence_run(a: Vector2, b: Vector2, gate: bool) -> void:
 	for i in n:
 		var c := a + dirv * (L * (i + 0.5) / n)
 		var id := "fence_gate" if i == gate_i else "fence"
-		# Fences stretch a little to close the run; face outward-ish (x along the run).
 		var rec := _place(id, c, dirv.orthogonal(), 0.0, false)
-		var node: MeshInstance3D = rec.node
-		var bs: Basis = rec.basis
-		# Align the panel's x with the run (the asset runs along its local x).
+		# The panel runs along its local x: align it with the run and stretch it to close the gaps.
 		var x3 := _flat3(dirv)
 		var up: Vector3 = rec.dir
+		x3 = (x3 - up * up.dot(x3)).normalized()
 		var nb := Basis(x3, up, x3.cross(up)).orthonormalized()
-		node.global_transform = Transform3D(nb.scaled(Vector3(L / n / seg_len, 1.0, 1.0)), rec.pos)
+		(rec.node as MeshInstance3D).global_transform = Transform3D(nb.scaled(Vector3(L / n / seg_len, 1.0, 1.0)), rec.pos)
 		rec.basis = nb
 
 
 func _woodpile() -> void:
-	# Out by the trees: high life near the village edge.
+	# Out by the trees: high life just beyond the spot.
 	var best := Vector2.INF
 	var best_score := -INF
-	for k in 48:
+	for k in 64:
 		var a := _rng.randf() * TAU
-		var p := Vector2(cos(a), sin(a)) * _rng.randf_range(radius_m * 0.45, radius_m * 0.7)
-		if not _site_ok(p, 2.2, 1.5):
+		var p := Vector2(cos(a), sin(a)) * _rng.randf_range(radius_m * 0.45, radius_m * 0.75)
+		if not _site_ok(p, 2.1, 1.0):
 			continue
-		var life_v := data.surface_at(dir_at(p * 1.15)).g
+		var life_v := data.surface_at(dir_at(p * 1.15)).g - _ground_span(p, 2.1).x * 0.1
 		if life_v > best_score:
 			best_score = life_v
 			best = p
 	if best == Vector2.INF:
 		return
 	var face := -best.normalized()
-	var pile := _place("woodpile", best, face, 2.2)
-	var block_at := best + face * 2.6 + face.orthogonal() * 1.2
-	_place("chopping_block", block_at, face, 0.9)
+	var pile := _place("woodpile", best, face, 2.1)
+	var block_at := best + face * 1.4 + face.orthogonal() * 1.1
+	_place("chopping_block", block_at, face, 0.0, false)
 	for w in kit.info("woodpile").get("work", []):
 		var wp: Vector3 = pile.pos + (pile.basis as Basis) * _v3(w)
-		_poi_world(TribeDefs.Poi.WOODPILE, dir_of(wp), pile.pos - wp, 2)
-	var bp := dir_at(block_at + face * 1.0)
+		_poi_world(TribeDefs.Poi.WOODPILE, wp.normalized(), pile.pos - wp, 2)
+	var bp := dir_at(block_at + face * 0.9)
 	_poi_world(TribeDefs.Poi.WOODPILE, bp, dir_at(block_at) - bp, 1)
-	_path_job(block_at + face * 1.2, Vector2.ZERO, 1.1)
+	_path_job(best + face * 2.3, Vector2.ZERO, 1.1)
 
 
 func _entrance() -> void:
-	# The way in: the lowest direction at the village edge, away from the shrine.
+	# The way in: low ground at the village edge, away from the shrine, clear of buildings.
 	var best_a := 0.0
 	var best := INF
 	var shrine_a := 0.0
 	for rec in buildings:
 		if rec.id == "shrine":
 			shrine_a = (rec.local as Vector2).angle()
-	for k in 24:
-		var a := TAU * k / 24.0
+	for k in 36:
+		var a := TAU * k / 36.0
 		var p := Vector2(cos(a), sin(a)) * radius_m * 0.62
-		var score := height(p) + (2.5 if absf(angle_difference(a, shrine_a)) < 1.0 else 0.0)
-		if not _free(p, 2.5, 0.5):
-			score += 5.0
+		var score := _ground_span(p, 2.5).x + height(p) * 0.15
+		score += 3.0 if absf(angle_difference(a, shrine_a)) < 1.0 else 0.0
+		if not _free(p, 3.0, 0.5) or not _dry(p):
+			score += 10.0
 		if score < best:
 			best = score
 			best_a = a
 	var dirv := Vector2(cos(best_a), sin(best_a))
 	var at := dirv * radius_m * 0.6
-	for sgn in [-1.0, 1.0]:
-		var tp: Vector2 = at + dirv.orthogonal() * 2.3 * sgn
-		if _free(tp, 0.7, 0.3):
-			_place("totem_round" if sgn < 0 else "totem_plank", tp, -dirv, 0.7)
-	_path_job(at + dirv * 6.0, Vector2.ZERO, 2.0)
+	for sgn: float in [-1.0, 1.0]:
+		var tp: Vector2 = at + dirv.orthogonal() * 2.4 * float(sgn)
+		if _free(tp, 0.7, 0.2):
+			_place("totem_round" if sgn < 0.0 else "totem_plank", tp, dirv, 0.7)
+	_path_job(at + dirv * 8.0, Vector2.ZERO, 2.0)
 
 
 func _lantern_posts() -> void:
 	var n := 0
-	for path in paths:
-		var pts: PackedVector3Array = path
-		if pts.size() < 6:
+	for pts in _path_local:
+		if pts.size() < 8:
 			continue
-		var i := pts.size() / 2
-		var p := local_of(pts[i].normalized())
-		var tangent := local_of(pts[mini(i + 1, pts.size() - 1)].normalized()) - local_of(pts[maxi(i - 1, 0)].normalized())
-		var side := tangent.normalized().orthogonal() * 1.3
+		var i: int = pts.size() / 2
+		var p: Vector2 = pts[i]
+		var tangent: Vector2 = pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+		var side := tangent.normalized().orthogonal() * 1.2
 		var at := p + side
 		if not _free(at, 0.4, 0.2):
 			at = p - side
-		if not _free(at, 0.4, 0.2) or at.length() < 7.0:
+		if not _free(at, 0.4, 0.2) or at.length() < 8.0:
 			continue
 		_place("lantern_post", at, -side, 0.4)
 		n += 1
-		if n >= 7:
+		if n >= 8:
 			break
 
 
@@ -536,34 +675,32 @@ func _clutter() -> void:
 		if not (rec.id in KIT_HUTS or rec.id == "hall"):
 			continue
 		var info := kit.info(rec.id)
-		var wall: Array = info.get("wall", [3.0, 3.0])
 		for d in info.get("doors", []):
-			var out := _flat(((rec.basis as Basis) * _v3(d.out)))
+			var out := _flat((rec.basis as Basis) * _v3(d.out))
 			var door := local_of((rec.pos as Vector3) + (rec.basis as Basis) * _v3(d.pos))
-			for sgn in [-1.0, 1.0]:
+			for sgn: float in [-1.0, 1.0]:
 				if _rng.randf() < 0.25:
 					continue
-				var n := _rng.randi_range(1, 3)
-				for k in n:
-					var along: Vector2 = out.orthogonal() * float(sgn) * (1.25 + 0.45 * k + _rng.randf_range(-0.1, 0.15))
-					var at: Vector2 = door - out * 0.55 + along + out * _rng.randf_range(-0.15, 0.2)
+				for k in _rng.randi_range(1, 3):
+					var along: Vector2 = out.orthogonal() * float(sgn) * (1.3 + 0.45 * k + _rng.randf_range(-0.1, 0.15))
+					var at: Vector2 = door - out * 0.6 + along + out * _rng.randf_range(-0.1, 0.15)
 					var id: String = items[_rng.randi() % items.size()]
 					_place(id, at, out.rotated(_rng.randf_range(-1.0, 1.0)), 0.0, false)
 	# Stools and baskets around the plaza.
 	for k in 6:
 		var a := _rng.randf() * TAU
-		var at := Vector2(cos(a), sin(a)) * _rng.randf_range(4.6, 5.6)
+		var at := Vector2(cos(a), sin(a)) * _rng.randf_range(4.7, 5.6)
 		_place(["stool", "basket", "jar_small"][k % 3], at, -at, 0.0, false)
 
 
 func _grove() -> void:
 	var made := 0
-	for k in 36:
-		var a := TAU * k / 36.0 + _rng.randf_range(-0.05, 0.05)
-		var p := Vector2(cos(a), sin(a)) * radius_m * _rng.randf_range(0.85, 1.0)
+	for k in 48:
+		var a := TAU * k / 48.0 + _rng.randf_range(-0.05, 0.05)
+		var p := Vector2(cos(a), sin(a)) * radius_m * _rng.randf_range(0.85, 1.05)
 		if not _dry(p) or not _free(p, 1.0, 0.5):
 			continue
-		if data.surface_at(dir_at(p)).g < 0.5:
+		if data.surface_at(dir_at(p)).g < 0.45:
 			continue
 		_poi(TribeDefs.Poi.GROVE, p, p, 2)
 		made += 1
@@ -585,106 +722,149 @@ func _route_paths() -> void:
 		var b: Vector2 = job[1]
 		var width: float = job[2]
 		if b == Vector2.ZERO:
-			b = a.normalized() * 4.6  # the plaza rim
+			b = a.normalized() * 4.8  # on the plaza
 		var L := a.distance_to(b)
-		var n := maxi(3, int(L / 1.2))
+		var n := maxi(3, int(L / 1.1))
 		var pts: Array[Vector2] = []
-		var bend := _rng.randf_range(-0.12, 0.12) * L
+		var bend := _rng.randf_range(-0.1, 0.1) * L
 		for i in n + 1:
 			var f := float(i) / n
-			var q := a.lerp(b, f) + (b - a).normalized().orthogonal() * bend * sin(PI * f)
-			pts.append(q)
-		for it in 24:
+			pts.append(a.lerp(b, f) + (b - a).normalized().orthogonal() * bend * sin(PI * f))
+		for it in 30:
 			for i in range(1, n):
 				var q := pts[i]
 				for o in _occupied:
 					var c := Vector2(o.x, o.y)
-					var rr: float = o.z + width * 0.5 + 0.4
-					if c.length() < 0.1 and o.z > 5.0:
+					if c.length() < 0.1:
 						continue  # the plaza itself
+					var rr: float = o.z + width * 0.5 + 0.3
 					var dv := q - c
 					var dl := dv.length()
 					if dl < rr:
 						q = c + (dv / maxf(dl, 0.01)) * rr
 				pts[i] = q
-			# Smooth.
 			var sm: Array[Vector2] = pts.duplicate()
 			for i in range(1, n):
 				sm[i] = pts[i] * 0.5 + (pts[i - 1] + pts[i + 1]) * 0.25
 			pts = sm
-		var world := PackedVector3Array()
-		for q in pts:
-			var d := dir_at(q)
-			world.append(d * (data.radius + data.height_at(d)))
-		paths.append(world)
-		# Path waypoints every few metres.
+		_path_local.append(pts)
+		_path_widths.append(width)
 		var acc := 0.0
 		for i in range(1, pts.size()):
 			acc += pts[i].distance_to(pts[i - 1])
 			if acc >= 4.0 or i == pts.size() - 1:
 				acc = 0.0
 				_poi(TribeDefs.Poi.PATH, pts[i], pts[i] - pts[i - 1], 99)
-		_excl_path(pts, width)
-	_path_widths = _path_jobs.map(func(j: Array) -> float: return j[2])
-
-
-var _path_widths: Array = []
-
-
-func _excl_path(pts: Array[Vector2], width: float) -> void:
-	var acc := 999.0
-	for i in pts.size():
-		if i > 0:
-			acc += pts[i].distance_to(pts[i - 1])
-		if acc >= 1.5:
-			acc = 0.0
-			_excl.append([dir_at(pts[i]), width * 0.5 + 0.3])
+		var e := 999.0
+		for i in pts.size():
+			if i > 0:
+				e += pts[i].distance_to(pts[i - 1])
+			if e >= 1.5:
+				e = 0.0
+				_excl.append([dir_at(pts[i]), width * 0.5 + 0.4])
+	# World polylines on the walking surface (after every platform exists).
+	for pts in _path_local:
+		var world := PackedVector3Array()
+		for q in pts:
+			world.append(ground_point(q))
+		paths.append(world)
 
 
 # --- Ground meshes, exclusions, POIs ----------------------------------------------------------
 
 func _build_ground() -> void:
-	var origin := center * (data.radius + data.height_at(center))
+	_build_ground_meshes(center * (data.radius + data.height_at(center)))
+
+
+## Tangent frame (t, b) at a direction, continuous with the village frame.
+func _tangents_at(dir: Vector3) -> Array:
+	var up := dir.normalized()
+	var t := (_t - up * up.dot(_t)).normalized()
+	return [t, up.cross(t)]
+
+
+func _build_ground_meshes(origin: Vector3) -> void:
+	# Platforms.
+	var tops := {}
+	var top_counts := {}
+	var wall_st := SurfaceTool.new()
+	wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wall_counts := [0, 0]
+	for t in _terraces:
+		var kind: String = t.kind
+		if not tops.has(kind):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tops[kind] = st
+			top_counts[kind] = [0, 0]
+		var rel: Array = []
+		for q in t.outline:
+			rel.append((q as Vector2) - (t.center as Vector2))
+		var dir := dir_at(t.center)
+		var tb := _tangents_at(dir)
+		var cnt: Array = [top_counts[kind][0], wall_counts[1]]
+		VillageGround.terrace(data, dir, tb[0], tb[1], rel, t.top, origin, tops[kind], wall_st, cnt, t.uv)
+		top_counts[kind][0] = cnt[0]
+		wall_counts[1] = cnt[1]
+		# Steps where a path climbs onto the platform.
+		for pts in _path_local:
+			for i in range(1, pts.size()):
+				var p0: Vector2 = pts[i - 1]
+				var p1: Vector2 = pts[i]
+				if p0.distance_to(t.center) > t.reach + 2.0 and p1.distance_to(t.center) > t.reach + 2.0:
+					continue
+				var in0 := _inside(t.outline, p0)
+				var in1 := _inside(t.outline, p1)
+				if in0 == in1:
+					continue
+				var inner := p0 if in0 else p1
+				var outer := p1 if in0 else p0
+				# Find the edge crossing.
+				for it in 8:
+					var m := inner.lerp(outer, 0.5)
+					if _inside(t.outline, m):
+						inner = m
+					else:
+						outer = m
+				var out_dir := (outer - inner).normalized()
+				if out_dir == Vector2.ZERO:
+					out_dir = (outer - (t.center as Vector2)).normalized()
+				if t.top - height(outer + out_dir * 0.5) < 0.22:
+					continue
+				var at := outer - (t.center as Vector2)
+				VillageGround.steps(data, dir, tb[0], tb[1], at, out_dir, 1.25, t.top, origin, wall_st, cnt)
+				wall_counts[1] = cnt[1]
+	for kind in tops:
+		var m: ArrayMesh = (tops[kind] as SurfaceTool).commit()
+		m.surface_set_material(0, kit.materials.get("terrace_" + kind))
+		_ground_node("Platforms_" + kind, m, origin, true)
+	if wall_counts[1] > 0:
+		var wm: ArrayMesh = wall_st.commit()
+		wm.surface_set_material(0, kit.materials.stonewall)
+		_ground_node("PlatformWalls", wm, origin, true)
+
+	# Trodden paths and worn patches (soft-edged, over the terrain and below the platforms).
 	var g := VillageGround.new(data)
-	g.add_disc(center, 5.6, origin, 0.75)
 	for rec in buildings:
-		if rec.id == "shrine":
-			g.add_disc(rec.dir, 4.4, origin, 0.4)
-		elif rec.id == "well":
-			g.add_disc(rec.dir, 2.4, origin, 0.5)
-		elif rec.id == "woodpile":
-			g.add_disc(rec.dir, 3.0, origin, 0.6)
-	for i in paths.size():
-		var pts: PackedVector3Array = paths[i]
+		if rec.id in ["fire_ring", "well", "woodpile", "drying_rack"]:
+			g.add_disc(rec.dir, float(TERRACE.get(rec.id, 2.0)) + 1.4, origin, 0.4)
+	for i in _path_local.size():
 		var dirs: Array = []
-		for p in pts:
-			dirs.append(p.normalized())
+		for q in _path_local[i]:
+			dirs.append(dir_at(q))
 		g.add_strip(dirs, _path_widths[i], origin, 0.5)
 	var m := g.commit(VillageGround.path_material())
 	if m:
-		var mi := MeshInstance3D.new()
-		mi.name = "Paths"
-		mi.mesh = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		mi.global_position = origin
-	var fg := VillageGround.new(data)
-	fg.lift = 0.12
-	for f in _field_jobs:
-		var p: Vector2 = f[0]
-		var size: Vector2 = f[1]
-		var along: Vector2 = f[2]
-		fg.add_rect(dir_at(p), _flat3(along), size + Vector2(0.6, 0.6), origin)
-		_excl.append([dir_at(p), size.length() * 0.5 + 0.8])
-	var fm := fg.commit(VillageGround.field_material())
-	if fm:
-		var mi := MeshInstance3D.new()
-		mi.name = "Fields"
-		mi.mesh = fm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		mi.global_position = origin
-	_excl.append([center, 5.8])
+		_ground_node("Paths", m, origin, false)
+
+
+func _ground_node(node_name: String, mesh: ArrayMesh, origin: Vector3, shadows: bool) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = origin
 
 
 func _apply_exclusions() -> void:
@@ -692,8 +872,9 @@ func _apply_exclusions() -> void:
 		return
 	for e in _excl:
 		scatter.add_exclusion(e[0], e[1])
+	print("village: %d exclusions, scatter has _tiles: %s" % [_excl.size(), "_tiles" in scatter])
 	# Scatter.add_exclusion only re-evaluates tiles whose data changed, so plants already growing in
-	# the village would stay. Make the touched tiles look again (and drop what they clear at once).
+	# the village would stay. Make the touched tiles look again.
 	if "_tiles" in scatter:
 		var regions := {}
 		for e in _excl:
@@ -718,7 +899,7 @@ func _poi_world(type: int, dir: Vector3, facing: Vector3, capacity: int, extra :
 	var up := dir.normalized()
 	var f := facing - up * up.dot(facing)
 	f = f.normalized() if f.length() > 1e-5 else up.cross(_t).normalized()
-	var poi := {type = type, pos = up * (data.radius + data.height_at(up)), up = up, facing = f, capacity = capacity}
+	var poi := {type = type, pos = up * (data.radius + ground_h(local_of(up))), up = up, facing = f, capacity = capacity}
 	poi.merge(extra)
 	pois.append(poi)
 
@@ -743,10 +924,6 @@ func _multimesh(id: String, xforms: Array, view_range: float) -> void:
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(mmi)
 	mmi.global_position = origin
-
-
-func dir_of(world: Vector3) -> Vector3:
-	return world.normalized()
 
 
 func _flat(v: Vector3) -> Vector2:

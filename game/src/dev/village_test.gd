@@ -40,13 +40,25 @@ func _on_generated() -> void:
 	data = main.data
 	var scatter: Scatter = main.get_node_or_null("Scatter")
 	main.sky.paused = true
+	if Shot.args.has("probe"):
+		_probe()
+		get_tree().quit()
+		return
 	village = Village.new()
 	village.name = "Village"
 	add_child(village)
 	var o := data.oases[0]
+	var before := _trees_near(scatter, Vector3(o.x, o.y, o.z), 45.0)
 	village.build(data, Vector3(o.x, o.y, o.z), float(Shot.arg("radius", "60")), scatter)
+	print("village_test: scatter instances within 45 m: %d before, %d after" % [before,
+		_trees_near(scatter, village.center, 45.0)])
 	_report()
+	if Shot.args.has("layout-only"):
+		get_tree().quit()
+		return
 	cam.make_current()
+	if not Shot.args.has("ui"):
+		_hide_ui.call_deferred()
 	var views := String(Shot.arg("views", Shot.arg("view", "overview"))).split(",", false)
 	var hours := String(Shot.arg("hours", Shot.arg("hour", "18.2"))).split(",", false)
 	var base := String(Shot.arg("shot", "the working notes")).get_basename()
@@ -67,10 +79,10 @@ func _report() -> void:
 		ids[b.id] = ids.get(b.id, 0) + 1
 	print("village_test: pois ", counts)
 	print("village_test: buildings ", ids)
-	# Sanity: everything sits on the ground (base within 0.25 m below to 0.05 m above the terrain).
+	# Sanity: everything sits on the walking surface (terrain or its platform), sunk in a little.
 	var worst := 0.0
 	for b in village.buildings:
-		var gh := data.radius + data.height_at(b.dir)
+		var gh: float = data.radius + village.ground_h(b.local)
 		var d: float = (b.pos as Vector3).length() - gh
 		worst = maxf(worst, absf(d))
 		if d > 0.05 or d < -0.6:
@@ -301,3 +313,52 @@ func _dir(elev_azi: Vector2) -> Vector3:
 class VillageTestUtil:
 	static func v3(a) -> Vector3:
 		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+
+## Hides the game UI (spell bar) in the shot viewport.
+func _hide_ui() -> void:
+	for c in Shot.ui_parent().get_children():
+		if c is CanvasLayer:
+			c.visible = false
+
+
+## Prints a map of the ground around the first oasis: height (m) and slope class per 4 m cell.
+func _probe() -> void:
+	var o := data.oases[0]
+	var c := Vector3(o.x, o.y, o.z)
+	var v := Village.new()
+	v.data = data
+	v.center = c
+	v._t = c.cross(Vector3.UP if absf(c.y) < 0.95 else Vector3.RIGHT).normalized()
+	v._b = c.cross(v._t)
+	print("probe: oasis radius %.0f m, centre height %.1f" % [o.w * data.radius, data.height_at(c)])
+	var step := 4.0
+	for j in range(-18, 19):
+		var row := ""
+		for i in range(-18, 19):
+			var p := Vector2(i, -j) * step
+			var h := v.height(p)
+			var span := v._ground_span(p, 3.5)
+			var life := data.surface_at(v.dir_at(p)).g
+			var ch := "~" if h < 0.7 else ("#" if span.x > 1.6 else ("+" if span.x > 0.95 else ("." if life < 0.3 else "o")))
+			row += ch
+		print("probe: ", row, "   ", "%.0f" % v.height(Vector2(0, -j) * step))
+	v.free()
+
+
+## Scatter instances (all kinds) within `r` metres of a direction, from the MultiMesh buffers.
+func _trees_near(scatter: Scatter, dir: Vector3, r: float) -> int:
+	if scatter == null:
+		return -1
+	var n := 0
+	var c := dir.normalized() * data.radius
+	for mmi in scatter.find_children("*", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+		if mm == null:
+			continue
+		var xf0: Transform3D = (mmi as Node3D).global_transform
+		for i in mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count:
+			var p: Vector3 = xf0 * mm.get_instance_transform(i).origin
+			if p.normalized().angle_to(dir) * data.radius < r:
+				n += 1
+	return n

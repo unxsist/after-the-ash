@@ -52,20 +52,24 @@ func mesh(id: String) -> ArrayMesh:
 	if not ResourceLoader.exists(path):
 		push_warning("village kit: missing " + path)
 		return null
+	var t0 := Time.get_ticks_usec()
 	var scene: Node = (load(path) as PackedScene).instantiate()
 	var mi := _find_mesh(scene)
 	var m: ArrayMesh = mi.mesh.duplicate() if mi else null
 	scene.free()
 	if m == null:
 		return null
-	for s in m.get_surface_count():
-		var src := m.surface_get_material(s)
-		var key := src.resource_name if src else ""
+	var names: Array = info(id).get("surfaces", [])
+	if names.size() != m.get_surface_count():
+		push_warning("village kit: %s has %d surfaces, kit.json lists %d" % [id, m.get_surface_count(), names.size()])
+	for s in mini(names.size(), m.get_surface_count()):
+		var key: String = names[s]
 		if materials.has(key):
 			m.surface_set_material(s, materials[key])
 		else:
 			push_warning("village kit: no material for '%s' in %s" % [key, id])
 	_meshes[id] = m
+	print("village kit: %s loaded in %.1f ms" % [id, (Time.get_ticks_usec() - t0) / 1000.0])
 	return m
 
 
@@ -160,6 +164,13 @@ func _build_materials() -> void:
 		"water": _surface("", {tint = Color(0.12, 0.2, 0.2), roughness_value = 0.05, specular_value = 0.9,
 			ambient_strength = 0.6}),
 		"totem": _surface(TEX + "village_totem", {roughness_value = 0.8, normal_strength = 1.3}),
+		# Platform tops (Village terraces): turf round the huts, trodden earth, tilled fields.
+		"terrace_turf": _surface(TEX + "village_living_roof", {uv_scale = 0.55, roughness_value = 0.95,
+			tint = Color(0.82, 0.86, 0.72), saturation = 0.9}),
+		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
+			tint = Color(0.92, 0.86, 0.78)}),
+		"terrace_tilled": _surface(TEX + "village_tilled", {uv_scale = 0.5, roughness_value = 1.0,
+			normal_strength = 1.3}),
 		"grass": _bloom("grass"),
 		"flowers": _bloom("flowers"),
 		"ivy": _bloom("leaves_bush"),
