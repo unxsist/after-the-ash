@@ -25,6 +25,13 @@ func _ready() -> void:
 	cam.near = 0.1
 	cam.far = 12000.0
 	add_child(cam)
+	if Shot.args.has("check"):
+		# Compile check (headless, no planet): every village script and shader parses.
+		for s in [Village, VillageKit, VillageLife, VillageGround]:
+			print("village_test: ", (s as Script).resource_path, " ok")
+		print("village_test: kit materials ", VillageKit.get_kit().materials.size())
+		get_tree().quit()
+		return
 	if Shot.args.has("kit"):
 		_kit_gallery()
 		return

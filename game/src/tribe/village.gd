@@ -79,6 +79,7 @@ func build(planet: PlanetData, center_dir: Vector3, radius: float, scatter_node:
 	_build_ground()
 	var t2 := Time.get_ticks_msec()
 	_apply_exclusions()
+	life.finish()
 	print("village: layout %d ms, ground %d ms, exclusions %d ms" % [t1 - t0, t2 - t1, Time.get_ticks_msec() - t2])
 	set_hour(hour)
 	life.snap()
@@ -403,14 +404,29 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 	# Lights and smoke that come with the asset.
 	if info.has("chimney"):
 		life.add_chimney(pos + basis * _v3(info.chimney), up)
-	if id == "lantern_post":
+	if id in KIT_HUTS or id == "hall":
+		# A household: its doorways and lanterns go dark at its bedtime; some rise before dawn.
+		var bed := 24.6 if id == "hall" else life.random_bedtime()
+		var wake := _rng.randf_range(4.4, 5.6) if _rng.randf() < 0.3 else 0.0
+		rec.owner = life.add_owner([mi], bed, wake)
 		for l in info.get("lanterns", []):
-			life.add_light(pos + basis * _v3(l) + up * 0.05, 1.2, 7.0)
+			_lantern(pos + basis * _v3(l), up, rec.owner, 0.8)
+	if id == "lantern_post":
+		rec.owner = life.add_owner([mi], _rng.randf_range(23.8, 25.2))
+		for l in info.get("lanterns", []):
+			_lantern(pos + basis * _v3(l), up, rec.owner, 1.1)
 	if id == "fire_ring":
 		life.add_fire(pos + up * 0.05, up, float(_v3(info.get("light", [0, 0.75, 0])).y))
 	if id == "shrine":
-		# The sacred tree's lanterns and the offering lamps, as one soft light under the crown.
+		# The sacred tree's lanterns and the offering lamps never go out: one soft light under the
+		# crown, a glow on the dais, halos on every lamp.
 		life.add_light(pos + up * 2.6, 2.2, 12.0)
+		life.add_pool(pos + up * 0.6, up, basis.z, "glow", 13.0, 0.5, -1, 5.0)
+		for l in info.get("lanterns", []):
+			life.add_halo(pos + basis * _v3(l), 0.8)
+		for l in info.get("lamps", []):
+			life.add_halo(pos + basis * _v3(l) + up * 0.12, 0.55)
+			life.add_pool(pos + basis * _v3(l), up, basis.z, "lantern", 2.6, 0.7, -1, 2.5)
 	return rec
 
 
@@ -468,9 +484,19 @@ func _hut_pois(rec: Dictionary, id: String) -> void:
 		var out: Vector3 = b * _v3(d.out)
 		var cap := ceili(float(HUT_CAPACITY.get(id, 3)) / maxi(doors.size(), 1))
 		_poi_world(TribeDefs.Poi.HUT, wp.normalized(), out, cap, {building = buildings.size() - 1})
-		# Warm light spilling out of the doorway at night (it also lights the gourd lanterns).
-		life.add_light(wp - out * 0.5 + (rec.dir as Vector3) * 1.3, 1.5, 6.5)
+		# Hearth light spilling out of the doorway onto the ground, and the doorway's glow from afar.
+		var up: Vector3 = rec.dir
+		var doorway := wp - out * 0.9
+		life.add_pool(doorway + out * 1.75, up, out, "door", 5.2, 1.3, rec.owner, 3.2)
+		life.add_halo(doorway + up * 0.95 + out * 0.15, 2.0, rec.owner)
 		_path_job(local_of(wp) + _flat(out) * 0.3, Vector2.ZERO, 1.3)
+
+
+## A hanging lantern at `at` (world): a halo, and a small pool of light on the ground under it.
+func _lantern(at: Vector3, up: Vector3, owner: int, pool := 1.0) -> void:
+	life.add_halo(at, 0.85, owner)
+	var g := at.normalized() * (data.radius + ground_h(local_of(at)))
+	life.add_pool(g, up, _t, "lantern", 3.2 * pool, 0.9 * pool, owner, 3.0)
 
 
 func _fields() -> void:

@@ -39,6 +39,8 @@ uniform float flutter = 0.0;
 uniform float cells = 0.0;
 
 instance uniform float variant = 0.0;
+// Per building (VillageLife): 1 = its lanterns and hearth are lit, 0 = its people have gone to bed.
+instance uniform float lit = 1.0;
 
 varying vec3 v_world;
 varying vec3 v_obj;
@@ -130,7 +132,7 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 	nmap = has_normal ? village_sample(normal_tex, st, obj, obj_n).rgb : vec3(0.5, 0.5, 1.0);
 	emission = albedo * sky_ambient(world, wn) * ambient_strength;
 	if (emit_mode > 0 && emit_energy > 0.0) {
-		float e = emit_energy * flicker;
+		float e = emit_energy * flicker * (emit_mode == 3 ? 1.0 : lit);
 		if (emit_mode == 1) {
 			// Gourd lantern: the shell glows from inside, brightest through the carved pattern.
 			float pat = smoothstep(0.35, 0.75, l);
