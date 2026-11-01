@@ -1819,8 +1819,9 @@ func _compounds() -> void:
 				out.rotated(_rng.randf_range(-1.0, 1.0)))
 		if _rng.randf() < 0.35:
 			_prop("pot_tall", door + side * sgn * 1.4 + out * 0.1, out)
-		if rec.id != "hut_porch" and _rng.randf() < 0.25:
-			_prop("canopy", door + out * 2.6 + side * sgn * 1.6, out, 1.5)
+		var canopy_at := door + out * 1.9 + side * sgn * 1.5
+		if rec.id != "hut_porch" and _rng.randf() < 0.3 and _on_platform(rec, canopy_at, out, Vector2(1.5, 1.3)):
+			_prop("canopy", canopy_at, out, 1.5)
 		elif _rng.randf() < 0.4:
 			_prop("screen", door + out * 1.3 + side * -sgn * 2.4, side * -sgn)
 		# Against the wall, round the side (never into a second dome or the annex).
@@ -1836,7 +1837,7 @@ func _compounds() -> void:
 		if rec.terrace >= 0 and (_yards.size() % 2 == 1 or rec.id == "hut_double"):
 			_yard_fence(rec, c, out)
 			fenced += 1
-		if _rng.randf() < 0.4 and _kitchen_garden(rec, c, out):
+		if _rng.randf() < 0.5 and _kitchen_garden(rec, c, out):
 			gardens += 1
 	print("village: %d yards, %d fenced, %d kitchen gardens (spots turned down: %s)" % [_yards.size(), fenced, gardens,
 		_garden_misses])
@@ -1849,6 +1850,17 @@ func _prop(id: String, p: Vector2, face: Vector2, r := 0.0) -> void:
 		return
 	_place(id, p, face, 0.0, false)
 	_occupied.append(Vector3(p.x, p.y, foot))
+
+
+## Does a rectangle (half extents `half`: across, along `out`) centred at `p` lie on the home's platform?
+func _on_platform(rec: Dictionary, p: Vector2, out: Vector2, half: Vector2) -> bool:
+	if rec.terrace < 0:
+		return false
+	var outline: Array = _terraces[rec.terrace].outline
+	for c: Vector2 in [Vector2.ZERO, Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		if not _inside(outline, p + out.orthogonal() * c.x * half.x + out * c.y * half.y):
+			return false
+	return true
 
 
 ## Is `p` within `margin` of another part of a composite building (a second dome, the annex)?
@@ -1892,13 +1904,13 @@ func _yard_fence(rec: Dictionary, c: Vector2, out: Vector2) -> void:
 func _kitchen_garden(rec: Dictionary, c: Vector2, out: Vector2) -> bool:
 	var pc: Vector2 = rec.get("plat_c", c)
 	var pr: float = rec.get("plat_r", _reach(rec.id))
-	for attempt in 14:
+	for attempt in 30:
 		var sgn := 1.0 if attempt % 2 == 0 else -1.0
-		var ang := out.angle() + sgn * _rng.randf_range(0.7, 2.6)
+		var ang := out.angle() + sgn * _rng.randf_range(0.7, 2.8)
 		var dv := Vector2(cos(ang), sin(ang))
-		var size := Vector2(_rng.randf_range(2.6, 3.4), _rng.randf_range(1.5, 1.9))
+		var size := Vector2(_rng.randf_range(2.4, 3.4), _rng.randf_range(1.4, 1.9))
 		var rad := size.length() * 0.5 + 0.3
-		var p := pc + dv * (pr + rad + 0.5)
+		var p := pc + dv * (pr + rad + _rng.randf_range(0.3, 2.5))
 		var along := dv.orthogonal()
 		if p.length() + rad > radius_m * 0.95:
 			_garden_misses["edge"] = _garden_misses.get("edge", 0) + 1
