@@ -74,8 +74,12 @@ func _process(_delta: float) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	img.save_png(path)
 	print("Saved screenshot to ", path)
-	get_tree().quit()
 	set_process(false)
+	# Exit hard: a normal quit of a 5 GB planet scene on lavapipe can loop on texture errors for a long
+	# time while holding memory (and the heavy-job lock). The screenshot is already on disk.
+	if not args.has("clean-quit"):
+		OS.kill(OS.get_process_id())
+	get_tree().quit()
 
 
 func _make_viewport() -> void:

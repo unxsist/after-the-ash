@@ -209,6 +209,9 @@ func add_exclusion(dir: Vector3, radius_m: float) -> void:
 			var f := PlanetData.face_st(d)
 			_exclusion[int(f.x)][clampi(int(f.z * n), 0, n - 1) * n + clampi(int(f.y * n), 0, n - 1)] = 1
 	_pending_exclusion[PlanetData.region_of(center)] = true
+	for k in 4:
+		var edge := (center + (t * cos(k * PI * 0.5) + b2 * sin(k * PI * 0.5)) * ang).normalized()
+		_pending_exclusion[PlanetData.region_of(edge)] = true
 	if not _exclusion_flush_queued:
 		_exclusion_flush_queued = true
 		flush_exclusions.call_deferred()
@@ -221,6 +224,11 @@ func flush_exclusions() -> void:
 		return
 	var regions := _pending_exclusion.keys()
 	_pending_exclusion.clear()
+	# A tile whose ground didn't change takes a quick path that never looks at the mask: make it look.
+	for key in regions:
+		var tile = _tiles.get(key)
+		if tile:
+			tile.seen = false
 	refresh_regions(regions, true)
 
 
