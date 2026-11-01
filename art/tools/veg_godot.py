@@ -260,7 +260,7 @@ ASSETS = {
               "oasis, on flat, long-living ground. Scale 0.85-1.1, keep upright."),
     "bloom_willow": dict(
         category="bloom", materials=["bark_willow", "leaves_willow"],
-        density_hint=0.02, slope_max_deg=20,
+        density_hint=0.035, slope_max_deg=20,
         notes="Weeping willow with swaying curtains. By rivers, lakes and damp hollows. Scale 0.8-1.15."),
     "bloom_olive": dict(
         category="bloom", materials=["bark_olive", "leaves_olive"],

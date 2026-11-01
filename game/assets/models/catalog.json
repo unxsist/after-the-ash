@@ -223,7 +223,7 @@
     "category": "bloom",
     "height_m": 10.82,
     "radius_m": 6.54,
-    "density_hint": 0.02,
+    "density_hint": 0.035,
     "slope_max_deg": 20,
     "notes": "Weeping willow with swaying curtains. By rivers, lakes and damp hollows. Scale 0.8-1.15.",
     "far_scene": "res://assets/models/bloom/bloom_willow_far.tscn"
