@@ -995,7 +995,7 @@ def talk(ctx, t):
     else:
         free = ["L", "R"]
     hang = {s: hang_point(sk, s) for s in "LR"}
-    ex = {"R": np.array([-0.13, -0.3, -0.13]) * sc, "L": np.array([0.13, -0.3, -0.13]) * sc}
+    ex = {"R": np.array([-0.12, -0.33, -0.04]) * sc, "L": np.array([0.12, -0.33, -0.04]) * sc}
     lo = {s: ex[s] + np.array([0.0, 0.02, -0.06]) * sc for s in "LR"}
     pt_out = np.array([-0.36, -0.28, 0.04]) * sc
     keys = {

@@ -12,6 +12,7 @@ extends Node3D
 ## Lineup mode: every variant playing every clip (or one clip) on a patch of a 400 m planet at
 ## (0, 400, 0), standalone and quick.
 ##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
+##       [--variants=woman,man] [--cam=x,height,z --look=x,height,z --fov=DEG] [--still] [--debug-view=N]
 ##
 ##   --bench   time the tribe's update for --count agents over 600 steps and quit
 ## Flat mode (headless, no GPU): a stand-in planet and the fake village; prints what people do at
@@ -96,6 +97,12 @@ func _lineup() -> void:
 				crowd.play(h, StringName(clips[c]), 1.0, phase if phase >= 0.0 else rng.randf())
 		cam.fov = 42.0
 		cam.look_at_from_position(_surface(0.0, 9.0) + Vector3.UP * 7.5, _surface(0.0, -4.5) + Vector3.UP * 0.3)
+	if Shot.args.has("cam"):
+		# --cam=x,height,z --look=x,height,z (meters on the patch: x right, z toward the camera)
+		var c := String(Shot.arg("cam")).split_floats(",")
+		var l := String(Shot.arg("look", "0,1,0")).split_floats(",")
+		cam.fov = float(Shot.arg("fov", "38"))
+		cam.look_at_from_position(_surface(c[0], c[2]) + Vector3.UP * c[1], _surface(l[0], l[2]) + Vector3.UP * l[1])
 	cam.current = true
 	crowd.time = float(Shot.arg("t", "0"))
 	if Shot.args.has("still"):

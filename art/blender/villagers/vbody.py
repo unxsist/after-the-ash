@@ -75,7 +75,7 @@ VARIANTS = {
 
 # Stylisation: bigger heads and hands, sturdier limbs read better from 15-150 m.
 for _name, _P in VARIANTS.items():
-    _k = 1.08 if _name in ("girl", "boy") else (1.04 if _name == "toddler" else 1.13)
+    _k = 1.1 if _name in ("girl", "boy") else (1.04 if _name == "toddler" else 1.17)
     for _key in ("head", "head_w", "head_d"):
         _P[_key] *= _k
     _P["arm_r"] *= 1.15
@@ -1557,8 +1557,8 @@ def build(variant):
         limbs(sleeve=("sleeve", MAT_B, 1.55, 0.25), leg_top=0.7)
         with b.part("hair"):
             b.hair_cap("hair_grey", front=0.6, side=0.12, back=-0.35, top_puff=0.012)
-            b.locks("hair_grey", length=0.07, z0=0.3)
             with b.optional(1):
+                b.locks("hair_grey", length=0.07, z0=0.3)
                 b.bun(center + np.array([0, hb * 0.8, hc * 0.42]), 0.064, "hair_grey", segs=7, rings=4)
                 b.flower(center + np.array([ha * 0.35, hb * 1.0, hc * 0.6]), np.array([0.4, 1, 0.3]), 0.032,
                          [("head", 1.0)], spin=0.4)
@@ -1694,8 +1694,8 @@ def build(variant):
         limbs(sleeve=("sleeve", MAT_B, 0.55, 0.15), bands=[("R", 1.0)])
         with b.part("hair"):
             b.hair_cap("hair_dark", front=0.6, side=0.08, back=-0.5, top_puff=0.012)
-            b.locks("hair_dark", length=0.1)
             with b.optional(3):
+                b.locks("hair_dark", length=0.1)
                 b.bun(center + np.array([0, hb * 0.85, -hc * 0.1]), 0.062, "hair_dark", segs=7, rings=4)
                 b.flower(center + np.array([ha * 0.6, hb * 0.85, hc * 0.1]), np.array([0.6, 1, 0.2]), 0.028,
                          [("head", 1.0)], kind="marigold", spin=0.4)

@@ -46,6 +46,9 @@ uniform float cloth_wrap = 0.3;
 uniform float sheen_strength = 0.55;
 // Lights behind a villager (the fire seen past the dancers) rim its silhouette.
 uniform float back_rim = 0.8;
+// Strong nearby lights (the village fire) are compressed so clothes keep their colours instead of
+// burning out to orange-white: light / (1 + light * k) per channel, for point and spot lights only.
+uniform float local_light_knee = 0.45;
 uniform float vertex_ao_strength = 0.85;
 // 1 = palette by seed, 2 = atlas tint mask, 3 = per-instance colour data, 4 = instance custom data,
 // 5 = baked ambient occlusion, 6 = material slots
@@ -241,26 +244,33 @@ void light() {
 	if (v_slot == 0) {
 		// skin: per-channel wrap, red light reaching furthest round the terminator
 		diff = clamp((vec3(ndl) + skin_wrap) / (1.0 + skin_wrap), 0.0, 1.0);
-		diff *= diff * (3.0 - 2.0 * diff) * 0.35 + 0.65;
+		diff *= diff;  // keeps the lit side close to Lambert, the terminator soft and warm
 	} else {
 		float w = (v_slot == 1 || v_slot == 5) ? 0.15 : cloth_wrap;
 		diff = vec3(clamp((ndl + w) / (1.0 + w), 0.0, 1.0));
+		diff *= mix(diff, vec3(1.0), 0.5);
 	}
 	// lights behind the villager rim its outline (the fire beyond a ring of dancers)
 	float back = clamp(dot(LIGHT, -VIEW), 0.0, 1.0);
 	float rim = pow(1.0 - ndv, 3.0) * back * back_rim * (LIGHT_IS_DIRECTIONAL ? 0.35 : 1.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR * (diff + rim) * shade / PI;
+	vec3 lc = LIGHT_COLOR;
+	if (!LIGHT_IS_DIRECTIONAL) {
+		vec3 l = lc * shade;
+		float m = max(max(l.r, l.g), l.b);
+		lc *= 1.0 / (1.0 + m * local_light_knee);
+	}
+	DIFFUSE_LIGHT += lc * (diff + rim) * shade / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	float ndh = clamp(dot(NORMAL, h), 0.0, 1.0);
 	float gloss = mix(8.0, 48.0, 1.0 - ROUGHNESS);
-	SPECULAR_LIGHT += LIGHT_COLOR * pow(ndh, gloss) * SPECULAR_AMOUNT * 0.5 * clamp(ndl, 0.0, 1.0) * shade / PI;
+	SPECULAR_LIGHT += lc * pow(ndh, gloss) * SPECULAR_AMOUNT * 0.5 * clamp(ndl, 0.0, 1.0) * shade / PI;
 	if ((v_slot >= 2 && v_slot <= 4) || v_slot == 7) {
 		// cloth sheen: woven fibres catch light at grazing angles, tinted by the dye
 		float sheen = pow(1.0 - ndv, 4.0) * clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
-		SPECULAR_LIGHT += LIGHT_COLOR * sheen * sheen_strength * mix(ALBEDO, vec3(1.0), 0.35) * shade / PI;
+		SPECULAR_LIGHT += lc * sheen * sheen_strength * mix(ALBEDO, vec3(1.0), 0.35) * shade / PI;
 	} else if (v_slot == 1) {
 		// hair: a broad soft highlight band
 		float band = pow(clamp(1.0 - abs(dot(NORMAL, h) - 0.75) * 3.0, 0.0, 1.0), 2.0);
-		SPECULAR_LIGHT += LIGHT_COLOR * band * 0.12 * clamp(ndl + 0.2, 0.0, 1.0) * shade / PI;
+		SPECULAR_LIGHT += lc * band * 0.12 * clamp(ndl + 0.2, 0.0, 1.0) * shade / PI;
 	}
 }
