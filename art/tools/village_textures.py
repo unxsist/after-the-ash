@@ -8,6 +8,8 @@ game/assets/textures/village/ (reusing art/tools/veg_process.py's helpers):
   banners, flames: resized only (atlases, not tiles)
   crops: alpha cutout atlas, colour bled under the alpha
   totem: 512 x 1024, the left and right edges cross-faded so it wraps around a log
+  round (art/inbox/village_plaza/): the plaza and the shrine floor, unique top-down discs, resized
+      plus a normal map
 
 uv run art/tools/village_textures.py [name ...]
 """
@@ -38,6 +40,8 @@ TILES = {
     "village_cloth": None,
 }
 PLAIN = ["village_banners", "village_flames"]
+SRC_ROUND = ROOT / "art" / "inbox" / "village_plaza"
+ROUND = {"village_plaza": 2.5, "village_shrine_floor": 3.0}
 
 
 def main() -> None:
@@ -59,6 +63,13 @@ def main() -> None:
         if wanted(name):
             vp.save(vp.load(SRC / f"{name}.png")[..., :3], OUT / f"{name}.png")
             print(f"{name}: resized")
+    for name, strength in ROUND.items():
+        if (SRC_ROUND / f"{name}.png").exists() and (not want or name in want):
+            img = Image.open(SRC_ROUND / f"{name}.png").convert("RGB").resize((1024, 1024), Image.LANCZOS)
+            rgb = np.asarray(img, dtype=np.float32) / 255.0
+            vp.save(rgb, OUT / f"{name}.png")
+            vp.save(vp.normal_map(rgb, strength), OUT / f"{name}_n.png")
+            print(f"{name}: round + normal")
     if wanted("village_crops"):
         rgba = vp.load(SRC / "village_crops.png")
         if rgba[..., 3].min() > 0.99:

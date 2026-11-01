@@ -201,6 +201,12 @@ func _build_materials() -> void:
 			tint = Color(0.82, 0.86, 0.72), saturation = 0.9}),
 		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
 			tint = Color(0.92, 0.86, 0.78)}),
+		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
+		# the fire; its circle spans the platform (Village.TERRACE.fire_ring, metres from the centre).
+		"terrace_plaza": _surface(TEX + "village_plaza", {uv_scale = 0.96 / (2.0 * 6.3),
+			uv_offset = Vector2(0.5, 0.5), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.0}),
+		"shrine_floor": _surface(TEX + "village_shrine_floor", {roughness_value = 0.8, normal_strength = 1.1,
+			hue_variation = 0.0}),
 		"terrace_tilled": _surface(TEX + "village_tilled", {uv_scale = 0.5, roughness_value = 1.0,
 			normal_strength = 1.3}),
 		"grass": _bloom("grass"),

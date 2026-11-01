@@ -101,8 +101,14 @@ def shrine():
         # rim and paved top
         vk.lathe(g, [(r + 0.02, z1 - 0.02), (r - 0.06, z1 + 0.05), (r - 0.25, z1 + 0.05)], seg, kit.m("stone"),
                  lambda i, t, a: C((0.95, 0.92, 0.86), 0.95))
-        vk.lathe(g, [(r - 0.25, z1 + 0.05), (0.0, z1 + 0.05)], seg, kit.m("stonewall"),
-                 lambda i, t, a: C((0.95, 0.92, 0.88), lerp(1.0, 0.75, t)), uv_u=None)
+        # the paved top: one round carved floor (shrine_floor) mapped flat over the whole dais, so the
+        # lower tier's ring shows its outer leaf band and the upper top its spiral
+        idx = vk.lathe(g, [(r - 0.25, z1 + 0.05), (0.0, z1 + 0.05)], seg * 2, kit.m("shrine_floor"),
+                       lambda i, t, a: C((1.0, 0.98, 0.94), lerp(1.0, 0.9, t)), uv_u=None)
+        for row in idx:
+            for vi in row:
+                co = g.co[vi]
+                g.uv[vi] = (co.x / 6.3 + 0.5, co.y / 6.3 + 0.5)
     # steps at the front (+Y)
     for k, (w, y, z) in enumerate([(1.6, 3.35, 0.14), (1.3, 2.55, 0.56)]):
         vk.box(g, Vector((0, y, z - 0.1)), (w, 0.55, 0.28), kit.m("stone"), col=C((0.95, 0.92, 0.86), 0.9))

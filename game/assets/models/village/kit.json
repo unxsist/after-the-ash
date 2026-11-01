@@ -855,11 +855,11 @@
    "leaves",
    "blossom",
    "bark",
-   "stonewall",
-   "ribbon"
+   "ribbon",
+   "shrine_floor"
   ],
   "top": 0.85,
-  "tris": 14189
+  "tris": 14349
  },
  "stool": {
   "radius": 0.25,

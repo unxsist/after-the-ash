@@ -31,7 +31,8 @@ OUT_DIR = os.path.join(vc.MODELS, CATEGORY)
 # Every material slot the kit uses (village_kit.gd has a material for each).
 SURFACES = ["daub", "wattle", "wood", "carved", "roof", "thatch", "stone", "carved_stone", "cloth",
             "gourd", "rope", "interior", "logend", "ember", "earth", "clay", "water", "totem",
-            "grass", "flowers", "ivy", "leaves", "blossom", "herbs", "bark", "stonewall", "ribbon", "crop"]
+            "grass", "flowers", "ivy", "leaves", "blossom", "herbs", "bark", "stonewall", "ribbon", "crop",
+            "shrine_floor"]
 FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop"}
 
 PALETTE = {

@@ -29,7 +29,7 @@ const HUT_CAPACITY := {"hut_small": 2, "hut_medium": 3, "hut_large": 4, "hall": 
 const TERRACE := {"hut_small": 3.35, "hut_medium": 3.95, "hut_large": 4.6, "shrine": 3.75, "fire_ring": 6.3,
 	"well": 2.0, "woodpile": 2.1, "drying_rack": 1.9}
 ## Platform top surface per asset: turf, earth or tilled.
-const TERRACE_TOP := {"fire_ring": "earth", "woodpile": "earth", "drying_rack": "earth", "well": "turf"}
+const TERRACE_TOP := {"fire_ring": "plaza", "woodpile": "earth", "drying_rack": "earth", "well": "turf"}
 
 var data: PlanetData
 var scatter: Scatter
