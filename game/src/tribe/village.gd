@@ -653,49 +653,10 @@ func _make_field(p: Vector2, size: Vector2, along: Vector2) -> void:
 			bsize.x = (size.x - gap * (beds - 1)) / beds
 			boff.x = -size.x * 0.5 + bsize.x * 0.5 + bi * (bsize.x + gap)
 		var bc := p + along * boff.x + across * boff.y
-		var hx := bsize.x * 0.5 + 0.35
-		var hy := bsize.y * 0.5 + 0.35
-		var outline: Array = []
-		for c: Vector2 in [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy), Vector2(-hx, hy)]:
-			outline.append(bc + along * c.x + across * c.y)
-		var dense: Array = []
-		for i in 4:
-			var a: Vector2 = outline[i]
-			var b: Vector2 = outline[(i + 1) % 4]
-			var n := maxi(2, int(a.distance_to(b) / 0.7))
-			for k in n:
-				dense.append(a.lerp(b, float(k) / n))
-		if not _ccw(dense):
-			dense.reverse()
-		var top := height(bc)
-		for q in dense:
-			top = maxf(top, height(q))
-			top = maxf(top, height(bc.lerp(q, 0.5)))
-		_add_terrace(bc, dense, top, "tilled", [across, along])
-		# Crop rows along the bed's long side; neighbouring beds grow different things.
-		var long_x := bsize.x >= bsize.y
-		var row_dir := along if long_x else across
-		var row_side := across if long_x else along
-		var length := bsize.x if long_x else bsize.y
-		var width := bsize.y if long_x else bsize.x
-		var rows := maxi(1, int(width / 0.8))
-		var per := maxi(2, int(length / 0.55))
+		# Neighbouring beds grow different things.
 		var kind_a: String = crops[(first + bi) % crops.size()]
 		var kind_b: String = crops[(first + bi + 2) % crops.size()] if _rng.randf() < 0.35 else kind_a
-		for i in rows:
-			var y := (float(i) + 0.5) / rows * width - width * 0.5
-			var k: String = kind_a if i < (rows + 1) / 2 else kind_b
-			for j in per:
-				if _rng.randf() < 0.05:
-					continue
-				var x := (float(j) + 0.5) / per * length - length * 0.5 + _rng.randf_range(-0.08, 0.08)
-				var lp := bc + row_dir * x + row_side * (y + _rng.randf_range(-0.06, 0.06))
-				var d := dir_at(lp)
-				var sc := _rng.randf_range(0.95, 1.35)
-				var basis := Basis.looking_at(_flat3(along.rotated(_rng.randf() * TAU)), d).scaled(Vector3.ONE * sc)
-				if not xforms.has(k):
-					xforms[k] = []
-				xforms[k].append(Transform3D(basis, d * (data.radius + top - 0.02)))
+		_crop_bed(bc, bsize, along, across, kind_a, kind_b, xforms)
 	_excl.append([dir_at(p), size.length() * 0.5 + 1.5])
 	for k in xforms:
 		_multimesh(k, xforms[k], 200.0)
