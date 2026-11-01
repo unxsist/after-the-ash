@@ -36,8 +36,9 @@ static func path_material() -> ShaderMaterial:
 static func lawn_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	m.set_shader_parameter("albedo_tex", load("res://assets/textures/terrain/grass_albedo.png"))
-	m.set_shader_parameter("normal_tex", load("res://assets/textures/terrain/grass_nrm.png"))
+	# (a copy of the terrain's grass layer: the terrain's own PNGs are only packed into its arrays)
+	m.set_shader_parameter("albedo_tex", load(TEX + "village_lawn.png"))
+	m.set_shader_parameter("normal_tex", load(TEX + "village_lawn_n.png"))
 	m.set_shader_parameter("uv_scale", 0.25)
 	m.set_shader_parameter("tint", Color(1.02, 1.06, 0.86))
 	m.set_shader_parameter("saturation", 0.95)

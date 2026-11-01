@@ -265,27 +265,10 @@ func _layout() -> void:
 		_hut_pois(hall, "hall")
 
 	_lap("hall")
-	# Huts in loose rings, doors facing the fire.
+	# Huts in loose rings, doors facing the fire: the inner rings now, the outer ones after the
+	# fields have found their ground.
 	var count := clampi(int(r / 5.0), 8, 14)
-	var placed := 0
-	for rr: float in [17.5, 27.0, 36.0, 44.0, 51.0]:
-		var slots := int(TAU * rr / 10.0)
-		var a0 := _rng.randf() * TAU
-		for k in slots:
-			if placed >= count:
-				break
-			var id: String = KIT_HUTS[_pick([0.38, 0.42, 0.2])]
-			var tr: float = TERRACE[id]
-			for attempt in 16:
-				var a := a0 + TAU * (k + _rng.randf_range(-0.4, 0.4)) / slots
-				var p := Vector2(cos(a), sin(a)) * (rr + _rng.randf_range(-3.5, 3.5))
-				if p.length() + tr > r * 0.95 or not _site_ok(p, tr, 1.2):
-					continue
-				var hut := _place(id, p, -p, tr)
-				_hut_pois(hut, id)
-				placed += 1
-				break
-	print("village: %d of %d huts placed" % [placed, count])
+	var placed := _huts([17.5, 27.0, 36.0], count)
 
 	_lap("huts")
 	# The spring basin near the plaza.
@@ -306,6 +289,8 @@ func _layout() -> void:
 	_lap("well, racks")
 	_fields()
 	_lap("fields")
+	placed += _huts([44.0, 51.0, 36.0], count - placed)
+	print("village: %d of %d huts placed" % [placed, count])
 	_woodpile()
 	_entrance()
 	_lap("woodpile, entrance")
@@ -318,6 +303,29 @@ func _layout() -> void:
 	_garden()
 	_bunting()
 	_lap("garden, bunting")
+
+
+## Round huts on rings of radius `rings` (metres), up to `count`; returns how many were placed.
+func _huts(rings: Array, count: int) -> int:
+	var placed := 0
+	for rr: float in rings:
+		var slots := int(TAU * rr / 10.0)
+		var a0 := _rng.randf() * TAU
+		for k in slots:
+			if placed >= count:
+				break
+			var id: String = KIT_HUTS[_pick([0.38, 0.42, 0.2])]
+			var tr: float = TERRACE[id]
+			for attempt in 16:
+				var a := a0 + TAU * (k + _rng.randf_range(-0.4, 0.4)) / slots
+				var p := Vector2(cos(a), sin(a)) * (rr + _rng.randf_range(-3.5, 3.5))
+				if p.length() + tr > radius_m * 0.95 or not _site_ok(p, tr, 1.2):
+					continue
+				var hut := _place(id, p, -p, tr)
+				_hut_pois(hut, id)
+				placed += 1
+				break
+	return placed
 
 
 ## A random index from weights.
@@ -1011,14 +1019,26 @@ func _lawn_cover() -> void:
 			var d := p.length() + noise.get_noise_2d(p.x, p.y) * 10.0
 			var a := 1.0 - smoothstep(R * 0.72, R * 1.0, d)
 			if a > 0.0:
-				if _cells[k] == Cell.OUT and p.length() < R:
-					a = 0.0  # water
+				if height(p) < 0.9:
+					a = 0.0  # the sea
 				else:
-					var gx := height(p + Vector2(1.2, 0)) - height(p - Vector2(1.2, 0))
-					var gy := height(p + Vector2(0, 1.2)) - height(p - Vector2(0, 1.2))
-					var grad := Vector2(gx, gy).length() / 2.4
-					a *= 1.0 - smoothstep(0.55, 0.9, grad + noise.get_noise_2d(p.y, p.x) * 0.15)
+					# Not over running water (very wet ground), nor up steep rock.
+					a *= 1.0 - smoothstep(0.5, 0.8, data.surface2_at(dir_at(p)).g)
+					var gx := height(p + Vector2(2.0, 0)) - height(p - Vector2(2.0, 0))
+					var gy := height(p + Vector2(0, 2.0)) - height(p - Vector2(0, 2.0))
+					var grad := Vector2(gx, gy).length() / 4.0
+					a *= 1.0 - smoothstep(0.6, 1.0, grad + noise.get_noise_2d(p.y, p.x) * 0.15)
 			_lawn[k] = a
+	# Soften: no single-cell holes or islands.
+	for _blur in 2:
+		var src := _lawn.duplicate()
+		for j in range(1, n - 1):
+			for i in range(1, n - 1):
+				var k := j * n + i
+				var acc := 0.0
+				for o: int in [-n - 1, -n, -n + 1, -1, 0, 1, n - 1, n, n + 1]:
+					acc += src[k + o]
+				_lawn[k] = minf(acc / 9.0 * 1.15, 1.0)
 
 
 ## A tree at `p` keeps its crown (radius `crown`) clear of every roof and the other trees.
