@@ -519,7 +519,11 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 func _plat(id: String) -> Dictionary:
 	var info := kit.info(id)
 	if info.has("plat"):
-		return info.plat
+		var pl: Dictionary = info.plat
+		if info.has("parts"):
+			# two domes grown together: their platform also reaches out over the yard
+			return {x = pl.x, z = float(pl.z) - YARD * 0.5, a = pl.a, b = float(pl.b) + YARD * 0.5}
+		return pl
 	if id == "hall":
 		var wall: Array = info.get("wall", [6.4, 3.6])
 		return {x = 0.0, z = 0.0, a = float(wall[0]) + 1.1, b = float(wall[1]) + 1.1}
