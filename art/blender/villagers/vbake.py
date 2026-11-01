@@ -12,6 +12,8 @@ import vanims
 from vrig import IDX, NAMES, PROPS, aim, norm, solve
 
 FPS = 15
+# slow, gentle clips need fewer frames (the shader interpolates between frames)
+CLIP_FPS = {"idle": 10, "pray": 10, "sit": 10}
 
 
 class Baked:
@@ -221,7 +223,7 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
     for clip in clips or vanims.CLIPS:
         fn = vanims.FUNCS[clip]
         dur = ctx.duration(clip)
-        frames = max(2, int(round(dur * fps)))
+        frames = max(2, int(round(dur * CLIP_FPS.get(clip, fps))))
         dt = dur / frames
         sim = BraidSim(sk) if has_braid else None
         total = frames * (loops_warm + 1)

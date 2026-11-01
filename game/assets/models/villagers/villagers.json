@@ -4,54 +4,54 @@
   "woman": {
    "vertices": 1906,
    "triangles": 2838,
-   "frames": 359,
+   "frames": 291,
    "height": 2.024,
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 54,
+     "frames": 36,
      "duration": 3.6,
      "speed": 0.0
     },
     "walk": {
-     "start": 54,
+     "start": 36,
      "frames": 15,
      "duration": 1.0,
      "speed": 1.0
     },
     "carry": {
-     "start": 69,
+     "start": 51,
      "frames": 16,
      "duration": 1.08,
      "speed": 0.8148
     },
     "chop": {
-     "start": 85,
+     "start": 67,
      "frames": 22,
      "duration": 1.5,
      "speed": 0.0
     },
     "farm": {
-     "start": 107,
+     "start": 89,
      "frames": 30,
      "duration": 2.0,
      "speed": 0.0
     },
     "pray": {
-     "start": 137,
-     "frames": 78,
+     "start": 119,
+     "frames": 52,
      "duration": 5.2,
      "speed": 0.0
     },
     "dance": {
-     "start": 215,
+     "start": 171,
      "frames": 72,
      "duration": 4.8,
      "speed": 0.0
     },
     "sit": {
-     "start": 287,
-     "frames": 72,
+     "start": 243,
+     "frames": 48,
      "duration": 4.8,
      "speed": 0.0
     }
@@ -60,54 +60,54 @@
   "man": {
    "vertices": 1630,
    "triangles": 2432,
-   "frames": 359,
+   "frames": 291,
    "height": 2.087,
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 54,
+     "frames": 36,
      "duration": 3.6,
      "speed": 0.0
     },
     "walk": {
-     "start": 54,
+     "start": 36,
      "frames": 15,
      "duration": 1.0,
      "speed": 1.08
     },
     "carry": {
-     "start": 69,
+     "start": 51,
      "frames": 16,
      "duration": 1.08,
      "speed": 0.88
     },
     "chop": {
-     "start": 85,
+     "start": 67,
      "frames": 22,
      "duration": 1.5,
      "speed": 0.0
     },
     "farm": {
-     "start": 107,
+     "start": 89,
      "frames": 30,
      "duration": 2.0,
      "speed": 0.0
     },
     "pray": {
-     "start": 137,
-     "frames": 78,
+     "start": 119,
+     "frames": 52,
      "duration": 5.2,
      "speed": 0.0
     },
     "dance": {
-     "start": 215,
+     "start": 171,
      "frames": 72,
      "duration": 4.8,
      "speed": 0.0
     },
     "sit": {
-     "start": 287,
-     "frames": 72,
+     "start": 243,
+     "frames": 48,
      "duration": 4.8,
      "speed": 0.0
     }
@@ -116,54 +116,54 @@
   "elder_woman": {
    "vertices": 1708,
    "triangles": 2608,
-   "frames": 460,
+   "frames": 373,
    "height": 1.941,
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 69,
+     "frames": 46,
      "duration": 4.608,
      "speed": 0.0
     },
     "walk": {
-     "start": 69,
+     "start": 46,
      "frames": 19,
      "duration": 1.28,
      "speed": 0.5469
     },
     "carry": {
-     "start": 88,
+     "start": 65,
      "frames": 21,
      "duration": 1.3824,
      "speed": 0.4456
     },
     "chop": {
-     "start": 109,
+     "start": 86,
      "frames": 29,
      "duration": 1.92,
      "speed": 0.0
     },
     "farm": {
-     "start": 138,
+     "start": 115,
      "frames": 38,
      "duration": 2.56,
      "speed": 0.0
     },
     "pray": {
-     "start": 176,
-     "frames": 100,
+     "start": 153,
+     "frames": 67,
      "duration": 6.656,
      "speed": 0.0
     },
     "dance": {
-     "start": 276,
+     "start": 220,
      "frames": 92,
      "duration": 6.144,
      "speed": 0.0
     },
     "sit": {
-     "start": 368,
-     "frames": 92,
+     "start": 312,
+     "frames": 61,
      "duration": 6.144,
      "speed": 0.0
     }
@@ -172,54 +172,54 @@
   "elder_man": {
    "vertices": 1770,
    "triangles": 2680,
-   "frames": 460,
+   "frames": 373,
    "height": 2.037,
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 69,
+     "frames": 46,
      "duration": 4.608,
      "speed": 0.0
     },
     "walk": {
-     "start": 69,
+     "start": 46,
      "frames": 19,
      "duration": 1.28,
      "speed": 0.5938
     },
     "carry": {
-     "start": 88,
+     "start": 65,
      "frames": 21,
      "duration": 1.3824,
      "speed": 0.4838
     },
     "chop": {
-     "start": 109,
+     "start": 86,
      "frames": 29,
      "duration": 1.92,
      "speed": 0.0
     },
     "farm": {
-     "start": 138,
+     "start": 115,
      "frames": 38,
      "duration": 2.56,
      "speed": 0.0
     },
     "pray": {
-     "start": 176,
-     "frames": 100,
+     "start": 153,
+     "frames": 67,
      "duration": 6.656,
      "speed": 0.0
     },
     "dance": {
-     "start": 276,
+     "start": 220,
      "frames": 92,
      "duration": 6.144,
      "speed": 0.0
     },
     "sit": {
-     "start": 368,
-     "frames": 92,
+     "start": 312,
+     "frames": 61,
      "duration": 6.144,
      "speed": 0.0
     }
@@ -228,54 +228,54 @@
   "girl": {
    "vertices": 1628,
    "triangles": 2342,
-   "frames": 294,
+   "frames": 239,
    "height": 1.504,
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 44,
+     "frames": 30,
      "duration": 2.952,
      "speed": 0.0
     },
     "walk": {
-     "start": 44,
+     "start": 30,
      "frames": 12,
      "duration": 0.82,
      "speed": 0.9024
     },
     "carry": {
-     "start": 56,
+     "start": 42,
      "frames": 13,
      "duration": 0.8856,
      "speed": 0.7353
     },
     "chop": {
-     "start": 69,
+     "start": 55,
      "frames": 18,
      "duration": 1.23,
      "speed": 0.0
     },
     "farm": {
-     "start": 87,
+     "start": 73,
      "frames": 25,
      "duration": 1.64,
      "speed": 0.0
     },
     "pray": {
-     "start": 112,
-     "frames": 64,
+     "start": 98,
+     "frames": 43,
      "duration": 4.264,
      "speed": 0.0
     },
     "dance": {
-     "start": 176,
+     "start": 141,
      "frames": 59,
      "duration": 3.936,
      "speed": 0.0
     },
     "sit": {
-     "start": 235,
-     "frames": 59,
+     "start": 200,
+     "frames": 39,
      "duration": 3.936,
      "speed": 0.0
     }
@@ -284,54 +284,54 @@
   "boy": {
    "vertices": 1620,
    "triangles": 2348,
-   "frames": 294,
+   "frames": 239,
    "height": 1.57,
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 44,
+     "frames": 30,
      "duration": 2.952,
      "speed": 0.0
     },
     "walk": {
-     "start": 44,
+     "start": 30,
      "frames": 12,
      "duration": 0.82,
      "speed": 0.9756
     },
     "carry": {
-     "start": 56,
+     "start": 42,
      "frames": 13,
      "duration": 0.8856,
      "speed": 0.7949
     },
     "chop": {
-     "start": 69,
+     "start": 55,
      "frames": 18,
      "duration": 1.23,
      "speed": 0.0
     },
     "farm": {
-     "start": 87,
+     "start": 73,
      "frames": 25,
      "duration": 1.64,
      "speed": 0.0
     },
     "pray": {
-     "start": 112,
-     "frames": 64,
+     "start": 98,
+     "frames": 43,
      "duration": 4.264,
      "speed": 0.0
     },
     "dance": {
-     "start": 176,
+     "start": 141,
      "frames": 59,
      "duration": 3.936,
      "speed": 0.0
     },
     "sit": {
-     "start": 235,
-     "frames": 59,
+     "start": 200,
+     "frames": 39,
      "duration": 3.936,
      "speed": 0.0
     }
