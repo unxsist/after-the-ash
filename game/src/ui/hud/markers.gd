@@ -142,10 +142,14 @@ class _Marker extends Control:
 			visible = false
 			return
 		visible = true
-		var top := beacon.top()
-		var p := Kit.to_canvas(cam, top, canvas)
+		# The marker is on screen when its foot is; the glyph floats where the column's light fades,
+		# kept on screen (from far away the column can reach past the top edge).
+		var p := Kit.to_canvas(cam, beacon.position, canvas)
 		var sp := Vector2(p.x, p.y)
 		var behind := p.z < 0.0
+		var tp := Kit.to_canvas(cam, beacon.top(), canvas)
+		var top := Vector2(tp.x, tp.y) if tp.z > 0.0 else sp - Vector2(0, 200)
+		top.y = clampf(top.y, GLYPH + 20.0, sp.y - 40.0)
 		var inner := Rect2(Vector2(EDGE, EDGE), view - Vector2(EDGE * 2.0, EDGE + EDGE_BOTTOM))
 		var on := not behind and Rect2(Vector2.ZERO, view).grow(-20.0).has_point(sp)
 		var k := 1.0 - exp(-delta * 6.0)
@@ -156,7 +160,7 @@ class _Marker extends Control:
 
 		# On screen: the glyph bobbing over the column, the label under it.
 		var bob := sin(_t * 1.8) * 4.0
-		var g := sp + Vector2(0, -GLYPH * 0.35 + bob)
+		var g := top + Vector2(0, -GLYPH * 0.35 + bob)
 		_glyph.position = g - _glyph.size * 0.5
 		_halo.position = g - _halo.size * 0.5
 		_glyph.modulate.a = _on * _fade

@@ -169,7 +169,9 @@ func _build_world() -> void:
 	_cam.near = 0.5
 	_cam.far = 4000.0
 	add_child(_cam)
-	_cam.look_at_from_position(Vector3(0, R + 120.0, 110.0), Vector3(0, R, 0), Vector3.UP)
+	# --cam-scale=K backs the camera off (the game's village view sits farther away than the backdrop's).
+	var k := float(Shot.arg("cam-scale", "1"))
+	_cam.look_at_from_position(Vector3(0, R + 120.0 * k, 110.0 * k), Vector3(0, R, 0), Vector3.UP)
 	_cam.current = true
 
 	var ground := MeshInstance3D.new()

@@ -72,11 +72,11 @@ func place(pos: Vector3) -> void:
 	transform = Transform3D(Basis(x, up, z), pos)
 
 
-## Where the 2D glyph floats: the column's top (straight above its foot on screen).
+## Where the 2D glyph floats: where the column's light fades out (straight above its foot on screen).
 func top() -> Vector3:
 	var cam := Kit.camera()
 	var axis := cam.global_basis.y if cam else up
-	return position + axis * HEIGHT * scale.y
+	return position + axis * HEIGHT * 0.8 * scale.y
 
 
 func appear() -> void:
@@ -103,7 +103,7 @@ func _process(delta: float) -> void:
 		var dist := cam.global_position.distance_to(global_position)
 		# Gone up close; full from a village view on; a little larger from far away.
 		near = smoothstep(18.0, 60.0, dist)
-		grow = clampf(dist / 160.0, 1.0, 3.0)
+		grow = clampf(dist / 200.0, 1.0, 2.4)
 	scale = Vector3(grow, grow, grow)
 	var breath := 0.85 + 0.15 * sin(_t * 1.6)
 	_mat.set_shader_parameter("alpha", _fade * near * breath)
