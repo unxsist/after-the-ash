@@ -34,5 +34,5 @@ void light() {
 	DIFFUSE_LIGHT += LIGHT_COLOR * clamp(abs(ndl) * 0.8 + 0.2, 0.0, 1.0) * shade / PI;
 	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 3.0);
 	DIFFUSE_LIGHT += BACKLIGHT * through * LIGHT_COLOR * shade / PI;
-	SPECULAR_LIGHT += LIGHT_COLOR * hero_ggx(NORMAL, LIGHT, VIEW, 0.45) * shade * 0.3;
+	SPECULAR_LIGHT += LIGHT_COLOR * hero_ggx(NORMAL, LIGHT, VIEW, 0.45, 0.08) * shade * 0.3;
 }

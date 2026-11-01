@@ -85,7 +85,10 @@ float hero_shade(float attenuation, bool directional, vec3 light_view, mat4 inv_
 	return shade;
 }
 
-float hero_ggx(vec3 n, vec3 l, vec3 v, float roughness) {
+// GGX with Schlick's Fresnel from `f0` (0.04 for cloth, skin and wood; 1.0 = the caller applies its own
+// Fresnel or colour, as metals do). Without the Fresnel term rough dielectrics get a white sheen many
+// times too strong (light() receives the light's specular in SPECULAR_AMOUNT, not the material's).
+float hero_ggx(vec3 n, vec3 l, vec3 v, float roughness, float f0) {
 	vec3 h = normalize(v + l);
 	float ndl = clamp(dot(n, l), 0.0, 1.0);
 	float ndh = clamp(dot(n, h), 0.0, 1.0);
@@ -96,7 +99,8 @@ float hero_ggx(vec3 n, vec3 l, vec3 v, float roughness) {
 	float D = a2 / (PI * dd * dd);
 	float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
 	float G = (ndl / (ndl * (1.0 - k) + k)) * (ndv / (ndv * (1.0 - k) + k));
-	return D * G / (4.0 * ndv) * ndl;
+	float F = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
+	return D * G * F / (4.0 * ndv) * ndl;
 }
 
 #endif

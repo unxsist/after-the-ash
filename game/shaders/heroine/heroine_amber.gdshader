@@ -38,5 +38,5 @@ void light() {
 	// Light entering the bead glows on its far side.
 	float through = clamp(-ndl * 0.6 + 0.4, 0.0, 1.0) * pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5);
 	DIFFUSE_LIGHT += LIGHT_COLOR * vec3(1.0, 0.55, 0.18) * through * shade * 0.9 / PI;
-	SPECULAR_LIGHT += LIGHT_COLOR * hero_ggx(NORMAL, LIGHT, VIEW, 0.12) * shade * 1.2;
+	SPECULAR_LIGHT += LIGHT_COLOR * hero_ggx(NORMAL, LIGHT, VIEW, 0.12, 0.06) * shade * 2.0;
 }

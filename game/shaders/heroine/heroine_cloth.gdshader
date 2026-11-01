@@ -90,6 +90,6 @@ void light() {
 	float sh = pow(1.0 - ndv, 4.0) * clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
 	DIFFUSE_LIGHT += LIGHT_COLOR * sheen_tint.rgb * sh * sheen * shade / PI;
 	vec3 spec_col = mix(vec3(1.0), ALBEDO * 1.6, METALLIC);
-	SPECULAR_LIGHT += LIGHT_COLOR * spec_col * hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS) * shade
+	SPECULAR_LIGHT += LIGHT_COLOR * spec_col * hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, mix(0.04, 1.0, METALLIC)) * shade
 			* mix(SPECULAR_AMOUNT, 1.6, METALLIC);
 }

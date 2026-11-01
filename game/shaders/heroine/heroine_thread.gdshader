@@ -42,5 +42,5 @@ void light() {
 	float shade = hero_shade(ATTENUATION, LIGHT_IS_DIRECTIONAL, LIGHT, INV_VIEW_MATRIX);
 	float ndl = dot(NORMAL, LIGHT);
 	DIFFUSE_LIGHT += LIGHT_COLOR * clamp((ndl + 0.3) / 1.69, 0.0, 1.0) * shade / PI * (1.0 - METALLIC * 0.6);
-	SPECULAR_LIGHT += LIGHT_COLOR * ALBEDO * 1.6 * hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS) * shade;
+	SPECULAR_LIGHT += LIGHT_COLOR * ALBEDO * 1.6 * hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, 1.0) * shade;
 }

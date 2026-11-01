@@ -75,7 +75,7 @@ void light() {
 	// A soft oily sheen: GGX with Fresnel, a broader second lobe on the glossy areas.
 	vec3 h = normalize(LIGHT + VIEW);
 	float fres = 0.028 + 0.972 * pow(1.0 - clamp(dot(VIEW, h), 0.0, 1.0), 5.0);
-	float s1 = hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS);
-	float s2 = hero_ggx(NORMAL, LIGHT, VIEW, min(ROUGHNESS + 0.25, 1.0)) * 0.5;
+	float s1 = hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, 1.0);
+	float s2 = hero_ggx(NORMAL, LIGHT, VIEW, min(ROUGHNESS + 0.25, 1.0), 1.0) * 0.5;
 	SPECULAR_LIGHT += LIGHT_COLOR * (s1 + s2) * fres * 4.0 * shade * occ * SPECULAR_AMOUNT * (0.6 + 0.6 * v_gloss);
 }
