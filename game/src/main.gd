@@ -200,6 +200,7 @@ func _on_generated() -> void:
 		heading = north.signed_angle_to(to_sun, focus) + deg_to_rad(float(Shot.arg("face-sun", "0")))
 		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
 		camera.snap()
+	_populate_tribe()
 	Shot.release()
 
 
@@ -220,8 +221,7 @@ func _build_settlement() -> void:
 			tribe = ts.new()
 			tribe.name = "Tribe"
 			add_child(tribe)
-			tribe.call("set_hour", sky.local_hour(center))
-			tribe.call("setup", data, village, int(Shot.arg("people", "140")))
+			# Populated once the starting hour is set (_populate_tribe), so the day starts in progress.
 	var hs := _maybe("res://src/heroine/heroine.gd")
 	if hs:
 		heroine = hs.new()
@@ -257,6 +257,30 @@ func _build_settlement() -> void:
 			_on_site_state(&"awake")
 
 
+## Dev: where the villagers are and what they do.
+func _tribe_debug() -> void:
+	if tribe == null:
+		print("tribe-debug: no tribe")
+		return
+	var agents: Array = tribe.get("_agents")
+	var states := {}
+	var acts := {}
+	for a in agents:
+		states[a.state] = states.get(a.state, 0) + 1
+		acts[a.activity] = acts.get(a.activity, 0) + 1
+	var c: Vector3 = tribe.get("_center")
+	print("tribe-debug: %d agents, states %s (0 walk, 1 act, 2 inside), activities %s, hour %.1f, centre %s vs village %s (%.1f m apart)" % [
+		agents.size(), states, acts, float(tribe.get("hour")), c, village.get("center"),
+		c.angle_to(village.get("center")) * data.radius])
+	var crowd: Node = tribe.get("crowd")
+	if crowd:
+		for ch in crowd.get_children():
+			if ch is MultiMeshInstance3D:
+				var mm := (ch as MultiMeshInstance3D).multimesh
+				print("tribe-debug:   %s visible_instances %d of %d, aabb %s, node visible %s" % [ch.name,
+					mm.visible_instance_count, mm.instance_count, mm.get_aabb(), (ch as Node3D).is_visible_in_tree()])
+
+
 ## The site's sound: the awakening, then a soft choir hum around it for as long as it is awake.
 func _on_site_state(state: StringName) -> void:
 	var at := site_dir * (data.radius + maxf(data.height_at(site_dir), 0.0) + 6.0)
@@ -276,6 +300,14 @@ func _on_site_state(state: StringName) -> void:
 			site.add_child(hum)
 			hum.global_position = at
 			hum.play()
+
+
+func _populate_tribe() -> void:
+	if tribe == null or tribe.get("crowd") != null:
+		return
+	var c: Vector3 = village.get("center") if village else oasis_dir
+	tribe.call("set_hour", sky.local_hour(c))
+	tribe.call("setup", data, village, int(Shot.arg("people", "140")))
 
 
 ## The god's echo fades and life floods back over the hill: green spreads out from the site.
@@ -418,6 +450,8 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 		caster.hero = heroine
 	if Shot.args.has("select"):
 		caster.select.call_deferred(StringName(Shot.arg("select")))
+	if Shot.args.has("tribe-debug"):
+		get_tree().create_timer(3.0).timeout.connect(_tribe_debug)
 	if Shot.args.has("sim-test"):
 		_sim_test.call_deferred()
 	elif Shot.args.has("demo"):
@@ -564,6 +598,7 @@ func _start_title() -> void:
 	# Morning at the oasis: it sits on the lit side, drifting toward the dusk line.
 	sky.set_local_hour(oasis_dir, float(Shot.arg("hour", "7.2")))
 	sky.speed = float(Shot.arg("timescale", "6"))
+	_populate_tribe()
 	_title_pose(true)
 
 
