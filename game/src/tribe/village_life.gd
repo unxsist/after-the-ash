@@ -366,8 +366,9 @@ func _process(delta: float) -> void:
 	var n := _t * 9.0
 	var flicker := 1.0 + 0.12 * sin(n) * sin(n * 0.37 + 1.0) + 0.08 * sin(n * 2.9) + 0.05 * sin(n * 5.3)
 	if _flames:
-		_flames.amount_ratio = clampf(0.25 + flame * 0.75, 0.0, 1.0)
-		_flame_mat.set_shader_parameter("energy", 1.2 + 1.8 * flame)
+		# (banked at night: a few low tongues over the embers)
+		_flames.amount_ratio = clampf(0.12 + flame * 0.88, 0.0, 1.0)
+		_flame_mat.set_shader_parameter("energy", 0.7 + 2.3 * flame)
 		_sparks.amount_ratio = clampf((flame - 0.35) * 1.6, 0.0, 1.0)
 		_sparks.emitting = flame > 0.36
 		_fire_smoke.amount_ratio = clampf(0.35 + smoke * 0.65, 0.0, 1.0)

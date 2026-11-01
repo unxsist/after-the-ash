@@ -29,7 +29,7 @@ const HUT_CAPACITY := {"hut_small": 2, "hut_medium": 3, "hut_large": 4, "hall": 
 const TERRACE := {"hut_small": 3.35, "hut_medium": 3.95, "hut_large": 4.6, "shrine": 3.75, "fire_ring": 6.3,
 	"well": 2.0, "woodpile": 2.1, "drying_rack": 1.9}
 ## Platform top surface per asset: turf, earth or tilled.
-const TERRACE_TOP := {"fire_ring": "plaza", "woodpile": "earth", "drying_rack": "earth", "well": "turf"}
+const TERRACE_TOP := {"fire_ring": "plaza", "woodpile": "earth", "drying_rack": "turf", "well": "turf"}
 
 var data: PlanetData
 var scatter: Scatter
@@ -1403,7 +1403,7 @@ func _build_ground_meshes(origin: Vector3) -> void:
 	# Trodden paths and worn patches (soft-edged, over the terrain and below the platforms).
 	var g := VillageGround.new(data)
 	for rec in buildings:
-		if rec.id in ["fire_ring", "well", "woodpile", "drying_rack"]:
+		if rec.id in ["fire_ring", "well", "woodpile"]:
 			g.add_disc(rec.dir, float(TERRACE.get(rec.id, 2.0)) + 1.4, origin, 0.4)
 	for i in _path_local.size():
 		var dirs: Array = []
