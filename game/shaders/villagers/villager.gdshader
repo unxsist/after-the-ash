@@ -40,6 +40,10 @@ uniform float far_boost = 0.6;
 uniform float boost_start = 22.0;
 uniform float boost_end = 170.0;
 uniform float rim_strength = 0.45;
+// Far villagers get a little extra ambient light so they read against the ground from the village views.
+uniform float far_lift = 0.35;
+uniform float lift_start = 30.0;
+uniform float lift_end = 120.0;
 // Skin lets light wrap round into the shadow side, warm (cheap subsurface scattering).
 uniform vec3 skin_wrap = vec3(0.6, 0.4, 0.32);
 uniform float cloth_wrap = 0.35;
@@ -61,6 +65,7 @@ varying float v_ao;
 varying vec3 v_world;
 varying float v_cloud;
 varying float v_fade;
+varying float v_far;
 varying vec3 v_dbg;
 
 void sample_clip(int vid, vec4 c, float phase, out vec3 p, out vec3 n, out float vis) {
@@ -134,6 +139,7 @@ void vertex() {
 		v_fade = min(v_fade, since);
 	}
 	float boost = 1.0 + far_boost * pow(clamp((d - boost_start) / (boost_end - boost_start), 0.0, 1.0), 0.7);
+	v_far = smoothstep(lift_start, lift_end, d);
 	if (vis < 0.5 || v_fade <= 0.0) {
 		p = vec3(0.0);  // collapsed: nothing to rasterize
 	}
@@ -222,7 +228,7 @@ void fragment() {
 	AO = v_ao;
 	AO_LIGHT_AFFECT = 0.35;
 	vec3 sky = sky_ambient(v_world, wn);
-	EMISSION = ALBEDO * sky * v_ao;
+	EMISSION = ALBEDO * sky * v_ao * (1.0 + far_lift * v_far);
 	// a gentle rim so the little people separate from the ground (sky-coloured, warmer toward the sun)
 	vec3 view_w = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float rim = pow(1.0 - clamp(dot(wn, view_w), 0.0, 1.0), 3.0);
