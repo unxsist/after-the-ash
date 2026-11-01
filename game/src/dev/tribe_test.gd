@@ -12,6 +12,8 @@ extends Node3D
 ## Lineup mode: every variant playing every clip (or one clip) on a patch of a 400 m planet at
 ## (0, 400, 0), standalone and quick.
 ##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
+##       [--variants=woman,man] [--cam=x,height,z --look=x,height,z --fov=DEG] [--sun=ELEV,AZI] [--still]
+##       [--debug-view=N]
 ##
 ##   --bench   time the tribe's update for --count agents over 600 steps and quit
 ## Flat mode (headless, no GPU): a stand-in planet and the fake village; prints what people do at
@@ -68,12 +70,13 @@ func _lineup() -> void:
 	if one != "":
 		# one clip: each variant a few times, varied looks and phases
 		var copies := int(Shot.arg("copies", "2"))
-		var n := TribeDefs.VARIANTS.size() * copies
+		var names := _lineup_variants()
+		var n := names.size() * copies
 		for i in n:
-			var v: StringName = TribeDefs.VARIANTS[i % TribeDefs.VARIANTS.size()]
+			var v: StringName = names[i % names.size()]
 			var h := crowd.spawn(v)
 			var x := (i - (n - 1) * 0.5) * 1.05
-			var z := -0.9 * float(i / TribeDefs.VARIANTS.size())
+			var z := -0.9 * float(i / names.size())
 			crowd.set_xform(h, _upright(x + z * 0.4, z, PI * 0.0))
 			crowd.set_look(h, Crowd.random_look(v, rng))
 			crowd.set_load(h, 1 + i % 3)
@@ -82,8 +85,9 @@ func _lineup() -> void:
 		cam.look_at_from_position(_surface(0.0, w * 0.75) + Vector3.UP * (1.6 + w * 0.08), _surface(0.0, -0.5) + Vector3.UP * 0.8)
 	else:
 		# grid: rows = variants (front to back), columns = clips
-		for r in TribeDefs.VARIANTS.size():
-			var v: StringName = TribeDefs.VARIANTS[r]
+		var names := _lineup_variants()
+		for r in names.size():
+			var v: StringName = names[r]
 			for c in clips.size():
 				var h := crowd.spawn(v)
 				var x := (c - (clips.size() - 1) * 0.5) * 1.6
@@ -94,10 +98,27 @@ func _lineup() -> void:
 				crowd.play(h, StringName(clips[c]), 1.0, phase if phase >= 0.0 else rng.randf())
 		cam.fov = 42.0
 		cam.look_at_from_position(_surface(0.0, 9.0) + Vector3.UP * 7.5, _surface(0.0, -4.5) + Vector3.UP * 0.3)
+	if Shot.args.has("cam"):
+		# --cam=x,height,z --look=x,height,z (meters on the patch: x right, z toward the camera)
+		var c := String(Shot.arg("cam")).split_floats(",")
+		var l := String(Shot.arg("look", "0,1,0")).split_floats(",")
+		cam.fov = float(Shot.arg("fov", "38"))
+		cam.look_at_from_position(_surface(c[0], c[2]) + Vector3.UP * c[1], _surface(l[0], l[2]) + Vector3.UP * l[1])
 	cam.current = true
 	crowd.time = float(Shot.arg("t", "0"))
 	if Shot.args.has("still"):
 		crowd.clock_running = false
+		crowd.settle()
+
+
+## Variants in the lineup: --variants=a,b,... or all the crowd has.
+func _lineup_variants() -> Array[StringName]:
+	var out: Array[StringName] = []
+	if Shot.args.has("variants"):
+		for v in String(Shot.arg("variants")).split(",", false):
+			out.append(StringName(v))
+		return out
+	return crowd.variant_names.duplicate()
 
 
 func _surface(x: float, z: float) -> Vector3:
@@ -132,6 +153,9 @@ func _sky_and_lights(tod: String) -> void:
 	var times := {"day": [Vector2(40, -125), Vector2(-30, 200)], "dusk": [Vector2(5, -150), Vector2(-10, 250)],
 		"night": [Vector2(-35, 120), Vector2(42, 20)]}
 	var t: Array = times.get(tod, times.day)
+	if Shot.args.has("sun"):  # --sun=elevation,azimuth (degrees)
+		var se := String(Shot.arg("sun")).split_floats(",")
+		t = [Vector2(se[0], se[1]), t[1]]
 	var sun_dir := _dir(t[0])
 	var moon_dir := _dir(t[1])
 	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)

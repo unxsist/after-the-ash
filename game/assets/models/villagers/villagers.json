@@ -2,338 +2,1008 @@
  "fps": 15,
  "variants": {
   "woman": {
-   "vertices": 1940,
-   "triangles": 2902,
-   "frames": 291,
-   "height": 2.014,
+   "vertices": 2270,
+   "triangles": 3284,
+   "columns": 2031,
+   "frames": 350,
+   "height": 2.023,
+   "parts": [
+    {
+     "name": "apron",
+     "p": 0.4
+    },
+    {
+     "name": "shawl",
+     "p": 0.6
+    },
+    {
+     "name": "headband",
+     "p": 0.3
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 876,
+    "arms, hands, legs": 738,
+    "jewellery": 256,
+    "hair": 516,
+    "props": 556
+   },
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 36,
+     "frames": 32,
      "duration": 3.6,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "walk": {
-     "start": 36,
-     "frames": 15,
+     "start": 32,
+     "frames": 16,
      "duration": 1.0,
-     "speed": 1.0
+     "speed": 1.0,
+     "side": 0.0
     },
     "carry": {
-     "start": 51,
+     "start": 48,
      "frames": 16,
      "duration": 1.08,
-     "speed": 0.8148
+     "speed": 0.8148,
+     "side": 0.0
     },
     "chop": {
-     "start": 67,
+     "start": 64,
      "frames": 22,
      "duration": 1.5,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "farm": {
-     "start": 89,
-     "frames": 30,
+     "start": 86,
+     "frames": 28,
      "duration": 2.0,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "pray": {
-     "start": 119,
-     "frames": 52,
+     "start": 114,
+     "frames": 44,
      "duration": 5.2,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "dance": {
-     "start": 171,
-     "frames": 72,
+     "start": 158,
+     "frames": 64,
      "duration": 4.8,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.33
     },
     "sit": {
-     "start": 243,
-     "frames": 48,
+     "start": 222,
+     "frames": 40,
      "duration": 4.8,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
     }
    }
   },
   "man": {
-   "vertices": 1630,
-   "triangles": 2432,
-   "frames": 291,
-   "height": 2.087,
+   "vertices": 2026,
+   "triangles": 2946,
+   "columns": 1815,
+   "frames": 350,
+   "height": 2.097,
+   "parts": [
+    {
+     "name": "vest",
+     "p": 0.7
+    },
+    {
+     "name": "headband",
+     "p": 0.4
+    },
+    {
+     "name": "shoulder cloth",
+     "p": 0.3
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 760,
+    "arms, hands, legs": 850,
+    "jewellery": 148,
+    "hair": 290,
+    "props": 556
+   },
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 36,
+     "frames": 32,
      "duration": 3.6,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "walk": {
-     "start": 36,
-     "frames": 15,
+     "start": 32,
+     "frames": 16,
      "duration": 1.0,
-     "speed": 1.08
+     "speed": 1.08,
+     "side": 0.0
     },
     "carry": {
-     "start": 51,
+     "start": 48,
      "frames": 16,
      "duration": 1.08,
-     "speed": 0.88
+     "speed": 0.88,
+     "side": 0.0
     },
     "chop": {
-     "start": 67,
+     "start": 64,
      "frames": 22,
      "duration": 1.5,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "farm": {
-     "start": 89,
-     "frames": 30,
+     "start": 86,
+     "frames": 28,
      "duration": 2.0,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "pray": {
-     "start": 119,
-     "frames": 52,
+     "start": 114,
+     "frames": 44,
      "duration": 5.2,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "dance": {
-     "start": 171,
-     "frames": 72,
+     "start": 158,
+     "frames": 64,
      "duration": 4.8,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.33
     },
     "sit": {
-     "start": 243,
-     "frames": 48,
+     "start": 222,
+     "frames": 40,
      "duration": 4.8,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
     }
    }
   },
   "elder_woman": {
-   "vertices": 1742,
-   "triangles": 2672,
-   "frames": 373,
-   "height": 1.916,
+   "vertices": 2101,
+   "triangles": 3124,
+   "columns": 1871,
+   "frames": 350,
+   "height": 1.926,
+   "parts": [
+    {
+     "name": "bun",
+     "p": 0.5
+    },
+    {
+     "name": "headscarf",
+     "p": 0.5
+    },
+    {
+     "name": "apron",
+     "p": 0.4
+    }
+   ],
+   "exclusive": [
+    [
+     1,
+     2
+    ]
+   ],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 800,
+    "arms, hands, legs": 710,
+    "jewellery": 232,
+    "hair": 412,
+    "props": 628
+   },
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 46,
+     "frames": 32,
      "duration": 4.608,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "walk": {
-     "start": 46,
-     "frames": 19,
+     "start": 32,
+     "frames": 16,
      "duration": 1.28,
-     "speed": 0.5469
+     "speed": 0.5469,
+     "side": 0.0
     },
     "carry": {
-     "start": 65,
-     "frames": 21,
+     "start": 48,
+     "frames": 16,
      "duration": 1.3824,
-     "speed": 0.4456
+     "speed": 0.4456,
+     "side": 0.0
     },
     "chop": {
-     "start": 86,
-     "frames": 29,
+     "start": 64,
+     "frames": 22,
      "duration": 1.92,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "farm": {
-     "start": 115,
-     "frames": 38,
+     "start": 86,
+     "frames": 28,
      "duration": 2.56,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "pray": {
-     "start": 153,
-     "frames": 67,
+     "start": 114,
+     "frames": 44,
      "duration": 6.656,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "dance": {
-     "start": 220,
-     "frames": 92,
+     "start": 158,
+     "frames": 64,
      "duration": 6.144,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.33
     },
     "sit": {
-     "start": 312,
-     "frames": 61,
+     "start": 222,
+     "frames": 40,
      "duration": 6.144,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 7.68,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 9.216,
+     "speed": 0.0,
+     "side": 0.0
     }
    }
   },
   "elder_man": {
-   "vertices": 1804,
-   "triangles": 2744,
-   "frames": 373,
-   "height": 2.03,
+   "vertices": 1994,
+   "triangles": 2954,
+   "columns": 1790,
+   "frames": 350,
+   "height": 2.04,
+   "parts": [
+    {
+     "name": "mantle",
+     "p": 0.65
+    },
+    {
+     "name": "headband",
+     "p": 0.3
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 860,
+    "arms, hands, legs": 710,
+    "jewellery": 148,
+    "hair": 338,
+    "props": 556
+   },
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 46,
+     "frames": 32,
      "duration": 4.608,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "walk": {
-     "start": 46,
-     "frames": 19,
+     "start": 32,
+     "frames": 16,
      "duration": 1.28,
-     "speed": 0.5938
+     "speed": 0.5938,
+     "side": 0.0
     },
     "carry": {
-     "start": 65,
-     "frames": 21,
+     "start": 48,
+     "frames": 16,
      "duration": 1.3824,
-     "speed": 0.4838
+     "speed": 0.4838,
+     "side": 0.0
     },
     "chop": {
-     "start": 86,
-     "frames": 29,
+     "start": 64,
+     "frames": 22,
      "duration": 1.92,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "farm": {
-     "start": 115,
-     "frames": 38,
+     "start": 86,
+     "frames": 28,
      "duration": 2.56,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "pray": {
-     "start": 153,
-     "frames": 67,
+     "start": 114,
+     "frames": 44,
      "duration": 6.656,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "dance": {
-     "start": 220,
-     "frames": 92,
+     "start": 158,
+     "frames": 64,
      "duration": 6.144,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.33
     },
     "sit": {
-     "start": 312,
-     "frames": 61,
+     "start": 222,
+     "frames": 40,
      "duration": 6.144,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 7.68,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 9.216,
+     "speed": 0.0,
+     "side": 0.0
     }
    }
   },
   "girl": {
-   "vertices": 1628,
-   "triangles": 2342,
-   "frames": 239,
-   "height": 1.415,
+   "vertices": 2056,
+   "triangles": 2922,
+   "columns": 1848,
+   "frames": 350,
+   "height": 1.42,
+   "parts": [
+    {
+     "name": "flower crown",
+     "p": 0.6
+    },
+    {
+     "name": "apron",
+     "p": 0.3
+    },
+    {
+     "name": "shawl",
+     "p": 0.25
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 654,
+    "arms, hands, legs": 766,
+    "jewellery": 120,
+    "hair": 484,
+    "props": 556
+   },
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 30,
+     "frames": 32,
      "duration": 2.952,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "walk": {
-     "start": 30,
-     "frames": 12,
+     "start": 32,
+     "frames": 16,
      "duration": 0.82,
-     "speed": 0.9024
+     "speed": 0.9024,
+     "side": 0.0
     },
     "carry": {
-     "start": 42,
-     "frames": 13,
+     "start": 48,
+     "frames": 16,
      "duration": 0.8856,
-     "speed": 0.7353
+     "speed": 0.7353,
+     "side": 0.0
     },
     "chop": {
-     "start": 55,
-     "frames": 18,
+     "start": 64,
+     "frames": 22,
      "duration": 1.23,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "farm": {
-     "start": 73,
-     "frames": 25,
+     "start": 86,
+     "frames": 28,
      "duration": 1.64,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "pray": {
-     "start": 98,
-     "frames": 43,
+     "start": 114,
+     "frames": 44,
      "duration": 4.264,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "dance": {
-     "start": 141,
-     "frames": 59,
+     "start": 158,
+     "frames": 64,
      "duration": 3.936,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.33
     },
     "sit": {
-     "start": 200,
-     "frames": 39,
+     "start": 222,
+     "frames": 40,
      "duration": 3.936,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 4.92,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 5.904,
+     "speed": 0.0,
+     "side": 0.0
     }
    }
   },
   "boy": {
-   "vertices": 1620,
-   "triangles": 2348,
-   "frames": 239,
-   "height": 1.483,
+   "vertices": 1900,
+   "triangles": 2670,
+   "columns": 1673,
+   "frames": 350,
+   "height": 1.487,
+   "parts": [
+    {
+     "name": "headband",
+     "p": 0.45
+    },
+    {
+     "name": "vest",
+     "p": 0.35
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 472,
+    "arms, hands, legs": 850,
+    "jewellery": 136,
+    "hair": 314,
+    "props": 556
+   },
    "clips": {
     "idle": {
      "start": 0,
-     "frames": 30,
+     "frames": 32,
      "duration": 2.952,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "walk": {
-     "start": 30,
-     "frames": 12,
+     "start": 32,
+     "frames": 16,
      "duration": 0.82,
-     "speed": 0.9756
+     "speed": 0.9756,
+     "side": 0.0
     },
     "carry": {
-     "start": 42,
-     "frames": 13,
+     "start": 48,
+     "frames": 16,
      "duration": 0.8856,
-     "speed": 0.7949
+     "speed": 0.7949,
+     "side": 0.0
     },
     "chop": {
-     "start": 55,
-     "frames": 18,
+     "start": 64,
+     "frames": 22,
      "duration": 1.23,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "farm": {
-     "start": 73,
-     "frames": 25,
+     "start": 86,
+     "frames": 28,
      "duration": 1.64,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "pray": {
-     "start": 98,
-     "frames": 43,
+     "start": 114,
+     "frames": 44,
      "duration": 4.264,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
     },
     "dance": {
-     "start": 141,
-     "frames": 59,
+     "start": 158,
+     "frames": 64,
      "duration": 3.936,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.33
     },
     "sit": {
-     "start": 200,
-     "frames": 39,
+     "start": 222,
+     "frames": 40,
      "duration": 3.936,
-     "speed": 0.0
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 4.92,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 5.904,
+     "speed": 0.0,
+     "side": 0.0
+    }
+   }
+  },
+  "keeper": {
+   "vertices": 2432,
+   "triangles": 3382,
+   "columns": 2187,
+   "frames": 350,
+   "height": 2.128,
+   "parts": [
+    {
+     "name": "mantle",
+     "p": 0.4
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 940,
+    "arms, hands, legs": 682,
+    "jewellery": 332,
+    "hair": 470,
+    "props": 616
+   },
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 4.14,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 1.15,
+     "speed": 0.6783,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 1.242,
+     "speed": 0.5527,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.725,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 2.3,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 5.98,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 5.52,
+     "speed": 0.0,
+     "side": 0.33
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 5.52,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 6.9,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 8.28,
+     "speed": 0.0,
+     "side": 0.0
+    }
+   }
+  },
+  "gatherer": {
+   "vertices": 1826,
+   "triangles": 2618,
+   "columns": 1611,
+   "frames": 350,
+   "height": 2.116,
+   "parts": [
+    {
+     "name": "satchel",
+     "p": 0.75
+    },
+    {
+     "name": "arm bands",
+     "p": 0.6
+    },
+    {
+     "name": "beads",
+     "p": 0.5
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 468,
+    "arms, hands, legs": 822,
+    "jewellery": 196,
+    "hair": 234,
+    "props": 556
+   },
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 3.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 1.0,
+     "speed": 1.12,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.9126,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.5,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 2.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 5.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 4.8,
+     "speed": 0.0,
+     "side": 0.33
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 4.8,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    }
+   }
+  },
+  "mother": {
+   "vertices": 2092,
+   "triangles": 3066,
+   "columns": 1857,
+   "frames": 350,
+   "height": 2.006,
+   "parts": [
+    {
+     "name": "apron",
+     "p": 0.55
+    },
+    {
+     "name": "headscarf",
+     "p": 0.65
+    },
+    {
+     "name": "bun",
+     "p": 0.35
+    }
+   ],
+   "exclusive": [
+    [
+     2,
+     3
+    ]
+   ],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 588,
+    "baby": 246,
+    "arms, hands, legs": 766,
+    "jewellery": 156,
+    "hair": 412,
+    "props": 556
+   },
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 3.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 1.0,
+     "speed": 0.94,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.7659,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.5,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 2.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 5.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 4.8,
+     "speed": 0.0,
+     "side": 0.33
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 4.8,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    }
+   }
+  },
+  "toddler": {
+   "vertices": 1099,
+   "triangles": 1626,
+   "columns": 966,
+   "frames": 350,
+   "height": 0.817,
+   "parts": [
+    {
+     "name": "beads",
+     "p": 0.4
+    }
+   ],
+   "exclusive": [],
+   "tris_by_part": {
+    "head": 342,
+    "clothes": 264,
+    "arms, hands, legs": 794,
+    "jewellery": 60,
+    "hair": 166
+   },
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 2.52,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 0.7,
+     "speed": 0.4857,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 0.756,
+     "speed": 0.4497,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.05,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 1.4,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 3.64,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 3.36,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 3.36,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 4.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 5.04,
+     "speed": 0.0,
+     "side": 0.0
     }
    }
   }
@@ -346,6 +1016,20 @@
   "farm",
   "pray",
   "dance",
-  "sit"
+  "sit",
+  "talk",
+  "stretch"
+ ],
+ "order": [
+  "woman",
+  "man",
+  "elder_woman",
+  "elder_man",
+  "girl",
+  "boy",
+  "keeper",
+  "gatherer",
+  "mother",
+  "toddler"
  ]
 }

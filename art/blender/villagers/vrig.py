@@ -9,6 +9,8 @@ Rotation helper R(pitch, roll, yaw), degrees:
                    (pointing -Z) positive pitch swings it BACK, so forward swings are negative.
   roll  (about Y)  positive tips +Z toward +X (the character's left).
   yaw   (about Z)  positive turns the front toward +X: a turn to the left.
+
+Hands have two-segment fingers and a thumb (HAND_POSES, set per frame through Pose.hands).
 """
 import math
 
@@ -100,6 +102,13 @@ BONES = [
     ("thigh_L", "pelvis"), ("shin_L", "thigh_L"), ("foot_L", "shin_L"),
     ("thigh_R", "pelvis"), ("shin_R", "thigh_R"), ("foot_R", "shin_R"),
     ("braid1", "head"), ("braid2", "braid1"), ("braid3", "braid2"),
+]
+# fingers: thumb, index, middle, ring, pinky, two segments each (the second covers both outer phalanges)
+FINGERS = ("thumb", "index", "mid", "ring", "pinky")
+for _s in "LR":
+    for _f in FINGERS:
+        BONES += [(f"{_f}1_{_s}", "hand_" + _s), (f"{_f}2_{_s}", f"{_f}1_{_s}")]
+BONES += [
     # props: free bones whose world transform the clip sets directly
     ("axe", None), ("hoe", None), ("load", None), ("staff", None),
 ]
@@ -147,6 +156,37 @@ class Skeleton:
             rest["thigh_" + s] = (hx, 0.0, hip_z)
             rest["shin_" + s] = (hx * 1.04, -0.012, ankle_z + (hip_z - ankle_z) * 0.47)
             rest["foot_" + s] = (hx * 1.08, 0.012, ankle_z)
+        # hands: d runs from the wrist to the knuckles, f toward the thumb (front), n out of the palm
+        # (toward the body when the arm hangs); fingers fan along f, curl toward n
+        self.hand_d, self.hand_f, self.hand_n, self.grip_off, self.finger_len = {}, {}, {}, {}, {}
+        L = P["hand"]
+        pw = L * 0.5  # palm width
+        self.palm_w = pw
+        for s, sx in (("L", 1), ("R", -1)):
+            wr = np.array(rest["hand_" + s])
+            d = norm(wr - np.array(rest["fore_" + s]))
+            f = np.array([0.0, -1.0, 0.0])
+            f = norm(f - np.dot(f, d) * d)
+            n = np.cross(d, f) * sx
+            if np.dot(n, [-sx, 0, 0]) < 0:
+                n = -n
+            self.hand_d[s], self.hand_f[s], self.hand_n[s] = d, f, n
+            knuck = wr + d * L * 0.47
+            for name, across, back, ln in (("index", 0.37, 0.0, 0.43), ("mid", 0.12, -0.02, 0.47),
+                                           ("ring", -0.13, 0.0, 0.44), ("pinky", -0.36, 0.05, 0.35)):
+                base = knuck + f * pw * across - d * L * back + n * pw * 0.02
+                rest[f"{name}1_{s}"] = tuple(base)
+                rest[f"{name}2_{s}"] = tuple(base + d * L * ln * 0.52)
+                self.finger_len[(name, s)] = (L * ln * 0.52, L * ln * 0.48)
+            td = norm(d * 0.72 + f * 0.6 + n * 0.3)
+            tb = wr + d * L * 0.12 + f * pw * 0.3 + n * pw * 0.12
+            rest["thumb1_" + s] = tuple(tb)
+            rest["thumb2_" + s] = tuple(tb + td * L * 0.27)
+            self.finger_len[("thumb", s)] = (L * 0.27, L * 0.22)
+            self.thumb_d = getattr(self, "thumb_d", {})
+            self.thumb_d[s] = td
+            # centre of a closed grip (where a tool haft passes through the curled fingers)
+            self.grip_off[s] = d * L * 0.46 + n * L * 0.19
         hd = np.array(rest["head"])
         rest["braid1"] = tuple(hd + np.array([0, P["head_d"] * 0.52, P["head"] * 0.18]))
         rest["braid2"] = tuple(np.array(rest["braid1"]) + np.array([0, 0.03, -P["braid_len"] / 3]))
@@ -163,6 +203,58 @@ class Skeleton:
 
     def r(self, name):
         return self.rest[IDX[name]]
+
+    def baby_anchor(self):
+        """Rest position of a baby carried in a sling on the chest (vbody builds it, vanims supports it)."""
+        P = self.P
+        sp, ch = self.r("spine"), self.r("chest")
+        return np.array([0.035, sp[1] - P["chest_d"] - 0.085, sp[2] + (ch[2] - sp[2]) * 0.62])
+
+
+# ------------------------------------------------------------------------------------- hand poses
+# Per finger (index, mid, ring, pinky): curl of the first and second segment and spread (degrees);
+# thumb: opposition (across the palm), curl 1, curl 2.
+HAND_POSES = {
+    "relaxed": dict(c1=(14, 20, 26, 30), c2=(16, 22, 28, 32), sp=(4, 1, -2, -6), th=(18, 6, 10)),
+    "grip": dict(c1=(72, 80, 84, 86), c2=(78, 86, 88, 90), sp=(0, 0, -1, -3), th=(58, 22, 30)),
+    "fist": dict(c1=(90, 92, 94, 95), c2=(100, 100, 100, 100), sp=(0, 0, 0, -2), th=(62, 34, 44)),
+    "open": dict(c1=(2, 0, 2, 4), c2=(2, 2, 4, 6), sp=(11, 3, -5, -15), th=(-18, 0, 4)),
+    "flat": dict(c1=(4, 4, 4, 5), c2=(4, 4, 4, 5), sp=(3, 1, -1, -3), th=(4, 0, 2)),
+    "cup": dict(c1=(26, 28, 30, 32), c2=(22, 24, 26, 28), sp=(3, 1, -1, -3), th=(26, 8, 10)),
+    "point": dict(c1=(2, 84, 88, 90), c2=(2, 94, 96, 98), sp=(4, 0, -1, -3), th=(50, 26, 36)),
+    "hold": dict(c1=(42, 48, 52, 56), c2=(38, 44, 48, 52), sp=(2, 0, -2, -4), th=(36, 12, 18)),
+    "hook": dict(c1=(10, 14, 18, 22), c2=(62, 66, 70, 72), sp=(0, 0, -1, -2), th=(-10, 4, 6)),
+}
+
+
+def hand_vec(name):
+    h = HAND_POSES[name]
+    return np.array(list(h["c1"]) + list(h["c2"]) + list(h["sp"]) + list(h["th"]), float)
+
+
+def hand_mix(a, b, t):
+    """Blend between two hand poses (names or vectors)."""
+    va = hand_vec(a) if isinstance(a, str) else np.asarray(a, float)
+    vb = hand_vec(b) if isinstance(b, str) else np.asarray(b, float)
+    return va + (vb - va) * min(max(t, 0.0), 1.0)
+
+
+def apply_hands(skel, pose):
+    """Turns pose.hands (side -> pose name or vector) into finger bone rotations."""
+    for s in "LR":
+        spec = pose.hands.get(s, "relaxed")
+        v = hand_vec(spec) if isinstance(spec, str) else np.asarray(spec, float)
+        c1, c2, sp, th = v[0:4], v[4:8], v[8:12], v[12:15]
+        d, f, n = skel.hand_d[s], skel.hand_f[s], skel.hand_n[s]
+        curl_ax = norm(np.cross(d, n))
+        for k, name in enumerate(("index", "mid", "ring", "pinky")):
+            pose.local.setdefault(f"{name}1_{s}", axis_angle(n, math.radians(sp[k])) @ axis_angle(curl_ax, math.radians(c1[k])))
+            pose.local.setdefault(f"{name}2_{s}", axis_angle(curl_ax, math.radians(c2[k])))
+        td = skel.thumb_d[s]
+        t_ax = norm(np.cross(td, n))
+        opp_ax = norm(np.cross(f, n))
+        pose.local.setdefault("thumb1_" + s, axis_angle(opp_ax, math.radians(th[0])) @ axis_angle(t_ax, math.radians(th[1])))
+        pose.local.setdefault("thumb2_" + s, axis_angle(t_ax, math.radians(th[2])))
 
 
 class Pose:
@@ -181,6 +273,7 @@ class Pose:
         self.ik = {}
         self.world = {}
         self.props = {}
+        self.hands = {}  # side -> HAND_POSES name or hand_vec (default relaxed)
 
 
 class Solved:
@@ -211,6 +304,7 @@ def two_bone(A, T, l1, l2, pole):
 
 
 def solve(skel, pose):
+    apply_hands(skel, pose)
     n = len(NAMES)
     S = Solved(n)
     rest = skel.rest

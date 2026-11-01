@@ -23,6 +23,9 @@ const PATH_MIN := 9.0  # m: shorter trips walk straight
 const FIRE_DANCE_R := 3.0
 const FIRE_SIT_R := [4.6, 5.7, 6.8]
 const DANCE_OMEGA := 0.11  # rad/s the dancing ring turns
+## Who lives in the village (variant, share). Variants the crowd lacks are skipped.
+const VARIANT_MIX := [[&"woman", 0.17], [&"man", 0.18], [&"elder_woman", 0.07], [&"elder_man", 0.07],
+	[&"girl", 0.1], [&"boy", 0.1], [&"keeper", 0.04], [&"gatherer", 0.1], [&"mother", 0.09], [&"toddler", 0.08]]
 
 ## Emitted when setup() has spawned everyone (setup waits for Village.built if the village isn't ready).
 signal populated
@@ -53,6 +56,7 @@ var _rng := RandomNumberGenerator.new()
 var _grid := {}
 var _stat := {}
 var _village_ground := false
+var _still_after := -1.0  # dev (--tribe-still=S): stop after S seconds, for crisp screenshots
 
 
 class Agent:
@@ -60,6 +64,7 @@ class Agent:
 	var variant: StringName
 	var elder := false
 	var child := false
+	var toddler := false
 	var speed := 1.0  # personal pace factor
 	var size := 1.0  # personal height factor
 	var home := -1  # HUT poi index
@@ -96,6 +101,7 @@ class Agent:
 
 func _ready() -> void:
 	_rng.seed = 1234
+	_still_after = float(Shot.arg("tribe-still", "-1"))
 
 
 func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
@@ -109,10 +115,16 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 	add_child(crowd)
 	crowd.setup(maxi(64, count / 3 + 16))
 	_read_village()
-	var mix := [[&"woman", 0.26], [&"man", 0.26], [&"elder_woman", 0.09], [&"elder_man", 0.09], [&"girl", 0.15], [&"boy", 0.15]]
+	var mix: Array = []
+	for m in VARIANT_MIX:
+		if crowd.has_variant(m[0]):
+			mix.append(m)
+	var mix_total := 0.0
+	for m in mix:
+		mix_total += float(m[1])
 	var huts: Array = _by_type.get(Poi.HUT, [])
 	for i in count:
-		var r := _rng.randf()
+		var r := _rng.randf() * mix_total
 		var v: StringName = &"woman"
 		for m in mix:
 			r -= m[1]
@@ -121,8 +133,9 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 				break
 		var a := Agent.new()
 		a.variant = v
-		a.elder = String(v).begins_with("elder")
-		a.child = v == &"girl" or v == &"boy"
+		a.elder = String(v).begins_with("elder") or v == &"keeper"
+		a.child = v == &"girl" or v == &"boy" or v == &"toddler"
+		a.toddler = v == &"toddler"
 		a.speed = _rng.randf_range(0.9, 1.12)
 		a.size = _rng.randf_range(0.94, 1.06)
 		a.h = crowd.spawn(v)
@@ -172,6 +185,11 @@ func stats() -> Dictionary:
 
 func _process(delta: float) -> void:
 	if not manual and crowd:
+		if _still_after >= 0.0 and clock >= _still_after:
+			# dev: the tribe holds still before a screenshot (TAA has no motion vectors for the crowd's
+			# vertex animation, so moving villagers smear at the shots' big time steps)
+			crowd.clock_running = false
+			return
 		step(minf(delta, 0.1))
 
 
@@ -230,6 +248,14 @@ func _work_prefs(a: Agent) -> Dictionary:
 			return {Poi.FIELD: 1.4, Poi.WOODPILE: 0.3, Poi.GROVE: 0.6, Poi.WATER: 1.0}
 		&"elder_woman", &"elder_man":
 			return {Poi.FIELD: 1.0, Poi.WOODPILE: 0.15, Poi.GROVE: 0.3, Poi.WATER: 0.4}
+		&"keeper":
+			return {Poi.FIELD: 0.6, Poi.WATER: 0.4}
+		&"gatherer":
+			return {Poi.FIELD: 0.7, Poi.WOODPILE: 0.4, Poi.GROVE: 1.5, Poi.WATER: 0.8}
+		&"mother":
+			return {Poi.FIELD: 1.3, Poi.WATER: 1.0}
+		&"toddler":
+			return {}
 		_:
 			return {Poi.FIELD: 0.8, Poi.WOODPILE: 0.2, Poi.GROVE: 0.6, Poi.WATER: 0.8}
 
@@ -246,6 +272,10 @@ func _decide(a: Agent, warm := false) -> void:
 		w[&"work"] *= 0.5
 		w[&"worship"] *= 1.7
 		w[&"gather"] *= 1.4
+	if a.variant == &"keeper":
+		w[&"worship"] = w[&"worship"] * 2.5 + 0.15  # the shrine keepers tend the shrine through the day
+	if a.toddler:
+		w[&"work"] = 0.0
 	if a.night_owl and (hour >= 21.5 or hour < 5.5):
 		w = {&"gather": 1.0}
 	var total := 0.0
@@ -330,6 +360,8 @@ func _go_fire(a: Agent, warm: bool) -> void:
 	var dancing := dusk and not a.elder and _rng.randf() < (0.75 if a.child else 0.5) and _count_dancers() < 22
 	if not dusk and a.child and _rng.randf() < 0.3 and _count_dancers() < 6:
 		dancing = true  # children dance and play at the fire by day too
+	if a.toddler:
+		dancing = false  # too small for the ring: they sit with the others
 	a.dancer = dancing
 	a.goal_poi = _fire
 	var fc := _poi_xy(_fire)
@@ -440,7 +472,7 @@ func _arrive(a: Agent) -> void:
 			a.state = State.ACT
 			var fc := _poi_xy(_fire)
 			a.want_heading = (fc - a.xy).angle()
-			crowd.play(a.h, a.clip, _rng.randf_range(0.92, 1.08))
+			crowd.play(a.h, a.clip, _dance_rate(a) if a.dancer else _rng.randf_range(0.92, 1.08))
 		&"play":
 			a.state = State.ACT
 			crowd.play(a.h, &"idle", 1.2)
@@ -556,6 +588,15 @@ func _walk(a: Agent, dt: float) -> void:
 	var step := maxf(mv.dot(fwd), v * 0.25) * dt
 	a.xy += fwd * minf(step, d + 0.05)
 	crowd.set_rate(a.h, maxf(step / dt, 0.05) / maxf(base, 0.05))
+
+
+## Dancers step sideways round the fire: play the dance so its steps match the ring's speed (the
+## clip travels to the dancer's right, which is the way the ring turns), and the feet stay planted.
+func _dance_rate(a: Agent) -> float:
+	var side := crowd.clip_side(a.variant, &"dance")
+	if side <= 0.0:
+		return _rng.randf_range(0.92, 1.08)
+	return clampf(DANCE_OMEGA * a.ring_r / side, 0.6, 1.6)
 
 
 func _play_walk(a: Agent) -> void:

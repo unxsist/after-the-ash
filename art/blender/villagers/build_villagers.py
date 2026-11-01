@@ -5,16 +5,21 @@ blender -b --python art/blender/villagers/build_villagers.py -- [--only=woman,ma
     [--preview-out=art/work/villagers/preview.png] [--no-export]
 
 Outputs (game/assets/models/villagers/):
-  villager_<variant>.glb      rest mesh; TEXCOORD_0 = atlas UV, TEXCOORD_1 = (VAT column, tint slot + 8 * load)
-  villager_<variant>_vat.exr  half float, width = vertex count, rows [0, F) positions (Godot axes, A = visible),
-                              rows [F, 2F) normals
-  villagers.json              fps, per variant: vertex/triangle counts, frames, clip table (start, frames,
-                              duration, ground speed at playback rate 1)
+  villager_<variant>.glb      rest mesh; TEXCOORD_0 = atlas UV, TEXCOORD_1 = (VAT column,
+                              tint slot + 8 * load + 32 * optional part + 0.05 + 0.9 * ambient occlusion)
+  villager_<variant>_vat.exr  half float, one column per distinct vertex motion, row f = frame f's positions
+                              (Godot axes, A = visible)
+  villager_<variant>_nrm.png  RGBA8, the same layout: frame f's normals (xyz * 0.5 + 0.5)
+  villagers.json              fps, variant order, per variant: vertex/triangle counts, VAT columns, frames,
+                              clip table (start, frames, duration, ground speed and sideways speed at playback
+                              rate 1), optional parts
 """
 import json
 import math
 import os
+import struct
 import sys
+import zlib
 
 import bpy  # noqa: E402
 sys.dont_write_bytecode = True
@@ -36,7 +41,7 @@ for a in argv:
     if a.startswith("--"):
         k, _, v = a[2:].partition("=")
         args[k] = v
-VARIANTS = ["woman", "man", "elder_woman", "elder_man", "girl", "boy"]
+VARIANTS = ["woman", "man", "elder_woman", "elder_man", "girl", "boy", "keeper", "gatherer", "mother", "toddler"]
 only = args.get("only")
 variants = only.split(",") if only else VARIANTS
 
@@ -46,7 +51,7 @@ def to_godot(v):
     return np.stack([v[..., 0], v[..., 2], -v[..., 1]], axis=-1)
 
 
-def make_object(b, baked=None, frame=None):
+def make_object(b, baked=None, frame=None, cols=None, ao=None):
     m = b.m
     co = np.array(m.co) if frame is None else baked.pos[frame]
     me = bpy.data.meshes.new("villager_" + b.variant)
@@ -60,9 +65,11 @@ def make_object(b, baked=None, frame=None):
     vidx = np.array([lp.vertex_index for lp in me.loops])
     uvs = np.array(m.uv)[vidx]
     uv.data.foreach_set("uv", uvs.reshape(-1))
-    slot = np.array(m.mat) + 8 * np.array(m.load)
+    slot = np.array(m.mat) + 8 * np.array(m.load) + 32 * np.array(m.part)
+    code = slot.astype(float) + 0.05 + 0.9 * (np.ones(len(slot)) if ao is None else ao)
+    column = vidx if cols is None else cols[vidx]
     # glTF stores V flipped (v -> 1 - v); pre-flip so Godot reads the slot value as is
-    vat_uv = np.stack([vidx.astype(float), 1.0 - slot[vidx].astype(float)], axis=1)
+    vat_uv = np.stack([column.astype(float), 1.0 - code[vidx]], axis=1)
     vat.data.foreach_set("uv", vat_uv.reshape(-1))
     if baked is not None:
         nrm = baked.nrm[frame if frame is not None else 0]
@@ -71,14 +78,20 @@ def make_object(b, baked=None, frame=None):
     me.normals_split_custom_set_from_vertices([tuple(n) for n in nrm])
     col = me.color_attributes.new("Slot", "FLOAT_COLOR", "POINT")
     pal = {0: (0.45, 0.28, 0.18), 1: (0.06, 0.045, 0.04), 2: (0.33, 0.45, 0.22), 3: (0.85, 0.8, 0.68),
-           4: (0.78, 0.55, 0.24), 5: (0.4, 0.28, 0.18), 6: (0.95, 0.6, 0.7)}
-    cols = np.array([pal.get(s % 8, (1, 0, 1)) + (1.0,) for s in slot])
+           4: (0.78, 0.55, 0.24), 5: (0.4, 0.28, 0.18), 6: (0.95, 0.6, 0.7), 7: (0.62, 0.36, 0.24)}
+    vcol = np.array([pal.get(s % 8, (1, 0, 1)) + (1.0,) for s in slot])
+    if ao is not None:
+        vcol[:, :3] *= (0.35 + 0.65 * ao)[:, None]
     if baked is not None and frame is not None:
-        cols[baked.vis[frame] < 0.5] = (1, 0, 1, 0)
-        show = 2 if b.variant in ("woman", "girl", "elder_woman") else 3
+        vcol[baked.vis[frame] < 0.5] = (1, 0, 1, 0)
+        show = 2 if b.variant in ("woman", "girl", "elder_woman", "keeper", "mother") else 3
         loads = np.array(m.load)
-        cols[(loads > 0) & (loads != show)] = (1, 0, 1, 0)
-    col.data.foreach_set("color", cols.reshape(-1))
+        vcol[(loads > 0) & (loads != show)] = (1, 0, 1, 0)
+        hide = set(int(x) for x in args.get("preview-hide", "").split(",") if x)
+        parts = np.array(m.part)
+        for k in hide:
+            vcol[parts == k] = (1, 0, 1, 0)
+    col.data.foreach_set("color", vcol.reshape(-1))
     me.update()
     ob = bpy.data.objects.new("villager_" + b.variant, me)
     bpy.context.scene.collection.objects.link(ob)
@@ -95,19 +108,31 @@ def export_glb(ob, path):
                               export_attributes=False, export_skins=False, export_animations=False)
 
 
-def write_vat(baked, path):
-    pos = to_godot(np.array(baked.pos))  # (F, N, 3)
-    nrm = to_godot(np.array(baked.nrm))
-    vis = np.array(baked.vis)[..., None]
+def write_png_rgba8(path, img):
+    """Minimal PNG writer (RGBA8, no colour management): img (H, W, 4) uint8."""
+    h, w, _ = img.shape
+    raw = b"".join(b"\x00" + img[y].tobytes() for y in range(h))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+def write_vat(baked, path, nrm_path, reps):
+    pos = to_godot(np.array(baked.pos)[:, reps])  # (F, N, 3)
+    nrm = to_godot(np.array(baked.nrm)[:, reps])
+    vis = np.array(baked.vis)[:, reps][..., None]
     F, N, _ = pos.shape
-    img = np.zeros((2 * F, N, 4), np.float32)
-    img[:F, :, :3] = pos
-    img[:F, :, 3:] = vis
-    img[F:, :, :3] = nrm
-    img[F:, :, 3:] = vis
+    img = np.zeros((F, N, 4), np.float32)
+    img[:, :, :3] = pos
+    img[:, :, 3:] = vis
     # Blender images start at the bottom row; Godot reads the file top-down: flip so row r = frame r
     flipped = img[::-1].copy()
-    im = bpy.data.images.new("vat", width=N, height=2 * F, alpha=True, float_buffer=True)
+    im = bpy.data.images.new("vat", width=N, height=F, alpha=True, float_buffer=True)
     im.colorspace_settings.name = "Non-Color"
     im.pixels.foreach_set(flipped.reshape(-1))
     scene = bpy.context.scene
@@ -120,12 +145,60 @@ def write_vat(baked, path):
     im.file_format = "OPEN_EXR"
     im.save_render(path, scene=scene)
     bpy.data.images.remove(im)
+    n8 = np.clip(np.round((nrm * 0.5 + 0.5) * 255.0), 0, 255).astype(np.uint8)
+    out = np.zeros((F, N, 4), np.uint8)
+    out[:, :, :3] = n8
+    out[:, :, 3] = 255
+    write_png_rgba8(nrm_path, out)
     # read back to verify the round trip
     chk = bpy.data.images.load(path)
-    px = np.array(chk.pixels[:]).reshape(2 * F, N, 4)[::-1]
-    err = np.abs(px[:F, :, :3] - pos).max()
+    px = np.array(chk.pixels[:]).reshape(F, N, 4)[::-1]
+    err = np.abs(px[:, :, :3] - pos).max()
     bpy.data.images.remove(chk)
     return err
+
+
+def vertex_ao(b, samples=40, max_d=0.3):
+    """Ambient occlusion per vertex at the rest pose (short rays against the always-present body and
+    clothes; props, loads and optional garments don't occlude)."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    m = b.m
+    co = np.array(m.co)
+    tris = vbake.triangles(m)
+    nrm = vbake.normals(co, tris, vbake.weld_map(m))
+    from vrig import NAMES, PROPS
+    prop_ids = {i for i, n in enumerate(NAMES) if n in PROPS}
+    is_prop = np.array([any(bb in prop_ids for bb, _ in wl) for wl in m.w])
+    occ = (~is_prop) & (np.array(m.load) == 0) & (np.array(m.part) == 0) & (np.array(m.mat) != vbody.MAT_FLOWER)
+    keep = [t for t in tris if occ[t].all()]
+    tree = BVHTree.FromPolygons([Vector(p) for p in co], [tuple(int(x) for x in t) for t in keep], epsilon=0.0)
+    rng = np.random.default_rng(7)
+    # cosine-weighted hemisphere directions around +Z
+    u1, u2 = rng.random(samples), rng.random(samples)
+    r = np.sqrt(u1)
+    dirs = np.stack([r * np.cos(2 * np.pi * u2), r * np.sin(2 * np.pi * u2), np.sqrt(1 - u1)], axis=1)
+    scale = b.P["leg"] / 0.9
+    md = max_d * max(scale, 0.5)
+    ao = np.ones(len(co))
+    for i in range(len(co)):
+        if is_prop[i]:
+            continue
+        n = nrm[i]
+        t1 = np.cross(n, [0, 0, 1.0]) if abs(n[2]) < 0.9 else np.cross(n, [1.0, 0, 0])
+        t1 /= np.linalg.norm(t1)
+        t2 = np.cross(n, t1)
+        o = Vector(co[i] + n * 0.0015)
+        hit = 0.0
+        for d in dirs:
+            w = t1 * d[0] + t2 * d[1] + n * d[2]
+            loc, _, _, dist = tree.ray_cast(o, Vector(w), md)
+            if loc is not None:
+                k = min(max((dist - 0.003) / 0.02, 0.0), 1.0)
+                hit += k * (1.0 - dist / md) ** 0.6
+        ao[i] = 1.0 - hit / samples
+    # skirts' and robes' insides, under the hems: never brighter than the ground occlusion suggests
+    return np.clip(ao, 0.0, 1.0) ** 1.4
 
 
 def preview(builds, specs, out):
@@ -135,10 +208,10 @@ def preview(builds, specs, out):
     for spec in specs:
         clip, _, ph = spec.partition(":")
         ph = float(ph or 0)
-        for b, baked in builds:
+        for b, baked, ao in builds:
             c = next(c for c in baked.clips if c["name"] == clip)
             f = c["start"] + int(ph * c["frames"]) % c["frames"]
-            ob = make_object(b, baked, f)
+            ob = make_object(b, baked, f, ao=ao)
             ob.location.x = x
             ob.rotation_euler.z = math.radians(float(args.get("preview-yaw", "0")))
             x += 0.9
@@ -168,12 +241,17 @@ def preview(builds, specs, out):
     aspect = int(args.get("preview-w", "1280")) / int(args.get("preview-h", "520"))
     half_w = max((x - 0.6) / 2 + 0.5, 1.4 * aspect)
     dist = half_w / math.tan(math.atan(18 / 50)) * 1.0
-    bpy.ops.object.camera_add(location=(cx, -dist, 1.0 + dist * 0.12))
-    cam = bpy.context.object
     from mathutils import Vector
-    d = Vector((cx, 0, 0.8)) - cam.location
+    loc = (cx, -dist, 1.0 + dist * 0.12)
+    look = Vector((cx, 0, 0.8))
+    if "preview-cam" in args:  # x,y,z relative to the first figure
+        loc = tuple(float(v) for v in args["preview-cam"].split(","))
+        look = Vector(tuple(float(v) for v in args.get("preview-look", "0,0,1").split(",")))
+    bpy.ops.object.camera_add(location=loc)
+    cam = bpy.context.object
+    d = look - cam.location
     cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
-    cam.data.lens = 50
+    cam.data.lens = float(args.get("preview-lens", "50"))
     scene.camera = cam
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 12
@@ -196,24 +274,32 @@ def main():
     builds = []
     clips = args.get("clips")
     clips = clips.split(",") if clips else None
+    meta["order"] = VARIANTS
     for v in variants:
         b = vbody.build(v)
         baked = vbake.bake(b, clips=clips)
-        builds.append((b, baked))
         n, t = len(b.m.co), b.m.tri_count()
-        print(f"villager {v}: {n} vertices, {t} triangles, {len(baked.pos)} frames")
+        ao = vertex_ao(b) if "no-ao" not in args else None
+        builds.append((b, baked, ao))
+        print(f"villager {v}: {n} vertices, {t} triangles, {len(baked.pos)} frames, parts {b.part_tris}")
         if "preview" in args or "no-export" in args:
             continue
-        ob = make_object(b)
+        cols, reps = vbake.shared_columns(baked, b.m)
+        ob = make_object(b, cols=cols, ao=ao)
         export_glb(ob, os.path.join(OUT, f"villager_{v}.glb"))
         bpy.data.objects.remove(ob)
-        err = write_vat(baked, os.path.join(OUT, f"villager_{v}_vat.exr"))
-        print(f"villager {v}: VAT round trip max error {err:.5f} m")
+        err = write_vat(baked, os.path.join(OUT, f"villager_{v}_vat.exr"), os.path.join(OUT, f"villager_{v}_nrm.png"),
+                        reps)
+        print(f"villager {v}: {len(reps)} VAT columns, round trip max error {err:.5f} m")
         height = float(np.array(b.m.co)[:, 2].max())
-        meta["variants"][v] = dict(vertices=n, triangles=t, frames=len(baked.pos), height=round(height, 3),
+        meta["variants"][v] = dict(vertices=n, triangles=t, columns=int(len(reps)), frames=len(baked.pos),
+                                   height=round(height, 3), parts=[dict(name=nm, p=pr) for nm, pr in vbody.PARTS.get(v, [])],
+                                   exclusive=[list(x) for x in vbody.EXCLUSIVE.get(v, [])],
+                                   tris_by_part=b.part_tris,
                                    clips={c["name"]: dict(start=c["start"], frames=c["frames"],
                                                           duration=round(c["duration"], 4),
-                                                          speed=round(c["speed"], 4)) for c in baked.clips})
+                                                          speed=round(c["speed"], 4), side=round(c["side"], 4))
+                                          for c in baked.clips})
     if "preview" in args:
         out = args.get("preview-out", os.path.join(ROOT, "art", "work", "villagers", "preview.png"))
         os.makedirs(os.path.dirname(out), exist_ok=True)

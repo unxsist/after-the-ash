@@ -12,8 +12,9 @@ import vanims
 from vrig import IDX, NAMES, PROPS, aim, norm, solve
 
 FPS = 15
-# slow, gentle clips need fewer frames (the shader interpolates between frames)
-CLIP_FPS = {"idle": 10, "pray": 10, "sit": 10}
+# frames per clip, the same for every variant whatever its tempo (the shader interpolates between frames)
+CLIP_FRAMES = {"idle": 32, "walk": 16, "carry": 16, "chop": 22, "farm": 28, "pray": 44, "dance": 64, "sit": 40,
+               "talk": 40, "stretch": 48}
 
 
 class Baked:
@@ -150,6 +151,8 @@ def cloth_fix(pos, m, S, sk, flare=0.0):
     for piece in m.cloth:
         grid = piece["grid"]
         caps = caps_leg if piece["kind"] == "skirt" else caps_arm
+        if piece.get("pad"):
+            caps = [(a, b, r + piece["pad"]) for a, b, r in caps]
         rows, cols = grid.shape
         carry = np.zeros((cols, 3))
         for i in range(rows):
@@ -224,7 +227,7 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
     for clip in clips or vanims.CLIPS:
         fn = vanims.FUNCS[clip]
         dur = ctx.duration(clip)
-        frames = max(2, int(round(dur * CLIP_FPS.get(clip, fps))))
+        frames = CLIP_FRAMES.get(clip) or max(2, int(round(dur * fps)))
         dt = dur / frames
         sim = BraidSim(sk) if has_braid else None
         total = frames * (loops_warm + 1)
@@ -255,6 +258,28 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
             out.pos.append(pos)
             out.nrm.append(nrm)
             out.vis.append(vis)
-        out.clips.append(dict(name=clip, start=start, frames=frames, duration=dur, speed=ctx.speed(clip)))
+        out.clips.append(dict(name=clip, start=start, frames=frames, duration=dur, speed=ctx.speed(clip),
+                              side=ctx.side_speed(clip)))
         start += frames
     return out
+
+
+def shared_columns(baked, m, tol=2e-4):
+    """VAT columns: vertices that move exactly alike (UV seams of one smoothing group) share one column.
+    Returns (column per vertex, representative vertex per column)."""
+    canon = weld_map(m)
+    pos = np.array(baked.pos)
+    nrm = np.array(baked.nrm)
+    vis = np.array(baked.vis)
+    col = np.full(len(canon), -1)
+    reps = []
+    for i in range(len(canon)):
+        c = canon[i]
+        if c != i and col[c] >= 0:
+            if (np.abs(pos[:, i] - pos[:, c]).max() < tol and np.abs(nrm[:, i] - nrm[:, c]).max() < 1e-3
+                    and np.array_equal(vis[:, i], vis[:, c])):
+                col[i] = col[c]
+                continue
+        col[i] = len(reps)
+        reps.append(i)
+    return col, np.array(reps)

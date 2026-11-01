@@ -1,20 +1,34 @@
-"""Procedural animation clips for the villagers (TribeDefs.ANIMS). Plain numpy.
+"""Procedural animation clips for the villagers (TribeDefs.ANIMS plus idle variants). Plain numpy.
 
 Each clip is a function (ctx, t) -> vrig.Pose for a looping phase t in [0, 1). Gaits plant the feet
-with IK (no sliding at the speed in CLIP_INFO), tools lead and the hands follow them, and every
-variant has its own temperament: elders are stooped and slow, children bouncy and quick.
+with IK (no sliding at the speed in Ctx.speed), tools are gripped (the knuckle line follows the haft),
+every clip poses the fingers (vrig.HAND_POSES), and every variant has its own temperament: elders are
+stooped and slow, children bouncy and quick, toddlers waddle.
+
+The ring dance travels sideways, to the dancer's right, at SIDE_SPEED: the ring of dancers turns around
+the fire, and Tribe sets the playback rate so the planted feet never slide. "talk" and "stretch" are idle
+variants (Crowd swaps them in for "idle").
 """
 import math
 
 import numpy as np
 
-from vrig import IDX, I3, Pose, R, aim, axis_angle, lerp, norm, rx, rz, smooth, smoothstep
+from vrig import IDX, I3, Pose, R, aim, hand_mix, lerp, norm, rx, rz, smooth, smoothstep
 
 TAU = 2 * math.pi
-CLIPS = ["idle", "walk", "carry", "chop", "farm", "pray", "dance", "sit"]
+CLIPS = ["idle", "walk", "carry", "chop", "farm", "pray", "dance", "sit", "talk", "stretch"]
 # base durations (s); multiplied by the variant's tempo
 DURATION = {"idle": 3.6, "walk": 1.0, "carry": 1.08, "chop": 1.5, "farm": 2.0, "pray": 5.2, "dance": 4.8,
-            "sit": 4.8}
+            "sit": 4.8, "talk": 6.0, "stretch": 7.2}
+SIDE_SPEED = 0.33  # m/s the dance travels to the dancer's right (Tribe's ring: 0.11 rad/s at ~3 m)
+
+ELDERS = {"elder_woman", "elder_man", "keeper"}
+CHILDREN = {"girl", "boy", "toddler"}
+FEMALE = {"woman", "elder_woman", "girl", "keeper", "mother"}
+STAFF = {"elder_woman", "keeper"}
+# stride per walk cycle (m)
+STRIDE = {"woman": 1.0, "man": 1.08, "elder_woman": 0.7, "elder_man": 0.76, "girl": 0.74, "boy": 0.8,
+          "keeper": 0.78, "gatherer": 1.12, "mother": 0.94, "toddler": 0.34}
 
 
 class Ctx:
@@ -22,15 +36,19 @@ class Ctx:
         self.v = variant
         self.sk = skel
         self.P = skel.P
-        self.elder = variant.startswith("elder")
-        self.child = variant in ("girl", "boy")
-        self.female = variant in ("woman", "elder_woman", "girl")
-        self.tempo = 1.28 if self.elder else (0.82 if self.child else 1.0)
+        self.elder = variant in ELDERS
+        self.toddler = variant == "toddler"
+        self.child = variant in CHILDREN
+        self.female = variant in FEMALE
+        self.stoop = {"elder_woman": 1.0, "elder_man": 1.0, "keeper": 0.4}.get(variant, 0.0)
+        if variant == "keeper":
+            self.tempo = 1.15
+        else:
+            self.tempo = 1.28 if self.elder else (0.7 if self.toddler else (0.82 if self.child else 1.0))
         self.amp = 0.65 if self.elder else (1.3 if self.child else 1.0)
         self.scale = self.P["leg"] / 0.9
-        # stride per walk cycle (m)
-        self.stride = {"woman": 1.0, "man": 1.08, "elder_woman": 0.7, "elder_man": 0.76, "girl": 0.74,
-                       "boy": 0.8}[variant]
+        self.stride = STRIDE[variant]
+        self._dance = None
 
     def duration(self, clip):
         return DURATION[clip] * self.tempo
@@ -40,8 +58,12 @@ class Ctx:
         if clip == "walk":
             return self.stride / self.duration("walk")
         if clip == "carry":
-            return self.stride * 0.88 / self.duration("carry")
+            return self.stride * (0.88 if not self.toddler else 1.0) / self.duration("carry")
         return 0.0
+
+    def side_speed(self, clip):
+        """Sideways speed (m/s, toward the character's right) of clips that travel sideways."""
+        return SIDE_SPEED if clip == "dance" and not self.toddler else 0.0
 
 
 def bump(t, c, w):
@@ -62,16 +84,26 @@ def ease_seq(t, keys):
     return np.asarray(keys[-1][1], float)
 
 
+def _v(x, S):
+    return np.asarray(x(S) if callable(x) else x, float)
+
+
 # ------------------------------------------------------------------------------------- building blocks
 
 def posture(p, ctx, extra_pitch=0.0):
-    """Stance offsets every clip starts from: elders stoop, children stand tall."""
-    if ctx.elder:
-        p.local["spine"] = R(pitch=10 + extra_pitch * 0.5)
-        p.local["chest"] = R(pitch=13 + extra_pitch * 0.5)
-        p.local["neck"] = R(pitch=-6)
-        p.local["head"] = R(pitch=-10)
-        p.root_t = p.root_t + np.array([0, 0.02, -0.03])
+    """Stance offsets every clip starts from: elders stoop, children stand tall, toddlers lead with the belly."""
+    k = ctx.stoop
+    if k > 0:
+        p.local["spine"] = R(pitch=10 * k + extra_pitch * 0.5)
+        p.local["chest"] = R(pitch=13 * k + extra_pitch * 0.5)
+        p.local["neck"] = R(pitch=-6 * k)
+        p.local["head"] = R(pitch=-10 * k)
+        p.root_t = p.root_t + np.array([0, 0.02, -0.03]) * k
+    elif ctx.toddler:
+        p.local["spine"] = R(pitch=-5 + extra_pitch * 0.5)
+        p.local["chest"] = R(pitch=-2 + extra_pitch * 0.5)
+        p.local["neck"] = R(pitch=4)
+        p.local["head"] = R(pitch=2)
     else:
         p.local["spine"] = R(pitch=2 + extra_pitch * 0.5)
         p.local["chest"] = R(pitch=-1 + extra_pitch * 0.5)
@@ -103,11 +135,17 @@ def relaxed_arms(p, ctx, swing=0.0, bend=14.0, inward=3.0, phase_l=0.0, phase_r=
         p.local["hand_" + s] = R(pitch=-6, roll=sx * 4)
 
 
+def palm_point(S, sk, side):
+    """Centre of the closed grip (where a tool haft passes through the curled fingers)."""
+    b = IDX["hand_" + side]
+    return S.H[b] + S.W[b] @ sk.grip_off[side]
+
+
 def hand_target(S, sk, side, point):
-    """Wrist target that puts the palm (half a hand from the wrist) at `point`."""
+    """Wrist target that puts the grip roughly at `point` with the hand continuing the arm."""
     sh = S.H[IDX["arm_" + side]]
     d = norm(np.asarray(point) - sh)
-    return np.asarray(point) - d * sk.P["hand"] * 0.45
+    return np.asarray(point) - d * np.linalg.norm(sk.grip_off[side])
 
 
 def arm_pole(side, out=1.0, back=0.6, down=-0.4):
@@ -115,10 +153,57 @@ def arm_pole(side, out=1.0, back=0.6, down=-0.4):
     return norm(np.array([sx * out, back, down]))
 
 
-def palm_point(S, sk, side):
-    b = IDX["hand_" + side]
-    return S.H[b] + S.W[b] @ (sk.r("hand_" + side) - sk.r("fore_" + side)) / np.linalg.norm(
-        sk.r("hand_" + side) - sk.r("fore_" + side)) * sk.P["hand"] * 0.45
+def palm_offset(sk, side):
+    """Wrist to the middle of the palm's skin."""
+    return sk.hand_d[side] * sk.P["hand"] * 0.3 + sk.hand_n[side] * sk.palm_w * 0.2
+
+
+def place_hand(p, sk, side, point, d_dir, n_dir, pole, pose=None):
+    """Puts the middle of the palm at `point`, the fingers along `d_dir` and the palm facing `n_dir`
+    (each a vector or callable(S)): an IK target for the wrist plus a world rotation for the hand."""
+    def W(S):
+        return aim(sk.hand_d[side], sk.hand_n[side], _v(d_dir, S), _v(n_dir, S))
+
+    def target(S):
+        return _v(point, S) - W(S) @ palm_offset(sk, side), _v(pole, S)
+    p.ik["arm_" + side] = target
+    p.world["hand_" + side] = W
+    if pose is not None:
+        p.hands[side] = pose
+
+
+def grip(p, sk, side, point, haft, pole, pose="grip"):
+    """Closes the hand around a haft through `point` running along `haft` (toward the tool's head): the
+    knuckle line follows the haft and the fingers point away from the shoulder."""
+    def W(S):
+        h = norm(_v(haft, S))
+        fwd = _v(point, S) - S.H[IDX["arm_" + side]]
+        return aim(sk.hand_f[side], sk.hand_d[side], h, fwd)
+
+    def target(S):
+        return _v(point, S) - W(S) @ sk.grip_off[side], _v(pole, S)
+    p.ik["arm_" + side] = target
+    p.world["hand_" + side] = W
+    p.hands[side] = pose
+
+
+def orient_hand(p, sk, side, palm, pose=None, bend=0.0):
+    """The fingers continue the forearm (bent `bend` degrees toward the palm) and the palm turns toward
+    `palm` (a vector or callable(S))."""
+    def W(S):
+        dw = S.W[IDX["fore_" + side]] @ sk.hand_d[side]
+        pv = _v(palm, S)
+        pv = pv - np.dot(pv, dw) * dw
+        if np.linalg.norm(pv) < 1e-6:
+            return S.W[IDX["fore_" + side]]
+        pv = norm(pv)
+        if bend:
+            b = math.radians(bend)
+            dw, pv = norm(dw * math.cos(b) + pv * math.sin(b)), norm(pv * math.cos(b) - dw * math.sin(b))
+        return aim(sk.hand_d[side], sk.hand_n[side], dw, pv)
+    p.world["hand_" + side] = W
+    if pose is not None:
+        p.hands[side] = pose
 
 
 def gait(p, ctx, t, stride, lift, duty=0.6, bob=0.018, sway=0.02, width=0.85):
@@ -149,6 +234,8 @@ def gait(p, ctx, t, stride, lift, duty=0.6, bob=0.018, sway=0.02, width=0.85):
             y = half - stride * duty * e + a_rest[1]
             z = lift * math.sin(math.pi * min(1.0, s01 ** 0.85)) ** 1.2
             pitch = lerp(30.0, -14.0, smoothstep(0.0, 0.85, s01))
+        if ctx.toddler:
+            pitch *= 0.35  # flat-footed
         ankle = np.array([x, y, az + z])
         if pitch > 0:  # heel off: pivot on the ball of the foot
             ball = np.array([x, y - toe_len, 0.0])
@@ -157,9 +244,9 @@ def gait(p, ctx, t, stride, lift, duty=0.6, bob=0.018, sway=0.02, width=0.85):
             heel = np.array([x, y + heel_len, 0.0])
             ankle = heel + rx(math.radians(pitch)) @ (np.array([x, y, az]) - heel) + np.array([0, 0, z])
         feet[s] = (ankle, pitch)
-        pole = norm(np.array([sx * 0.1, -1.0, 0.0]))
+        pole = norm(np.array([sx * (0.1 if not ctx.toddler else 0.35), -1.0, 0.0]))
         p.ik["leg_" + s] = (ankle, pole)
-        p.world["foot_" + s] = R(pitch=pitch, yaw=sx * 5)
+        p.world["foot_" + s] = R(pitch=pitch, yaw=sx * (5 if not ctx.toddler else 14))
     # pelvis: highest at mid stance, lowest after each heel strike; sways over the stance foot
     c = math.cos(TAU * 2 * (t - 0.22))
     z = -0.022 * ctx.scale + bob * c
@@ -174,8 +261,99 @@ def gait(p, ctx, t, stride, lift, duty=0.6, bob=0.018, sway=0.02, width=0.85):
         zmax = ankle[2] + math.sqrt(max(reach * reach - dxy * dxy, 0.01)) - hip_rest
         z = min(z, zmax)
     p.root_t = p.root_t + np.array([sway * math.sin(TAU * t), 0.0, z])
-    p.local["pelvis"] = R(roll=-3.5 * ctx.amp * math.sin(TAU * t), yaw=-5.0 * ctx.amp * math.cos(TAU * t))
+    roll = -3.5 * ctx.amp * (2.2 if ctx.toddler else 1.0)
+    p.local["pelvis"] = R(roll=roll * math.sin(TAU * t), yaw=-5.0 * ctx.amp * math.cos(TAU * t))
     return feet
+
+
+def chest_pt(S, sk, local):
+    return S.pt("chest", np.asarray(local, float))
+
+
+def hang_point(sk, side):
+    """Where the palm hangs at rest, relative to the chest joint."""
+    return sk.r("hand_" + side) + palm_offset(sk, side) - sk.r("chest")
+
+
+def toward_body(S, side):
+    sx = 1 if side == "L" else -1
+    return S.W[IDX["chest"]] @ np.array([-sx, 0.15, 0.0])
+
+
+# ------------------------------------------------------------------------------------- per-variant arms
+
+def baby_hold(p, ctx, t, both=True, rock=0.0):
+    """Mother: the left forearm under the baby in its sling, the right hand on its back."""
+    sk = ctx.sk
+    a = sk.baby_anchor() - sk.r("chest")
+    place_hand(p, sk, "L", lambda S: chest_pt(S, sk, a + np.array([0.0, 0.01, -0.1 + 0.01 * rock])),
+               lambda S: S.W[IDX["chest"]] @ norm(np.array([-1.0, -0.25, 0.1])),
+               lambda S: S.W[IDX["chest"]] @ np.array([0.0, 0.25, 1.0]),
+               arm_pole("L", 1.0, 0.2, -0.8), pose="cup")
+    if both:
+        place_hand(p, sk, "R", lambda S: chest_pt(S, sk, a + np.array([-0.02, -0.07, 0.03 + 0.015 * rock])),
+                   lambda S: S.W[IDX["chest"]] @ norm(np.array([0.7, 0.0, 0.7])),
+                   lambda S: S.W[IDX["chest"]] @ np.array([0.0, 1.0, 0.1]),
+                   arm_pole("R", 1.0, 0.3, -0.6), pose="flat")
+
+
+def strap_hold(p, ctx, side="R"):
+    """Gatherer: a hand on the satchel strap across the chest."""
+    sk = ctx.sk
+    P = sk.P
+    place_hand(p, sk, side, lambda S: chest_pt(S, sk, [0.03, -P["chest_d"] - 0.035, 0.02]),
+               lambda S: S.W[IDX["chest"]] @ norm(np.array([0.55, 0.0, 0.85])),
+               lambda S: S.W[IDX["chest"]] @ np.array([0.0, 1.0, 0.0]),
+               arm_pole(side, 1.0, 0.4, -0.5), pose="hold")
+
+
+def hips_hand(p, ctx, side="L"):
+    sk = ctx.sk
+    sx = 1 if side == "L" else -1
+    r = sk.P["hip_r"] + 0.035
+    place_hand(p, sk, side, lambda S: S.pt("pelvis", [sx * r, -0.015, 0.075]),
+               lambda S: S.W[IDX["pelvis"]] @ norm(np.array([sx * 0.1, -0.75, -0.65])),
+               lambda S: S.W[IDX["pelvis"]] @ np.array([-sx, 0.15, 0.0]),
+               arm_pole(side, 1.0, 0.5, -0.1), pose="flat")
+
+
+def thumbs_in_sash(p, ctx):
+    sk = ctx.sk
+    for s, sx in (("L", 1), ("R", -1)):
+        place_hand(p, sk, s, lambda S, sx=sx: S.pt("spine", [sx * 0.1, -sk.P["chest_d"] - 0.04, -0.075]),
+                   lambda S: S.W[IDX["spine"]] @ norm(np.array([0.0, -0.3, -1.0])),
+                   lambda S: S.W[IDX["spine"]] @ np.array([0.0, 1.0, 0.0]),
+                   arm_pole(s, 1.0, 0.7, -0.2), pose="hook")
+
+
+def hands_behind(p, ctx):
+    sk = ctx.sk
+    for s, sx, dz in (("L", 1, 0.0), ("R", -1, 0.03)):
+        place_hand(p, sk, s, lambda S, sx=sx, dz=dz: S.pt("pelvis", [sx * 0.035, sk.P["chest_d"] + 0.11, 0.06 + dz]),
+                   lambda S, sx=sx: S.W[IDX["pelvis"]] @ norm(np.array([-sx * 0.8, 0.2, -0.5])),
+                   lambda S: S.W[IDX["pelvis"]] @ np.array([0.0, -1.0, 0.0]),
+                   arm_pole(s, 1.0, 0.3, -0.6), pose="hold")
+
+
+def arms_for(p, ctx, t, clip="idle"):
+    """Variant habits while standing or walking (return True when both arms are taken)."""
+    v = ctx.v
+    if v == "mother":
+        baby_hold(p, ctx, t, both=clip == "idle", rock=math.sin(TAU * 2 * t))
+        return clip == "idle"
+    if clip != "idle":
+        return False
+    if v == "woman":
+        hips_hand(p, ctx, "L")
+    elif v == "man":
+        thumbs_in_sash(p, ctx)
+        return True
+    elif v == "gatherer":
+        strap_hold(p, ctx, "R")
+    elif v == "elder_man":
+        hands_behind(p, ctx)
+        return True
+    return False
 
 
 # ------------------------------------------------------------------------------------- clips
@@ -184,9 +362,10 @@ def idle(ctx, t):
     p = Pose()
     sk = ctx.sk
     posture(p, ctx)
-    a = ctx.amp
     w = math.sin(TAU * t)
     breath = math.sin(TAU * 2 * t)
+    if ctx.toddler:
+        return toddler_idle(p, ctx, t)
     p.root_t = p.root_t + np.array([0.022 * w, 0.0, -0.012 - 0.008 * abs(w)]) * (0.6 if ctx.elder else 1.0)
     p.local["pelvis"] = R(roll=-3.0 * w, yaw=2.0 * math.sin(TAU * t + 1.0))
     mul(p, "spine", R(roll=2.0 * w))
@@ -204,22 +383,29 @@ def idle(ctx, t):
         k = bump(t, 0.5, 0.12)
         p.root_t = p.root_t + np.array([0, 0, 0.02 * k])
         relaxed_arms(p, ctx, bend=20, phase_l=-14 * math.sin(TAU * 2 * t), phase_r=14 * math.sin(TAU * 2 * t))
-    if ctx.v == "woman":
-        # left hand on the hip
-        p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", S.pt("pelvis", [0.16, 0.0, 0.06])),
-                                    arm_pole("L", 1.0, 0.5, -0.1)))
-    elif ctx.v == "man":
-        # thumbs in the sash
-        for s, sx in (("L", 1), ("R", -1)):
-            p.ik["arm_" + s] = (lambda S, s=s, sx=sx: (hand_target(S, sk, s, S.pt("spine", [sx * 0.1, -0.13, -0.08])),
-                                                       arm_pole(s, 1.0, 0.7, -0.2)))
-    elif ctx.v == "elder_man":
-        # hands clasped behind the back
-        for s, sx in (("L", 1), ("R", -1)):
-            p.ik["arm_" + s] = (lambda S, s=s, sx=sx: (hand_target(S, sk, s, S.pt("pelvis", [sx * 0.02, 0.2, 0.08])),
-                                                       arm_pole(s, 1.0, 0.3, -0.6)))
-    elif ctx.v == "elder_woman":
+        p.hands["L"] = p.hands["R"] = hand_mix("relaxed", "open", 0.3 + 0.3 * k)
+    if ctx.v in STAFF:
         staff_stand(p, ctx, t)
+    else:
+        arms_for(p, ctx, t, "idle")
+    return p
+
+
+def toddler_idle(p, ctx, t):
+    sk = ctx.sk
+    w = math.sin(TAU * t)
+    p.root_t = p.root_t + np.array([0.025 * w, 0.0, -0.008 + 0.012 * bump(t, 0.5, 0.1)])
+    p.local["pelvis"] = R(roll=-6.0 * w)
+    mul(p, "spine", R(roll=4.0 * w))
+    look = 40 * bump(t, 0.25, 0.15) - 40 * bump(t, 0.72, 0.15)
+    mul(p, "neck", R(yaw=look * 0.4))
+    mul(p, "head", R(yaw=look * 0.6, roll=-6 * w, pitch=-6 * bump(t, 0.5, 0.12)))
+    plant_feet(p, ctx, spread=1.25, toe_out=16)
+    for s, sx in (("L", 1), ("R", -1)):
+        p.local["arm_" + s] = R(pitch=-10 - 6 * math.sin(TAU * t + sx), roll=-sx * 22)
+        p.local["fore_" + s] = R(pitch=-30, yaw=sx * 10)
+        p.local["hand_" + s] = R(pitch=-10)
+    p.hands["L"] = p.hands["R"] = "relaxed"
     return p
 
 
@@ -227,16 +413,17 @@ def staff_stand(p, ctx, t):
     sk = ctx.sk
     tip = np.array([-0.3 * ctx.scale, -0.22, 0.0])
     top = np.array([-0.24, -0.12, sk.P["leg"] * 1.18])
+    d = norm(top - tip)
 
     def staff(S):
-        d = norm(top - tip)
         return aim([0, 0, 1], [0, -1, 0], d, [0, -1, 0]), tip, True
     p.props["staff"] = staff
-    grip = tip + norm(top - tip) * sk.P["leg"] * 1.0
-    p.ik["arm_R"] = (lambda S: (hand_target(S, sk, "R", grip), arm_pole("R", 1.0, 0.4, -0.5)))
+    g = tip + d * sk.P["leg"] * 1.0
+    grip(p, sk, "R", g, d, arm_pole("R", 1.0, 0.4, -0.5))
     # the other hand rests over it
-    p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", grip + np.array([0.0, -0.03, 0.06])),
-                                arm_pole("L", 0.6, 0.2, -0.9)))
+    place_hand(p, sk, "L", g + np.array([0.0, -0.01, 0.075]) + d * 0.02,
+               lambda S: norm(np.array([-0.6, -0.5, -0.4])), np.array([0.0, 0.0, -1.0]),
+               arm_pole("L", 0.6, 0.2, -0.9), pose="hold")
 
 
 def walk(ctx, t, carrying=False):
@@ -244,10 +431,13 @@ def walk(ctx, t, carrying=False):
     sk = ctx.sk
     a = ctx.amp
     posture(p, ctx, extra_pitch=4 if not carrying else -2)
-    stride = ctx.stride * (0.88 if carrying else 1.0)
+    stride = ctx.stride * (0.88 if carrying and not ctx.toddler else 1.0)
     lift = (0.07 if not ctx.elder else 0.045) * ctx.scale * (1.4 if ctx.child else 1.0)
     bob = 0.016 * (1.8 if ctx.child else 0.7 if ctx.elder else 1.0) * ctx.scale
-    gait(p, ctx, t, stride, lift, bob=bob, sway=0.016 if ctx.female else 0.011)
+    if ctx.toddler:
+        gait(p, ctx, t, stride, lift * 0.9, duty=0.62, bob=bob * 0.8, sway=0.03, width=1.3)
+    else:
+        gait(p, ctx, t, stride, lift, bob=bob, sway=0.016 if ctx.female else 0.011)
     twist = 6.0 * a * (0.3 if carrying else 1.0)
     mul(p, "spine", R(yaw=twist * 0.4 * math.cos(TAU * t)))
     mul(p, "chest", R(yaw=twist * math.cos(TAU * t), roll=1.5 * math.sin(TAU * t)))
@@ -258,16 +448,24 @@ def walk(ctx, t, carrying=False):
     lag = 0.04
     sw = (22.0 if not ctx.elder else 12.0) * a
     relaxed_arms(p, ctx, bend=18, phase_l=sw * math.cos(TAU * (t - lag)), phase_r=-sw * math.cos(TAU * (t - lag)))
+    p.hands["L"] = p.hands["R"] = hand_mix("relaxed", "hold", 0.25)
+    if ctx.toddler:
+        # arms out for balance
+        for s, sx in (("L", 1), ("R", -1)):
+            p.local["arm_" + s] = R(pitch=-12 + 8 * sx * math.cos(TAU * t), roll=-sx * 28)
+            p.local["fore_" + s] = R(pitch=-35, yaw=sx * 8)
+        mul(p, "head", R(roll=5 * math.sin(TAU * t)))
+        return p
     if ctx.child:
         mul(p, "head", R(roll=4 * math.sin(TAU * t)))
     if carrying:
         carry_upper(p, ctx, t, sw)
     elif ctx.v == "elder_man":
-        for s, sx in (("L", 1), ("R", -1)):
-            p.ik["arm_" + s] = (lambda S, s=s, sx=sx: (hand_target(S, sk, s, S.pt("pelvis", [sx * 0.02, 0.2, 0.08])),
-                                                       arm_pole(s, 1.0, 0.3, -0.6)))
-    elif ctx.v == "elder_woman":
+        hands_behind(p, ctx)
+    elif ctx.v in STAFF:
         staff_walk(p, ctx, t, stride)
+    else:
+        arms_for(p, ctx, t, "walk")
     return p
 
 
@@ -286,14 +484,14 @@ def staff_walk(p, ctx, t, stride):
         z = 0.06 * math.sin(math.pi * s01)
     tip = np.array([-0.3 * ctx.scale, y, z])
     hand = np.array([-0.25 * ctx.scale, -0.12 + 0.25 * (y + 0.1), sk.P["leg"] * 1.0])
-    L = sk.P["leg"] * 1.18
+    d = norm(hand - tip)
 
     def staff(S):
         g = palm_point(S, sk, "R")
-        d = norm(g - tip)
-        return aim([0, 0, 1], [0, -1, 0], d, [0, -1, 0]), g - d * sk.P["leg"] * 1.0, True
+        dd = norm(g - tip)
+        return aim([0, 0, 1], [0, -1, 0], dd, [0, -1, 0]), g - dd * sk.P["leg"] * 1.0, True
     p.props["staff"] = staff
-    p.ik["arm_R"] = (lambda S: (hand_target(S, sk, "R", hand), arm_pole("R", 1.0, 0.5, -0.4)))
+    grip(p, sk, "R", hand, d, arm_pole("R", 1.0, 0.5, -0.4))
 
 
 def carry_upper(p, ctx, t, sw):
@@ -307,8 +505,13 @@ def carry_upper(p, ctx, t, sw):
             return rz(math.radians(10)), top, True
         p.props["load"] = load
         ps = min(1.0, max(0.72, ctx.scale))  # vbody.prop_scale
-        p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", load(S)[1] + np.array([0.125, -0.02, 0.06]) * ps),
-                                    arm_pole("L", 1.0, 0.2, 0.6)))
+        side = "R" if ctx.v == "mother" else "L"
+        sx = 1 if side == "L" else -1
+        place_hand(p, sk, side, lambda S: load(S)[1] + np.array([sx * 0.15, -0.02, 0.07]) * ps,
+                   np.array([sx * 0.15, -0.1, 1.0]), np.array([-sx, 0.0, 0.1]),
+                   arm_pole(side, 1.0, 0.2, 0.6), pose="hold")
+        if ctx.v == "mother":
+            baby_hold(p, ctx, t, both=False)
         mul(p, "head", R(pitch=-2))
         mul(p, "neck", R(pitch=-2))
     else:
@@ -317,17 +520,21 @@ def carry_upper(p, ctx, t, sw):
             sh = S.H[IDX["arm_R"]] + S.W[cb] @ np.array([0.03, 0.0, 0.06])
             return S.W[cb] @ rz(math.radians(90)) @ R(roll=-8), sh, True
         p.props["load"] = load
-        p.ik["arm_R"] = (lambda S: (hand_target(S, sk, "R", load(S)[1] + S.W[IDX["chest"]] @ np.array([-0.02, -0.16, 0.08])),
-                                    arm_pole("R", 1.0, -0.2, -0.6)))
+        place_hand(p, sk, "R", lambda S: load(S)[1] + S.W[IDX["chest"]] @ np.array([-0.02, -0.14, 0.11]),
+                   lambda S: S.W[IDX["chest"]] @ norm(np.array([0.2, 0.3, 1.0])),
+                   lambda S: S.W[IDX["chest"]] @ np.array([0.2, 0.0, -1.0]) + np.array([0, 0, 0.4]),
+                   arm_pole("R", 1.0, -0.2, -0.6), pose="hold")
         mul(p, "head", R(yaw=8, roll=6))
 
 
 def carry(ctx, t):
-    return walk(ctx, t, carrying=True)
+    return walk(ctx, t, carrying=not ctx.toddler)
 
 
 def chop(ctx, t):
     """Two-handed overhead chop onto a block in front: lift, hang, strike, bounce."""
+    if ctx.toddler:
+        return dig(ctx, t)
     p = Pose()
     sk = ctx.sk
     sc = ctx.scale
@@ -345,7 +552,6 @@ def chop(ctx, t):
     skirted = ctx.female or ctx.elder
     plant_feet(p, ctx, spread=1.4 if skirted else 1.9, fwd_L=0.14 * sc, fwd_R=-0.1 * sc, toe_out=14)
     reach = (sk.P["upper_arm"] + sk.P["forearm"]) * 0.78
-    hb = 0.0 if not ctx.child else 0.0
 
     def haft_dir():
         beta = alpha + lerp(4.0, 72.0, smoothstep(-60, 112, alpha))
@@ -354,14 +560,14 @@ def chop(ctx, t):
 
     mid = (sk.r("arm_L") + sk.r("arm_R")) / 2 - sk.r("chest")
 
-    def grip(S):
+    def grip_pt(S):
         # shoulder midpoint from the chest (the right arm isn't solved yet when the left one is)
         c = S.pt("chest", mid)
         a_ = math.radians(alpha)
         return c + np.array([0.0, -math.cos(a_) * reach, math.sin(a_) * reach])
 
-    p.ik["arm_R"] = (lambda S: (hand_target(S, sk, "R", grip(S)), arm_pole("R", 1.0, 0.2, -0.6)))
-    p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", grip(S) + haft_dir() * 0.1 * sc), arm_pole("L", 1.0, 0.2, -0.6)))
+    grip(p, sk, "R", grip_pt, lambda S: haft_dir(), arm_pole("R", 1.0, 0.2, -0.6))
+    grip(p, sk, "L", lambda S: grip_pt(S) + haft_dir() * 0.11 * sc, lambda S: haft_dir(), arm_pole("L", 1.0, 0.2, -0.6))
 
     def tool(S):
         g = palm_point(S, sk, "R")
@@ -373,6 +579,8 @@ def chop(ctx, t):
 
 def farm(ctx, t):
     """Hoeing: raise, strike into the soil ahead, drag it back."""
+    if ctx.toddler:
+        return dig(ctx, (t + 0.37) % 1.0)
     p = Pose()
     sk = ctx.sk
     sc = ctx.scale
@@ -396,14 +604,40 @@ def farm(ctx, t):
         g_ = math.radians(gam)
         return np.array([0.0, -math.cos(g_), math.sin(g_)])
 
-    p.ik["arm_R"] = (lambda S: (hand_target(S, sk, "R", g_rel), arm_pole("R", 1.0, 0.4, -0.5)))
-    p.ik["arm_L"] = (lambda S: (hand_target(S, sk, "L", g_rel + haft() * 0.34 * sc), arm_pole("L", 1.0, 0.1, -0.7)))
+    grip(p, sk, "R", g_rel, lambda S: haft(), arm_pole("R", 1.0, 0.4, -0.5))
+    grip(p, sk, "L", lambda S: g_rel + haft() * 0.34 * sc, lambda S: haft(), arm_pole("L", 1.0, 0.1, -0.7))
 
     def tool(S):
         g = palm_point(S, sk, "R")
         d = haft()
         return aim([0, 0, 1], [0, -1, 0], d, [0, 0, -1.0]), g, True
     p.props["hoe"] = tool
+    return p
+
+
+def dig(ctx, t):
+    """Toddler at play: squatting, patting and scooping the earth with both hands."""
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    l1, l2 = sk.len["leg_L"]
+    hip_z = sk.P["ankle_h"] + 0.1 * sc
+    p.root_t = np.array([0.0, 0.05 * sc, hip_z - sk.r("thigh_L")[2]])
+    p.local["pelvis"] = R(pitch=-20)
+    p.local["spine"] = R(pitch=34 + 6 * math.sin(TAU * 2 * t))
+    p.local["chest"] = R(pitch=16)
+    p.local["neck"] = R(pitch=-12)
+    p.local["head"] = R(pitch=-14 + 8 * bump(t, 0.6, 0.1), roll=6 * math.sin(TAU * t))
+    for s, sx in (("L", 1), ("R", -1)):
+        hx = sk.r("thigh_" + s)[0]
+        ankle = np.array([hx * 2.2, 0.02 * sc, sk.P["ankle_h"]])
+        p.ik["leg_" + s] = (ankle, norm(np.array([sx * 0.7, -1.0, 0.4])))
+        p.world["foot_" + s] = R(yaw=sx * 22)
+    for s, sx, ph in (("L", 1, 0.0), ("R", -1, 0.5)):
+        pat = max(0.0, math.sin(TAU * 2 * (t + ph)))
+        g = np.array([sx * 0.08 * sc, -0.2 * sc, 0.02 + 0.08 * sc * pat])
+        place_hand(p, sk, s, g, np.array([-sx * 0.2, -1.0, -0.2]), np.array([0.0, 0.0, -1.0]),
+                   arm_pole(s, 1.0, 0.4, -0.2), pose=hand_mix("flat", "cup", pat))
     return p
 
 
@@ -456,66 +690,173 @@ def kneel_legs(p, ctx, sit_back):
 
 
 def pray(ctx, t):
-    """Kneeling: arms rise to the sky, a deep bow with hands to the earth, rise again."""
+    """Kneeling: arms rise to the sky, a deep bow with hands to the earth, rise again. The shrine keeper
+    holds her arms up longer."""
     p = Pose()
     sk = ctx.sk
     sc = ctx.scale
-    up = ease_seq(t, [(0.0, 0.0), (0.22, 1.0), (0.44, 1.0), (0.56, 0.0), (1.0, 0.0)])[()]
-    bow = ease_seq(t, [(0.0, 0.0), (0.44, 0.0), (0.62, 1.0), (0.8, 1.0), (0.96, 0.0), (1.0, 0.0)])[()]
+    keeper = ctx.v == "keeper"
+    up_end = 0.5 if keeper else 0.44
+    up = ease_seq(t, [(0.0, 0.0), (0.2, 1.0), (up_end, 1.0), (up_end + 0.12, 0.0), (1.0, 0.0)])[()]
+    bow = ease_seq(t, [(0.0, 0.0), (up_end, 0.0), (up_end + 0.18, 1.0), (0.84, 1.0), (0.97, 0.0), (1.0, 0.0)])[()]
+    if ctx.v == "mother":
+        bow *= 0.55  # the baby in its sling
     sit_back = 0.25 + 0.6 * bow
     kneel_legs(p, ctx, sit_back)
     sway = math.sin(TAU * 2 * t) * up
+    raise_k = 1.12 if keeper else 1.0
     p.local["pelvis"] = R(pitch=-4 * up + 26 * bow)
-    p.local["spine"] = R(pitch=-6 * up + 26 * bow + (8 if ctx.elder else 0), roll=2 * sway)
-    p.local["chest"] = R(pitch=-8 * up + 22 * bow + (8 if ctx.elder else 0), roll=2 * sway)
+    p.local["spine"] = R(pitch=-6 * up * raise_k + 26 * bow + 8 * ctx.stoop, roll=2 * sway)
+    p.local["chest"] = R(pitch=-8 * up * raise_k + 22 * bow + 8 * ctx.stoop, roll=2 * sway)
     p.local["neck"] = R(pitch=-10 * up + 10 * bow)
-    p.local["head"] = R(pitch=-18 * up + 12 * bow + 6 * (1 - up) * (1 - bow))
+    p.local["head"] = R(pitch=-18 * up * raise_k + 12 * bow + 6 * (1 - up) * (1 - bow))
     for s, sx in (("L", 1), ("R", -1)):
         # arms: from hanging at the sides, up into a wide V (palms to the sky), then forward to the ground
         raise_ = up
-        p.local["arm_" + s] = R(pitch=-40 * bow - 30 * raise_ * (1 - bow), roll=-sx * (150 * raise_ * (1 - bow)) + sx * 4)
+        p.local["arm_" + s] = R(pitch=-40 * bow - 30 * raise_ * (1 - bow),
+                                roll=-sx * (150 * raise_ * raise_k * (1 - bow)) + sx * 4)
         p.local["fore_" + s] = R(pitch=-10 - 12 * raise_ - 30 * bow, yaw=sx * 10)
         p.local["hand_" + s] = R(pitch=-20 * raise_ + 30 * bow, roll=sx * 10 * raise_)
-        if bow > 0.02:
-            ground = np.array([sx * 0.16 * sc, -0.42 * sc, 0.03])
-            # blend from the FK arm into an IK reach for the ground
-            if bow > 0.5:
-                p.ik["arm_" + s] = (lambda S, s=s, g=ground: (hand_target(S, sk, s, g), arm_pole(s, 1.0, 0.4, 0.3)))
+        if bow > 0.5:
+            ground = np.array([sx * 0.16 * sc, -0.44 * sc, 0.012])
+            place_hand(p, sk, s, ground, np.array([-sx * 0.25, -1.0, 0.0]), np.array([0.0, 0.0, -1.0]),
+                       arm_pole(s, 1.0, 0.4, 0.3), pose="flat")
+        else:
+            # palms open to the sky as the arms rise
+            orient_hand(p, sk, s, lambda S, sx=sx: np.array([-sx * 0.3, -0.5, 1.0]),
+                        pose=hand_mix("relaxed", "open", up), bend=-10 * up)
     return p
 
 
+# ---- the ring dance
+
+class _DancePlan:
+    pass
+
+
+def _dance_plan(ctx):
+    """Footsteps of the travelling ring dance: the body moves to its right at the side speed, each foot
+    stays planted in the world between steps, and spinners turn a full circle on beats 4-6."""
+    if ctx._dance is not None:
+        return ctx._dance
+    pl = _DancePlan()
+    D = ctx.duration("dance")
+    b = D / 8
+    v = ctx.side_speed("dance")
+    sc = ctx.scale
+    pl.D, pl.b, pl.v = D, b, v
+    pl.spin = not (ctx.elder or ctx.toddler)
+    hi, mid, lo = 0.13 * sc, 0.09 * sc, 0.05 * sc
+    k = 0.4 if ctx.elder else (1.2 if ctx.child else 1.0)
+    if pl.spin:
+        swings = {"R": [(0, .5, hi), (2, .5, hi), (4.0, .32, lo), (5.0, .32, lo), (6, .5, mid)],
+                  "L": [(1, .5, hi), (3, .5, hi), (4.5, .32, lo), (5.5, .32, lo), (7, .5, mid)]}
+    else:
+        swings = {"R": [(0, .5, hi), (2, .5, hi), (4, .5, mid), (6, .5, mid)],
+                  "L": [(1, .5, hi), (3, .5, hi), (5, .5, mid), (7, .5, mid)]}
+    wide = (0.2 if not ctx.elder else 0.15) * sc
+    narrow = 0.12 * sc
+    pl.events = {}
+    for s, sx in (("L", 1), ("R", -1)):
+        evs = []
+        lst = swings[s]
+        n = len(lst)
+        for cyc in (-1, 0, 1):
+            for i, (land, dur, lift) in enumerate(lst):
+                t1 = (land * b) + cyc * D
+                t0 = t1 - dur * b
+                nxt = lst[(i + 1) % n]
+                t2 = nxt[0] * b - nxt[1] * b + cyc * D + (D if i == n - 1 else 0.0)
+                tm = 0.5 * (t1 + t2)
+                yaw = pl_yaw(pl, tm)
+                spin_part = pl.spin and 3.6 * b < (tm % D) < 6.4 * b
+                off = np.array([sx * (narrow if spin_part else wide), 0.0, 0.0])
+                pos = np.array([-v * tm, 0.0, 0.0]) + rz(math.radians(yaw)) @ off
+                evs.append(dict(t0=t0, t1=t1, t2=t2, pos=pos, yaw=yaw + sx * 12, lift=lift * k, spin=spin_part))
+        evs.sort(key=lambda e: e["t1"])
+        pl.events[s] = evs
+    ctx._dance = pl
+    return pl
+
+
+def pl_yaw(pl, tau):
+    if not pl.spin:
+        return 0.0
+    u = tau % pl.D
+    cyc = math.floor(tau / pl.D)
+    return 360.0 * smoothstep(4 * pl.b, 6 * pl.b, u) + 360.0 * cyc
+
+
+def _foot_state(pl, s, tau):
+    """Clip-space ankle offset (ground point), foot yaw, lift and swing amount at time tau."""
+    evs = pl.events[s]
+    body = np.array([-pl.v * tau, 0.0, 0.0])
+    for i, e in enumerate(evs):
+        if e["t0"] <= tau < e["t1"] and i > 0:
+            prev = evs[i - 1]
+            u = (tau - e["t0"]) / (e["t1"] - e["t0"])
+            pos = prev["pos"] + (e["pos"] - prev["pos"]) * smooth(u)
+            yaw = prev["yaw"] + (e["yaw"] - prev["yaw"]) * smooth(u)
+            z = e["lift"] * math.sin(math.pi * u) ** 1.3
+            return pos - body, yaw, z, math.sin(math.pi * u)
+    last = max((e for e in evs if e["t1"] <= tau), key=lambda e: e["t1"])
+    yaw = last["yaw"]
+    if last["spin"]:
+        # pivot on the planted foot as the body turns
+        yaw += 0.6 * (pl_yaw(pl, tau) - pl_yaw(pl, last["t1"]))
+    return last["pos"] - body, yaw, 0.0, 0.0
+
+
 def dance(ctx, t):
-    """Ring dance, 8 beats: stomp-steps with hands up and claps, a full spin, waving steps."""
+    """Ring dance, 8 beats, travelling to the right: stomp-steps with hands up and claps, a full spin,
+    waving steps."""
+    if ctx.toddler:
+        return toddler_dance(ctx, t)
     p = Pose()
     sk = ctx.sk
     sc = ctx.scale
     a = ctx.amp
+    pl = _dance_plan(ctx)
+    tau = t * pl.D
     beat = t * 8.0
     bi = int(beat) % 8
     bf = beat - int(beat)
     posture(p, ctx)
-    # stomp step: lift one foot per beat, alternating
-    hop = (0.05 if not ctx.elder else 0.015) * sc * (1.6 if ctx.child else 1.0)
-    for s, sx, odd in (("L", 1, 0), ("R", -1, 1)):
-        lift = math.sin(math.pi * bf) if (bi % 2) == odd else 0.0
-        lift = max(lift, 0.0) ** 1.3
-        a_rest = sk.r("foot_" + s).copy()
-        a_rest[0] *= 1.25
-        a_rest[1] += -0.04 * lift
-        a_rest[2] += 0.16 * sc * lift * (0.5 if ctx.elder else 1.0)
-        p.ik["leg_" + s] = (a_rest, norm(np.array([sx * 0.25, -1.0, 0.0])))
-        p.world["foot_" + s] = R(pitch=-10 * lift, yaw=sx * 12)
-    bounce = abs(math.sin(math.pi * beat))
-    p.root_t = p.root_t + np.array([0.025 * math.sin(math.pi * beat) * (1 if bi % 2 == 0 else -1) * 0,
-                                    0.0, -0.05 * sc + hop * bounce - 0.02 * sc])
+    yaw = pl_yaw(pl, tau)
+    p.root_yaw = yaw
+    az = sk.P["ankle_h"]
+    feet = {}
+    for s, sx in (("L", 1), ("R", -1)):
+        g, fy, z, sw = _foot_state(pl, s, tau)
+        ankle = g + np.array([0.0, 0.0, az + z])
+        feet[s] = (ankle, sw)
+        pole_yaw = 0.5 * (fy - sx * 12) + 0.5 * yaw
+        p.ik["leg_" + s] = (ankle, rz(math.radians(pole_yaw)) @ norm(np.array([sx * 0.3, -1.0, 0.0])))
+        p.world["foot_" + s] = R(pitch=-12 * sw, yaw=fy)
+    # pelvis over the planted foot, dipping as a foot stamps down
+    wl = 1.0 - feet["L"][1]
+    wr = 1.0 - feet["R"][1]
+    cx = (feet["L"][0][0] * wl + feet["R"][0][0] * wr) / max(wl + wr, 1e-3)
+    cy = (feet["L"][0][1] * wl + feet["R"][0][1] * wr) / max(wl + wr, 1e-3)
+    hop = (0.04 if not ctx.elder else 0.012) * sc * (1.5 if ctx.child else 1.0)
+    stamp = max(bump(bf, 0.0, 0.18), 0.0)
+    z = -0.055 * sc + hop * math.sin(math.pi * bf) ** 2 - 0.02 * sc * stamp
+    hip_rest = sk.r("thigh_L")[2]
+    l1, l2 = sk.len["leg_L"]
+    reach = (l1 + l2) * 0.985
+    for s, sx in (("L", 1), ("R", -1)):
+        ankle = feet[s][0]
+        hip = rz(math.radians(yaw)) @ sk.r("thigh_" + s) + np.array([cx * 0.4, cy * 0.4, z])
+        dxy = np.hypot(hip[0] - ankle[0], hip[1] - ankle[1])
+        zmax = ankle[2] + math.sqrt(max(reach * reach - dxy * dxy, 0.01)) - hip_rest
+        z = min(z, zmax)
+    p.root_t = p.root_t + np.array([cx * 0.4, cy * 0.4, z])
+    side = 1 if bi % 2 == 0 else -1
     sway = math.sin(math.pi * beat)
-    p.local["pelvis"] = R(roll=6 * a * sway * (1 if bi % 2 == 0 else -1))
-    mul(p, "spine", R(roll=-4 * a * sway * (1 if bi % 2 == 0 else -1), pitch=-4))
-    mul(p, "chest", R(roll=-3 * a * sway * (1 if bi % 2 == 0 else -1)))
+    p.local["pelvis"] = R(roll=6 * a * sway * side)
+    mul(p, "spine", R(roll=-4 * a * sway * side, pitch=-4))
+    mul(p, "chest", R(roll=-3 * a * sway * side))
     mul(p, "head", R(roll=8 * math.sin(math.pi * beat * 0.5), pitch=-8))
-    # spin on beats 4..6
-    spin = smoothstep(4.0, 6.0, beat) * 360.0 if not ctx.elder else 0.0
-    p.root_yaw = spin
     arms_up = 1.0 if not ctx.elder else 0.45
     clap = 0.0
     if bi < 4:
@@ -527,14 +868,37 @@ def dance(ctx, t):
             v_open = 1.0 - clap
             p.local["arm_" + s] = R(pitch=-20, roll=-sx * (125 * arms_up + 25 * v_open * arms_up - 10))
             p.local["fore_" + s] = R(pitch=-25 - 40 * clap, yaw=sx * (10 + 20 * clap))
+            orient_hand(p, sk, s, lambda S, sx=sx, c=clap: S.W[IDX["chest"]] @ np.array([-sx * (0.3 + c), -1.0 + c, 0.2]),
+                        pose=hand_mix("open", "flat", clap))
         elif bi < 6:
             # arms out for the spin
             p.local["arm_" + s] = R(pitch=-5, roll=-sx * 80 * arms_up)
             p.local["fore_" + s] = R(pitch=-20, yaw=sx * 5)
+            orient_hand(p, sk, s, lambda S: S.W[IDX["chest"]] @ np.array([0.0, -0.3, -1.0]), pose="relaxed")
         else:
             p.local["arm_" + s] = R(pitch=-25 + 18 * wave * sx, roll=-sx * (115 + 20 * wave * sx) * arms_up)
             p.local["fore_" + s] = R(pitch=-30 - 15 * wave * sx, yaw=sx * 10)
+            orient_hand(p, sk, s, lambda S, sx=sx: S.W[IDX["chest"]] @ np.array([-sx * 0.2, -1.0, 0.3]), pose="open")
         p.local["hand_" + s] = R(pitch=-10, roll=sx * 20 * math.sin(TAU * beat))
+    return p
+
+
+def toddler_dance(ctx, t):
+    """Bouncing in place, arms going up and down, a little turn of the head."""
+    p = Pose()
+    sk = ctx.sk
+    beat = t * 8.0
+    bf = beat % 1.0
+    posture(p, ctx)
+    plant_feet(p, ctx, spread=1.3, toe_out=18)
+    p.root_t = p.root_t + np.array([0.0, 0.0, -0.05 * ctx.scale + 0.035 * ctx.scale * math.sin(math.pi * bf) ** 2])
+    p.local["pelvis"] = R(roll=8 * math.sin(math.pi * beat))
+    mul(p, "head", R(roll=10 * math.sin(math.pi * beat * 0.5), pitch=-10))
+    up = 0.5 + 0.5 * math.sin(TAU * beat / 2)
+    for s, sx in (("L", 1), ("R", -1)):
+        p.local["arm_" + s] = R(pitch=-20, roll=-sx * (40 + 110 * up))
+        p.local["fore_" + s] = R(pitch=-30, yaw=sx * 10)
+    p.hands["L"] = p.hands["R"] = "open"
     return p
 
 
@@ -555,31 +919,213 @@ def sit(ctx, t):
     p.local["chest"] = R(pitch=lean * 0.6 - 6 * laugh + 1.5 * math.sin(TAU * 2 * t), yaw=look * 0.2)
     p.local["neck"] = R(pitch=-4, yaw=look * 0.3)
     p.local["head"] = R(pitch=-8 - 14 * laugh + 3 * clapping, yaw=look * 0.4, roll=4 * math.sin(TAU * t))
+    knees = {}
     for s, sx in (("L", 1), ("R", -1)):
         hx = sk.r("thigh_" + s)[0]
         hip = np.array([hx, 0.04, hip_z])
-        # knee out to the side and forward, resting low; the ankle tucked under the other knee
-        kd = norm(np.array([sx * 0.78, -0.6, 0.02]))
-        knee = hip + kd * l1
-        knee[2] = max(knee[2], 0.1 * sc)
-        ad = norm(np.array([-sx * 0.95, -0.22, -0.05]))
-        ankle = knee + ad * l2 * 0.98
-        ankle[2] = sk.P["ankle_h"] * 0.6
-        if s == "R":
-            ankle[1] -= 0.05 * sc
-            ankle[2] += 0.03 * sc
-        leg_to(p, ctx, s, knee, ankle, norm(np.array([-sx * 0.6, -0.5, -0.3])), foot_up=(sx * 0.4, 0.0, 1.0))
+        if ctx.toddler:
+            # legs out in front in a V
+            kd = norm(np.array([sx * 0.45, -0.9, -0.05]))
+            knee = hip + kd * l1
+            knee[2] = max(knee[2], 0.05 * sc)
+            ankle = knee + norm(np.array([sx * 0.4, -0.9, -0.1])) * l2 * 0.98
+            ankle[2] = sk.P["ankle_h"]
+            leg_to(p, ctx, s, knee, ankle, norm(np.array([sx * 0.3, -0.4, 0.9])), foot_up=(0.0, 1.0, 0.3))
+        else:
+            # knee out to the side and forward, resting low; the ankle tucked under the other knee
+            kd = norm(np.array([sx * 0.78, -0.6, 0.02]))
+            knee = hip + kd * l1
+            knee[2] = max(knee[2], 0.1 * sc)
+            ad = norm(np.array([-sx * 0.95, -0.22, -0.05]))
+            ankle = knee + ad * l2 * 0.98
+            ankle[2] = sk.P["ankle_h"] * 0.6
+            if s == "R":
+                ankle[1] -= 0.05 * sc
+                ankle[2] += 0.03 * sc
+            leg_to(p, ctx, s, knee, ankle, norm(np.array([-sx * 0.6, -0.5, -0.3])), foot_up=(sx * 0.4, 0.0, 1.0))
+        knees[s] = knee
     claps = math.cos(TAU * 12 * t) if clapping > 0.01 else 1.0
+    if ctx.v == "mother":
+        baby_hold(p, ctx, t, rock=math.sin(TAU * 2 * t))
+        return p
     for s, sx in (("L", 1), ("R", -1)):
-        def target(S, s=s, sx=sx):
-            hx = sk.r("thigh_" + s)[0]
-            knee = np.array([hx, 0.04, hip_z]) + norm(np.array([sx * 0.78, -0.6, 0.02])) * l1
-            rest_on_knee = knee + np.array([-sx * 0.04, 0.02, 0.07 * sc])
-            mid = S.pt("chest", [sx * (0.025 + 0.06 * (0.5 + 0.5 * claps)), -0.3 * sc, -0.1 * sc])
-            return hand_target(S, sk, s, lerp(rest_on_knee, mid, clapping)), arm_pole(s, 1.0, 0.5, -0.4)
-        p.ik["arm_" + s] = target
+        rest_on_knee = knees[s] + np.array([-sx * 0.04, 0.0, 0.075 * sc])
+        if ctx.toddler:
+            rest_on_knee = knees[s] + np.array([-sx * 0.03, 0.04, 0.06 * sc])
+
+        def pt(S, s=s, sx=sx, rk=rest_on_knee):
+            mid = S.pt("chest", [sx * (0.03 + 0.06 * (0.5 + 0.5 * claps)), -0.3 * sc, -0.1 * sc])
+            return lerp(rk, mid, clapping)
+        place_hand(p, sk, s, pt,
+                   lambda S, sx=sx: norm(lerp(np.array([-sx * 0.3, -1.0, -0.2]), np.array([0.0, -0.6, 0.8]), clapping)),
+                   lambda S, sx=sx: norm(lerp(np.array([0.0, 0.0, -1.0]), np.array([-sx, 0.0, 0.0]), clapping)),
+                   arm_pole(s, 1.0, 0.5, -0.4), pose=hand_mix("relaxed", "flat", clapping))
+    return p
+
+
+# ---- idle variants
+
+def talk(ctx, t):
+    """Chatting with someone to the right: weight shifts, nods, the hands explain and point."""
+    if ctx.toddler:
+        return toddler_point(ctx, t)
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    posture(p, ctx)
+    shift = math.sin(TAU * 2 * t)
+    p.root_t = p.root_t + np.array([0.018 * shift, 0.0, -0.012])
+    p.local["pelvis"] = R(roll=-3.0 * shift, yaw=-4)
+    look = -24 + 34 * bump(t, 0.56, 0.12)
+    nod = 6 * (bump(t, 0.2, 0.05) + bump(t, 0.38, 0.05) + bump(t, 0.84, 0.05))
+    laugh = bump(t, 0.66, 0.05)
+    mul(p, "chest", R(yaw=look * 0.15, pitch=-4 * laugh))
+    mul(p, "neck", R(yaw=look * 0.35))
+    mul(p, "head", R(yaw=look * 0.5, pitch=nod - 10 * laugh, roll=3 * shift))
+    plant_feet(p, ctx, spread=1.05 if not ctx.child else 1.0, toe_out=10)
+    relaxed_arms(p, ctx, bend=18)
+    if ctx.v in STAFF:
+        staff_stand(p, ctx, t)
+        free = ["L"]
+        p.ik.pop("arm_L", None)
+        p.world.pop("hand_L", None)
+    elif ctx.v == "mother":
+        baby_hold(p, ctx, t, both=False)
+        free = ["R"]
+    else:
+        free = ["L", "R"]
+    hang = {s: hang_point(sk, s) for s in "LR"}
+    ex = {"R": np.array([-0.12, -0.33, -0.04]) * sc, "L": np.array([0.12, -0.33, -0.04]) * sc}
+    lo = {s: ex[s] + np.array([0.0, 0.02, -0.06]) * sc for s in "LR"}
+    pt_out = np.array([-0.36, -0.28, 0.04]) * sc
+    keys = {
+        "R": [(0.0, hang["R"], 0.0), (0.1, ex["R"], 1.0), (0.18, lo["R"], 1.0), (0.26, ex["R"], 1.0),
+              (0.34, hang["R"] * 0.6 + ex["R"] * 0.4, 0.4), (0.44, pt_out, 2.0), (0.52, pt_out, 2.0),
+              (0.62, hang["R"], 0.0), (0.72, ex["R"], 1.0), (0.8, lo["R"], 1.0), (0.88, ex["R"], 1.0),
+              (1.0, hang["R"], 0.0)],
+        "L": [(0.0, hang["L"], 0.0), (0.62, hang["L"], 0.0), (0.72, ex["L"], 1.0), (0.8, lo["L"], 1.0),
+              (0.88, ex["L"], 1.0), (1.0, hang["L"], 0.0)],
+    }
+    for s in free:
+        sx = 1 if s == "L" else -1
+        k = keys[s]
+        pos = ease_seq(t, [(kt, kp) for kt, kp, _ in k])
+        g = float(ease_seq(t, [(kt, min(kg, 1.0)) for kt, _, kg in k]))
+        pointing = float(ease_seq(t, [(kt, 1.0 if kg > 1.5 else 0.0) for kt, _, kg in k]))
+        def d_fn(S, sx=sx, g=g, pointing=pointing):
+            hangd = S.W[IDX["chest"]] @ np.array([0.0, -0.1, -1.0])
+            fwd = S.W[IDX["chest"]] @ norm(np.array([-sx * 0.15, -1.0, 0.1]))
+            outd = S.W[IDX["chest"]] @ norm(np.array([sx * -0.9, -0.5, 0.15]))
+            return norm(lerp(lerp(hangd, fwd, g), outd, pointing))
+
+        def n_fn(S, sx=sx, g=g, pointing=pointing):
+            inward = S.W[IDX["chest"]] @ np.array([-sx, 0.1, 0.0])
+            upw = S.W[IDX["chest"]] @ norm(np.array([sx * 0.25, 0.0, 1.0]))
+            down = S.W[IDX["chest"]] @ np.array([0.0, 0.0, -1.0])
+            return norm(lerp(lerp(inward, upw, g), down, pointing))
+        place_hand(p, sk, s, lambda S, pos=pos: chest_pt(S, sk, pos), d_fn, n_fn,
+                   arm_pole(s, 1.0, 0.45, -0.7),
+                   pose=hand_mix(hand_mix("relaxed", "open", g), "point", pointing))
+    return p
+
+
+def toddler_point(ctx, t):
+    """Toddler: points at something, bounces, looks back."""
+    p = Pose()
+    posture(p, ctx)
+    toddler_idle(p, ctx, t)
+    k = smoothstep(0.15, 0.3, t) * (1 - smoothstep(0.62, 0.78, t))
+    p.local["arm_R"] = R(pitch=-80 * k - 10, roll=22 * (1 - k) + 10 * k)
+    p.local["fore_R"] = R(pitch=-30 * (1 - k) - 5 * k)
+    p.hands["R"] = hand_mix("relaxed", "point", k)
+    mul(p, "head", R(yaw=-20 * k, pitch=-8 * k))
+    p.root_t = p.root_t + np.array([0.0, 0.0, 0.015 * ctx.scale * k * max(0.0, math.sin(TAU * 4 * t))])
+    return p
+
+
+def stretch(ctx, t):
+    """A long idle with one big stretch: arms overhead, lean back, arms down wide, a shoulder roll.
+    Elders rub their lower back; children hop."""
+    if ctx.toddler:
+        return toddler_reach(ctx, t)
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    posture(p, ctx)
+    w = math.sin(TAU * 2 * t)
+    up = ease_seq(t, [(0.0, 0.0), (0.24, 0.0), (0.38, 1.0), (0.5, 1.0), (0.6, 0.0), (1.0, 0.0)])[()]
+    wide = bump(t, 0.58, 0.07)
+    roll_sh = smoothstep(0.66, 0.72, t) * (1 - smoothstep(0.86, 0.92, t))
+    p.root_t = p.root_t + np.array([0.015 * w * (1 - up), 0.0, -0.012 + 0.02 * up * sc])
+    p.local["pelvis"] = R(roll=-2.5 * w * (1 - up), pitch=-4 * up)
+    plant_feet(p, ctx, spread=1.05)
+    relaxed_arms(p, ctx, bend=16, phase_l=2.0 * w, phase_r=-2.0 * w)
+    if ctx.elder:
+        # hands on the lower back, lean back
+        lb = ease_seq(t, [(0.0, 0.0), (0.24, 0.0), (0.34, 1.0), (0.6, 1.0), (0.7, 0.0), (1.0, 0.0)])[()]
+        mul(p, "spine", R(pitch=-12 * lb))
+        mul(p, "chest", R(pitch=-6 * lb))
+        mul(p, "head", R(pitch=-12 * lb + 6 * bump(t, 0.8, 0.08)))
+        if lb > 0.05:
+            for s, sx in (("L", 1), ("R", -1)):
+                place_hand(p, sk, s, lambda S, sx=sx, lb=lb: lerp(S.pt("pelvis", [sx * 0.2, 0.0, -0.25]),
+                                                                   S.pt("pelvis", [sx * 0.08, sk.P["chest_d"] + 0.08, 0.1]), lb),
+                           lambda S, sx=sx: S.W[IDX["pelvis"]] @ norm(np.array([-sx * 0.6, 0.0, -0.8])),
+                           lambda S: S.W[IDX["pelvis"]] @ np.array([0.0, -1.0, 0.0]),
+                           arm_pole(s, 1.0, 0.0, -0.4), pose="flat")
+        elif ctx.v in STAFF:
+            staff_stand(p, ctx, t)
+        return p
+    if ctx.child:
+        hop = max(0.0, math.sin(TAU * 2 * (t - 0.28))) * up
+        p.root_t = p.root_t + np.array([0.0, 0.0, 0.07 * sc * hop])
+    mul(p, "spine", R(pitch=-10 * up))
+    mul(p, "chest", R(pitch=-6 * up, roll=6 * roll_sh * math.sin(TAU * 6 * t)))
+    mul(p, "neck", R(pitch=-6 * up))
+    mul(p, "head", R(pitch=-16 * up + 10 * roll_sh * math.sin(TAU * 3 * t), roll=8 * roll_sh * math.cos(TAU * 3 * t)))
+    for s, sx in (("L", 1), ("R", -1)):
+        p.local["clav_" + s] = R(pitch=-14 * roll_sh * math.sin(TAU * 6 * t + sx), roll=-sx * 8 * up)
+    if ctx.v == "mother":
+        baby_hold(p, ctx, t, both=False)
+        sides = ["R"]
+    else:
+        sides = ["L", "R"]
+    for s in sides:
+        sx = 1 if s == "L" else -1
+        top = np.array([sx * 0.03, -0.04, 0.68]) * sc
+        out = np.array([sx * 0.55, -0.05, 0.05]) * sc
+        hang = hang_point(sk, s)
+        rest_k = max(0.0, 1.0 - up - wide)
+        pos = top * up + out * wide + hang * rest_k
+
+        def d_fn(S, sx=sx, up=up, wide=wide, rest_k=rest_k):
+            v = np.array([-sx * 0.8, 0.0, 0.6]) * up + np.array([sx, -0.2, 0.0]) * wide + np.array([0.0, -0.1, -1.0]) * rest_k
+            return S.W[IDX["chest"]] @ norm(v)
+
+        def n_fn(S, sx=sx, up=up, wide=wide, rest_k=rest_k):
+            v = np.array([0.0, 0.0, 1.0]) * up + np.array([0.0, -1.0, 0.0]) * wide + np.array([-sx, 0.1, 0.0]) * rest_k
+            return S.W[IDX["chest"]] @ norm(v)
+        place_hand(p, sk, s, lambda S, pos=pos: chest_pt(S, sk, pos), d_fn, n_fn,
+                   arm_pole(s, 1.0, 0.2 + 0.3 * rest_k, -0.2 - 0.5 * rest_k),
+                   pose=hand_mix(hand_mix("relaxed", "open", up + wide), "fist", 0.3 * up))
+    return p
+
+
+def toddler_reach(ctx, t):
+    """Toddler: reaching up with both arms (pick me up!), bouncing on the toes."""
+    p = Pose()
+    posture(p, ctx)
+    toddler_idle(p, ctx, t)
+    k = smoothstep(0.2, 0.32, t) * (1 - smoothstep(0.7, 0.82, t))
+    bounce = max(0.0, math.sin(TAU * 5 * t)) * k
+    p.root_t = p.root_t + np.array([0.0, 0.0, 0.02 * ctx.scale * bounce])
+    for s, sx in (("L", 1), ("R", -1)):
+        p.local["arm_" + s] = R(pitch=-150 * k - 10 * (1 - k), roll=-sx * (22 * (1 - k) + 12 * k))
+        p.local["fore_" + s] = R(pitch=-30 * (1 - k) - 10 * k)
+    p.hands["L"] = p.hands["R"] = hand_mix("relaxed", "open", k)
+    mul(p, "head", R(pitch=-22 * k))
     return p
 
 
 FUNCS = {"idle": idle, "walk": walk, "carry": carry, "chop": chop, "farm": farm, "pray": pray, "dance": dance,
-         "sit": sit}
+         "sit": sit, "talk": talk, "stretch": stretch}
