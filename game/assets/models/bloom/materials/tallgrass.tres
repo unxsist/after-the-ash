@@ -12,3 +12,4 @@ shader_parameter/alpha_cut = 0.38
 shader_parameter/translucency = 0.9
 shader_parameter/deciduous = 0.6
 shader_parameter/tint = Color(0.92, 0.96, 0.82, 1.0)
+shader_parameter/autumn_pick = 0.8

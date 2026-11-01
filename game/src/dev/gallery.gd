@@ -4,6 +4,7 @@ extends Node3D
 ## User args (after `--`): --gallery=trees|bloom|ash|rocks|all|lod   --time=day|dusk|night
 ##   lod: every tree with a far LOD, the near mesh in front and the far one behind it
 ##   --far   use the far LOD (catalog far_scene) wherever there is one
+##   --dist=M  camera M metres away with a narrow lens (LOD checks)   --season=S  (0.6 = autumn)
 ##   map: no 3D. Generates the world (--seed=S), runs Scatter over it, prints instances, triangles and
 ##        MultiMeshes per kind, and draws a top-down placement map around an oasis
 ##        (--map=PATH.png, --map-size=M metres, --oasis=N). E.g.
@@ -79,7 +80,12 @@ func _ready() -> void:
 			if catalog[id].has("far_scene"):
 				row.append(id)
 		_far_ids = row.duplicate()
-		bounds = _place_rows([row, row], Vector2.ZERO, 0.0, [false, true])
+		var w := 0.0
+		for id in row:
+			w += float(catalog[id].radius_m) * 1.9
+		# near meshes on the left, far LODs on the right, in the same order
+		bounds = _place_rows([row], Vector2(-w * 0.5 - 2.0, 0.0), 0.0, [false])
+		bounds = bounds.merge(_place_rows([row], Vector2(w * 0.5 + 2.0, 0.0), 0.0, [true]))
 	elif group == "all":
 		# The groups on an arc around the camera: trees and bloom left, rocks ahead, ash right, with
 		# the ground turning from green to ash between rocks and ash.
@@ -252,6 +258,8 @@ func _sky_and_lights() -> void:
 	RenderingServer.global_shader_parameter_set("sun_direction", sun_dir)
 	RenderingServer.global_shader_parameter_set("moon_direction", moon_dir)
 	RenderingServer.global_shader_parameter_set("wind", Vector3(1.0, 0.0, 0.3))
+	if Shot.args.has("season"):
+		RenderingServer.global_shader_parameter_set("season", float(Shot.arg("season", "0.3")))
 	var dusk := time_of_day == "dusk"
 	var sun_col := Color(1.0, 0.62, 0.36) if dusk else Color(1.0, 0.96, 0.9)
 	RenderingServer.global_shader_parameter_set("sun_color", sun_col)
@@ -317,7 +325,7 @@ func _sky_and_lights() -> void:
 	env.glow_hdr_threshold = 0.85
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density = 0.0016 if time_of_day == "dusk" else 0.0025
+	env.fog_density = (0.0016 if time_of_day == "dusk" else 0.0025) * (0.3 if Shot.args.has("dist") else 1.0)
 	env.fog_aerial_perspective = 0.5 if time_of_day == "dusk" else 0.8
 	env.fog_sky_affect = 0.0
 	env.fog_light_color = sm.sky_horizon_color
@@ -359,6 +367,11 @@ func _camera(bounds: Rect2) -> void:
 	var c := bounds.get_center()
 	var w := maxf(bounds.size.x, bounds.size.y * 1.4)
 	var dist := w * 0.5 / tan(deg_to_rad(cam.fov * 0.5)) * 0.62 + 6.0
+	if Shot.args.has("dist"):
+		# A far camera with a narrow lens: see the assets at the distance a player does.
+		dist = float(Shot.arg("dist", "200"))
+		cam.fov = rad_to_deg(2.0 * atan(w * 0.55 / dist))
+		cam.far = dist * 3.0
 	var target := surface(c.x, c.y) + Vector3.UP * (2.5 + w * 0.06)
 	var eye := surface(c.x, c.y + dist) + Vector3.UP * (3.0 + dist * 0.22)
 	add_child(cam)

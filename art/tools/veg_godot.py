@@ -28,10 +28,12 @@ MATERIALS = {
         "albedo_tex": "tex:bark_broadleaf.png", "normal_tex": "tex:bark_broadleaf_n.png", **BARK,
         "moss_amount": 0.55, "tint": (0.92, 0.9, 0.88, 1.0), "wind_bend": LEAF["wind_bend"]}),
     "leaves_broad_a": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_broad_a.png", "tint": (1.0, 1.0, 0.9, 1.0), **LEAF, "deciduous": 1.0}),
+        "albedo_tex": "tex:leaf_broad_a.png", "tint": (1.0, 1.0, 0.9, 1.0), **LEAF, "deciduous": 1.0,
+        "autumn_pick": 0.45}),
     "leaves_broad_b": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_broad_b.png", "tint": (0.95, 0.98, 0.88, 1.0), **LEAF, "deciduous": 1.0}),
-    "leaves_blossom": ("bloom", "foliage", {**BLOSSOM, **LEAF, "deciduous": 1.0}),
+        "albedo_tex": "tex:leaf_broad_b.png", "tint": (0.95, 0.98, 0.88, 1.0), **LEAF, "deciduous": 1.0,
+        "autumn_pick": 0.6}),
+    "leaves_blossom": ("bloom", "foliage", {**BLOSSOM, **LEAF, "deciduous": 1.0, "autumn_pick": 0.08}),
     "bark_conifer": ("bloom", "bark", {
         "albedo_tex": "tex:bark_conifer.png", "normal_tex": "tex:bark_conifer_n.png", **BARK,
         "moss_amount": 0.2, "tint": (0.85, 0.8, 0.78, 1.0), "wind_bend": 0.22}),
@@ -89,11 +91,11 @@ MATERIALS.update({
         "moss_amount": 0.5, "tint": (0.85, 0.84, 0.8, 1.0), "wind_bend": 0.45}),
     "leaves_oak_giant": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_broad_a.png", "tint": (0.94, 0.98, 0.84, 1.0), "wind_bend": 0.25,
-        "flutter": 0.06, "deciduous": 1.0, "hue_variation": 0.08}),
+        "flutter": 0.06, "deciduous": 1.0, "hue_variation": 0.08, "autumn_pick": 0.35}),
     "leaves_willow": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_willow.png", "tint": (1.0, 1.02, 0.9, 1.0), "wind_bend": 0.45,
         "flutter": 0.07, "translucency": 1.7, "translucency_color": (0.7, 0.85, 0.25, 1.0),
-        "deciduous": 1.0, "alpha_cut": 0.42}),
+        "deciduous": 1.0, "alpha_cut": 0.42, "autumn_pick": 0.85}),
     "leaves_olive": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_olive.png", "tint": (1.1, 1.14, 1.1, 1.0), "wind_bend": 0.25,
         "ambient_strength": 1.3, "wrap": 0.45,
@@ -101,17 +103,18 @@ MATERIALS.update({
         "sheen": 0.3, "hue_variation": 0.06, "dry_color": (0.85, 0.85, 0.7, 1.0)}),
     "leaves_birch": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_broad_b.png", "tint": (1.05, 1.1, 0.78, 1.0), "wind_bend": 0.4,
-        "flutter": 0.09, "translucency": 1.8, "deciduous": 1.0}),
+        "flutter": 0.09, "translucency": 1.8, "deciduous": 1.0, "autumn_pick": 0.95}),
     "leaves_broom": ("bloom", "foliage", {
         "albedo_tex": "tex:blossom_broom.png", "wind_bend": 0.12, "flutter": 0.05,
         "translucency_color": (0.95, 0.8, 0.2, 1.0), "translucency": 1.2, "ambient_strength": 1.2,
         "deciduous": 0.5, "card_variation": 0.06, "dry_color": (0.85, 0.75, 0.4, 1.0)}),
     "reeds": ("bloom", "foliage", {
         "albedo_tex": "tex:reeds_clump.png", "wind_bend": 0.3, "flutter": 0.02, "alpha_cut": 0.4,
-        "translucency": 0.9, "deciduous": 0.55, "hue_variation": 0.1, "tint": (0.82, 1.0, 0.68, 1.0)}),
+        "translucency": 0.9, "deciduous": 0.55, "hue_variation": 0.1, "tint": (0.82, 1.0, 0.68, 1.0),
+        "autumn_pick": 0.75}),
     "tallgrass": ("bloom", "foliage", {
         "albedo_tex": "tex:tallgrass_clump.png", "wind_bend": 0.22, "flutter": 0.02, "alpha_cut": 0.38,
-        "translucency": 0.9, "deciduous": 0.6, "tint": (0.92, 0.96, 0.82, 1.0)}),
+        "translucency": 0.9, "deciduous": 0.6, "tint": (0.92, 0.96, 0.82, 1.0), "autumn_pick": 0.8}),
     "wildflowers": ("bloom", "foliage", {
         "albedo_tex": "tex:wildflowers_patch.png", "wind_bend": 0.1, "flutter": 0.02, "alpha_cut": 0.4,
         "deciduous": 0.35, "card_variation": 0.05}),
