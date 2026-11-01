@@ -436,7 +436,7 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true) -> 
 	if id == "fire_ring":
 		life.add_fire(pos + up * 0.05, up, float(_v3(info.get("light", [0, 0.75, 0])).y))
 		# The bonfire's glow seen from afar (through its own smoke).
-		life.add_halo(pos + up * 1.0, 2.4, -1, 0.4)
+		life.add_halo(pos + up * 1.0, 2.4, -1, 0.3)
 	if id == "shrine":
 		# The sacred tree's lanterns and the offering lamps never go out: one soft light under the
 		# crown, a glow on the dais, halos on every lamp.

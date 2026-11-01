@@ -130,7 +130,7 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 
 	# Firelight on the ground: the bright ring around the fire and a wide soft halo over the plaza
 	# and the nearest walls.
-	for spec in [["fire", 12.0, 0.6, 5.0], ["glow", 28.0, 0.2, 9.0]]:
+	for spec in [["fire", 12.0, 0.38, 5.0], ["glow", 28.0, 0.13, 9.0]]:
 		var d := add_pool(pos + up * 0.4, up, basis.z, spec[0], spec[1], spec[2], -1, spec[3])
 		_pools[_pools.size() - 1].fire = true
 		_fire_pools.append(d)

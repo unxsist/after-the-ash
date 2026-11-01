@@ -227,7 +227,7 @@ func _build_materials() -> void:
 		# the fire; its circle spans the platform (Village.TERRACE.fire_ring, metres from the centre).
 		"terrace_plaza": _surface(TEX + "village_plaza", {uv_scale = 0.96 / (2.0 * 6.3),
 			uv_offset = Vector2(0.5, 0.5), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.0,
-			saturation = 0.8, brightness = 1.22, tint = Color(1.08, 1.03, 0.94)}),
+			saturation = 0.8, brightness = 1.12, tint = Color(1.08, 1.03, 0.94)}),
 		"shrine_floor": _surface(TEX + "village_shrine_floor", {roughness_value = 0.8, normal_strength = 1.1,
 			hue_variation = 0.0}),
 		"terrace_tilled": _surface(TEX + "village_tilled", {uv_scale = 0.5, roughness_value = 1.0,
