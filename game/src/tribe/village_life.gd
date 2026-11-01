@@ -130,7 +130,7 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 
 	# Firelight on the ground: the bright ring around the fire and a wide soft halo over the plaza
 	# and the nearest walls.
-	for spec in [["fire", 12.0, 0.85, 5.0], ["glow", 28.0, 0.2, 9.0]]:
+	for spec in [["fire", 12.0, 0.6, 5.0], ["glow", 28.0, 0.2, 9.0]]:
 		var d := add_pool(pos + up * 0.4, up, basis.z, spec[0], spec[1], spec[2], -1, spec[3])
 		_pools[_pools.size() - 1].fire = true
 		_fire_pools.append(d)
@@ -139,7 +139,7 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 	_fire_light.name = "FireLight"
 	_fire_light.light_color = VillageKit.FIRE_COLOR
 	_fire_light.omni_range = 18.0
-	_fire_light.omni_attenuation = 1.4
+	_fire_light.omni_attenuation = 2.0
 	_fire_light.shadow_enabled = true
 	_fire_light.shadow_blur = 1.5
 	_fire_light.shadow_bias = 0.08
@@ -330,7 +330,7 @@ func _process(delta: float) -> void:
 		_sparks.emitting = flame > 0.36
 		_fire_smoke.amount_ratio = clampf(0.35 + smoke * 0.65, 0.0, 1.0)
 		_fire_smoke_mat.set_shader_parameter("glow_energy", 0.55 * flame * (0.4 + 0.6 * glow))
-		_fire_light.light_energy = (0.6 + 4.2 * flame) * flicker * (0.35 + 0.65 * glow)
+		_fire_light.light_energy = (0.5 + 2.4 * flame) * flicker * (0.35 + 0.65 * glow)
 		# (the range only steps, so the cached shadow isn't re-rendered every frame)
 		var rng_goal := snappedf(9.0 + 11.0 * flame, 0.5)
 		if absf(_fire_light.omni_range - rng_goal) > 0.25:
