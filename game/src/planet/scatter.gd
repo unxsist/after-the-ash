@@ -440,6 +440,7 @@ const ROLE_SUSTAIN := {Role.BUSH: 4.0, Role.TREE: 12.0}
 ##   downhill  true: face down the slope (ledges jut out of the hillside)
 ##   far       distance (m) where the far LOD takes over (default FAR_BEGIN)
 ##   spacing   N: at most one candidate per N x N cells (landmarks keep ~10 N metres apart)
+##   range     view range (m), for small things that tell the story from the player's camera
 const ECO := {
 	# Trees: oak and beech groves on rich ground; the birch is the pioneer; willows by water;
 	# olives and thuja on dry, higher ground; the giant oak only where life has long been deep.
@@ -463,14 +464,14 @@ const ECO := {
 	# Moss cushions: damp shade, and the first green on weathering lava fields.
 	"bloom_moss": {"role": Role.GROUND, "moist": [0.48, 0.75], "life": [0.25, 0.7], "basalt": [0.65, 0.95]},
 	# Dead flora: charred stumps and dead shrubs at the blight's edge, bleached snags on deep ash.
-	"ash_stump_charred": {"role": Role.STILLED, "ash": [0.45, 0.8, 0.55], "life_end": [0.15, 0.42]},
-	"ash_shrub_dead": {"role": Role.STILLED, "ash": [0.5, 0.82, 0.7], "life_end": [0.12, 0.38]},
-	"ash_log_fallen": {"role": Role.STILLED, "ash": [0.55, 0.85, 0.45]},
+	"ash_stump_charred": {"role": Role.STILLED, "ash": [0.45, 0.8, 0.55], "life_end": [0.15, 0.42], "range": 150.0},
+	"ash_shrub_dead": {"role": Role.STILLED, "ash": [0.5, 0.82, 0.7], "life_end": [0.12, 0.38], "range": 120.0},
+	"ash_log_fallen": {"role": Role.STILLED, "ash": [0.55, 0.85, 0.45], "range": 150.0},
 	"ash_snag_bleached": {"role": Role.STILLED, "ash": [0.8, 0.96, 0.5]},
 	# Rocks.
 	"rock_sea_stack": {"site": Site.SEA, "h": [-7.0, 0.4]},
 	"rock_ledge": {"site": Site.CLIFF, "slope_min": 30.0, "downhill": true},
-	"rock_sea_boulder": {"site": Site.SHORE, "h": [-0.8, 3.0]},
+	"rock_sea_boulder": {"site": Site.SHORE, "h": [-0.8, 3.0], "range": 160.0},
 	"rock_pebbles": {"site": Site.WATER, "h": [-0.4, 8.0]},
 	"rock_outcrop": {"site": Site.RIDGE, "h": [5.0, 80.0]},
 	"rock_scree": {"site": Site.FOOT},
@@ -675,6 +676,10 @@ func _load_kind(entry: Dictionary) -> Kind:
 	k.patch = eco.get("patch", 0.0)
 	k.spacing = eco.get("spacing", 1)
 	k.downhill = eco.get("downhill", false)
+	if eco.has("range"):
+		k.view_range = eco.range
+		if not entry.has("far_scene"):
+			k.chunks = 4 if k.view_range < 100.0 else 2 if k.view_range < 250.0 else 1
 	k.steep_rule = k.role == Role.ROCK and k.site == Site.ANY and k.life_hi <= k.life_lo
 	if k.downhill:
 		k.follow_slope = false  # stands level, its back buried in the slope

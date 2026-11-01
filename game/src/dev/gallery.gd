@@ -6,7 +6,8 @@ extends Node3D
 ##   --far   use the far LOD (catalog far_scene) wherever there is one
 ##   --dist=M  camera M metres away with a narrow lens (LOD checks)   --season=S  (0.6 = autumn)
 ##   views: loads main.tscn once and saves several player-camera views (one scene build for all):
-##        --views=low,mid,village-far,autumn,high --views-out=DIR --views-prefix=after, plus main's own
+##        --views=low,mid,village-far,autumn,high,wild-village,wild-low --views-out=DIR --views-prefix=after
+##        (wild-<view>: the second oasis, no village), plus main's own
 ##        args (--view=low --hour=10 --timescale=0) and a Shot that never fires on its own
 ##        (--shot=/tmp/x.png --shot-frames=1000000 --shot-size=1280x720). See art/tools/veg_shots.sh.
 ##   map: no 3D. Generates the world (--seed=S), runs Scatter over it, prints instances, triangles and
@@ -681,19 +682,25 @@ class ViewsDriver:
 		_aim(main, _views[_i])
 		_wait = int(Shot.arg("views-frames", "24"))
 
-	## Frames a view like main.gd does for --view (autumn = village-far in season 0.6).
+	## Frames a view like main.gd does for --view (autumn = village-far in season 0.6; wild-<view> =
+	## that view of the second oasis, which has no village: --wild-oasis=N).
 	func _aim(main: Node, v: String) -> void:
 		var view := v
 		var season := float(Shot.arg("season", "0.3"))
 		if v.ends_with("autumn"):
 			view = "village-far" if v == "autumn" else v.trim_suffix("-autumn")
 			season = 0.6
+		var wild := view.begins_with("wild-")
+		view = view.trim_prefix("wild-")
 		var preset: Array = PRESETS[view]
 		var focus: Vector3 = main.oasis_dir
-		var village_view := view in ["village", "village-far", "plaza"]
+		var village_view := view in ["village", "village-far", "plaza"] and not wild
 		if village_view and main.village:
 			focus = (main.village.get("center") as Vector3).normalized()
-		var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view else 0.0)
+		if wild:
+			var o: Vector4 = main.data.oases[mini(int(Shot.arg("wild-oasis", "1")), main.data.oases.size() - 1)]
+			focus = Vector3(o.x, o.y, o.z).normalized()
+		var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view and not wild else 0.0)
 		var heading := deg_to_rad(float(Shot.arg("heading", "25")))
 		main.camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
 		main.camera.snap()
