@@ -48,7 +48,9 @@ const T_BEAM := 5.0
 const T_ECHO := 5.4
 const T_GROW := 6.0
 
-const RING_RADIUS := 17.5
+const RING_RADIUS := 18.0
+## The standing stones are modelled 5-7.6 m tall; scaled up to hold their own next to the head.
+const STONE_SCALE := 1.3
 const HEAD_POS := Vector3(0.0, 0.0, -24.5)
 const DAIS_TOP := 0.55
 ## Radius kept free of scattered vegetation and rocks.
@@ -475,7 +477,7 @@ func _build_stones() -> void:
 		mat.set_shader_parameter("ignite_extent", 7.6 if model == "site_stone_c" else 6.6)
 		mat.set_shader_parameter("upright", 0.0 if pose == "fallen" else 1.0)
 		var node := _mesh_node(model, mat, "Stone%d" % i)
-		node.transform = Transform3D(b, pos + Vector3(0.0, _ground_y(pos) - sink, 0.0))
+		node.transform = Transform3D(b.scaled(Vector3.ONE * STONE_SCALE), pos + Vector3(0.0, _ground_y(pos) - sink, 0.0))
 		var st := {node = node, mat = mat, t0 = T_STONES + i * STONE_STEP, fallen = pose == "fallen", model = model}
 		_stones.append(st)
 		if pose == "broken":
@@ -487,7 +489,7 @@ func _build_stones() -> void:
 			var top := _mesh_node("site_stone_e", top_mat, "Stone%dTop" % i)
 			var side := b.x * 2.6 - to_center * 1.2
 			var tp := pos + side
-			top.transform = Transform3D(Basis(Vector3.UP, ang + 0.9) * Basis(Vector3.RIGHT, 0.04), tp + Vector3(0.0, _ground_y(tp) - 0.12, 0.0))
+			top.transform = Transform3D((Basis(Vector3.UP, ang + 0.9) * Basis(Vector3.RIGHT, 0.04)).scaled(Vector3.ONE * STONE_SCALE), tp + Vector3(0.0, _ground_y(tp) - 0.12, 0.0))
 			_stones.append({node = top, mat = top_mat, t0 = st.t0 + 0.15, fallen = true, model = "site_stone_e"})
 	# lights in front of each stone's glyphs, warm and soft
 	for st in _stones:
@@ -517,6 +519,8 @@ func _build_crystals() -> void:
 	_crystal_mat = _crystal_material(Color(1.0, 0.82, 0.55))
 	_head_crystal_mat = _crystal_material(Color(1.0, 0.8, 0.5))
 	var kinds := ["ash_crystal_cluster", "ash_crystal_spire", "ash_crystal_small"]
+	# model heights (m): sizes below are the crystal heights wanted
+	var tall := [2.5, 4.2, 0.93]
 	var head_xf: Array = [[], [], []]
 	var site_xf: Array = [[], [], []]
 	# along the head's cracks and its crown
@@ -524,12 +528,15 @@ func _build_crystals() -> void:
 		var p := Vector3(c.pos[0], c.pos[1], c.pos[2])
 		var n := Vector3(c.normal[0], c.normal[1], c.normal[2]).normalized()
 		var size: float = c.size
-		var k := 1 if c.kind == "crown" else (0 if size > 1.0 else 2)
-		if c.kind == "jewel":
+		var k := 1 if c.kind == "crown" else (0 if size > 1.1 else 2)
+		var h := clampf(size * 0.9, 0.6, 1.8)
+		if c.kind == "crown":
+			h = size * 1.2
+		elif c.kind == "jewel":
 			k = 1
-			size = 1.6
-		var up := (n * 0.75 + Vector3.UP * 0.25).normalized() if c.kind != "jewel" else n
-		head_xf[k].append(_crystal_xf(_head.transform * p, _head.transform.basis * up, size * (0.55 if k == 0 else 0.8)))
+			h = 1.9
+		var up := (n * 0.8 + Vector3.UP * 0.2).normalized() if c.kind != "jewel" else n
+		head_xf[k].append(_crystal_xf(_head.transform * p, _head.transform.basis * up, h / tall[k]))
 	# at the feet of the stones
 	for st in _stones:
 		var node: MeshInstance3D = st.node
@@ -538,19 +545,24 @@ func _build_crystals() -> void:
 			var off := Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.9, 1.6)
 			var p := node.position + off
 			p.y = _ground_y(p) - 0.15
-			site_xf[_rng.randi() % 3].append(_crystal_xf(p, Vector3.UP.slerp(off.normalized(), 0.3), _rng.randf_range(0.6, 1.3)))
+			var k := _rng.randi() % 3
+			site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(off.normalized(), 0.3), _rng.randf_range(0.6, 1.5) / tall[k]))
 	# in the dais cracks and the gaps of missing slabs (Blender x, y -> site x, -y)
 	var spots := [[-4.9, 1.9], [-3.4, 2.4], [-1.6, 1.2], [2.0, -5.6], [3.1, -4.2], [4.6, 3.8], [4.9, 2.6], [-3.5, -5.2],
 		[-6.8, 2.6], [2.4, -7.3], [5.6, 4.9], [0.3, 1.2]]
 	for s in spots:
 		var p := Vector3(s[0], DAIS_TOP - 0.15, -s[1])
 		p.y += _dais_y()
-		site_xf[_rng.randi() % 3].append(_crystal_xf(p, Vector3.UP.slerp(Vector3(s[0], 0, -s[1]).normalized(), 0.25), _rng.randf_range(0.5, 1.0)))
+		var k := _rng.randi() % 3
+		site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(Vector3(s[0], 0, -s[1]).normalized(), 0.25), _rng.randf_range(0.5, 1.2) / tall[k]))
 	var mound: Material = load("res://assets/models/ash/materials/ash_mound.tres")
 	for i in kinds.size():
 		var mesh := _mesh_of_scene("res://assets/models/ash/%s.glb" % kinds[i])
 		_multimesh("Crystals%d" % i, mesh, site_xf[i], _crystal_mat, [], [mound])
-		_multimesh("HeadCrystals%d" % i, mesh, head_xf[i], _head_crystal_mat, [], [mound])
+		# on the head, the crystals grow straight out of the stone (no ash mound)
+		var bare := ArrayMesh.new()
+		bare.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(0))
+		_multimesh("HeadCrystals%d" % i, bare, head_xf[i], _head_crystal_mat)
 
 
 func _dais_y() -> float:

@@ -278,6 +278,8 @@ def smart_uv(ob, angle=60.0, margin=0.004, smooth_iters=0):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=margin, area_weight=0.6)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method="CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
     if target is not ob:
         uv = np.empty(len(target.data.loops) * 2, np.float32)

@@ -109,8 +109,8 @@ def base_head(q):
     d = smin(d, capsule(qa, (0.0, 0.64, 0.205), (0.22, 0.615, 0.22), 0.065), 0.08)
     d = smin(d, capsule(qa, (0.22, 0.615, 0.22), (0.42, 0.47, 0.15), 0.055), 0.08)
     # deep sockets and full closed lids over the eyeballs
-    d = smax(d, -ellipsoid(qa, (0.245, 0.75, 0.035), (0.20, 0.18, 0.125)), 0.07)
-    d = smin(d, ellipsoid(qa, (0.245, 0.50, 0.032), (0.168, 0.16, 0.112)), 0.035)
+    d = smax(d, -ellipsoid(qa, (0.245, 0.75, 0.04), (0.215, 0.18, 0.135)), 0.07)
+    d = smin(d, ellipsoid(qa, (0.245, 0.505, 0.035), (0.178, 0.16, 0.118)), 0.035)
     d = smin(d, nose(q), 0.04)
     # the mouth: a forward muzzle, cupid's bow, full lips, the hollow under the lower lip
     d = smin(d, ellipsoid(q, (0, 0.55, -0.55), (0.24, 0.15, 0.17)), 0.08)
@@ -171,9 +171,12 @@ def details(q, d):
     dj = sphere(q, jewel_c, 0.062)
     d = smax(d, -dj, 0.01)
     # eyelid seams: the line of the closed eye, curving down
-    lid_z = 0.022 - 1.4 * (ax - 0.245) ** 2 - 0.06 * (ax - 0.245)
+    lid_z = 0.012 - 1.25 * (ax - 0.245) ** 2 - 0.07 * (ax - 0.245)
     lid = np.where((np.abs(ax - 0.245) < 0.15) & (f > 0.45), np.abs(z - lid_z), 1.0)
     d = groove(d, lid, 0.009, 0.026)
+    # the soft crease of the upper lid
+    crease = np.where((np.abs(ax - 0.245) < 0.14) & (f > 0.45), np.abs(z - (lid_z + 0.085 - 1.1 * (ax - 0.245) ** 2)), 1.0)
+    d = groove(d, crease, 0.013, 0.006)
     # the lower lid fold, softer
     low_lid = np.where((np.abs(ax - 0.245) < 0.12) & (f > 0.45), np.abs(z - (lid_z - 0.05 + 0.6 * (ax - 0.245) ** 2)), 1.0)
     d = groove(d, low_lid, 0.006, 0.008)

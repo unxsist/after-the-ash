@@ -45,6 +45,9 @@ func _on_generated() -> void:
 	main.add_child(site)
 	var t0 := Time.get_ticks_msec()
 	site.build(data, spot, scatter)
+	# excluded plants wither over 8 s of scatter time: let them go before the shots
+	scatter.time += 12.0
+	scatter.update(INF)
 	print("site_test: built in %d ms at height %.1f m" % [Time.get_ticks_msec() - t0, data.height_at(spot)])
 	main.sky.paused = true
 	main.sky.set_local_hour(spot, float(Shot.arg("hour", "16.5")))
@@ -74,25 +77,28 @@ static func pick_spot(planet: PlanetData) -> Vector3:
 			var a := i * TAU / 48.0
 			var d := c.rotated((t * cos(a) + b * sin(a)).normalized(), dist / planet.radius)
 			var h := planet.height_at(d)
-			if h < 3.0:
+			if h < 5.0:
 				continue
 			var tt := d.cross(Vector3.UP).normalized()
 			var bb := d.cross(tt)
-			var near := 0.0
 			var rough := 0.0
 			var ring := 0.0
+			var wet := 0.0
 			for k in 12:
 				var ka := k * TAU / 12.0
 				var off := (tt * cos(ka) + bb * sin(ka))
 				var hn := planet.height_at((d + off * 12.0 / planet.radius).normalized())
 				var hr := planet.height_at((d + off * 30.0 / planet.radius).normalized())
-				near += hn / 12.0
+				var hw := planet.height_at((d + off * 45.0 / planet.radius).normalized())
 				rough = maxf(rough, absf(hn - h))
 				ring += hr / 12.0
+				if hw < 0.5:
+					wet += 1.0
 			if rough > 3.0:
 				continue
 			var prominence := h - ring
-			var score := prominence * 0.6 - rough * 1.2 - absf(dist - 125.0) * 0.02 - planet.surface_at(d).g * 4.0
+			var score := prominence * 0.8 + h * 0.08 - rough * 1.0 - wet * 0.6 - absf(dist - 125.0) * 0.02 \
+					- planet.surface_at(d).g * 4.0
 			if score > best_score:
 				best_score = score
 				best = d
@@ -144,6 +150,8 @@ func _run() -> void:
 
 
 func _capture(path: String, frames: int) -> void:
+	if main.caster and Shot.arg("ui", "0") == "0":
+		main.caster.enabled = false
 	for i in frames:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
