@@ -185,6 +185,9 @@ func _start_mission() -> void:
 	director.mission_completed.connect(_on_mission_completed)
 	director.start(main)
 	fr = director.mission as FirstRain
+	print("[test] places: shrine %.0f m from the arrival, %d fields, marked field %.0f m from the site, spring spot %.0f m from the site, %d slope waypoints" % [
+		fr.shrine_distance(), fr.fields.size(), fr._dist(fr.field.center, main.site_dir) if not fr.field.is_empty() else -1.0,
+		fr._dist(fr.spring_spot, main.site_dir), fr.slope_points.size()])
 	_watchdog()
 	if not Shot.args.has("no-autoplay"):
 		_autoplay()
@@ -235,6 +238,8 @@ func _autoplay() -> void:
 				await _play_seed(s)
 			&"spring_hill":
 				await _play_spring(s)
+			&"climb_slope":
+				await _play_slope(s)
 			&"green_hill":
 				await _play_green(s)
 			&"awakening":
@@ -292,6 +297,25 @@ func _play_spring(s: MissionStep) -> void:
 	await _cast(&"spring", fr.spring_spot)
 	await _wait(14.0)
 	await _capture("spring", fr.spring_spot, 70.0)
+
+
+## The slope: seeds at the marker (the lowest bare waypoint), rain first where the ground is dry.
+func _play_slope(s: MissionStep) -> void:
+	await _wait(_think)
+	var last_rain := -INF
+	while director.current == s and director.active:
+		var target := fr.next_slope_point()
+		_look(target, 70.0)
+		if not fr.is_damp(target) and t - last_rain > 30.0:
+			await _cast(&"rain", target)
+			last_rain = t
+			await _wait(4.0)
+			continue
+		if not await _cast(&"seed", target):
+			await _wait(3.0)
+		await _wait(5.0)
+		print("[test] t=%6.1f slope %.0f%% (%d of %d), mana %.0f" % [t, fr.slope_progress() * 100.0,
+			fr._slope_reached.size(), fr.slope_points.size(), main.caster.mana])
 
 
 ## The climb: rain over the hill when its ground is dry, seeds on the barest stretch of the ring, at

@@ -2,8 +2,8 @@ class_name FirstRain
 extends RefCounted
 ## "The First Rain" (the plan of milestone 5): the guided first mission, about a quarter of an hour of
 ## learning by doing. The echo of the fallen god wakes, Liora walks to the shrine, rain falls on the
-## terraced fields, seeds take root, a spring opens on the hill, life climbs to the sacred site and the
-## site awakens. On screen the heroine is always "Liora", never "the heroine".
+## terraced fields, seeds take root, a spring opens on the hill, the green climbs the slope from the
+## fields to the stones, the land around them comes alive and the site awakens. On screen the heroine is always "Liora", never "the heroine".
 ##
 ## Lines: keys in the shared script (assets/narrative/lines.json); LINES holds the speaker and the
 ## fallback text for each, so the mission plays (with placeholder words) before the script exists.
@@ -19,6 +19,11 @@ const HILL_REACH := 55.0
 ## Main's test for the site: mean life of 12 points on a ring of this radius (m) above this level.
 const SITE_RING := 30.0
 const SITE_THRESHOLD := 0.45
+## The slope from the fields to the stones: a waypoint every SLOPE_STEP metres; it counts once the mean
+## life around it (SLOPE_RADIUS) reaches SLOPE_LIFE.
+const SLOPE_STEP := 9.0
+const SLOPE_RADIUS := 4.0
+const SLOPE_LIFE := 0.35
 ## Ground is damp enough for seeds above this moisture (or this wetness).
 const DAMP := 0.2
 const WET := 0.05
@@ -45,7 +50,9 @@ const LINES := {
 	"first_rain.hill.1": ["echo", "Look up, little flame. On the hill, where the old stones stand… that is where I fell."],
 	"first_rain.hill.2": ["echo", "Rain passes, and the hill dries in the wind. Open a spring there: its water never stops."],
 	"first_rain.spring_done.1": ["echo", "Yes. Let it find its way down. Where water goes, life can follow."],
-	"first_rain.climb.1": ["echo", "Now bring the green up to me. Seeds on the wet ground, rain where it is dry, all around the stones."],
+	"first_rain.slope.1": ["echo", "Now lead the green up the slope, from the fields to the stones. Plant where the water runs."],
+	"first_rain.slope_done.1": ["keeper", "Look, up the hill! A green road, all the way to the old stones!"],
+	"first_rain.climb.1": ["echo", "Closer. Now wrap the stones in life, on every side. Rain where the ground is dry."],
 	"first_rain.climb_half.1": ["echo", "…warmth. I had forgotten warmth."],
 	"first_rain.awake.1": ["echo", "Ah… I can see again. Through the leaves. Through you."],
 	"first_rain.awake.2": ["echo", "I kept this world green, once. When the fire came I gave everything to hold it, and I broke."],
@@ -62,6 +69,7 @@ const LINES := {
 	"hint.seed.guide": ["echo", "Here, by the fields. The seed is ready in your hand."],
 	"hint.spring.select": ["echo", "Spring is the stone of water and rock. Press 2, then touch the hillside."],
 	"hint.spring.guide": ["echo", "Up there, on the slope below the stones."],
+	"hint.slope.start": ["echo", "Plant a seed by the marker. Each living patch reaches for the next."],
 	"hint.climb.start": ["echo", "Plant seeds around the stones, on every side. The spring's water helps them spread."],
 	"hint.climb.dry": ["echo", "That ground is dry ash. Rain over the hill first, then plant."],
 	"hint.climb.mana": ["echo", "Your strength returns as the world lives again. Wait a breath, and watch."],
@@ -83,6 +91,9 @@ var shrine_spots: Array[Vector3] = []
 var fields: Array[Dictionary] = []
 var field: Dictionary = {}
 var spring_spot := Vector3.ZERO
+## Waypoints from the marked field up to the stones' ring (directions).
+var slope_points: Array[Vector3] = []
+var _slope_reached := {}  # index -> true once it lived
 
 var _walk_from := 0.0
 var _rain_at := -1.0
@@ -141,6 +152,23 @@ func _find_places() -> void:
 			field = f
 	if site_dir != Vector3.ZERO:
 		spring_spot = _find_spring_spot()
+		_find_slope()
+
+
+## Waypoints along the great circle from the field toward the site, stopping short of the ring.
+func _find_slope() -> void:
+	if field.is_empty():
+		return
+	var a: Vector3 = field.center
+	var axis := a.cross(site_dir).normalized()
+	var end := _dist(a, site_dir) - (SITE_RING + 3.0)
+	var along := 10.0
+	while along <= end:
+		var p := a.rotated(axis, along / data.radius)
+		# Dry land only: seeds can't be planted in a pond or a river.
+		if data.height_at(p) > 0.8 and data.surface2_at(p).g < 0.5:
+			slope_points.append(p)
+		along += SLOPE_STEP
 
 
 ## The spring's spot: on the slope just outside the stone ring, the highest ground on the side that
@@ -290,6 +318,24 @@ func barest_ring_point() -> Vector3:
 	return best
 
 
+## Latches every slope waypoint that has come alive; returns the share reached (1 when there is none).
+func slope_progress() -> float:
+	if slope_points.is_empty():
+		return 1.0
+	for i in slope_points.size():
+		if not _slope_reached.has(i) and mean_around(slope_points[i], SLOPE_RADIUS, 1) >= SLOPE_LIFE:
+			_slope_reached[i] = true
+	return float(_slope_reached.size()) / slope_points.size()
+
+
+## The lowest waypoint still bare (where the marker stands).
+func next_slope_point() -> Vector3:
+	for i in slope_points.size():
+		if not _slope_reached.has(i):
+			return slope_points[i]
+	return slope_points[slope_points.size() - 1] if not slope_points.is_empty() else site_dir
+
+
 func site_state() -> StringName:
 	return site.get("state") if site else &"awake"
 
@@ -310,6 +356,7 @@ func build() -> Array[MissionStep]:
 	out.append(_seed_fields())
 	if site:
 		out.append(_spring_hill())
+		out.append(_climb_slope())
 		out.append(_green_hill())
 		out.append(_awakening())
 	return out
@@ -438,10 +485,35 @@ func _spring_hill() -> MissionStep:
 	return s
 
 
+func _climb_slope() -> MissionStep:
+	var s := MissionStep.new(&"climb_slope")
+	s.intro = lines(["first_rain.slope.1"])
+	s.objective = "Lead the green up the slope to the stones"
+	s.marker = func() -> Vector3: return _ground(next_slope_point(), 2.5) if not slope_points.is_empty() else Vector3.INF
+	s.marker_label = "Plant here"
+	s.progress = slope_progress
+	s.on_active = func() -> void: d.highlight_spell(&"seed")
+	s.done = func() -> bool: return slope_progress() >= 1.0 or site_state() != &"dormant"
+	var reached := [0]
+	s.on_update = func(_dt: float) -> void:
+		# A soft sprout for every stretch of slope that comes alive.
+		if _slope_reached.size() > reached[0]:
+			reached[0] = _slope_reached.size()
+			Sfx.play(&"sprout")
+	s.hints = [
+		{after = 20.0, idle = 12.0, lines = lines(["hint.slope.start"]), action = func() -> void: d.caster.select(&"seed")},
+		{after = 30.0, idle = 6.0, when = func() -> bool: return d.caster.mana < SpellDefs.SPELLS[&"seed"].cost,
+			lines = lines(["hint.climb.mana"])},
+	]
+	s.toast = "The green reaches the stones"
+	s.outro = lines(["first_rain.slope_done.1"], func() -> Vector3: return _ground(shrine_dir, 2.0))
+	return s
+
+
 func _green_hill() -> MissionStep:
 	var s := MissionStep.new(&"green_hill")
 	s.intro = lines(["first_rain.climb.1"])
-	s.objective = "Bring life up to the stones"
+	s.objective = "Wrap the stones in life"
 	s.marker = func() -> Vector3: return site.call("plaza_point") + site_dir * 6.0 if site.has_method("plaza_point") else _ground(site_dir, 6.0)
 	s.marker_label = "The fallen god"
 	s.progress = site_progress
@@ -560,8 +632,8 @@ func on_cast(id: StringName, pos: Vector3) -> void:
 		&"spring_hill":
 			if id == &"spring" and _dist(pos, site_dir) <= HILL_REACH:
 				_spring_pos = pos
-		&"green_hill":
-			if id == &"seed" and _dist(pos, site_dir) <= HILL_REACH and not is_damp(pos):
+		&"climb_slope", &"green_hill":
+			if id == &"seed" and _dist(pos, site_dir) <= HILL_REACH + 20.0 and not is_damp(pos):
 				d.hint_now("climb_dry", {lines = lines(["hint.climb.dry"])}, 25.0)
 
 
