@@ -17,6 +17,8 @@ const VIEWS := {
 	"mid": [170.0, 0.0],
 	"low": [55.0, 6.0],
 	"ground": [14.0, 10.0],
+	"village": [48.0, 6.0],
+	"village-far": [110.0, 2.0],
 }
 
 var data := PlanetData.new()
@@ -180,7 +182,7 @@ func _on_generated() -> void:
 	var preset: Array = VIEWS.get(view, [1050.0, 0.0])
 	# Look at the oasis from a little to the side, so the view isn't dead center.
 	var heading := deg_to_rad(float(Shot.arg("heading", "25")))
-	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 else 0.0)
+	var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not view.begins_with("village") else 0.0)
 	camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
 	camera.snap()
 	camera.auto_orbit = view == "" and not Shot.active()
@@ -214,7 +216,8 @@ func _build_settlement() -> void:
 			tribe = ts.new()
 			tribe.name = "Tribe"
 			add_child(tribe)
-			tribe.call("setup", data, village, int(Shot.arg("people", "120")))
+			tribe.call("set_hour", sky.local_hour(center))
+			tribe.call("setup", data, village, int(Shot.arg("people", "140")))
 	var hs := _maybe("res://src/heroine/heroine.gd")
 	if hs:
 		heroine = hs.new()
