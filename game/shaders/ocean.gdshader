@@ -24,7 +24,7 @@ uniform float wave_scale = 18.0;
 uniform float wave_strength = 0.35;
 
 // Shoals: the turquoise of shallow water over pale sand, strongest between SHOAL_MIN and SHOAL_MAX meters.
-const vec3 SHOAL_COLOR = vec3(0.06, 0.36, 0.36);
+const vec3 SHOAL_COLOR = vec3(0.025, 0.24, 0.25);
 const float TEXEL = 0.003068;
 
 varying vec3 v_world;
@@ -102,12 +102,12 @@ void fragment() {
 		float breaking = smoothstep(1.8, 0.8, column + (fn - 0.25) * 0.8) * smoothstep(0.0, 0.02, gl);
 		float lace = dist < 160.0 ? foam_lace(v_world, TIME) : fbm2o(v_world * 0.9 + vec3(TIME * 0.05));
 		float lip = smoothstep(0.9, 0.995, u) + exp(-u * 30.0);
-		float bore = exp(-u * 3.5) * (0.35 + 0.65 * lace);
+		float bore = exp(-u * 4.5) * lace;
 		foam = breaking * clamp(lip * (0.7 + 0.3 * lace) + bore * 0.8, 0.0, 1.0);
-		// Lingering lace over the shallows, and a ribbon of foam right where the sea meets the sand.
-		float shallows = 1.0 - smoothstep(0.15, 2.2, column);
-		foam = max(foam, shallows * lace * smoothstep(0.35, 0.8, fn * 1.6 + 0.2) * 0.45);
-		foam = max(foam, (1.0 - smoothstep(0.0, 0.35, min(column, path * 0.6))) * (0.4 + 0.5 * lace));
+		// Scraps of lace drifting in the shallows, and a ribbon of foam right where the sea meets the sand.
+		float shallows = 1.0 - smoothstep(0.1, 1.0, column);
+		foam = max(foam, shallows * lace * smoothstep(0.5, 0.9, fn * 1.6) * 0.3);
+		foam = max(foam, (1.0 - smoothstep(0.0, 0.25, min(column, path * 0.6))) * (0.3 + 0.5 * lace));
 		foam *= surf_far;
 	}
 	foam = clamp(foam, 0.0, 1.0) * 0.9;
@@ -127,7 +127,7 @@ void fragment() {
 	// Water colour by depth: clear in the first meter, turquoise over the shoals, deep blue offshore.
 	float shoal = smoothstep(0.3, 1.6, column) * (1.0 - smoothstep(3.0, 9.0, column));
 	vec3 body = mix(shallow_color, deep_color, 1.0 - exp(-column * 0.09));
-	body = mix(body, SHOAL_COLOR, shoal * 0.75);
+	body = mix(body, SHOAL_COLOR, shoal * 0.55);
 	body = mix(body, ash_water_color * mix(0.6, 1.0, exp(-column * 0.1)), ash * 0.55);
 	vec3 lit = body * (sky_ambient(v_world, up) * 1.4 + sun_color.rgb * max(dot(up, sun_direction), 0.0) * 0.55 * v_cloud);
 	vec3 trans = exp(-absorption * path * 0.6);

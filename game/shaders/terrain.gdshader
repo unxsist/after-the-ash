@@ -206,9 +206,19 @@ void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3
 	float r = 0.0;
 	bool cl = is_cliff_layer(layer);
 	float s = 1.0 / tile_m[layer];
+	// Bigger tiles keep their pattern but not their full relief (giant ripples would corrugate the land).
+	vec3 nk = vec3(1.0, 0.7, 0.45);
 	if (kd.x > 0.01) layer_scale(layer, cl, s, kd.x, p, up, n, dpdx, dpdy, tw, a, nx, r);
-	if (kd.y > 0.01) layer_scale(layer, cl, s / far_mult[layer], kd.y, p, up, n, dpdx, dpdy, tw, a, nx, r);
-	if (kd.z > 0.01) layer_scale(layer, cl, s / (far_mult[layer] * 4.0), kd.z, p, up, n, dpdx, dpdy, tw, a, nx, r);
+	if (kd.y > 0.01) {
+		vec3 n0 = nx;
+		layer_scale(layer, cl, s / far_mult[layer], kd.y, p, up, n, dpdx, dpdy, tw, a, nx, r);
+		nx = n0 + (nx - n0) * nk.y;
+	}
+	if (kd.z > 0.01) {
+		vec3 n0 = nx;
+		layer_scale(layer, cl, s / (far_mult[layer] * 4.0), kd.z, p, up, n, dpdx, dpdy, tw, a, nx, r);
+		nx = n0 + (nx - n0) * nk.z;
+	}
 	float ks = max(kd.x + kd.y + kd.z, 1e-4);
 	a /= ks;
 	nx /= ks;
@@ -286,7 +296,7 @@ void fragment() {
 	float cos3 = max(dot(n3, up), 0.2);
 	float grad3 = sqrt(max(1.0 - cos3 * cos3, 0.0)) / cos3;
 	float xs = h / max(grad3, 0.04);
-	float xs_px = fwidth(xs);
+	float xs_px = min(fwidth(xs), 2.0);
 	vec4 s2 = live ? texture(surface2_map, d) : vec4(0.0);   // basalt, wet, heat, lava cover
 	// Blurrier mips with distance: fine strata and ripples alias into moire far away.
 	float mip_bias = 1.0 + 1.2 * smoothstep(60.0, 300.0, view_d);
@@ -341,6 +351,7 @@ void fragment() {
 	w[10] += under * (1.0 - bed_patch) * smoothstep(-5.0, -0.5, h);
 	w[5] = under * bed_patch * smoothstep(-6.0, -1.0, h);
 	w[4] += under * (1.0 - smoothstep(-6.0, -2.0, h)) * 0.6;
+	// (the seabed is darkened after blending: wet and silted, so the shoals stay clear rather than milky)
 
 	// Old watercourses: wet pebbles or dry gravel in the bed, dark mud at the rim where life or water is;
 	// on dead land the rim is dried, crusted silt and the gravel half buried in ash.
@@ -375,8 +386,8 @@ void fragment() {
 	float forest = 0.0;
 	if (grass_base > 0.005) {
 		flowers = smoothstep(0.42, 0.62, fbm2o(p * 0.05 + 5.0)) * (1.0 - autumn_g * 0.7) * (1.0 - winter);
-		forest = smoothstep(0.72, 0.92, life) * smoothstep(0.3, 0.55, moist)
-			* smoothstep(0.35, 0.55, fbm2o(p * 0.07 + 9.0) + autumn_g * 0.25);
+		forest = smoothstep(0.8, 0.97, life) * smoothstep(0.3, 0.55, moist)
+			* smoothstep(0.6, 0.74, fbm2o(p * 0.07 + 9.0) + autumn_g * 0.15) * 0.8;
 	}
 	w[2] = grass_base * (1.0 - damp) * (1.0 - flowers) * (1.0 - forest);
 	w[15] = grass_base * (1.0 - damp) * flowers * (1.0 - forest);
@@ -428,6 +439,7 @@ void fragment() {
 		* mix(vec3(1.0), vec3(1.04, 1.0, 0.95), fbm2o(p * 0.02 + 3.0));
 	nrm = normalize(nrm / max(wsum, 1e-4));
 	rough /= max(wsum, 1e-4);
+	albedo *= 1.0 - under * 0.35;
 	float cav_extra = 1.0;
 	vec3 dbg = vec3(0.0);
 
@@ -474,16 +486,19 @@ void fragment() {
 		vec3 wt = PREVAILING_WIND - up * dot(PREVAILING_WIND, up);
 		float wl = length(wt);
 		vec3 wd = wt / max(wl, 1e-3);
-		float field = smoothstep(0.32, 0.58, fbm2o(p * 0.009 + 21.0)) * smoothstep(0.15, 0.5, wl)
-			* (1.0 - smoothstep(0.1, 0.22, slope)) * (1.0 - crust_k * 0.8) * (1.0 - scar);
+		float field = smoothstep(0.46, 0.64, fbm2o(p * 0.009 + 21.0)) * smoothstep(0.15, 0.5, wl)
+			* (1.0 - smoothstep(0.06, 0.16, slope)) * (1.0 - crust_k * 0.8) * (1.0 - scar);
 		float warp = fbm2o(p * 0.016 + 5.0);
 		float u1 = fract(sw / 34.0 + warp * 2.2);
 		float s1 = dune_slope(u1) * 2.6 / 34.0;
 		float u2 = fract(sw / 6.5 + warp * 5.0 + vnoise(p * 0.12) * 0.8);
-		float s2 = dune_slope(u2) * 0.42 / 6.5;
-		float grad = (s1 + s2 * (0.6 + 0.4 * field)) * field;
+		float sd2 = dune_slope(u2) * 0.3 / 6.5;
+		float grad = (s1 + sd2) * field;
+		// Between the dune fields the ash lies smoother in places (the ripples fade out).
+		float smooth_k = smoothstep(0.45, 0.7, fbm2o(p * 0.03 + 33.0)) * (1.0 - field) * 0.65;
+		nrm = normalize(mix(nrm, n, smooth_k * ash_area));
 		nrm = normalize(nrm - wd * grad * ash_area * 1.6);
-		float lee = smoothstep(0.0, -0.12, s1) * field;
+		float lee = smoothstep(0.0, -0.12, s1) * field;  // pale fine ash on the slip faces
 		float stoss = smoothstep(0.0, 0.08, s1) * field;
 		float crest = (1.0 - smoothstep(0.0, 0.025, abs(u1 - DUNE_CREST))) * field;
 		vec3 q = p - PREVAILING_WIND * sw * 0.85;     // streaks drawn out along the wind

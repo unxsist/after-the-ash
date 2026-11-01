@@ -6,7 +6,8 @@ extends Node
 ##   godot --rendering-driver vulkan res://scenes/dev/terrain_test.tscn -- --shot=x --shot-size=1280x720 \
 ##       --view=mid --tt=coast/low/10,ash/mid/17 --tt-out=the working notes
 ##
-## --tt=SPOT/VIEW/HOUR[/HEADING],...  shots. SPOT: oasis, village, coast, deadcoast, cliff, ash, river, or a
+## --tt=SPOT/VIEW/HOUR[/HEADING],...  shots. SPOT: oasis, village, coast, deadcoast (lake or sea shores),
+##                                     shore, deadshore, rockshore (open sea), cliff, ash, river, or a
 ##                                     direction "x:y:z". VIEW: a main.gd preset (low, mid, high, orbit,
 ##                                     village, village-far, ...). HEADING in degrees (default: the spot's own,
 ##                                     which faces the sea for coasts, or main's 25).
@@ -146,7 +147,15 @@ func _find_spots() -> void:
 			if qh < sea_h:
 				sea_h = qh
 				sea_dir = t * cos(a) + b * sin(a)
+		# Open sea: deep water 40 m away in that direction (not a lake or an inlet).
+		var far_sea := data.height_at((d + sea_dir * (40.0 / r)).normalized())
+		var inland := data.height_at((d - sea_dir * (25.0 / r)).normalized())
 		var scores := {}
+		if h > 0.2 and h < 1.5 and sea_h < -1.0 and far_sea < -4.0 and inland > h + 1.0 and dist > 50.0:
+			scores["shore"] = near + (1.0 - ash) * 0.8 + life * 0.5 - absf(slope - 0.3) * 0.5
+			scores["deadshore"] = near + ash * 0.6 - life * 0.5 - absf(slope - 0.3) * 0.5
+		if h > 0.3 and h < 3.0 and slope > 0.7 and far_sea < -4.0 and dist > 50.0:
+			scores["rockshore"] = near + minf(slope, 1.5) * 0.3
 		if h > 0.1 and h < 1.2 and sea_h < -1.5 and slope < 0.18:
 			scores["coast"] = near + (1.0 - ash) * 0.6 + life * 0.3
 			scores["deadcoast"] = near + ash * 1.0 - life * 0.5
@@ -167,6 +176,9 @@ func _find_spots() -> void:
 		if key in ["coast", "deadcoast"] and look != Vector3.ZERO:
 			# Stand on the land and look out over the beach to the sea.
 			_spot_heading[key] = north.signed_angle_to(look, d)
+		if key in ["shore", "deadshore", "rockshore"] and look != Vector3.ZERO:
+			# Look out to sea at an angle, so the coastline runs across the view.
+			_spot_heading[key] = north.signed_angle_to(look, d) + deg_to_rad(50.0)
 		print("[terrain_test] spot %s: %s (score %.2f, %.0f m from the oasis, h %.1f)" % [
 			key, str(d), best[key][0], d.angle_to(oasis) * r, data.height_at(d)])
 
