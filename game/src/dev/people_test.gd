@@ -19,6 +19,9 @@ extends Node3D
 ##   names    a sample of Bloom names
 ##   bench    CPU per frame for 25, 100 and 200 people
 ##   hud      what the info cluster's needs row shows for a thirsty, crowded tribe (GameUI.set_world_info)
+## HUD shot (renders, but no planet: cheap, no heavy lock needed):
+##   godot --rendering-driver vulkan res://scenes/dev/people_test.tscn -- --hudshot[=dry|plenty] [--info-tip=water]
+##       --shot=the working notes --shot-size=1280x720
 
 const R := 400.0
 const DAY := 480.0
@@ -34,6 +37,10 @@ var _log: Array[String] = []
 
 
 func _ready() -> void:
+	if Shot.args.has("hudshot"):
+		Shot.hold()
+		_hudshot.call_deferred()
+		return
 	_run.call_deferred()
 
 
@@ -384,6 +391,43 @@ func _hud() -> void:
 		cl._show_tip(k)
 		print("hud: tip %s: %s" % [k, cl._tip_label.text.replace("\n", " / ")])
 	cl._show_tip(&"")
+
+
+## The info cluster over a village screenshot, fed by a tribe that lived a while (dry: two days of drought).
+func _hudshot() -> void:
+	var bg := CanvasLayer.new()
+	bg.layer = 0
+	Shot.ui_parent().add_child(bg)
+	var img := Image.load_from_file(ProjectSettings.globalize_path("res://").path_join("../the working notes"))
+	var rect := TextureRect.new()
+	rect.texture = ImageTexture.create_from_image(img)
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.add_child(rect)
+	var dry := String(Shot.arg("hudshot", "dry")) != "plenty"
+	await _setup(4, 28)
+	if dry:
+		_world_drought(0)
+		_advance(0.5, DAY * 2.6)
+	else:
+		_world_plenty(0)
+		_advance(0.5, DAY * 3.0)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, -3000, 0)
+	add_child(cam)
+	cam.current = true
+	var info := {hour = 15.5, season = 0.3, people = tribe.agent_count(), life = 0.18 if dry else 0.42, mana = 30.0, mana_max = 100.0}
+	info.merge(tribe.summary(), true)
+	GameUI.set_world_info(info)
+	GameUI.notify("The wells are dry" if dry else "A child is born: Tamsu", &"warning" if dry else &"success")
+	await get_tree().process_frame
+	if Shot.args.has("info-tip"):
+		(GameUI.get("_info") as Node).call("_show_tip", StringName(Shot.arg("info-tip", "water")))
+	LoadingScreen.finish()
+	if LoadingScreen.is_covering():
+		await LoadingScreen.faded_out
+	Shot.release()
 
 
 # --- names and performance ---------------------------------------------------------------------------
