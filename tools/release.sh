@@ -36,7 +36,8 @@ if [ -z "$REPORT" ]; then
 fi
 TITLE="$(head -1 "$REPORT" | sed 's/^# //')"
 
-OUT="$ROOT/build"
+# Only build/release is ours.
+OUT="$ROOT/build/release"
 rm -rf "$OUT" && mkdir -p "$OUT"/{linux,windows,macos,dist}
 cd game
 godot --headless --import >/dev/null 2>&1 || true
