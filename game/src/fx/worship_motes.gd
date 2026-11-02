@@ -94,8 +94,8 @@ func _ready() -> void:
 	_halo_mat.shader = HALO
 	_halo_mat.set_shader_parameter("tex", load("res://assets/fx/soft_glow.png"))
 	_halo_mat.set_shader_parameter("color", Color(1.0, 0.85, 0.5))
-	_halo_mat.set_shader_parameter("size", 0.5)
-	_halo_mat.set_shader_parameter("min_pixels", 8.0)
+	_halo_mat.set_shader_parameter("size", 0.35)
+	_halo_mat.set_shader_parameter("min_pixels", 6.0)
 	_halo_mat.set_shader_parameter("energy", 0.0)
 	_halo = MeshInstance3D.new()
 	_halo.name = "Flare"
@@ -153,7 +153,7 @@ func _process(delta: float) -> void:
 		_scan()
 	_flare = maxf(_flare - delta * _flare * 5.0 - delta * 0.1, 0.0)
 	_halo.global_position = _target
-	_halo_mat.set_shader_parameter("energy", 3.5 * minf(_flare, 1.6))
+	_halo_mat.set_shader_parameter("energy", 2.2 * minf(_flare, 1.0))
 	_halo.visible = _flare > 0.01
 
 
@@ -234,7 +234,7 @@ func _scan() -> void:
 
 
 func _deliver(amount: float) -> void:
-	_flare = minf(_flare + 0.35 + amount * 0.2, 2.0)
+	_flare = minf(_flare + 0.25 + amount * 0.15, 1.2)
 	if hero and is_instance_valid(hero) and hero.has_method("mote_absorbed"):
 		hero.call("mote_absorbed", amount)
 	if chimes and now - _chime_at > CHIME_GAP:
