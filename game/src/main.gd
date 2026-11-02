@@ -259,6 +259,9 @@ func _build_settlement() -> void:
 		site.name = "SacredSite"
 		add_child(site)
 		site.call("build", data, site_dir, _scatter)
+		# M6 village growth: no homes or fields on the sacred hill (its stone ring and the slope round it).
+		if village and village.has_method("keep_clear"):
+			village.call("keep_clear", site_dir, 40.0)
 		site.call("set_state", StringName(Shot.arg("site", "dormant")))
 		if site.has_signal("shake"):
 			site.connect("shake", func(v: float) -> void: camera.shake(v))

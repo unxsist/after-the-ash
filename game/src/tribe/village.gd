@@ -170,7 +170,8 @@ func build(planet: PlanetData, center_dir: Vector3, radius: float, scatter_node:
 	print("village: %d buildings, %d terraces, %d pois, %d paths" % [buildings.size(), _terraces.size(),
 		pois.size(), paths.size()])
 	SaveGame.register("village", self)
-	growth.dev_flags()
+	# (deferred: Main marks the sacred site's hill with keep_clear() right after building it)
+	growth.dev_flags.call_deferred()
 	built.emit.call_deferred()
 
 
@@ -238,6 +239,13 @@ func save_state() -> Dictionary:
 func load_state(d: Dictionary) -> void:
 	if growth:
 		growth.load_state(d)
+
+
+## Milestone 6: the village never grows within `radius_m` metres of `dir` (the sacred site's hill: Main
+## calls this after building the site, before any growth or a save's replay).
+func keep_clear(dir: Vector3, radius: float) -> void:
+	var p := local_of(dir)
+	_occupied.append(Vector3(p.x, p.y, radius))
 
 
 ## Milestone 6 extras: [{id, kind, pos, poi}] for each totem; [{pos, area, quality, yield, kitchen}] for each

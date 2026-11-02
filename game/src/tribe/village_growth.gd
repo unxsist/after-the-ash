@@ -1240,9 +1240,9 @@ func _hearth_spot(c: Vector2, rng: RandomNumberGenerator) -> Vector2:
 ## other hamlets. The best `count` spots, best first.
 func _hamlet_sites(rng: RandomNumberGenerator, count: int) -> Array:
 	var found := []
-	for k in 180:
+	for k in 240:
 		var a := rng.randf() * TAU
-		var q := Vector2(cos(a), sin(a)) * rng.randf_range(v.radius_m * 1.1, v.radius_m * 2.6)
+		var q := Vector2(cos(a), sin(a)) * rng.randf_range(v.radius_m * 1.1, v.radius_m * 3.2)
 		var far := true
 		for h in _hamlets:
 			if q.distance_to(_v2(h.at)) < HAMLET_DIST:

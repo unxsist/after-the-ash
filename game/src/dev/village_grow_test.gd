@@ -40,6 +40,7 @@ func _ready() -> void:
 	village.name = "Village"
 	add_child(village)
 	village.build(data, Vector3(o.x, o.y, o.z), 60.0, null)
+	_keep_site_clear(village)
 	village.site_changed.connect(func(s: Dictionary) -> void: _events.append(s))
 	if Shot.args.has("logic"):
 		await _logic()
@@ -191,6 +192,7 @@ func _logic() -> void:
 	v2.name = "Village2"
 	add_child(v2)
 	v2.build(data, Vector3(o.x, o.y, o.z), 60.0, null)
+	_keep_site_clear(v2)
 	for f in 6:
 		data._surface[f] = healed[f]
 	v2.load_state(back)
@@ -200,6 +202,12 @@ func _logic() -> void:
 	print("grow: original %s" % a)
 	print("grow: reloaded %s" % b)
 	print("grow: SAVE ROUND TRIP %s" % ("PASS" if a == b else "FAIL"))
+	if _site_dir != Vector3.ZERO:
+		var nearest := INF
+		for bb in village.buildings:
+			if bb.get("grown", false) or String(bb.id).begins_with("hearth"):
+				nearest = minf(nearest, (bb.pos as Vector3).normalized().angle_to(_site_dir) * data.radius)
+		print("grow: the sacred site: nearest grown building %.0f m away (kept clear: 40 m)" % nearest)
 	_first_rain_check()
 
 
@@ -381,15 +389,15 @@ func _ground() -> Node3D:
 	return root
 
 
-## Why main-village home candidates are turned down (a diagnostic).
-func _why(asset: String) -> void:
+## Why home candidates (13-55 m from the fire, or r0..r1) are turned down (a diagnostic).
+func _why(asset: String, r0 := 13.0, r1 := 55.0) -> void:
 	var g := village.growth
 	var why := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for k in 600:
 		var a := rng.randf() * TAU
-		var p := Vector2(cos(a), sin(a)) * rng.randf_range(13.0, 55.0)
+		var p := Vector2(cos(a), sin(a)) * rng.randf_range(r0, r1)
 		var face := (-p).normalized()
 		var pc := village._plat_center(asset, p, face)
 		var pr := village._plat_radius(asset)
@@ -410,8 +418,10 @@ func _why(asset: String) -> void:
 				reason = "lane"
 			elif g._life(pc, pr) < g.HEAL_MIN:
 				reason = "dead"
+		if reason == "wet" and village.height(pc) >= 0.9:
+			reason = "wet (sim water)"
 		why[reason] = why.get(reason, 0) + 1
-	print("grow: why (%s, 600 candidates): %s" % [asset, why])
+	print("grow: why (%s, %.0f-%.0f m, 600 candidates): %s" % [asset, r0, r1, why])
 
 
 # --- The real game -----------------------------------------------------------------------------
@@ -437,13 +447,16 @@ func _planet() -> void:
 		village.field_yield()])
 	await _main_views(base + "_start", h)
 	# The player has healed the land round the village (rain, springs, seeds) and set two totems.
-	g.dev_heal(float(Shot.arg("heal", "170")))
+	g.dev_heal(float(Shot.arg("heal", "230")))
 	_rescatter(170.0)
 	g.dev_totems()
 	for target: int in [10, 25]:
 		while g.home_count() < village.START_HOMES + target:
 			var hid := village.begin_site(&"home")
 			if hid < 0:
+				print("village_grow_test: no plot at %d homes" % g.home_count())
+				_why("hut_small")
+				_why("hut_small", 66.0, 190.0)
 				break
 			village.work_site(hid, 1e6)
 			if g.home_count() % 3 == 0:
@@ -531,3 +544,14 @@ func _surfaces() -> void:
 	var keys := by.keys()
 	keys.sort_custom(func(a, b) -> bool: return by[a] > by[b])
 	print("grow: surfaces by kind: %s" % ", ".join(keys.slice(0, 24).map(func(k) -> String: return "%s %d" % [k, by[k]])))
+
+
+var _site_dir := Vector3.ZERO
+
+
+## As Main does: the sacred site's hill stays clear of the village.
+func _keep_site_clear(v: Village) -> void:
+	var ss: Script = load("res://src/sites/sacred_site.gd") if ResourceLoader.exists("res://src/sites/sacred_site.gd") else null
+	if ss and ss.has_method("pick_spot"):
+		_site_dir = ss.pick_spot(data)
+		v.keep_clear(_site_dir, 40.0)
