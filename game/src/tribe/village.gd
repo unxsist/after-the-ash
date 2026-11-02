@@ -221,6 +221,12 @@ func field_yield() -> float:
 	return growth.field_yield() if growth else 0.0
 
 
+func _exit_tree() -> void:
+	var systems: Variant = SaveGame.get("_systems")
+	if systems is Dictionary and (systems as Dictionary).get("village") == self:
+		SaveGame.unregister("village")
+
+
 ## Milestone 6: the save (SaveGame.register("village", self)): the growth log replays on the starting
 ## village, which the build makes the same from the same world.
 func save_state() -> Dictionary:
@@ -2529,9 +2535,16 @@ func _carved_posts() -> void:
 func _lane_edges() -> void:
 	var n := 0
 	for pi in _path_local.size():
+		n = _lane_edges_of(pi, n)
+	print("village: %d runs of lane-edge stones" % n)
+
+
+## The edge stones of one lane (wide lanes only); `n` alternates the two stone runs. Returns the new n.
+func _lane_edges_of(pi: int, n: int) -> int:
+	if true:
 		var w: float = _path_widths[pi]
 		if w < 1.45:
-			continue
+			return n
 		var pts: Array = _path_local[pi]
 		var s := 0.0
 		var next := 0.8
@@ -2560,7 +2573,7 @@ func _lane_edges() -> void:
 						n += 1
 				next += 1.32
 			s += seg
-	print("village: %d runs of lane-edge stones" % n)
+	return n
 
 
 ## Is any lane within `r` of `p` (its centre line plus half its width)?

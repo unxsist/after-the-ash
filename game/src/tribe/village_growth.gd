@@ -338,9 +338,10 @@ func _plan_home(near: Vector3) -> Dictionary:
 		best = _best_home(asset, anchors, rng)
 	if best.is_empty() and home_count() >= Village.START_HOMES:
 		# No room (or no healed ground) anywhere the village has: a hamlet on good land further out.
-		var spot := _hamlet_site(rng)
-		if spot != Vector2.INF:
+		for spot: Vector2 in _hamlet_sites(rng, 3):
 			best = _best_home(asset, [[spot, 6.5, 16.0, -1, 0.0]], rng)
+			if not best.is_empty():
+				break
 	if best.is_empty():
 		return {}
 	best.asset = asset
@@ -537,6 +538,11 @@ func _plan_field(near: Vector3) -> Dictionary:
 	for b in v.buildings:
 		if b.id in Village.KIT_HUTS or b.id == "hall":
 			centres.append([b.local, 7.0, 19.0])
+	for t in _totems:
+		if t.kind == "build":
+			# ("build here" steers the fields too)
+			for k in 4:
+				centres.append([_v2(t.at), 5.0, 18.0])
 	var best := {}
 	var best_score := -INF
 	for k in 160:
@@ -1128,6 +1134,7 @@ func _hamlet(op: Dictionary) -> void:
 	v._path_job(at + toward * 3.2, Vector2.ZERO, 1.6, Vector2.ZERO)
 	for pi in v._route_jobs(v._path_jobs):
 		v._grow_lane(pi)
+		v._lane_edges_of(pi, 0)
 		# lantern posts along the way, every twenty-odd metres
 		var pts: Array = v._path_local[pi]
 		var run := 0.0
@@ -1195,27 +1202,35 @@ func _hearth_spot(c: Vector2, rng: RandomNumberGenerator) -> Vector2:
 
 
 ## Good land for a new hamlet, further out: healed, gentle, near water, away from the village and the
-## other hamlets. INF if none.
-func _hamlet_site(rng: RandomNumberGenerator) -> Vector2:
-	var best := Vector2.INF
-	var best_score := -INF
-	for k in 80:
+## other hamlets. The best `count` spots, best first.
+func _hamlet_sites(rng: RandomNumberGenerator, count: int) -> Array:
+	var found := []
+	for k in 180:
 		var a := rng.randf() * TAU
-		var q := Vector2(cos(a), sin(a)) * rng.randf_range(v.radius_m * 1.15, v.radius_m * 2.2)
+		var q := Vector2(cos(a), sin(a)) * rng.randf_range(v.radius_m * 1.1, v.radius_m * 2.6)
 		var far := true
 		for h in _hamlets:
 			if q.distance_to(_v2(h.at)) < HAMLET_DIST:
 				far = false
-		if not far or not v._site_ok(q, 4.4, 1.5):
+		if not far or not v._site_ok(q, 4.4, 1.5) or v._near_lane(q, 4.6):
 			continue
 		var life := _life(q, 10.0)
 		if life < HEAL_MIN + 0.05:
 			continue
 		var score := life * 2.0 - v._ground_span(q, 8.0).x * 0.4 + (1.0 - clampf(_water_dist(q) / 45.0, 0.0, 1.0))
-		if score > best_score:
-			best_score = score
-			best = q
-	return best
+		found.append([score, q])
+	found.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	var out := []
+	for f in found:
+		var near := false
+		for o: Vector2 in out:
+			if o.distance_to(f[1]) < 20.0:
+				near = true
+		if not near:
+			out.append(f[1])
+		if out.size() >= count:
+			break
+	return out
 
 
 # --- Helpers -----------------------------------------------------------------------------------
