@@ -1,0 +1,2523 @@
+{
+	"child": {
+		"clips": [
+			{
+				"duration": 1.7,
+				"emotion": "greet",
+				"file": "child/greet_s1.ogg",
+				"lufs": -18.9,
+				"peak": -7.3,
+				"size": "s",
+				"text": "Eyo, eyo!"
+			},
+			{
+				"duration": 2.05,
+				"emotion": "greet",
+				"file": "child/greet_s2.ogg",
+				"lufs": -18.8,
+				"peak": -4.3,
+				"size": "s",
+				"text": "Ah! Eyo, lumi."
+			},
+			{
+				"duration": 0.9,
+				"emotion": "greet",
+				"file": "child/greet_s3.ogg",
+				"lufs": -19.5,
+				"peak": -6.2,
+				"size": "s",
+				"text": "Eyo!"
+			},
+			{
+				"duration": 2.8,
+				"emotion": "greet",
+				"file": "child/greet_m1.ogg",
+				"lufs": -18.9,
+				"peak": -7.0,
+				"size": "m",
+				"text": "Eyo! Mi sela, mi sela-la!"
+			},
+			{
+				"duration": 2.76,
+				"emotion": "greet",
+				"file": "child/greet_m2.ogg",
+				"lufs": -19.0,
+				"peak": -4.9,
+				"size": "m",
+				"text": "Eyo, vani! Ora-la tuma, ne?"
+			},
+			{
+				"duration": 4.94,
+				"emotion": "greet",
+				"file": "child/greet_l1.ogg",
+				"lufs": -19.1,
+				"peak": -4.7,
+				"size": "l",
+				"text": "Eyo! Sela, sela, vani! Mi mora la tsu, ohmi lumi!"
+			},
+			{
+				"duration": 1.7,
+				"emotion": "happy",
+				"file": "child/happy_s1.ogg",
+				"lufs": -19.0,
+				"peak": -1.9,
+				"size": "s",
+				"text": "Hui-hui!"
+			},
+			{
+				"duration": 2.7,
+				"emotion": "happy",
+				"file": "child/happy_s2.ogg",
+				"lufs": -19.0,
+				"peak": -3.9,
+				"size": "s",
+				"text": "Nalu! Tuma!"
+			},
+			{
+				"duration": 2.43,
+				"emotion": "happy",
+				"file": "child/happy_s3.ogg",
+				"lufs": -18.8,
+				"peak": -2.7,
+				"size": "s",
+				"text": "Hui! Tuma!"
+			},
+			{
+				"duration": 3.61,
+				"emotion": "happy",
+				"file": "child/happy_m1.ogg",
+				"lufs": -19.1,
+				"peak": -3.8,
+				"size": "m",
+				"text": "Yasu! Hei, hei, la tsu!"
+			},
+			{
+				"duration": 4.11,
+				"emotion": "happy",
+				"file": "child/happy_m2.ogg",
+				"lufs": -19.2,
+				"peak": -3.6,
+				"size": "m",
+				"text": "Hui! Nalu-la, tuma tuma-ya!"
+			},
+			{
+				"duration": 6.38,
+				"emotion": "happy",
+				"file": "child/happy_l1.ogg",
+				"lufs": -18.8,
+				"peak": -4.0,
+				"size": "l",
+				"text": "Oi, tuma! Mi mora tsu... la tsu hei! Nalu, nalu-ya!"
+			},
+			{
+				"duration": 0.95,
+				"emotion": "worried",
+				"file": "child/worried_s1.ogg",
+				"lufs": -18.9,
+				"peak": -7.7,
+				"size": "s",
+				"text": "Nai-la..."
+			},
+			{
+				"duration": 1.86,
+				"emotion": "worried",
+				"file": "child/worried_s2.ogg",
+				"lufs": -18.6,
+				"peak": -4.7,
+				"size": "s",
+				"text": "Oh, sha, sha."
+			},
+			{
+				"duration": 1.74,
+				"emotion": "worried",
+				"file": "child/worried_s3.ogg",
+				"lufs": -19.0,
+				"peak": -4.1,
+				"size": "s",
+				"text": "Oh... suri."
+			},
+			{
+				"duration": 3.03,
+				"emotion": "worried",
+				"file": "child/worried_m1.ogg",
+				"lufs": -18.7,
+				"peak": -3.3,
+				"size": "m",
+				"text": "Oi, sela... sha, sha-la."
+			},
+			{
+				"duration": 3.04,
+				"emotion": "worried",
+				"file": "child/worried_m2.ogg",
+				"lufs": -19.0,
+				"peak": -3.0,
+				"size": "m",
+				"text": "Oh... la fena sha, tsu nai."
+			},
+			{
+				"duration": 5.73,
+				"emotion": "worried",
+				"file": "child/worried_l1.ogg",
+				"lufs": -19.1,
+				"peak": -2.7,
+				"size": "l",
+				"text": "Mm... tsu nai, ora nai. La aloma sha-la, ne... oi."
+			},
+			{
+				"duration": 1.31,
+				"emotion": "question",
+				"file": "child/question_s1.ogg",
+				"lufs": -19.2,
+				"peak": -6.4,
+				"size": "s",
+				"text": "Nalu, ne?"
+			},
+			{
+				"duration": 1.36,
+				"emotion": "question",
+				"file": "child/question_s2.ogg",
+				"lufs": -19.0,
+				"peak": -5.3,
+				"size": "s",
+				"text": "Lumi? Ne?"
+			},
+			{
+				"duration": 0.56,
+				"emotion": "question",
+				"file": "child/question_s3.ogg",
+				"lufs": -18.9,
+				"peak": -6.3,
+				"size": "s",
+				"text": "Ne?"
+			},
+			{
+				"duration": 2.24,
+				"emotion": "question",
+				"file": "child/question_m1.ogg",
+				"lufs": -19.0,
+				"peak": -4.5,
+				"size": "m",
+				"text": "Ora? Fena tsu-la, ne?"
+			},
+			{
+				"duration": 2.21,
+				"emotion": "question",
+				"file": "child/question_m2.ogg",
+				"lufs": -19.0,
+				"peak": -3.2,
+				"size": "m",
+				"text": "Tsu-la, ne? Ora mi sela?"
+			},
+			{
+				"duration": 5.19,
+				"emotion": "question",
+				"file": "child/question_l1.ogg",
+				"lufs": -19.0,
+				"peak": -1.9,
+				"size": "l",
+				"text": "Ne, ami... la talo, la kalu... lumi sumi, ne?"
+			},
+			{
+				"duration": 1.43,
+				"emotion": "thanks",
+				"file": "child/thanks_s1.ogg",
+				"lufs": -19.2,
+				"peak": -4.3,
+				"size": "s",
+				"text": "Ohmi, lumi."
+			},
+			{
+				"duration": 1.78,
+				"emotion": "thanks",
+				"file": "child/thanks_s2.ogg",
+				"lufs": -19.0,
+				"peak": -5.3,
+				"size": "s",
+				"text": "Mm, ohmi-la."
+			},
+			{
+				"duration": 0.78,
+				"emotion": "thanks",
+				"file": "child/thanks_s3.ogg",
+				"lufs": -18.8,
+				"peak": -5.9,
+				"size": "s",
+				"text": "Ohmi!"
+			},
+			{
+				"duration": 2.54,
+				"emotion": "thanks",
+				"file": "child/thanks_m1.ogg",
+				"lufs": -19.1,
+				"peak": -2.9,
+				"size": "m",
+				"text": "Ohmi... mi mora, la tsu."
+			},
+			{
+				"duration": 2.51,
+				"emotion": "thanks",
+				"file": "child/thanks_m2.ogg",
+				"lufs": -19.0,
+				"peak": -5.3,
+				"size": "m",
+				"text": "Ohmi, ohmi! Tsu la fena!"
+			},
+			{
+				"duration": 4.98,
+				"emotion": "thanks",
+				"file": "child/thanks_l1.ogg",
+				"lufs": -19.0,
+				"peak": -4.0,
+				"size": "l",
+				"text": "Tuma, tuma! Ohmi-ya, lumi! Nalu la aloma, ohmi!"
+			},
+			{
+				"duration": 1.49,
+				"emotion": "awe",
+				"file": "child/awe_s1.ogg",
+				"lufs": -19.0,
+				"peak": -6.5,
+				"size": "s",
+				"text": "Lumi-ya..."
+			},
+			{
+				"duration": 1.78,
+				"emotion": "awe",
+				"file": "child/awe_s2.ogg",
+				"lufs": -19.0,
+				"peak": -6.1,
+				"size": "s",
+				"text": "Hui! Ora!"
+			},
+			{
+				"duration": 1.4,
+				"emotion": "awe",
+				"file": "child/awe_s3.ogg",
+				"lufs": -19.1,
+				"peak": -4.7,
+				"size": "s",
+				"text": "Hui..."
+			},
+			{
+				"duration": 2.98,
+				"emotion": "awe",
+				"file": "child/awe_m1.ogg",
+				"lufs": -18.9,
+				"peak": -3.3,
+				"size": "m",
+				"text": "Hui-ya... tsu la ora-la."
+			},
+			{
+				"duration": 3.57,
+				"emotion": "awe",
+				"file": "child/awe_m2.ogg",
+				"lufs": -19.2,
+				"peak": -5.1,
+				"size": "m",
+				"text": "Hui... sela, la talo ora!"
+			},
+			{
+				"duration": 5.78,
+				"emotion": "awe",
+				"file": "child/awe_l1.ogg",
+				"lufs": -19.0,
+				"peak": -2.3,
+				"size": "l",
+				"text": "Sela! La ilo ora, la tsu ora... hui, hui-ya!"
+			},
+			{
+				"duration": 1.8,
+				"emotion": "calm",
+				"file": "child/calm_s1.ogg",
+				"lufs": -18.9,
+				"peak": -0.9,
+				"size": "s",
+				"text": "La tsu, la."
+			},
+			{
+				"duration": 1.6,
+				"emotion": "calm",
+				"file": "child/calm_s2.ogg",
+				"lufs": -18.8,
+				"peak": -2.9,
+				"size": "s",
+				"text": "Ah, la nalu."
+			},
+			{
+				"duration": 1.5,
+				"emotion": "calm",
+				"file": "child/calm_s3.ogg",
+				"lufs": -19.3,
+				"peak": -4.3,
+				"size": "s",
+				"text": "La, tuma."
+			},
+			{
+				"duration": 2.68,
+				"emotion": "calm",
+				"file": "child/calm_m1.ogg",
+				"lufs": -18.7,
+				"peak": -2.9,
+				"size": "m",
+				"text": "Hm, la sha... la tsu."
+			},
+			{
+				"duration": 2.91,
+				"emotion": "calm",
+				"file": "child/calm_m2.ogg",
+				"lufs": -18.8,
+				"peak": -1.6,
+				"size": "m",
+				"text": "La fena, la tsu. Tuma."
+			},
+			{
+				"duration": 5.86,
+				"emotion": "calm",
+				"file": "child/calm_l1.ogg",
+				"lufs": -19.0,
+				"peak": -4.7,
+				"size": "l",
+				"text": "Hei, vani. La wenu, la fena... tsu la ora, la nalu."
+			},
+			{
+				"duration": 2.41,
+				"emotion": "greet",
+				"file": "child/greet_liora1.ogg",
+				"lufs": -19.2,
+				"named": true,
+				"peak": -7.3,
+				"size": "s",
+				"text": "Liora! Liora! Eyo!"
+			},
+			{
+				"duration": 3.78,
+				"emotion": "happy",
+				"file": "child/happy_liora2.ogg",
+				"lufs": -18.9,
+				"named": true,
+				"peak": -5.0,
+				"size": "m",
+				"text": "Liora, sela, sela! Hehe!"
+			},
+			{
+				"duration": 1.96,
+				"emotion": "question",
+				"file": "child/question_liora3.ogg",
+				"lufs": -18.9,
+				"named": true,
+				"peak": -6.0,
+				"size": "s",
+				"text": "Liora? Tsu, ne?"
+			}
+		],
+		"kind": "villager",
+		"voice": "Candy - Young and Sweet (shared library)"
+	},
+	"echo": {
+		"clips": [
+			{
+				"duration": 1.08,
+				"emotion": "short",
+				"file": "echo/short_2.ogg",
+				"lufs": -20.4,
+				"peak": -12.3,
+				"size": ""
+			},
+			{
+				"duration": 1.0,
+				"emotion": "short",
+				"file": "echo/short_3.ogg",
+				"lufs": -19.3,
+				"peak": -10.6,
+				"size": ""
+			},
+			{
+				"duration": 1.2,
+				"emotion": "short",
+				"file": "echo/short_4.ogg",
+				"lufs": -21.0,
+				"peak": -9.1,
+				"size": ""
+			},
+			{
+				"duration": 1.0,
+				"emotion": "short",
+				"file": "echo/short_5.ogg",
+				"lufs": -21.0,
+				"peak": -7.3,
+				"size": ""
+			},
+			{
+				"duration": 1.28,
+				"emotion": "short",
+				"file": "echo/short_6.ogg",
+				"lufs": -21.0,
+				"peak": -12.4,
+				"size": ""
+			},
+			{
+				"duration": 1.2,
+				"emotion": "short",
+				"file": "echo/short_7.ogg",
+				"lufs": -21.0,
+				"peak": -14.8,
+				"size": ""
+			},
+			{
+				"duration": 1.2,
+				"emotion": "short",
+				"file": "echo/short_8.ogg",
+				"lufs": -21.1,
+				"peak": -7.9,
+				"size": ""
+			},
+			{
+				"duration": 1.36,
+				"emotion": "short",
+				"file": "echo/short_9.ogg",
+				"lufs": -21.0,
+				"peak": -8.2,
+				"size": ""
+			},
+			{
+				"duration": 1.08,
+				"emotion": "short",
+				"file": "echo/short_10.ogg",
+				"lufs": -21.0,
+				"peak": -13.1,
+				"size": ""
+			},
+			{
+				"duration": 1.28,
+				"emotion": "short",
+				"file": "echo/short_11.ogg",
+				"lufs": -21.0,
+				"peak": -14.2,
+				"size": ""
+			},
+			{
+				"duration": 1.2,
+				"emotion": "short",
+				"file": "echo/short_12.ogg",
+				"lufs": -21.0,
+				"peak": -13.2,
+				"size": ""
+			},
+			{
+				"duration": 1.0,
+				"emotion": "short",
+				"file": "echo/short_13.ogg",
+				"lufs": -20.7,
+				"peak": -12.6,
+				"size": ""
+			},
+			{
+				"duration": 2.13,
+				"emotion": "medium",
+				"file": "echo/medium_1.ogg",
+				"lufs": -21.1,
+				"peak": -7.4,
+				"size": ""
+			},
+			{
+				"duration": 1.78,
+				"emotion": "medium",
+				"file": "echo/medium_2.ogg",
+				"lufs": -21.1,
+				"peak": -6.2,
+				"size": ""
+			},
+			{
+				"duration": 2.48,
+				"emotion": "medium",
+				"file": "echo/medium_3.ogg",
+				"lufs": -21.0,
+				"peak": -10.1,
+				"size": ""
+			},
+			{
+				"duration": 2.12,
+				"emotion": "medium",
+				"file": "echo/medium_5.ogg",
+				"lufs": -21.0,
+				"peak": -11.9,
+				"size": ""
+			},
+			{
+				"duration": 2.76,
+				"emotion": "medium",
+				"file": "echo/medium_6.ogg",
+				"lufs": -20.9,
+				"peak": -11.1,
+				"size": ""
+			},
+			{
+				"duration": 2.68,
+				"emotion": "medium",
+				"file": "echo/medium_8.ogg",
+				"lufs": -21.0,
+				"peak": -5.7,
+				"size": ""
+			},
+			{
+				"duration": 2.56,
+				"emotion": "medium",
+				"file": "echo/medium_9.ogg",
+				"lufs": -20.9,
+				"peak": -13.7,
+				"size": ""
+			},
+			{
+				"duration": 2.4,
+				"emotion": "medium",
+				"file": "echo/medium_10.ogg",
+				"lufs": -21.0,
+				"peak": -12.4,
+				"size": ""
+			},
+			{
+				"duration": 3.56,
+				"emotion": "stir",
+				"file": "echo/stir_1.ogg",
+				"lufs": -20.9,
+				"peak": -7.5,
+				"size": ""
+			},
+			{
+				"duration": 3.2,
+				"emotion": "stir",
+				"file": "echo/stir_2.ogg",
+				"lufs": -21.3,
+				"peak": -8.1,
+				"size": ""
+			},
+			{
+				"duration": 1.76,
+				"emotion": "question",
+				"file": "echo/question_1.ogg",
+				"lufs": -21.1,
+				"peak": -13.7,
+				"size": ""
+			},
+			{
+				"duration": 1.6,
+				"emotion": "question",
+				"file": "echo/question_3.ogg",
+				"lufs": -20.9,
+				"peak": -8.9,
+				"size": ""
+			},
+			{
+				"duration": 1.76,
+				"emotion": "urgent",
+				"file": "echo/urgent_1.ogg",
+				"lufs": -21.2,
+				"peak": -3.1,
+				"size": ""
+			},
+			{
+				"duration": 1.6,
+				"emotion": "urgent",
+				"file": "echo/urgent_2.ogg",
+				"lufs": -21.0,
+				"peak": -6.2,
+				"size": ""
+			},
+			{
+				"duration": 2.4,
+				"emotion": "warm",
+				"file": "echo/warm_1.ogg",
+				"lufs": -21.0,
+				"peak": -7.2,
+				"size": ""
+			},
+			{
+				"duration": 2.0,
+				"emotion": "warm",
+				"file": "echo/warm_2.ogg",
+				"lufs": -20.7,
+				"peak": -11.7,
+				"size": ""
+			},
+			{
+				"duration": 3.0,
+				"emotion": "sorrow",
+				"file": "echo/sorrow_1.ogg",
+				"lufs": -21.0,
+				"peak": -11.1,
+				"size": ""
+			},
+			{
+				"duration": 2.76,
+				"emotion": "sorrow",
+				"file": "echo/sorrow_2.ogg",
+				"lufs": -21.6,
+				"peak": -9.1,
+				"size": ""
+			}
+		],
+		"kind": "echo",
+		"voice": "ElevenLabs sound effects (eleven_text_to_sound_v2): crystal chimes, glassy hum, breathy choir"
+	},
+	"elder": {
+		"clips": [
+			{
+				"duration": 1.41,
+				"emotion": "greet",
+				"file": "elder/greet_s1.ogg",
+				"lufs": -19.3,
+				"peak": -2.6,
+				"size": "s",
+				"text": "Eyo, vani!"
+			},
+			{
+				"duration": 1.39,
+				"emotion": "greet",
+				"file": "elder/greet_s2.ogg",
+				"lufs": -18.9,
+				"peak": -2.8,
+				"size": "s",
+				"text": "Ora-la, ami!"
+			},
+			{
+				"duration": 1.26,
+				"emotion": "greet",
+				"file": "elder/greet_s3.ogg",
+				"lufs": -19.0,
+				"peak": -6.1,
+				"size": "s",
+				"text": "Hei, eyo!"
+			},
+			{
+				"duration": 2.53,
+				"emotion": "greet",
+				"file": "elder/greet_m1.ogg",
+				"lufs": -19.1,
+				"peak": -4.5,
+				"size": "m",
+				"text": "Eyo, mi ami! Lumi ora-ya!"
+			},
+			{
+				"duration": 2.74,
+				"emotion": "greet",
+				"file": "elder/greet_m2.ogg",
+				"lufs": -19.0,
+				"peak": -2.2,
+				"size": "m",
+				"text": "Ora-ya, vani! Hei la aloma."
+			},
+			{
+				"duration": 4.97,
+				"emotion": "greet",
+				"file": "elder/greet_l1.ogg",
+				"lufs": -18.9,
+				"peak": -2.0,
+				"size": "l",
+				"text": "Ah, mi ami, eyo! La ilo sela-la. Lumi ora, tuma-ya!"
+			},
+			{
+				"duration": 2.37,
+				"emotion": "happy",
+				"file": "elder/happy_s1.ogg",
+				"lufs": -19.0,
+				"peak": -4.4,
+				"size": "s",
+				"text": "Oi, nalu-la!"
+			},
+			{
+				"duration": 2.17,
+				"emotion": "happy",
+				"file": "elder/happy_s2.ogg",
+				"lufs": -19.2,
+				"peak": -2.5,
+				"size": "s",
+				"text": "Tuma, tuma!"
+			},
+			{
+				"duration": 2.29,
+				"emotion": "happy",
+				"file": "elder/happy_s3.ogg",
+				"lufs": -18.9,
+				"peak": -1.3,
+				"size": "s",
+				"text": "Hehe, yasu!"
+			},
+			{
+				"duration": 4.07,
+				"emotion": "happy",
+				"file": "elder/happy_m1.ogg",
+				"lufs": -18.9,
+				"peak": -2.2,
+				"size": "m",
+				"text": "Oi, sela! Nalu ora-ya, hehe!"
+			},
+			{
+				"duration": 3.6,
+				"emotion": "happy",
+				"file": "elder/happy_m2.ogg",
+				"lufs": -19.0,
+				"peak": -4.4,
+				"size": "m",
+				"text": "Tuma-ya! Mi mora, la nalu!"
+			},
+			{
+				"duration": 6.91,
+				"emotion": "happy",
+				"file": "elder/happy_l1.ogg",
+				"lufs": -18.9,
+				"peak": -1.6,
+				"size": "l",
+				"text": "Aha, sela! La ilo nalu-la, ora-ya! Mi ami, hehe, tuma!"
+			},
+			{
+				"duration": 3.24,
+				"emotion": "worried",
+				"file": "elder/worried_s1.ogg",
+				"lufs": -18.9,
+				"peak": -1.6,
+				"size": "s",
+				"text": "Mm. Suri, ne."
+			},
+			{
+				"duration": 2.96,
+				"emotion": "worried",
+				"file": "elder/worried_s2.ogg",
+				"lufs": -18.8,
+				"peak": -1.5,
+				"size": "s",
+				"text": "Oi... tsu nai."
+			},
+			{
+				"duration": 1.54,
+				"emotion": "worried",
+				"file": "elder/worried_s3.ogg",
+				"lufs": -18.8,
+				"peak": -3.0,
+				"size": "s",
+				"text": "Hm... sha."
+			},
+			{
+				"duration": 3.81,
+				"emotion": "worried",
+				"file": "elder/worried_m1.ogg",
+				"lufs": -19.0,
+				"peak": -2.5,
+				"size": "m",
+				"text": "Nai, nai... sha-la sumi, ne..."
+			},
+			{
+				"duration": 3.53,
+				"emotion": "worried",
+				"file": "elder/worried_m2.ogg",
+				"lufs": -19.1,
+				"peak": -1.4,
+				"size": "m",
+				"text": "Mm... oru mora, tsu nai."
+			},
+			{
+				"duration": 6.66,
+				"emotion": "worried",
+				"file": "elder/worried_l1.ogg",
+				"lufs": -19.0,
+				"peak": -1.2,
+				"size": "l",
+				"text": "Nai, ami... sha la talo, kalu sumi. Oru mora, tsu nai-la."
+			},
+			{
+				"duration": 1.44,
+				"emotion": "question",
+				"file": "elder/question_s1.ogg",
+				"lufs": -18.8,
+				"peak": -2.0,
+				"size": "s",
+				"text": "Hm? Sela?"
+			},
+			{
+				"duration": 1.34,
+				"emotion": "question",
+				"file": "elder/question_s2.ogg",
+				"lufs": -18.9,
+				"peak": -1.7,
+				"size": "s",
+				"text": "Ora-la, ne?"
+			},
+			{
+				"duration": 1.49,
+				"emotion": "question",
+				"file": "elder/question_s3.ogg",
+				"lufs": -19.0,
+				"peak": -1.8,
+				"size": "s",
+				"text": "Mi? Hei?"
+			},
+			{
+				"duration": 2.44,
+				"emotion": "question",
+				"file": "elder/question_m1.ogg",
+				"lufs": -18.9,
+				"peak": -1.0,
+				"size": "m",
+				"text": "Hm? Lumi sela-la, ne?"
+			},
+			{
+				"duration": 3.19,
+				"emotion": "question",
+				"file": "elder/question_m2.ogg",
+				"lufs": -19.2,
+				"peak": -1.4,
+				"size": "m",
+				"text": "Mi ami... nalu, ne? Yasu?"
+			},
+			{
+				"duration": 4.77,
+				"emotion": "question",
+				"file": "elder/question_l1.ogg",
+				"lufs": -18.9,
+				"peak": -1.3,
+				"size": "l",
+				"text": "Hm? Tsu-la, ami? La fena tsu, ne? Ora mi sela-la?"
+			},
+			{
+				"duration": 2.48,
+				"emotion": "thanks",
+				"file": "elder/thanks_s1.ogg",
+				"lufs": -19.0,
+				"peak": -2.1,
+				"size": "s",
+				"text": "Ah, ohmi, ohmi."
+			},
+			{
+				"duration": 1.51,
+				"emotion": "thanks",
+				"file": "elder/thanks_s2.ogg",
+				"lufs": -19.2,
+				"peak": -4.7,
+				"size": "s",
+				"text": "Tuma, ohmi!"
+			},
+			{
+				"duration": 1.58,
+				"emotion": "thanks",
+				"file": "elder/thanks_s3.ogg",
+				"lufs": -19.0,
+				"peak": -1.4,
+				"size": "s",
+				"text": "Ohmi, vani."
+			},
+			{
+				"duration": 2.56,
+				"emotion": "thanks",
+				"file": "elder/thanks_m1.ogg",
+				"lufs": -19.0,
+				"peak": -1.3,
+				"size": "m",
+				"text": "Ohmi, mi ami. Nalu ora."
+			},
+			{
+				"duration": 3.19,
+				"emotion": "thanks",
+				"file": "elder/thanks_m2.ogg",
+				"lufs": -18.9,
+				"peak": -3.1,
+				"size": "m",
+				"text": "Tuma-ya! Ohmi, ohmi, lumi."
+			},
+			{
+				"duration": 5.73,
+				"emotion": "thanks",
+				"file": "elder/thanks_l1.ogg",
+				"lufs": -19.1,
+				"peak": -1.4,
+				"size": "l",
+				"text": "Ah... ohmi, mi ami. Mi mora, mi mora... la nalu ora-ya."
+			},
+			{
+				"duration": 2.12,
+				"emotion": "awe",
+				"file": "elder/awe_s1.ogg",
+				"lufs": -19.2,
+				"peak": -5.1,
+				"size": "s",
+				"text": "Ora... lumi."
+			},
+			{
+				"duration": 2.38,
+				"emotion": "awe",
+				"file": "elder/awe_s2.ogg",
+				"lufs": -18.9,
+				"peak": -3.4,
+				"size": "s",
+				"text": "Sela, sela!"
+			},
+			{
+				"duration": 1.53,
+				"emotion": "awe",
+				"file": "elder/awe_s3.ogg",
+				"lufs": -19.1,
+				"peak": -4.2,
+				"size": "s",
+				"text": "Oh, hui..."
+			},
+			{
+				"duration": 3.71,
+				"emotion": "awe",
+				"file": "elder/awe_m1.ogg",
+				"lufs": -18.8,
+				"peak": -4.3,
+				"size": "m",
+				"text": "Sela! Nalu la ilo, hui!"
+			},
+			{
+				"duration": 3.54,
+				"emotion": "awe",
+				"file": "elder/awe_m2.ogg",
+				"lufs": -19.0,
+				"peak": -4.8,
+				"size": "m",
+				"text": "Ora... kalu sumi, oi..."
+			},
+			{
+				"duration": 6.74,
+				"emotion": "awe",
+				"file": "elder/awe_l1.ogg",
+				"lufs": -18.9,
+				"peak": -1.6,
+				"size": "l",
+				"text": "Oh... mi oru, mi oru... nai sela la talo nalu. Hui..."
+			},
+			{
+				"duration": 2.1,
+				"emotion": "calm",
+				"file": "elder/calm_s1.ogg",
+				"lufs": -19.1,
+				"peak": -1.3,
+				"size": "s",
+				"text": "Hm, la."
+			},
+			{
+				"duration": 2.54,
+				"emotion": "calm",
+				"file": "elder/calm_s2.ogg",
+				"lufs": -20.2,
+				"peak": -1.1,
+				"size": "s",
+				"text": "Yasu, la."
+			},
+			{
+				"duration": 2.23,
+				"emotion": "calm",
+				"file": "elder/calm_s3.ogg",
+				"lufs": -19.2,
+				"peak": -1.0,
+				"size": "s",
+				"text": "Mm-hm, tuma."
+			},
+			{
+				"duration": 3.6,
+				"emotion": "calm",
+				"file": "elder/calm_m1.ogg",
+				"lufs": -18.7,
+				"peak": -1.5,
+				"size": "m",
+				"text": "Yasu, la ora sumi-la."
+			},
+			{
+				"duration": 3.41,
+				"emotion": "calm",
+				"file": "elder/calm_m2.ogg",
+				"lufs": -19.1,
+				"peak": -2.4,
+				"size": "m",
+				"text": "La ilo mora, la nalu."
+			},
+			{
+				"duration": 6.4,
+				"emotion": "calm",
+				"file": "elder/calm_l1.ogg",
+				"lufs": -19.0,
+				"peak": -3.4,
+				"size": "l",
+				"text": "Mm, yasu. Oru la ilo, oru la kalu. La sha sumi, ne."
+			},
+			{
+				"duration": 2.22,
+				"emotion": "greet",
+				"file": "elder/greet_liora1.ogg",
+				"lufs": -19.5,
+				"named": true,
+				"peak": -1.4,
+				"size": "s",
+				"text": "Hm. Eyo, Liora."
+			},
+			{
+				"duration": 2.35,
+				"emotion": "thanks",
+				"file": "elder/thanks_liora2.ogg",
+				"lufs": -19.4,
+				"named": true,
+				"peak": -1.3,
+				"size": "m",
+				"text": "Ohmi... Liora. Hmph."
+			},
+			{
+				"duration": 4.37,
+				"emotion": "calm",
+				"file": "elder/calm_liora3.ogg",
+				"lufs": -19.0,
+				"named": true,
+				"peak": -1.3,
+				"size": "m",
+				"text": "Liora, la fena... tuma."
+			}
+		],
+		"kind": "villager",
+		"voice": "Spuds Oxley - Grandpa (shared library)"
+	},
+	"gatherer": {
+		"clips": [
+			{
+				"duration": 1.29,
+				"emotion": "greet",
+				"file": "gatherer/greet_s1.ogg",
+				"lufs": -18.9,
+				"peak": -6.6,
+				"size": "s",
+				"text": "Eyo, ami!"
+			},
+			{
+				"duration": 1.71,
+				"emotion": "greet",
+				"file": "gatherer/greet_s2.ogg",
+				"lufs": -18.8,
+				"peak": -5.4,
+				"size": "s",
+				"text": "Ah, eyo-ya!"
+			},
+			{
+				"duration": 1.44,
+				"emotion": "greet",
+				"file": "gatherer/greet_s3.ogg",
+				"lufs": -19.1,
+				"peak": -5.6,
+				"size": "s",
+				"text": "Eyo, vani!"
+			},
+			{
+				"duration": 3.12,
+				"emotion": "greet",
+				"file": "gatherer/greet_m1.ogg",
+				"lufs": -19.0,
+				"peak": -5.5,
+				"size": "m",
+				"text": "Ah, eyo, eyo! Hei, hei, ami!"
+			},
+			{
+				"duration": 2.31,
+				"emotion": "greet",
+				"file": "gatherer/greet_m2.ogg",
+				"lufs": -19.1,
+				"peak": -5.3,
+				"size": "m",
+				"text": "Eyo, mi ami! Lumi ora-ya!"
+			},
+			{
+				"duration": 5.16,
+				"emotion": "greet",
+				"file": "gatherer/greet_l1.ogg",
+				"lufs": -19.0,
+				"peak": -3.1,
+				"size": "l",
+				"text": "Eyo, eyo, vani! Ora-la tuma, ne? Hei, hei, la aloma ora-ya!"
+			},
+			{
+				"duration": 2.72,
+				"emotion": "happy",
+				"file": "gatherer/happy_s1.ogg",
+				"lufs": -18.9,
+				"peak": -3.7,
+				"size": "s",
+				"text": "Aha, tuma-ya!"
+			},
+			{
+				"duration": 2.55,
+				"emotion": "happy",
+				"file": "gatherer/happy_s2.ogg",
+				"lufs": -18.8,
+				"peak": -2.2,
+				"size": "s",
+				"text": "Yasu, yasu!"
+			},
+			{
+				"duration": 2.74,
+				"emotion": "happy",
+				"file": "gatherer/happy_s3.ogg",
+				"lufs": -18.7,
+				"peak": -3.4,
+				"size": "s",
+				"text": "Oi, nalu-la!"
+			},
+			{
+				"duration": 3.37,
+				"emotion": "happy",
+				"file": "gatherer/happy_m1.ogg",
+				"lufs": -19.0,
+				"peak": -1.5,
+				"size": "m",
+				"text": "Aha! Tsu la fena, yasu!"
+			},
+			{
+				"duration": 3.99,
+				"emotion": "happy",
+				"file": "gatherer/happy_m2.ogg",
+				"lufs": -18.9,
+				"peak": -1.4,
+				"size": "m",
+				"text": "Oi, sela! Nalu ora-ya, hehe!"
+			},
+			{
+				"duration": 6.54,
+				"emotion": "happy",
+				"file": "gatherer/happy_l1.ogg",
+				"lufs": -19.0,
+				"peak": -1.5,
+				"size": "l",
+				"text": "Hui! Tsu la fena, nalu la talo! Yasu, yasu, tuma-ya!"
+			},
+			{
+				"duration": 1.72,
+				"emotion": "worried",
+				"file": "gatherer/worried_s1.ogg",
+				"lufs": -19.0,
+				"peak": -5.5,
+				"size": "s",
+				"text": "Nai, nai..."
+			},
+			{
+				"duration": 2.02,
+				"emotion": "worried",
+				"file": "gatherer/worried_s2.ogg",
+				"lufs": -18.8,
+				"peak": -4.4,
+				"size": "s",
+				"text": "Sha-la... oi."
+			},
+			{
+				"duration": 2.19,
+				"emotion": "worried",
+				"file": "gatherer/worried_s3.ogg",
+				"lufs": -18.9,
+				"peak": -4.2,
+				"size": "s",
+				"text": "Mm. Suri, ne."
+			},
+			{
+				"duration": 3.43,
+				"emotion": "worried",
+				"file": "gatherer/worried_m1.ogg",
+				"lufs": -18.9,
+				"peak": -5.6,
+				"size": "m",
+				"text": "Suri, ami... la wenu nai-la."
+			},
+			{
+				"duration": 3.19,
+				"emotion": "worried",
+				"file": "gatherer/worried_m2.ogg",
+				"lufs": -18.7,
+				"peak": -4.5,
+				"size": "m",
+				"text": "Nai, nai... sha-la sumi, ne..."
+			},
+			{
+				"duration": 6.25,
+				"emotion": "worried",
+				"file": "gatherer/worried_l1.ogg",
+				"lufs": -19.0,
+				"peak": -1.7,
+				"size": "l",
+				"text": "Oh... la fena sha, la wenu nai. Vani nomi sha-la... suri, suri."
+			},
+			{
+				"duration": 1.05,
+				"emotion": "question",
+				"file": "gatherer/question_s1.ogg",
+				"lufs": -18.9,
+				"peak": -7.5,
+				"size": "s",
+				"text": "Tsu, ne?"
+			},
+			{
+				"duration": 1.22,
+				"emotion": "question",
+				"file": "gatherer/question_s2.ogg",
+				"lufs": -19.0,
+				"peak": -3.6,
+				"size": "s",
+				"text": "Vani, ne?"
+			},
+			{
+				"duration": 1.33,
+				"emotion": "question",
+				"file": "gatherer/question_s3.ogg",
+				"lufs": -18.7,
+				"peak": -2.9,
+				"size": "s",
+				"text": "Hm? Sela?"
+			},
+			{
+				"duration": 2.49,
+				"emotion": "question",
+				"file": "gatherer/question_m1.ogg",
+				"lufs": -18.9,
+				"peak": -3.4,
+				"size": "m",
+				"text": "Vani, hei? La talo, ne?"
+			},
+			{
+				"duration": 2.23,
+				"emotion": "question",
+				"file": "gatherer/question_m2.ogg",
+				"lufs": -18.9,
+				"peak": -3.2,
+				"size": "m",
+				"text": "Hm? Lumi sela-la, ne?"
+			},
+			{
+				"duration": 4.86,
+				"emotion": "question",
+				"file": "gatherer/question_l1.ogg",
+				"lufs": -18.7,
+				"peak": -1.5,
+				"size": "l",
+				"text": "Vani, hei... lumi sela-la, ne? Mi ora tsu, ne? Yasu?"
+			},
+			{
+				"duration": 1.62,
+				"emotion": "thanks",
+				"file": "gatherer/thanks_s1.ogg",
+				"lufs": -19.0,
+				"peak": -2.6,
+				"size": "s",
+				"text": "Ohmi, ami."
+			},
+			{
+				"duration": 0.93,
+				"emotion": "thanks",
+				"file": "gatherer/thanks_s2.ogg",
+				"lufs": -19.1,
+				"peak": -6.1,
+				"size": "s",
+				"text": "Ohmi-ya!"
+			},
+			{
+				"duration": 2.49,
+				"emotion": "thanks",
+				"file": "gatherer/thanks_s3.ogg",
+				"lufs": -19.0,
+				"peak": -5.6,
+				"size": "s",
+				"text": "Ah, ohmi, ohmi."
+			},
+			{
+				"duration": 3.22,
+				"emotion": "thanks",
+				"file": "gatherer/thanks_m1.ogg",
+				"lufs": -19.1,
+				"peak": -1.4,
+				"size": "m",
+				"text": "Ah, vani... ohmi-ya, tuma."
+			},
+			{
+				"duration": 2.97,
+				"emotion": "thanks",
+				"file": "gatherer/thanks_m2.ogg",
+				"lufs": -19.0,
+				"peak": -4.8,
+				"size": "m",
+				"text": "Ohmi, mi ami. Nalu ora."
+			},
+			{
+				"duration": 6.09,
+				"emotion": "thanks",
+				"file": "gatherer/thanks_l1.ogg",
+				"lufs": -18.8,
+				"peak": -1.2,
+				"size": "l",
+				"text": "Ohmi, ohmi, vani! La fena tsu, la wenu tsu. Tuma-ya, ohmi!"
+			},
+			{
+				"duration": 1.77,
+				"emotion": "awe",
+				"file": "gatherer/awe_s1.ogg",
+				"lufs": -18.9,
+				"peak": -1.0,
+				"size": "s",
+				"text": "Oh... sela!"
+			},
+			{
+				"duration": 1.19,
+				"emotion": "awe",
+				"file": "gatherer/awe_s2.ogg",
+				"lufs": -18.6,
+				"peak": -1.8,
+				"size": "s",
+				"text": "Hui-ya!"
+			},
+			{
+				"duration": 2.07,
+				"emotion": "awe",
+				"file": "gatherer/awe_s3.ogg",
+				"lufs": -18.9,
+				"peak": -5.6,
+				"size": "s",
+				"text": "Ora... lumi."
+			},
+			{
+				"duration": 2.73,
+				"emotion": "awe",
+				"file": "gatherer/awe_m1.ogg",
+				"lufs": -18.9,
+				"peak": -4.3,
+				"size": "m",
+				"text": "Oh... lumi, lumi-ya..."
+			},
+			{
+				"duration": 3.39,
+				"emotion": "awe",
+				"file": "gatherer/awe_m2.ogg",
+				"lufs": -19.0,
+				"peak": -5.4,
+				"size": "m",
+				"text": "Sela! Nalu la ilo, hui!"
+			},
+			{
+				"duration": 5.59,
+				"emotion": "awe",
+				"file": "gatherer/awe_l1.ogg",
+				"lufs": -18.9,
+				"peak": -2.6,
+				"size": "l",
+				"text": "Hui... sela, sela. La kalu ora-la... lumi, lumi-ya..."
+			},
+			{
+				"duration": 1.56,
+				"emotion": "calm",
+				"file": "gatherer/calm_s1.ogg",
+				"lufs": -18.9,
+				"peak": -4.1,
+				"size": "s",
+				"text": "Mm, yasu."
+			},
+			{
+				"duration": 0.65,
+				"emotion": "calm",
+				"file": "gatherer/calm_s2.ogg",
+				"lufs": -18.9,
+				"peak": -4.7,
+				"size": "s",
+				"text": "La ora."
+			},
+			{
+				"duration": 1.24,
+				"emotion": "calm",
+				"file": "gatherer/calm_s3.ogg",
+				"lufs": -19.2,
+				"peak": -1.6,
+				"size": "s",
+				"text": "Hm, la."
+			},
+			{
+				"duration": 2.35,
+				"emotion": "calm",
+				"file": "gatherer/calm_m1.ogg",
+				"lufs": -19.0,
+				"peak": -1.1,
+				"size": "m",
+				"text": "Mm. Hei la wenu, vani."
+			},
+			{
+				"duration": 1.83,
+				"emotion": "calm",
+				"file": "gatherer/calm_m2.ogg",
+				"lufs": -18.9,
+				"peak": -1.0,
+				"size": "m",
+				"text": "Yasu, la ora sumi-la."
+			},
+			{
+				"duration": 4.16,
+				"emotion": "calm",
+				"file": "gatherer/calm_l1.ogg",
+				"lufs": -19.0,
+				"peak": -1.2,
+				"size": "l",
+				"text": "La tsu hei, la nalu hei. La ora mora, vani. Tuma."
+			},
+			{
+				"duration": 1.43,
+				"emotion": "greet",
+				"file": "gatherer/greet_liora1.ogg",
+				"lufs": -19.1,
+				"named": true,
+				"peak": -6.5,
+				"size": "s",
+				"text": "Eyo, Liora!"
+			},
+			{
+				"duration": 3.16,
+				"emotion": "happy",
+				"file": "gatherer/happy_liora2.ogg",
+				"lufs": -18.9,
+				"named": true,
+				"peak": -4.8,
+				"size": "m",
+				"text": "Hui, Liora! Tuma-ya!"
+			},
+			{
+				"duration": 1.81,
+				"emotion": "thanks",
+				"file": "gatherer/thanks_liora3.ogg",
+				"lufs": -19.0,
+				"named": true,
+				"peak": -1.4,
+				"size": "s",
+				"text": "Ohmi, Liora!"
+			}
+		],
+		"kind": "villager",
+		"voice": "Jessica - Playful, Bright, Warm (premade)"
+	},
+	"keeper": {
+		"clips": [
+			{
+				"duration": 0.92,
+				"emotion": "greet",
+				"file": "keeper/greet_s1.ogg",
+				"lufs": -19.6,
+				"peak": -5.3,
+				"size": "s",
+				"text": "Eyo!"
+			},
+			{
+				"duration": 1.61,
+				"emotion": "greet",
+				"file": "keeper/greet_s2.ogg",
+				"lufs": -19.1,
+				"peak": -3.8,
+				"size": "s",
+				"text": "Eyo, ami!"
+			},
+			{
+				"duration": 1.88,
+				"emotion": "greet",
+				"file": "keeper/greet_s3.ogg",
+				"lufs": -19.0,
+				"peak": -4.8,
+				"size": "s",
+				"text": "Ah, eyo-ya!"
+			},
+			{
+				"duration": 3.3,
+				"emotion": "greet",
+				"file": "keeper/greet_m1.ogg",
+				"lufs": -19.1,
+				"peak": -1.5,
+				"size": "m",
+				"text": "Eyo, vani! Ora-la tuma, ne?"
+			},
+			{
+				"duration": 3.47,
+				"emotion": "greet",
+				"file": "keeper/greet_m2.ogg",
+				"lufs": -19.0,
+				"peak": -4.9,
+				"size": "m",
+				"text": "Ah, eyo, eyo! Hei, hei, ami!"
+			},
+			{
+				"duration": 6.19,
+				"emotion": "greet",
+				"file": "keeper/greet_l1.ogg",
+				"lufs": -19.1,
+				"peak": -3.4,
+				"size": "l",
+				"text": "Eyo, eyo, vani! Ora-la tuma, ne? Hei, hei, la aloma ora-ya!"
+			},
+			{
+				"duration": 5.69,
+				"emotion": "greet",
+				"file": "keeper/greet_l2.ogg",
+				"lufs": -18.9,
+				"peak": -1.7,
+				"size": "l",
+				"text": "Ah, mi ami, eyo! La ilo sela-la. Lumi ora, tuma-ya!"
+			},
+			{
+				"duration": 2.75,
+				"emotion": "happy",
+				"file": "keeper/happy_s1.ogg",
+				"lufs": -18.9,
+				"peak": -1.9,
+				"size": "s",
+				"text": "Hui! Tuma!"
+			},
+			{
+				"duration": 3.25,
+				"emotion": "happy",
+				"file": "keeper/happy_s2.ogg",
+				"lufs": -19.0,
+				"peak": -1.4,
+				"size": "s",
+				"text": "Aha, tuma-ya!"
+			},
+			{
+				"duration": 3.2,
+				"emotion": "happy",
+				"file": "keeper/happy_s3.ogg",
+				"lufs": -19.3,
+				"peak": -1.0,
+				"size": "s",
+				"text": "Yasu, yasu!"
+			},
+			{
+				"duration": 4.14,
+				"emotion": "happy",
+				"file": "keeper/happy_m1.ogg",
+				"lufs": -19.0,
+				"peak": -2.7,
+				"size": "m",
+				"text": "Hui! Nalu-la, tuma tuma-ya!"
+			},
+			{
+				"duration": 4.03,
+				"emotion": "happy",
+				"file": "keeper/happy_m2.ogg",
+				"lufs": -19.1,
+				"peak": -2.9,
+				"size": "m",
+				"text": "Aha! Tsu la fena, yasu!"
+			},
+			{
+				"duration": 7.26,
+				"emotion": "happy",
+				"file": "keeper/happy_l1.ogg",
+				"lufs": -19.0,
+				"peak": -2.3,
+				"size": "l",
+				"text": "Hui! Tsu la fena, nalu la talo! Yasu, yasu, tuma-ya!"
+			},
+			{
+				"duration": 7.73,
+				"emotion": "happy",
+				"file": "keeper/happy_l2.ogg",
+				"lufs": -19.0,
+				"peak": -3.7,
+				"size": "l",
+				"text": "Aha, sela! La ilo nalu-la, ora-ya! Mi ami, hehe, tuma!"
+			},
+			{
+				"duration": 2.64,
+				"emotion": "worried",
+				"file": "keeper/worried_s1.ogg",
+				"lufs": -18.9,
+				"peak": -4.8,
+				"size": "s",
+				"text": "Oh... suri."
+			},
+			{
+				"duration": 2.38,
+				"emotion": "worried",
+				"file": "keeper/worried_s2.ogg",
+				"lufs": -18.8,
+				"peak": -4.3,
+				"size": "s",
+				"text": "Nai, nai..."
+			},
+			{
+				"duration": 2.95,
+				"emotion": "worried",
+				"file": "keeper/worried_s3.ogg",
+				"lufs": -18.9,
+				"peak": -3.9,
+				"size": "s",
+				"text": "Sha-la... oi."
+			},
+			{
+				"duration": 3.78,
+				"emotion": "worried",
+				"file": "keeper/worried_m1.ogg",
+				"lufs": -18.8,
+				"peak": -1.1,
+				"size": "m",
+				"text": "Oh... la fena sha, tsu nai."
+			},
+			{
+				"duration": 4.29,
+				"emotion": "worried",
+				"file": "keeper/worried_m2.ogg",
+				"lufs": -18.9,
+				"peak": -1.6,
+				"size": "m",
+				"text": "Suri, ami... la wenu nai-la."
+			},
+			{
+				"duration": 8.26,
+				"emotion": "worried",
+				"file": "keeper/worried_l1.ogg",
+				"lufs": -19.5,
+				"peak": -1.0,
+				"size": "l",
+				"text": "Oh... la fena sha, la wenu nai. Vani nomi sha-la... suri, suri."
+			},
+			{
+				"duration": 7.54,
+				"emotion": "worried",
+				"file": "keeper/worried_l2.ogg",
+				"lufs": -19.3,
+				"peak": -1.2,
+				"size": "l",
+				"text": "Nai, ami... sha la talo, kalu sumi. Oru mora, tsu nai-la."
+			},
+			{
+				"duration": 1.43,
+				"emotion": "question",
+				"file": "keeper/question_s1.ogg",
+				"lufs": -19.1,
+				"peak": -6.7,
+				"size": "s",
+				"text": "Ne?"
+			},
+			{
+				"duration": 1.16,
+				"emotion": "question",
+				"file": "keeper/question_s2.ogg",
+				"lufs": -18.9,
+				"peak": -6.0,
+				"size": "s",
+				"text": "Tsu, ne?"
+			},
+			{
+				"duration": 1.19,
+				"emotion": "question",
+				"file": "keeper/question_s3.ogg",
+				"lufs": -19.0,
+				"peak": -4.9,
+				"size": "s",
+				"text": "Vani, ne?"
+			},
+			{
+				"duration": 2.41,
+				"emotion": "question",
+				"file": "keeper/question_m1.ogg",
+				"lufs": -19.0,
+				"peak": -4.1,
+				"size": "m",
+				"text": "Tsu-la, ne? Ora mi sela?"
+			},
+			{
+				"duration": 2.62,
+				"emotion": "question",
+				"file": "keeper/question_m2.ogg",
+				"lufs": -19.9,
+				"peak": -0.9,
+				"size": "m",
+				"text": "Vani, hei? La talo, ne?"
+			},
+			{
+				"duration": 5.32,
+				"emotion": "question",
+				"file": "keeper/question_l1.ogg",
+				"lufs": -19.1,
+				"peak": -1.2,
+				"size": "l",
+				"text": "Vani, hei... lumi sela-la, ne? Mi ora tsu, ne? Yasu?"
+			},
+			{
+				"duration": 4.8,
+				"emotion": "question",
+				"file": "keeper/question_l2.ogg",
+				"lufs": -18.9,
+				"peak": -1.2,
+				"size": "l",
+				"text": "Hm? Tsu-la, ami? La fena tsu, ne? Ora mi sela-la?"
+			},
+			{
+				"duration": 0.85,
+				"emotion": "thanks",
+				"file": "keeper/thanks_s1.ogg",
+				"lufs": -18.9,
+				"peak": -5.8,
+				"size": "s",
+				"text": "Ohmi!"
+			},
+			{
+				"duration": 1.56,
+				"emotion": "thanks",
+				"file": "keeper/thanks_s2.ogg",
+				"lufs": -18.9,
+				"peak": -2.7,
+				"size": "s",
+				"text": "Ohmi, ami."
+			},
+			{
+				"duration": 1.02,
+				"emotion": "thanks",
+				"file": "keeper/thanks_s3.ogg",
+				"lufs": -19.4,
+				"peak": -4.8,
+				"size": "s",
+				"text": "Ohmi-ya!"
+			},
+			{
+				"duration": 2.89,
+				"emotion": "thanks",
+				"file": "keeper/thanks_m1.ogg",
+				"lufs": -18.9,
+				"peak": -1.6,
+				"size": "m",
+				"text": "Ohmi, ohmi! Tsu la fena!"
+			},
+			{
+				"duration": 3.19,
+				"emotion": "thanks",
+				"file": "keeper/thanks_m2.ogg",
+				"lufs": -19.0,
+				"peak": -5.2,
+				"size": "m",
+				"text": "Ah, vani... ohmi-ya, tuma."
+			},
+			{
+				"duration": 6.71,
+				"emotion": "thanks",
+				"file": "keeper/thanks_l1.ogg",
+				"lufs": -19.1,
+				"peak": -3.6,
+				"size": "l",
+				"text": "Ohmi, ohmi, vani! La fena tsu, la wenu tsu. Tuma-ya, ohmi!"
+			},
+			{
+				"duration": 6.23,
+				"emotion": "thanks",
+				"file": "keeper/thanks_l2.ogg",
+				"lufs": -18.9,
+				"peak": -2.1,
+				"size": "l",
+				"text": "Ah... ohmi, mi ami. Mi mora, mi mora... la nalu ora-ya."
+			},
+			{
+				"duration": 2.18,
+				"emotion": "awe",
+				"file": "keeper/awe_s1.ogg",
+				"lufs": -18.9,
+				"peak": -4.0,
+				"size": "s",
+				"text": "Hui..."
+			},
+			{
+				"duration": 1.98,
+				"emotion": "awe",
+				"file": "keeper/awe_s2.ogg",
+				"lufs": -18.6,
+				"peak": -4.6,
+				"size": "s",
+				"text": "Oh... sela!"
+			},
+			{
+				"duration": 1.3,
+				"emotion": "awe",
+				"file": "keeper/awe_s3.ogg",
+				"lufs": -18.7,
+				"peak": -3.8,
+				"size": "s",
+				"text": "Hui-ya!"
+			},
+			{
+				"duration": 3.43,
+				"emotion": "awe",
+				"file": "keeper/awe_m1.ogg",
+				"lufs": -18.9,
+				"peak": -3.6,
+				"size": "m",
+				"text": "Hui... sela, la talo ora!"
+			},
+			{
+				"duration": 2.76,
+				"emotion": "awe",
+				"file": "keeper/awe_m2.ogg",
+				"lufs": -19.2,
+				"peak": -5.2,
+				"size": "m",
+				"text": "Oh... lumi, lumi-ya..."
+			},
+			{
+				"duration": 6.37,
+				"emotion": "awe",
+				"file": "keeper/awe_l1.ogg",
+				"lufs": -18.9,
+				"peak": -1.9,
+				"size": "l",
+				"text": "Hui... sela, sela. La kalu ora-la... lumi, lumi-ya..."
+			},
+			{
+				"duration": 6.73,
+				"emotion": "awe",
+				"file": "keeper/awe_l2.ogg",
+				"lufs": -18.8,
+				"peak": -1.8,
+				"size": "l",
+				"text": "Oh... mi oru, mi oru... nai sela la talo nalu. Hui..."
+			},
+			{
+				"duration": 1.62,
+				"emotion": "calm",
+				"file": "keeper/calm_s1.ogg",
+				"lufs": -20.5,
+				"peak": -1.2,
+				"size": "s",
+				"text": "La, tuma."
+			},
+			{
+				"duration": 1.71,
+				"emotion": "calm",
+				"file": "keeper/calm_s2.ogg",
+				"lufs": -18.7,
+				"peak": -3.4,
+				"size": "s",
+				"text": "Mm, yasu."
+			},
+			{
+				"duration": 0.95,
+				"emotion": "calm",
+				"file": "keeper/calm_s3.ogg",
+				"lufs": -19.6,
+				"peak": -2.9,
+				"size": "s",
+				"text": "La ora."
+			},
+			{
+				"duration": 2.99,
+				"emotion": "calm",
+				"file": "keeper/calm_m1.ogg",
+				"lufs": -18.9,
+				"peak": -0.5,
+				"size": "m",
+				"text": "La fena, la tsu. Tuma."
+			},
+			{
+				"duration": 2.77,
+				"emotion": "calm",
+				"file": "keeper/calm_m2.ogg",
+				"lufs": -19.2,
+				"peak": -3.0,
+				"size": "m",
+				"text": "Mm. Hei la wenu, vani."
+			},
+			{
+				"duration": 6.38,
+				"emotion": "calm",
+				"file": "keeper/calm_l1.ogg",
+				"lufs": -18.9,
+				"peak": -3.2,
+				"size": "l",
+				"text": "La tsu hei, la nalu hei. La ora mora, vani. Tuma."
+			},
+			{
+				"duration": 6.29,
+				"emotion": "calm",
+				"file": "keeper/calm_l2.ogg",
+				"lufs": -19.0,
+				"peak": -3.1,
+				"size": "l",
+				"text": "Mm, yasu. Oru la ilo, oru la kalu. La sha sumi, ne."
+			},
+			{
+				"duration": 3.35,
+				"emotion": "greet",
+				"file": "keeper/greet_liora1.ogg",
+				"lufs": -19.0,
+				"named": true,
+				"peak": -2.7,
+				"size": "m",
+				"text": "Eyo, Liora! Ora-la, ora-la."
+			},
+			{
+				"duration": 3.06,
+				"emotion": "thanks",
+				"file": "keeper/thanks_liora2.ogg",
+				"lufs": -18.9,
+				"named": true,
+				"peak": -2.1,
+				"size": "m",
+				"text": "Ohmi, Liora... ohmi-ya."
+			},
+			{
+				"duration": 2.22,
+				"emotion": "question",
+				"file": "keeper/question_liora3.ogg",
+				"lufs": -19.0,
+				"named": true,
+				"peak": -5.7,
+				"size": "s",
+				"text": "Liora? Tsu-la, ne?"
+			}
+		],
+		"kind": "villager",
+		"voice": "Maria Moody - Grandmotherly Storykeeper (shared library)"
+	},
+	"villager_f": {
+		"clips": [
+			{
+				"duration": 1.19,
+				"emotion": "greet",
+				"file": "villager_f/greet_s1.ogg",
+				"lufs": -18.9,
+				"peak": -3.4,
+				"size": "s",
+				"text": "Ora-la, ami!"
+			},
+			{
+				"duration": 1.25,
+				"emotion": "greet",
+				"file": "villager_f/greet_s2.ogg",
+				"lufs": -18.9,
+				"peak": -5.4,
+				"size": "s",
+				"text": "Hei, eyo!"
+			},
+			{
+				"duration": 1.36,
+				"emotion": "greet",
+				"file": "villager_f/greet_s3.ogg",
+				"lufs": -19.0,
+				"peak": -6.1,
+				"size": "s",
+				"text": "Eyo, eyo!"
+			},
+			{
+				"duration": 2.67,
+				"emotion": "greet",
+				"file": "villager_f/greet_m1.ogg",
+				"lufs": -18.9,
+				"peak": -4.6,
+				"size": "m",
+				"text": "Eyo! Mi sela, mi sela-la!"
+			},
+			{
+				"duration": 2.27,
+				"emotion": "happy",
+				"file": "villager_f/happy_s1.ogg",
+				"lufs": -18.9,
+				"peak": -2.8,
+				"size": "s",
+				"text": "Tuma, tuma!"
+			},
+			{
+				"duration": 2.3,
+				"emotion": "happy",
+				"file": "villager_f/happy_s2.ogg",
+				"lufs": -19.1,
+				"peak": -0.8,
+				"size": "s",
+				"text": "Hehe, yasu!"
+			},
+			{
+				"duration": 1.68,
+				"emotion": "happy",
+				"file": "villager_f/happy_s3.ogg",
+				"lufs": -19.0,
+				"peak": -6.6,
+				"size": "s",
+				"text": "Hui-hui!"
+			},
+			{
+				"duration": 3.68,
+				"emotion": "happy",
+				"file": "villager_f/happy_m1.ogg",
+				"lufs": -18.9,
+				"peak": -2.3,
+				"size": "m",
+				"text": "Yasu! Hei, hei, la tsu!"
+			},
+			{
+				"duration": 1.91,
+				"emotion": "worried",
+				"file": "villager_f/worried_s1.ogg",
+				"lufs": -18.9,
+				"peak": -6.2,
+				"size": "s",
+				"text": "Oi... tsu nai."
+			},
+			{
+				"duration": 1.49,
+				"emotion": "worried",
+				"file": "villager_f/worried_s2.ogg",
+				"lufs": -18.6,
+				"peak": -4.6,
+				"size": "s",
+				"text": "Hm... sha."
+			},
+			{
+				"duration": 1.01,
+				"emotion": "worried",
+				"file": "villager_f/worried_s3.ogg",
+				"lufs": -19.4,
+				"peak": -8.3,
+				"size": "s",
+				"text": "Nai-la..."
+			},
+			{
+				"duration": 2.85,
+				"emotion": "worried",
+				"file": "villager_f/worried_m1.ogg",
+				"lufs": -18.7,
+				"peak": -3.8,
+				"size": "m",
+				"text": "Oi, sela... sha, sha-la."
+			},
+			{
+				"duration": 1.25,
+				"emotion": "question",
+				"file": "villager_f/question_s1.ogg",
+				"lufs": -18.9,
+				"peak": -3.6,
+				"size": "s",
+				"text": "Ora-la, ne?"
+			},
+			{
+				"duration": 1.32,
+				"emotion": "question",
+				"file": "villager_f/question_s2.ogg",
+				"lufs": -19.3,
+				"peak": -2.8,
+				"size": "s",
+				"text": "Mi? Hei?"
+			},
+			{
+				"duration": 1.24,
+				"emotion": "question",
+				"file": "villager_f/question_s3.ogg",
+				"lufs": -18.9,
+				"peak": -6.8,
+				"size": "s",
+				"text": "Nalu, ne?"
+			},
+			{
+				"duration": 2.28,
+				"emotion": "question",
+				"file": "villager_f/question_m1.ogg",
+				"lufs": -18.9,
+				"peak": -1.7,
+				"size": "m",
+				"text": "Ora? Fena tsu-la, ne?"
+			},
+			{
+				"duration": 1.64,
+				"emotion": "thanks",
+				"file": "villager_f/thanks_s1.ogg",
+				"lufs": -19.0,
+				"peak": -5.1,
+				"size": "s",
+				"text": "Tuma, ohmi!"
+			},
+			{
+				"duration": 1.74,
+				"emotion": "thanks",
+				"file": "villager_f/thanks_s2.ogg",
+				"lufs": -18.9,
+				"peak": -1.4,
+				"size": "s",
+				"text": "Ohmi, vani."
+			},
+			{
+				"duration": 1.78,
+				"emotion": "thanks",
+				"file": "villager_f/thanks_s3.ogg",
+				"lufs": -18.9,
+				"peak": -2.7,
+				"size": "s",
+				"text": "Ohmi, lumi."
+			},
+			{
+				"duration": 2.8,
+				"emotion": "thanks",
+				"file": "villager_f/thanks_m1.ogg",
+				"lufs": -19.3,
+				"peak": -2.9,
+				"size": "m",
+				"text": "Ohmi... mi mora, la tsu."
+			},
+			{
+				"duration": 2.07,
+				"emotion": "awe",
+				"file": "villager_f/awe_s1.ogg",
+				"lufs": -18.9,
+				"peak": -2.0,
+				"size": "s",
+				"text": "Sela, sela!"
+			},
+			{
+				"duration": 1.59,
+				"emotion": "awe",
+				"file": "villager_f/awe_s2.ogg",
+				"lufs": -18.9,
+				"peak": -3.5,
+				"size": "s",
+				"text": "Oh, hui..."
+			},
+			{
+				"duration": 1.2,
+				"emotion": "awe",
+				"file": "villager_f/awe_s3.ogg",
+				"lufs": -19.4,
+				"peak": -6.9,
+				"size": "s",
+				"text": "Lumi-ya..."
+			},
+			{
+				"duration": 2.7,
+				"emotion": "awe",
+				"file": "villager_f/awe_m1.ogg",
+				"lufs": -19.1,
+				"peak": -3.0,
+				"size": "m",
+				"text": "Hui-ya... tsu la ora-la."
+			},
+			{
+				"duration": 1.42,
+				"emotion": "calm",
+				"file": "villager_f/calm_s1.ogg",
+				"lufs": -19.0,
+				"peak": -2.4,
+				"size": "s",
+				"text": "Yasu, la."
+			},
+			{
+				"duration": 1.3,
+				"emotion": "calm",
+				"file": "villager_f/calm_s2.ogg",
+				"lufs": -18.9,
+				"peak": -5.0,
+				"size": "s",
+				"text": "Mm-hm, tuma."
+			},
+			{
+				"duration": 1.32,
+				"emotion": "calm",
+				"file": "villager_f/calm_s3.ogg",
+				"lufs": -18.9,
+				"peak": -2.6,
+				"size": "s",
+				"text": "La tsu, la."
+			},
+			{
+				"duration": 2.75,
+				"emotion": "calm",
+				"file": "villager_f/calm_m1.ogg",
+				"lufs": -19.0,
+				"peak": -1.2,
+				"size": "m",
+				"text": "Hm, la sha... la tsu."
+			},
+			{
+				"duration": 1.5,
+				"emotion": "greet",
+				"file": "villager_f/greet_liora1.ogg",
+				"lufs": -18.9,
+				"named": true,
+				"peak": -4.6,
+				"size": "s",
+				"text": "Eyo, Liora!"
+			},
+			{
+				"duration": 1.76,
+				"emotion": "thanks",
+				"file": "villager_f/thanks_liora2.ogg",
+				"lufs": -19.0,
+				"named": true,
+				"peak": -2.0,
+				"size": "s",
+				"text": "Ohmi, Liora."
+			}
+		],
+		"kind": "villager",
+		"voice": "Matilda - Knowledgable, Professional (premade)"
+	},
+	"villager_m": {
+		"clips": [
+			{
+				"duration": 1.93,
+				"emotion": "greet",
+				"file": "villager_m/greet_s1.ogg",
+				"lufs": -19.1,
+				"peak": -2.7,
+				"size": "s",
+				"text": "Ah! Eyo, lumi."
+			},
+			{
+				"duration": 0.74,
+				"emotion": "greet",
+				"file": "villager_m/greet_s2.ogg",
+				"lufs": -18.9,
+				"peak": -6.5,
+				"size": "s",
+				"text": "Eyo!"
+			},
+			{
+				"duration": 1.55,
+				"emotion": "greet",
+				"file": "villager_m/greet_s3.ogg",
+				"lufs": -18.9,
+				"peak": -2.7,
+				"size": "s",
+				"text": "Eyo, ami!"
+			},
+			{
+				"duration": 2.65,
+				"emotion": "greet",
+				"file": "villager_m/greet_m1.ogg",
+				"lufs": -18.9,
+				"peak": -1.4,
+				"size": "m",
+				"text": "Eyo, vani! Ora-la tuma, ne?"
+			},
+			{
+				"duration": 2.34,
+				"emotion": "happy",
+				"file": "villager_m/happy_s1.ogg",
+				"lufs": -18.9,
+				"peak": -1.3,
+				"size": "s",
+				"text": "Nalu! Tuma!"
+			},
+			{
+				"duration": 2.25,
+				"emotion": "happy",
+				"file": "villager_m/happy_s2.ogg",
+				"lufs": -18.8,
+				"peak": -2.8,
+				"size": "s",
+				"text": "Hui! Tuma!"
+			},
+			{
+				"duration": 2.38,
+				"emotion": "happy",
+				"file": "villager_m/happy_s3.ogg",
+				"lufs": -19.0,
+				"peak": -1.5,
+				"size": "s",
+				"text": "Aha, tuma-ya!"
+			},
+			{
+				"duration": 3.35,
+				"emotion": "happy",
+				"file": "villager_m/happy_m1.ogg",
+				"lufs": -19.0,
+				"peak": -2.2,
+				"size": "m",
+				"text": "Hui! Nalu-la, tuma tuma-ya!"
+			},
+			{
+				"duration": 1.95,
+				"emotion": "worried",
+				"file": "villager_m/worried_s1.ogg",
+				"lufs": -18.7,
+				"peak": -2.7,
+				"size": "s",
+				"text": "Oh, sha, sha."
+			},
+			{
+				"duration": 1.76,
+				"emotion": "worried",
+				"file": "villager_m/worried_s2.ogg",
+				"lufs": -18.9,
+				"peak": -1.5,
+				"size": "s",
+				"text": "Oh... suri."
+			},
+			{
+				"duration": 1.52,
+				"emotion": "worried",
+				"file": "villager_m/worried_s3.ogg",
+				"lufs": -18.7,
+				"peak": -1.6,
+				"size": "s",
+				"text": "Nai, nai..."
+			},
+			{
+				"duration": 2.97,
+				"emotion": "worried",
+				"file": "villager_m/worried_m1.ogg",
+				"lufs": -18.9,
+				"peak": -3.3,
+				"size": "m",
+				"text": "Oh... la fena sha, tsu nai."
+			},
+			{
+				"duration": 1.29,
+				"emotion": "question",
+				"file": "villager_m/question_s1.ogg",
+				"lufs": -19.0,
+				"peak": -6.2,
+				"size": "s",
+				"text": "Lumi? Ne?"
+			},
+			{
+				"duration": 1.28,
+				"emotion": "question",
+				"file": "villager_m/question_s2.ogg",
+				"lufs": -19.1,
+				"peak": -1.4,
+				"size": "s",
+				"text": "Ne?"
+			},
+			{
+				"duration": 1.05,
+				"emotion": "question",
+				"file": "villager_m/question_s3.ogg",
+				"lufs": -18.9,
+				"peak": -5.8,
+				"size": "s",
+				"text": "Tsu, ne?"
+			},
+			{
+				"duration": 2.3,
+				"emotion": "question",
+				"file": "villager_m/question_m1.ogg",
+				"lufs": -19.0,
+				"peak": -3.0,
+				"size": "m",
+				"text": "Tsu-la, ne? Ora mi sela?"
+			},
+			{
+				"duration": 1.94,
+				"emotion": "thanks",
+				"file": "villager_m/thanks_s1.ogg",
+				"lufs": -19.1,
+				"peak": -1.3,
+				"size": "s",
+				"text": "Mm, ohmi-la."
+			},
+			{
+				"duration": 0.79,
+				"emotion": "thanks",
+				"file": "villager_m/thanks_s2.ogg",
+				"lufs": -18.9,
+				"peak": -7.0,
+				"size": "s",
+				"text": "Ohmi!"
+			},
+			{
+				"duration": 1.55,
+				"emotion": "thanks",
+				"file": "villager_m/thanks_s3.ogg",
+				"lufs": -18.9,
+				"peak": -4.0,
+				"size": "s",
+				"text": "Ohmi, ami."
+			},
+			{
+				"duration": 2.68,
+				"emotion": "thanks",
+				"file": "villager_m/thanks_m1.ogg",
+				"lufs": -19.1,
+				"peak": -1.3,
+				"size": "m",
+				"text": "Ohmi, ohmi! Tsu la fena!"
+			},
+			{
+				"duration": 1.75,
+				"emotion": "awe",
+				"file": "villager_m/awe_s1.ogg",
+				"lufs": -19.0,
+				"peak": -4.0,
+				"size": "s",
+				"text": "Hui! Ora!"
+			},
+			{
+				"duration": 1.19,
+				"emotion": "awe",
+				"file": "villager_m/awe_s2.ogg",
+				"lufs": -18.8,
+				"peak": -7.4,
+				"size": "s",
+				"text": "Hui..."
+			},
+			{
+				"duration": 1.75,
+				"emotion": "awe",
+				"file": "villager_m/awe_s3.ogg",
+				"lufs": -18.8,
+				"peak": -2.3,
+				"size": "s",
+				"text": "Oh... sela!"
+			},
+			{
+				"duration": 3.21,
+				"emotion": "awe",
+				"file": "villager_m/awe_m1.ogg",
+				"lufs": -19.0,
+				"peak": -1.7,
+				"size": "m",
+				"text": "Hui... sela, la talo ora!"
+			},
+			{
+				"duration": 1.63,
+				"emotion": "calm",
+				"file": "villager_m/calm_s1.ogg",
+				"lufs": -19.6,
+				"peak": -1.3,
+				"size": "s",
+				"text": "Ah, la nalu."
+			},
+			{
+				"duration": 1.14,
+				"emotion": "calm",
+				"file": "villager_m/calm_s2.ogg",
+				"lufs": -19.4,
+				"peak": -1.2,
+				"size": "s",
+				"text": "La, tuma."
+			},
+			{
+				"duration": 1.37,
+				"emotion": "calm",
+				"file": "villager_m/calm_s3.ogg",
+				"lufs": -19.0,
+				"peak": -1.3,
+				"size": "s",
+				"text": "Mm, yasu."
+			},
+			{
+				"duration": 2.32,
+				"emotion": "calm",
+				"file": "villager_m/calm_m1.ogg",
+				"lufs": -18.7,
+				"peak": -1.6,
+				"size": "m",
+				"text": "La fena, la tsu. Tuma."
+			},
+			{
+				"duration": 1.42,
+				"emotion": "greet",
+				"file": "villager_m/greet_liora1.ogg",
+				"lufs": -19.1,
+				"named": true,
+				"peak": -4.9,
+				"size": "s",
+				"text": "Eyo, Liora!"
+			},
+			{
+				"duration": 1.69,
+				"emotion": "thanks",
+				"file": "villager_m/thanks_liora2.ogg",
+				"lufs": -18.9,
+				"named": true,
+				"peak": -3.6,
+				"size": "s",
+				"text": "Ohmi, Liora."
+			}
+		],
+		"kind": "villager",
+		"voice": "Chris - Charming, Down-to-Earth (premade)"
+	}
+}
