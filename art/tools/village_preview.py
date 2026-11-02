@@ -19,8 +19,13 @@ import vk  # noqa: E402
 import huts  # noqa: E402
 import props  # noqa: E402
 import props2  # noqa: E402
+import growth  # noqa: E402
 
-BUILDERS = {**huts.BUILDERS, **props.BUILDERS, **props2.BUILDERS}
+BUILDERS = {**huts.BUILDERS, **props.BUILDERS, **props2.BUILDERS, **growth.BUILDERS}
+# construction stages of the homes (Milestone 6): hut_small_s0 .. hut_small_s3
+for _h in huts.STAGED:
+    for _k in range(len(huts.STAGES)):
+        BUILDERS["%s_s%d" % (_h, _k)] = (lambda h=_h, k=_k: huts.BUILDERS[h](k))
 
 COLORS = {
     "daub": (0.78, 0.62, 0.42), "wattle": (0.42, 0.33, 0.24), "wood": (0.3, 0.21, 0.14),
