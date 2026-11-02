@@ -11,6 +11,13 @@ extends "res://src/dev/tribe_test.gd"
 ##         (once-clips from start to end), clock stopped. Files sheet_<clip>_<a|b>.png.
 ## fade:   fade_away on three villagers, captured as it runs (fade_<n>.png), then a weariness row
 ##         (weary.png: 0, 1/3, 2/3, 1) and an arrival shimmer (arrive_<n>.png).
+##
+## In-game check (the real planet, village and tribe through main.tscn; a heavy job):
+##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/villagers_v3_test.tscn -- --mode=plaza \
+##       --view=plaza --hour=18.9 --shot=PATH --shot-size=1280x720 --shot-frames=2 [--demo-wait=5.5]
+## Once the tribe is out, villagers in view near the camera get the new things: one passes away (lies down,
+## glows and breaks into petals), three look weary, a few cheer, one runs in place, one shimmers; the shot is
+## taken --demo-wait crowd seconds later.
 
 const GROUPS := [
 	[&"woman", &"man", &"elder_woman", &"elder_man", &"keeper"],
@@ -25,6 +32,9 @@ var _sun: DirectionalLight3D
 
 
 func _ready() -> void:
+	if String(Shot.arg("mode", "")) == "plaza":
+		_plaza.call_deferred()
+		return
 	var tod := String(Shot.arg("time", "day"))
 	_sky_and_lights(tod)
 	for ch in get_children():
@@ -212,3 +222,51 @@ func _fade() -> void:
 			await get_tree().process_frame
 		await _save("arrive_%02d.png" % n)
 		n += 1
+
+
+# --- In-game check -----------------------------------------------------------------------------------
+
+func _plaza() -> void:
+	Shot.hold()
+	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	add_child(main)
+	var tr: Node = null
+	var cr: Crowd = null
+	while cr == null:
+		await get_tree().process_frame
+		tr = main.get("tribe")
+		if tr and tr.get("crowd"):
+			cr = tr.get("crowd")
+	for i in 8:
+		await get_tree().process_frame
+	var cam := get_viewport().get_camera_3d()
+	var picks := []
+	for a in tr.get("_agents"):
+		var h: int = a.h
+		if not cr.is_shown(h):
+			continue
+		var pos: Vector3 = cr._insts[h].xform.origin
+		if cam.is_position_in_frustum(pos) and int(a.state) == 1:
+			picks.append([cam.global_position.distance_to(pos), h])
+	picks.sort_custom(func(x, y): return x[0] < y[0])
+	print("villagers_v3_test: %d resting villagers in view" % picks.size())
+	var hs: Array = picks.map(func(x): return x[1])
+	if hs.size() > 0:
+		print("villagers_v3_test: fade_away takes %.1f s" % cr.fade_away(hs[0]))
+	for k in range(1, mini(4, hs.size())):
+		cr.set_weary(hs[k], 1.0)
+		cr.play(hs[k], &"weary")
+	for k in range(4, mini(8, hs.size())):
+		cr.play(hs[k], &"cheer")
+	if hs.size() > 8:
+		cr.play(hs[8], &"look_up")
+	if hs.size() > 9:
+		cr.play(hs[9], &"build")
+	if hs.size() > 10:
+		cr.appear_glow(hs[10])
+	var t0 := cr.time
+	var wait := float(Shot.arg("demo-wait", "5.5"))
+	while cr.time - t0 < wait:
+		await get_tree().process_frame
+	print("villagers_v3_test: shooting at %.1f s" % (cr.time - t0))
+	Shot.release()
