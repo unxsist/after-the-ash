@@ -49,8 +49,8 @@ func _make(kind: Kind) -> GPUParticles3D:
 	p.one_shot = true
 	p.emitting = false
 	p.local_coords = false
-	p.amount = 56 if kind == Kind.PASSING else 18
-	p.lifetime = 3.4 if kind == Kind.PASSING else 2.0
+	p.amount = 72 if kind == Kind.PASSING else 24
+	p.lifetime = 3.8 if kind == Kind.PASSING else 2.2
 	p.explosiveness = 0.35 if kind == Kind.PASSING else 0.55
 	p.randomness = 0.4
 	p.fixed_fps = 30
@@ -71,20 +71,20 @@ func _passing_material() -> ParticleProcessMaterial:
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	m.emission_box_extents = Vector3(0.55, 0.12, 0.22)
 	m.direction = Vector3(0, 1, 0)
-	m.spread = 32.0
-	m.initial_velocity_min = 0.25
-	m.initial_velocity_max = 0.7
+	m.spread = 24.0
+	m.initial_velocity_min = 0.45
+	m.initial_velocity_max = 0.95
 	m.gravity = Vector3.ZERO  # the planet is round: rise along the emitter's up (linear_accel) instead
-	m.linear_accel_min = 0.08
-	m.linear_accel_max = 0.22
+	m.linear_accel_min = 0.2
+	m.linear_accel_max = 0.42
 	m.damping_min = 0.02
 	m.damping_max = 0.08
 	m.angle_min = -180.0
 	m.angle_max = 180.0
 	m.angular_velocity_min = -80.0
 	m.angular_velocity_max = 80.0
-	m.scale_min = 0.07
-	m.scale_max = 0.15
+	m.scale_min = 0.12
+	m.scale_max = 0.24
 	m.scale_curve = _curve([Vector2(0.0, 0.0), Vector2(0.12, 1.0), Vector2(0.75, 0.9), Vector2(1.0, 0.35)])
 	m.anim_offset_min = 0.0
 	m.anim_offset_max = 0.999  # every frame of the atlas: petals and motes
@@ -92,8 +92,8 @@ func _passing_material() -> ParticleProcessMaterial:
 	m.turbulence_noise_strength = 0.6
 	m.turbulence_noise_scale = 2.2
 	m.turbulence_noise_speed_random = 0.4
-	m.turbulence_influence_min = 0.05
-	m.turbulence_influence_max = 0.14
+	m.turbulence_influence_min = 0.03
+	m.turbulence_influence_max = 0.08
 	m.color_ramp = _ramp([[0.0, Color(1.0, 0.9, 0.7, 0.0)], [0.1, Color(1.0, 0.9, 0.72, 1.0)],
 		[0.65, Color(1.0, 0.82, 0.6, 0.85)], [1.0, Color(1.0, 0.75, 0.55, 0.0)]])
 	return m
@@ -105,13 +105,13 @@ func _shimmer_material() -> ParticleProcessMaterial:
 	m.emission_box_extents = Vector3(0.22, 0.45, 0.22)
 	m.direction = Vector3(0, 1, 0)
 	m.spread = 60.0
-	m.initial_velocity_min = 0.1
-	m.initial_velocity_max = 0.35
+	m.initial_velocity_min = 0.2
+	m.initial_velocity_max = 0.5
 	m.gravity = Vector3.ZERO
-	m.linear_accel_min = 0.05
-	m.linear_accel_max = 0.12
-	m.scale_min = 0.05
-	m.scale_max = 0.1
+	m.linear_accel_min = 0.1
+	m.linear_accel_max = 0.25
+	m.scale_min = 0.09
+	m.scale_max = 0.17
 	m.scale_curve = _curve([Vector2(0.0, 0.0), Vector2(0.2, 1.0), Vector2(1.0, 0.2)])
 	m.anim_offset_min = 0.5  # motes only (the atlas's bottom row)
 	m.anim_offset_max = 0.999

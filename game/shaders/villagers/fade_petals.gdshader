@@ -9,7 +9,7 @@ render_mode blend_premul_alpha, unshaded, cull_disabled, depth_draw_never, shado
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 mote_color : source_color = vec3(1.0, 0.8, 0.5);
-uniform float mote_energy = 3.0;
+uniform float mote_energy = 4.5;
 uniform float petal_glow = 0.45;
 
 varying flat float v_mote;

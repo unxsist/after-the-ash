@@ -60,7 +60,8 @@ uniform float local_light_soft = 0.6;
 uniform float vertex_ao_strength = 0.85;
 // Passing away (Crowd.fade_away) and arrivals (Crowd.appear_glow): a warm glow, then a dissolve with a bright edge.
 uniform vec3 glow_color : source_color = vec3(1.0, 0.82, 0.56);
-uniform float glow_energy = 1.6;
+uniform float glow_energy = 1.5;
+uniform float rim_glow = 2.4;
 uniform vec3 edge_color : source_color = vec3(1.0, 0.86, 0.62);
 uniform float edge_energy = 5.0;
 uniform float edge_width = 0.07;
@@ -295,10 +296,13 @@ void fragment() {
 	EMISSION += rim_col * rim * rim_strength * mix(ALBEDO, vec3(0.6), 0.5) * mix(0.6, 1.0, v_ao) * (1.0 - 0.5 * weary);
 	float glow = max(v_fx.z, edge);
 	if (glow > 0.0) {
-		// the warm inner glow, strongest at the silhouette, and the bright dissolving edge
-		float soft = mix(0.55, 1.0, rim) * v_fx.z;
-		ALBEDO = mix(ALBEDO, glow_color * 0.9, 0.4 * v_fx.z);
-		EMISSION += glow_color * glow_energy * soft + edge_color * edge_energy * edge * edge;
+		// lit from within: the body keeps its own colours, warmed and brightened, with a soft gold halo at the
+		// silhouette; then the bright edge where it breaks up into light
+		float g = v_fx.z;
+		vec3 own = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))), 0.3) * glow_color;
+		ALBEDO = mix(ALBEDO, ALBEDO * glow_color, 0.5 * g);
+		EMISSION += own * glow_energy * g + glow_color * rim_glow * pow(rim, 1.5) * g
+			+ edge_color * edge_energy * edge * edge;
 	}
 	if (debug_view != 0) {
 		EMISSION = ALBEDO;
