@@ -473,6 +473,10 @@ def build_sprays(geo, nodes, crown, mats, n_cards, size_range, height, reach, rn
     cand = [n for n in nodes if n.tips <= twig_tips and n.parent is not None]
     if weights_fn:
         weights = [weights_fn(n) for n in cand]
+    elif hang:
+        # weeping crowns: sprays hang from the top of the dome (and cover the limbs under it)
+        weights = [smoothstep(0.5, 1.0, crown.depth(n.p)) * smoothstep(-0.2, 0.6, crown.normal(n.p).z) + 0.02
+                   for n in cand]
     elif clump_crown:
         weights = [smoothstep(0.35, 0.95, clump_crown.depth(n.p)) * (1.0 - smoothstep(0.95, 1.3, clump_crown.depth(n.p)))
                    + 0.03 for n in cand]

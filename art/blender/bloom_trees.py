@@ -250,7 +250,7 @@ def bloom_oak():
          [((0, 0, 7.4), (5.2, 4.8, 3.4)), ((2.2, 1.4, 8.6), (3.0, 3.0, 2.4)),
           ((-2.6, -0.6, 6.6), (2.8, 3.0, 2.3)), ((0.4, -2.6, 7.8), (2.8, 2.6, 2.5)),
           ((-0.8, 2.4, 6.2), (2.4, 2.2, 1.8))],
-         n_attr=1500, n_cards=640, card_size=(1.35, 1.9), leaf_mats=["leaves"], height=11.5,
+         n_attr=1500, n_cards=660, card_size=(1.5, 2.1), leaf_mats=["leaves"], height=11.5,
          clumps=24, clump_r=(1.3, 2.2), ridges=0.05, root_reach=(2.4, 3.6),
          sprays=sprays_if("leaf_oak7", up_bias=0.3, facing_up=0.55, droop=0.16, far_atlas="leaf_far7"))
 
@@ -261,7 +261,7 @@ def bloom_beech():
         "bloom_beech", seed=23, height=8.6, crown_base=2.2,
         lobes=[((0, 0, 5.5), (3.1, 3.0, 3.2)), ((0.7, 0.5, 7.0), (2.2, 2.1, 1.7)),
                ((-0.9, -0.7, 4.4), (2.5, 2.4, 1.9))],
-        base_radius=0.27, roots=5, n_attr=1100, n_cards=500, card_size=(1.05, 1.5),
+        base_radius=0.27, roots=5, n_attr=1100, n_cards=520, card_size=(1.15, 1.65),
         leaf_mats=["leaves"], step=0.28, influence=2.2, kill=0.45, flare=0.45, min_radius=0.035,
         clumps=15, clump_r=(1.1, 1.7), root_reach=(2.0, 3.0),
         sprays=sprays_if("leaf_birch7", up_bias=0.35, facing_up=0.5, droop=0.2, far_atlas="leaf_far7"))
@@ -318,7 +318,7 @@ def bloom_willow():
     tree("bloom_willow", 93, [Stem(trunk, 0.36, limbs=limbs, roots=5)],
          [((0, 0, 7.0), (4.6, 4.4, 2.6)), ((1.2, 0.6, 8.2), (2.6, 2.6, 1.6)),
           ((-1.6, -1.0, 6.6), (2.6, 2.6, 1.8))],
-         n_attr=1000, n_cards=150, card_size=(0.9, 1.3), leaf_mats=["leaves"], height=9.2,
+         n_attr=1000, n_cards=300, card_size=(1.2, 1.7), leaf_mats=["leaves"], height=9.2,
          step=0.32, influence=2.4, kill=0.5, tropism=0.25, clumps=14, clump_r=(1.2, 1.9),
          ridges=0.07, root_reach=(2.0, 3.2), wiggle_amp=0.25, bulge=0.3,
          hang={"count": 400, "width": 0.85, "ground": 0.5, "length": (0.35, 0.97), "segs": 4,
@@ -340,7 +340,7 @@ def bloom_olive():
     tree("bloom_olive", 133, stems,
          [((0.5, 0.4, 4.2), (4.0, 3.6, 1.7)), ((-2.6, -0.8, 3.6), (2.2, 2.4, 1.4)),
           ((1.8, -2.4, 3.9), (2.0, 1.9, 1.3)), ((2.6, 1.9, 4.6), (1.8, 1.8, 1.1))],
-         n_attr=900, n_cards=560, card_size=(0.9, 1.3), leaf_mats=["leaves"], height=5.8,
+         n_attr=900, n_cards=800, card_size=(1.05, 1.5), leaf_mats=["leaves"], height=5.8,
          step=0.26, influence=1.9, kill=0.42, tropism=0.05, min_radius=0.03, clumps=26,
          clump_r=(1.1, 1.7), wiggle_amp=0.45, ridges=0.14, root_reach=(1.6, 2.6), ao_floor=0.42,
          lobes_n=4, far_cards=80, sprays=sprays_if("leaf_olive7", up_bias=0.25, facing_up=0.6, droop=0.1))
@@ -358,7 +358,7 @@ def bloom_birch():
         c = pts[-1] + d * 0.6
         h = [12.0, 10.0, 8.2][k]
         lobes.append(((c.x, c.y, (top + h) * 0.5 + 0.4), (1.9 - 0.2 * k, 1.8 - 0.2 * k, (h - top) * 0.55)))
-    tree("bloom_birch", 153, stems, lobes, n_attr=900, n_cards=460, card_size=(0.8, 1.2),
+    tree("bloom_birch", 153, stems, lobes, n_attr=900, n_cards=480, card_size=(0.9, 1.3),
          leaf_mats=["leaves"], height=12.0, step=0.28, influence=1.9, kill=0.42, tropism=0.35,
          min_radius=0.025, clumps=20, clump_r=(0.85, 1.3), wiggle_amp=0.2, root_reach=(1.4, 2.2),
          ao_floor=0.45, far_cards=70, flare=0.35, crown_normal_mix=0.55,
