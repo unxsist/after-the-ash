@@ -117,6 +117,7 @@ var growth: VillageGrowth
 var _fields: Array[Dictionary] = []
 var _terr_grid := {}  # Vector2i -> Array of terrace indices (TERR_CELL)
 var _lane_grid := {}  # Vector2i -> Array of Vector3 (x, y, half width) lane points (LANE_CELL)
+var _lane_ids := {}  # Vector2i -> Array of path indices through the cell
 ## The cluster batches and grown ground go to (0 = the village, k = hamlet k): each has its own MultiMeshes
 ## so their visibility ranges work from their own centre.
 var _cluster := 0
@@ -132,6 +133,7 @@ var _garden_grid := {}
 ## Grown ground per GROW_CELL cell: {terraces: [], discs: [[local, r, top, wear]], lanes: [path index], nodes: []}.
 var _grow_cells := {}
 var _dirty_cells := {}
+var _lane_mesh := {}  # grown lane (path index) -> its strip's surface arrays (relative to its cell's origin)
 ## Sizes of everything when the starting village was finished (terraces below this are in the start meshes).
 var _start := {}
 
@@ -1935,9 +1937,15 @@ func _grow_lane(pi: int) -> void:
 
 ## Rebuilds the grown ground of every cell that changed (deferred: once a frame at most).
 func _flush_cells() -> void:
+	var t0 := Time.get_ticks_usec()
 	for key: Vector2i in _dirty_cells:
 		_rebuild_cell(key)
+	cells_ms_max = maxf(cells_ms_max, (Time.get_ticks_usec() - t0) / 1000.0)
 	_dirty_cells.clear()
+
+
+## The slowest grown-ground rebuild so far (ms; for the harness).
+var cells_ms_max := 0.0
 
 
 func _rebuild_cell(key: Vector2i) -> void:
@@ -1973,12 +1981,14 @@ func _rebuild_cell(key: Vector2i) -> void:
 		VillageGround.terrace(data, dir, tb[0], tb[1], rel, t.top, origin, tops[kind][0], wall_st, cnt, t.uv)
 		tops[kind][1] = cnt[0]
 		wall_n[1] = cnt[1]
-		for pi in _path_local.size():
+		for pi: int in _lanes_near(t.center, float(t.reach) + 2.0):
 			_steps_onto(t, _path_local[pi], dir, tb, origin, wall_st, wall_n)
 	# Grown lanes climbing onto the starting village's platforms (the plaza) step up too.
 	for pi: int in cell.lanes:
 		for ti in _start.get("terraces", 0):
 			var t: Dictionary = _terraces[ti]
+			if not pi in _lanes_near(t.center, float(t.reach) + 2.0):
+				continue
 			var dir := dir_at(t.center)
 			_steps_onto(t, _path_local[pi], dir, _tangents_at(dir), origin, wall_st, wall_n)
 	for kind: String in tops:
@@ -1991,31 +2001,72 @@ func _rebuild_cell(key: Vector2i) -> void:
 		wm.surface_set_material(0, kit.materials.stonewall)
 		_ground_node(tag + "PlatformWalls", wm, origin, true)
 		cell.nodes.append(get_child(get_child_count() - 1))
-	# Worn earth: yards, building sites, the prayer totems' kneeling ground, hamlet hearths.
-	var g := VillageGround.new(data)
+	# Worn earth (yards, building sites, the prayer totems' kneeling ground, hamlet hearths) and lanes: each
+	# is meshed once (relative to its cell's origin) and the cell's mesh joins them.
+	var worn := []
 	for d: Array in cell.discs:
-		var dd := dir_at(d[0])
-		if float(d[2]) != INF:
-			g.lift = 0.03
-			g.add_disc(dd, d[1], origin, d[3], 6, 32, d[2], 1.35, _flat3(d[4]) if d[4] != Vector2.ZERO else Vector3.ZERO)
-		else:
-			g.lift = 0.1
-			g.add_disc(dd, d[1], origin, d[3])
-	var wmesh := g.commit(VillageGround.path_material())
-	if wmesh:
-		_ground_node(tag + "Worn", wmesh, origin, false)
+		if d.size() < 6:
+			var g := VillageGround.new(data)
+			var dd := dir_at(d[0])
+			if float(d[2]) != INF:
+				g.lift = 0.03
+				g.add_disc(dd, d[1], origin, d[3], 6, 32, d[2], 1.35, _flat3(d[4]) if d[4] != Vector2.ZERO else Vector3.ZERO)
+			else:
+				g.lift = 0.1
+				g.add_disc(dd, d[1], origin, d[3], 6, 28)
+			var m := g.commit(null)
+			d.append(m.surface_get_arrays(0) if m else [])
+		if not (d[5] as Array).is_empty():
+			worn.append(d[5])
+	if not worn.is_empty():
+		_ground_node(tag + "Worn", _joined(worn, VillageGround.path_material()), origin, false)
 		cell.nodes.append(get_child(get_child_count() - 1))
-	# Lanes.
-	var lanes := VillageGround.new(data)
+	var strips := []
 	for pi: int in cell.lanes:
-		var dirs: Array = []
-		for q in _path_local[pi]:
-			dirs.append(dir_at(q))
-		lanes.add_strip(dirs, _path_widths[pi], origin, 0.5, true)
-	var lm := lanes.commit(VillageGround.lane_material())
-	if lm:
-		_ground_node(tag + "Lanes", lm, origin, false)
+		if not _lane_mesh.has(pi):
+			var lanes := VillageGround.new(data)
+			var dirs: Array = []
+			for q in _path_local[pi]:
+				dirs.append(dir_at(q))
+			lanes.add_strip(dirs, _path_widths[pi], origin, 0.5, true)
+			var m := lanes.commit(null)
+			_lane_mesh[pi] = m.surface_get_arrays(0) if m else []
+		if not (_lane_mesh[pi] as Array).is_empty():
+			strips.append(_lane_mesh[pi])
+	if not strips.is_empty():
+		_ground_node(tag + "Lanes", _joined(strips, VillageGround.lane_material()), origin, false)
 		cell.nodes.append(get_child(get_child_count() - 1))
+
+
+## One mesh from several meshes' surface arrays (vertex, normal, colour, UV, index).
+static func _joined(parts: Array, material: Material) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for a: Array in parts:
+		var base := verts.size()
+		verts.append_array(a[Mesh.ARRAY_VERTEX])
+		norms.append_array(a[Mesh.ARRAY_NORMAL])
+		cols.append_array(a[Mesh.ARRAY_COLOR])
+		uvs.append_array(a[Mesh.ARRAY_TEX_UV])
+		var ii: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var n := idx.size()
+		idx.resize(n + ii.size())
+		for k in ii.size():
+			idx[n + k] = ii[k] + base
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.surface_set_material(0, material)
+	return m
 
 
 ## Stone steps where the lane `pts` climbs onto platform `t` (as _build_ground_meshes lays them).
@@ -2587,14 +2638,29 @@ func _near_lane(p: Vector2, r: float) -> bool:
 	return false
 
 
-## A lane's points into the grid _near_lane() looks through: (x, y, half width).
+## A lane's points into the grid _near_lane() looks through: (x, y, half width); and the lane's index into
+## _lane_ids (which lanes pass through a cell).
 func _lane_add(pi: int) -> void:
 	var hw: float = float(_path_widths[pi]) * 0.5
 	for q: Vector2 in _path_local[pi]:
 		var key := Vector2i(floori(q.x / LANE_CELL), floori(q.y / LANE_CELL))
 		if not _lane_grid.has(key):
 			_lane_grid[key] = []
+			_lane_ids[key] = []
 		_lane_grid[key].append(Vector3(q.x, q.y, hw))
+		if not pi in _lane_ids[key]:
+			_lane_ids[key].append(pi)
+
+
+## The lanes passing within `r` of `p` (path indices).
+func _lanes_near(p: Vector2, r: float) -> Array:
+	var out := []
+	for j in range(floori((p.y - r) / LANE_CELL), floori((p.y + r) / LANE_CELL) + 1):
+		for i in range(floori((p.x - r) / LANE_CELL), floori((p.x + r) / LANE_CELL) + 1):
+			for pi: int in _lane_ids.get(Vector2i(i, j), []):
+				if not pi in out:
+					out.append(pi)
+	return out
 
 
 ## Not on a platform, a field or another building (before the garden raster exists: the occupancy list).
