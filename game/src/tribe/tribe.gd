@@ -119,6 +119,7 @@ var _water_timer := 0.0
 var _yield_timer := 0.0
 var _retry := {&"home": 0.0, &"field": 0.0}
 var _birth_acc := 0.0
+var _birth_toast := -10.0
 var _last_fade := -10.0
 var _wanderers_at := -1.0
 var _status := {&"water": &"ok", &"food": &"ok", &"people": &"ok"}
@@ -579,11 +580,14 @@ func _birth() -> Agent:
 	needs.tally(_agents)
 	var pos := _world(a)
 	born.emit({name = a.name, variant = a.variant, home = a.home, pos = pos})
-	_announce("A child is born: {name}", &"success", "people.born", a.name)
+	# a big tribe has children often: a toast at most every 0.08 day (the HUD's +1 shows every birth)
+	if day - _birth_toast > 0.08:
+		_birth_toast = day
+		_announce("A child is born: {name}", &"success", "people.born", a.name)
 	if not quiet and not _silent():
 		Sfx.play(&"sprout", pos, -4.0)
 		if _rng.randf() < 0.5 and mother.state != State.INSIDE:
-			_bark(mother, "bark.born", ["Welcome, little one.", "Look, Liora! Look at her tiny hands!",
+			_bark(mother, "bark.born", ["Welcome, little one.", "Look, Liora! Such tiny hands!",
 				"Another little light for the Bloom."])
 	return a
 
