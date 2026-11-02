@@ -817,7 +817,8 @@ func _life_events(dd: float) -> void:
 	for a in _agents:
 		if a.fading:
 			continue
-		if a.stage == &"elder" and a.age >= a.lifespan and day - _last_fade > FADE_GAP:
+		# The Shrine Keeper speaks in the story: she doesn't pass of old age (thirst and hunger still count).
+		if a.stage == &"elder" and a.age >= a.lifespan and a.variant != &"keeper" and day - _last_fade > FADE_GAP:
 			_begin_fade(a, &"age")
 			continue
 		var r := a.distress / maxf(a.frailty, 0.1)
