@@ -793,7 +793,9 @@ func _process(_delta: float) -> void:
 	if Engine.get_process_frames() % 30 == 0 and not Shot.active():
 		_fit_render_scale()
 	if camera and data.is_ready() and Engine.get_process_frames() % 6 == 0:
+		var ts := Time.get_ticks_usec()
 		_feed_soundscape()
+		Perf.since(&"main.soundscape", ts)
 	if title_mode and camera and not _warming:
 		_title_pose(false)
 	atmosphere.cloud_steps = GameSettings.cloud_steps()
@@ -807,19 +809,25 @@ func _process(_delta: float) -> void:
 		atmosphere.focus_clear = 0.85 * (1.0 - smoothstep(0.55, 0.85, camera.zoom_t())) if not title_mode else 0.0
 	if sky:
 		SpellFx.wind = sky.wind * 2.0
+	var t0 := Time.get_ticks_usec()  # M6 engine: Perf scopes for the systems Main drives from here
 	if sky and village and village.has_method("set_hour"):
 		var hour := sky.local_hour(oasis_dir)
 		village.call("set_hour", hour)
+		t0 = Perf.since(&"main.village_hour", t0)
 		if tribe and tribe.has_method("set_hour"):
 			tribe.call("set_hour", hour)
+			t0 = Perf.since(&"main.tribe_hour", t0)
 	_heroine_wander(_delta)
+	t0 = Perf.since(&"main.wander", t0)
 	if Engine.get_process_frames() % 30 == 0 and not title_mode and sky and data.is_ready():
+		t0 = Time.get_ticks_usec()
 		GameUI.set_world_info({
 			hour = sky.local_hour(oasis_dir), season = sky.season,
 			people = (tribe.get("_agents") as Array).size() if tribe else 0,
 			life = data.life_fraction,
 			mana = caster.mana if caster else 0.0, mana_max = SpellDefs.MANA_MAX,
 		})
+		Perf.since(&"main.world_info", t0)
 	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant":
 		# The site wakes when the land around it lives again.
 		var life := 0.0

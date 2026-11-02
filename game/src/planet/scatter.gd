@@ -214,6 +214,11 @@ class Tile:
 	var pre: Array = []
 	var pre_version := -1
 	var pre_usec := 0
+	# The cells whose averages differ from what the tile last acted on (worked out with `pre`), and the
+	# cells the current pass visits: those, plus cells with something due (all 256 without `pre`).
+	var pre_cells := PackedInt32Array()
+	var pre_mask := PackedByteArray()
+	var visit := PackedInt32Array()
 
 
 ## Areas kept free of vegetation (villages, sacred sites): one byte per texel per face, 1 = keep clear.
@@ -377,8 +382,44 @@ func _blocks_worker(i: int, job: Dictionary) -> void:
 	var tile: Tile = job.tiles[i]
 	var s2: PackedByteArray = job.surface2[tile.face] if job.surface2.size() == 6 else PackedByteArray()
 	tile.pre = _blocks_of(tile, job.heights[tile.face], job.surface[tile.face], s2)
+	_changed_cells(tile, tile.pre)
 	tile.pre_version = job.version
 	tile.pre_usec = Time.get_ticks_usec() - t0
+
+
+## Worker thread: which cells _run_tile would find changed with these averages (its exact test, against
+## the signatures the tile last acted on; nothing touches them while the worker runs).
+static func _changed_cells(tile: Tile, blocks: Array) -> void:
+	var avg: PackedByteArray = blocks[0]
+	var avg_h: PackedFloat32Array = (blocks[1] as PackedByteArray).to_float32_array()
+	var avg_b: PackedByteArray = blocks[2]
+	var cells := PackedInt32Array()
+	var mask := PackedByteArray()
+	mask.resize(CELL_COUNT)
+	var seen := tile.seen
+	for cell in CELL_COUNT:
+		var o := cell * 4
+		var basalt := avg_b[o] if not avg_b.is_empty() else 0
+		var changed := not seen or absf(avg_h[cell] - tile.hsig[cell]) > HEIGHT_EPSILON or avg[o] != tile.sig[o] \
+				or avg[o + 1] != tile.sig[o + 1] or avg[o + 3] != tile.sig[o + 2] or basalt != tile.sig[o + 3] \
+				or (avg[o + 2] >> 3) != tile.msig[cell]
+		if changed:
+			cells.append(cell)
+			mask[cell] = 1
+	tile.pre_cells = cells
+	tile.pre_mask = mask
+
+
+static var _all_cells := PackedInt32Array(range(CELL_COUNT))
+
+
+## The cells with something due (pending births, withering plants), optionally merged with `mask`.
+static func _due_cells(tile: Tile, mask := PackedByteArray()) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for cell in CELL_COUNT:
+		if tile.hot[cell] != 0 or (not mask.is_empty() and mask[cell] != 0):
+			out.append(cell)
+	return out
 
 
 ## Whether the worker task is still running (the queue then waits).
@@ -938,8 +979,9 @@ func _run_tile(tile: Tile, deadline: int) -> bool:
 	var surf: PackedByteArray = data._surface[face]
 	var hgt: PackedFloat32Array = data._heights[face]
 	var s2 := _surface2(face)
-	while tile.cursor < CELL_COUNT:
-		var cell := tile.cursor
+	var visit := tile.visit
+	while tile.cursor < visit.size():
+		var cell := visit[tile.cursor]
 		tile.cursor += 1
 		var hot_kinds := tile.hot[cell]
 		if tile.quick and hot_kinds == 0:
@@ -1000,13 +1042,16 @@ func _run_tile(tile: Tile, deadline: int) -> bool:
 func _begin_pass(tile: Tile) -> void:
 	if tile.seen and tile.version == _version:
 		tile.quick = true
+		tile.visit = _due_cells(tile)
 		return
 	var blocks: Array
+	var from_pre := false
 	if tile.version == _version:
 		# Looked at since the data last changed (only some cells need a visit, e.g. exclusions).
 		blocks = [tile.block, tile.hblock, tile.bblock]
 	elif tile.pre_version == _version:
 		blocks = tile.pre
+		from_pre = true
 		Perf.add(&"scatter.blocks(bg)", tile.pre_usec)
 	else:
 		var t0 := Time.get_ticks_usec()
@@ -1017,6 +1062,13 @@ func _begin_pass(tile: Tile) -> void:
 	var hblock: PackedByteArray = blocks[1]
 	var bblock: PackedByteArray = blocks[2]
 	tile.quick = tile.seen and block == tile.block and hblock == tile.hblock and bblock == tile.bblock
+	# Only the cells the loop in _run_tile would act on (it would skip the rest).
+	if tile.quick:
+		tile.visit = _due_cells(tile)
+	elif from_pre:
+		tile.visit = tile.pre_cells if tile.hot.count(0) == CELL_COUNT else _due_cells(tile, tile.pre_mask)
+	else:
+		tile.visit = _all_cells
 	tile.block = block
 	tile.hblock = hblock
 	tile.bblock = bblock

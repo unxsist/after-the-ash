@@ -36,7 +36,8 @@ func _frames(n: int) -> void:
 func _ready_world() -> void:
 	while true:
 		var m := _main()
-		if m and m.get("caster") != null and (m.get("tribe") == null or m.get("tribe").get("crowd") != null):
+		if m and m.get("caster") != null and (m.get("tribe") == null or m.get("tribe").get("crowd") != null) \
+				and (Shot.active() or not LoadingScreen.is_covering()):
 			break
 		await get_tree().process_frame
 	await _frames(5)

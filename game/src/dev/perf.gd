@@ -195,8 +195,15 @@ func _close_frame(now: int) -> void:
 				continue
 			if prev >= 0 and p.target and is_instance_valid(p.target):
 				var dt := t - prev
+				var label := _label(p.target)
+				var inner: Array = _probes.get(p.target, [])
+				if not inner.is_empty() and is_instance_valid(inner[0]) and inner[0].stamp >= prev:
+					# A watched parent (Main): its own _process runs before its first child probe; the
+					# rest of the span is its children, measured on their own.
+					sys[label + " (all)"] = dt
+					dt = inner[0].stamp - prev
 				if dt > 30:
-					sys[_label(p.target)] = sys.get(_label(p.target), 0) + dt
+					sys[label] = sys.get(label, 0) + dt
 			prev = t
 	var process_us := (_end.stamp - _frame_start) if _end.stamp >= _frame_start else 0
 	var rec := {
