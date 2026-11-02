@@ -173,6 +173,10 @@ static func _load_mesh(path: String) -> ArrayMesh:
 	return mesh
 
 
+func has_clip(variant: StringName, clip: StringName) -> bool:
+	return _by_name.has(variant) and _by_name[variant].clips.has(clip)
+
+
 func has_variant(variant: StringName) -> bool:
 	return _by_name.has(variant)
 
@@ -301,6 +305,8 @@ func clip_duration(variant: StringName, clip: StringName) -> float:
 func play(h: int, clip: StringName, rate := 1.0, phase := -1.0) -> void:
 	var inst := _insts[h]
 	var v := inst.variant
+	if not v.clips.has(clip):
+		clip = TribeDefs.CLIP_FALLBACK.get(clip, &"idle")  # a Milestone 6 clip that is not baked yet
 	if clip == &"idle":
 		if _is_idle_variant(StringName(clip_names[inst.clip_a])) and phase < 0.0:
 			set_rate(h, rate)

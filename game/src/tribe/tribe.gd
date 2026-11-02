@@ -29,6 +29,10 @@ const VARIANT_MIX := [[&"woman", 0.17], [&"man", 0.18], [&"elder_woman", 0.07], 
 
 ## Emitted when setup() has spawned everyone (setup waits for Village.built if the village isn't ready).
 signal populated
+## Milestone 6 (the people part fills these in; see the plan of milestone 6):
+signal born(person: Dictionary)          ## {name, variant, home, pos}
+signal faded(person: Dictionary)         ## {name, variant, age, cause: &"thirst"|&"hunger"|&"age", pos}
+signal needs_changed(summary: Dictionary)  ## see summary()
 
 enum State { WALK, ACT, INSIDE }
 
@@ -156,6 +160,30 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 		_decide(a, true)
 	set_process(true)
 	populated.emit()
+
+
+## Milestone 6: the tribe at a glance, for the HUD and the mission:
+## {people, children, elders, homes_free, water (0..1), food (0..1 of a day's need, stores), mood (0..1),
+##  thirsty, hungry, homeless, worshipping}
+func summary() -> Dictionary:
+	return {"people": _agents.size(), "children": 0, "elders": 0, "homes_free": 0, "water": 1.0, "food": 1.0,
+		"mood": 1.0, "thirsty": 0, "hungry": 0, "homeless": 0, "worshipping": 0}
+
+
+## Milestone 6: the crowd reacts to something at pos (kind: &"miracle" cheer, &"watch" gather to see Liora
+## cast, &"flee" run from lava, &"rain" look up / dance in the first rain).
+func react(_kind: StringName, _pos: Vector3, _radius := 30.0) -> void:
+	pass
+
+
+## Milestone 6: where devotion rises right now, for the mana motes: [{pos: Vector3, strength: float}].
+func worshippers() -> Array:
+	return []
+
+
+## Milestone 6: everyone drops their work and gathers to pray at the nearest shrine or totem to pos.
+func call_to_prayer(_pos: Vector3, _duration := 60.0) -> void:
+	pass
 
 
 func agent_count() -> int:

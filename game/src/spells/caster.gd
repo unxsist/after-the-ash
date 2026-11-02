@@ -9,6 +9,8 @@ extends Node
 ## TargetMarker) and are picked up when present.
 
 signal cast(id: StringName, pos: Vector3)
+## Milestone 6: mana arrived (source: &"worship" | &"life" | &"wellspring"); the HUD and motes listen.
+signal mana_gained(amount: float, source: StringName)
 
 const CLICK_SLOP := 6.0
 const MAX_SPRINGS := 3
@@ -153,6 +155,12 @@ func _process(delta: float) -> void:
 
 
 ## Casts a spell at a world position (also used by demos and tests). Returns false if refused.
+## Milestone 6: mana from a source (worship motes reaching Liora, the living world, wellsprings).
+func add_mana(amount: float, source: StringName) -> void:
+	mana = minf(mana + amount, SpellDefs.MANA_MAX)
+	mana_gained.emit(amount, source)
+
+
 func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 	var def: Dictionary = SpellDefs.SPELLS[id]
 	if not free and (mana < def.cost or not _valid_target(id, pos)):

@@ -6,6 +6,13 @@ extends RefCounted
 ## Animation clips every villager has (baked into vertex animation textures, see the crowd renderer).
 const ANIMS: Array[StringName] = [&"idle", &"walk", &"carry", &"chop", &"farm", &"pray", &"dance", &"sit"]
 
+## Milestone 6 clips (the villagers v3 bake adds them). Until a clip exists, Crowd.play() uses its fallback.
+const ANIMS_M6: Array[StringName] = [&"build", &"carry_pole", &"cheer", &"run", &"look_up", &"weary", &"lie"]
+const CLIP_FALLBACK := {
+	&"build": &"chop", &"carry_pole": &"carry", &"cheer": &"dance", &"run": &"walk",
+	&"look_up": &"pray", &"weary": &"sit", &"lie": &"sit",
+}
+
 ## Villager looks (one mesh each, sharing one skeleton and the animation clips).
 const VARIANTS: Array[StringName] = [&"woman", &"man", &"elder_woman", &"elder_man", &"girl", &"boy"]
 
@@ -19,6 +26,9 @@ enum Poi {
 	GROVE,     ## gathering at the edge of living trees
 	WATER,     ## fetching water (a spring, river or shore)
 	PATH,      ## a waypoint on the village paths (for walking routes)
+	TOTEM,     ## Milestone 6: a placed totem (prayer: worship here; build: homes and fields go near it)
+	SITE,      ## Milestone 6: a home or field under construction (builders work here)
+	GRANARY,   ## Milestone 6: where the harvest is stored and food is fetched
 }
 
 ## What people do through the day: local hour -> weights of activities (normalised when used).

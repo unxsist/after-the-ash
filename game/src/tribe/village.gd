@@ -22,6 +22,10 @@ extends Node3D
 ## polylines (world positions, on the walking surface) for routing.
 
 signal built
+## Milestone 6 (the village growth part fills these in; see the plan of milestone 6):
+signal home_built(poi_index: int)
+signal field_built(poi_index: int)
+signal site_changed(site: Dictionary)   ## {id, kind: &"home"|&"field", pos, stage, progress (0..1)}
 
 ## Homes: round huts, two domes grown together, a hut with an annex, a hut with a porch.
 const KIT_HUTS := ["hut_small", "hut_medium", "hut_large", "hut_double", "hut_annex", "hut_porch"]
@@ -118,6 +122,44 @@ func build(planet: PlanetData, center_dir: Vector3, radius: float, scatter_node:
 	print("village: %d buildings, %d terraces, %d pois, %d paths" % [buildings.size(), _terraces.size(),
 		pois.size(), paths.size()])
 	built.emit.call_deferred()
+
+
+## Milestone 6: room left in finished homes (people), and the total.
+func homes_free(occupied: int) -> int:
+	return capacity() - occupied
+
+
+func capacity() -> int:
+	var n := 0
+	for b in buildings:
+		n += int(HUT_CAPACITY.get(b.id, 0))
+	return n
+
+
+## Milestone 6: the tribe asks for a new home (or field) near a direction (or anywhere good with ZERO).
+## Returns a construction site id, or -1 when no good plot exists.
+func begin_site(_kind: StringName, _near := Vector3.ZERO) -> int:
+	return -1
+
+
+## Milestone 6: construction sites in progress: [{id, kind, pos, stage, progress}].
+func sites() -> Array:
+	return []
+
+
+## Milestone 6: builders add work to a site (amount in builder-seconds); the site finishes on its own.
+func work_site(_id: int, _amount: float) -> void:
+	pass
+
+
+## Milestone 6: a totem placed by the player (kind: &"prayer" | &"build"). Returns its POI index.
+func add_totem(_kind: StringName, _dir: Vector3) -> int:
+	return -1
+
+
+## Milestone 6: how much food the fields give right now (per game day), from their life and moisture.
+func field_yield() -> float:
+	return 0.0
 
 
 ## All POIs of one TribeDefs.Poi type.
