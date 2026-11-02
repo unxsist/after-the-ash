@@ -478,12 +478,12 @@ static func cast(parent: Node, pos: Vector3, up: Vector3, color: Color, radius :
 		var e := 1.0 - pow(1.0 - k, 3.0)
 		ring.size = Vector3(radius * lerpf(0.3, 2.3, e), ring.size.y, radius * lerpf(0.3, 2.3, e))
 		ring.modulate.a = (1.0 - k) * smoothstep(0.0, 0.05, t)
-		ring.emission_energy = 3.0 * (1.0 - k * 0.6)
+		ring.emission_energy = 3.0 * (1.0 - k * 0.6) * ring.modulate.a
 		var k2 := clampf((t - 0.15) / 1.8, 0.0, 1.0)
 		var e2 := 1.0 - pow(1.0 - k2, 2.5)
 		ripple.size = Vector3(radius * lerpf(0.3, 2.7, e2), ripple.size.y, radius * lerpf(0.3, 2.7, e2))
 		ripple.modulate.a = (1.0 - k2) * smoothstep(0.15, 0.25, t) * 0.6
-		ripple.emission_energy = 2.0
+		ripple.emission_energy = 2.0 * ripple.modulate.a
 	)
 	fx.linger = maxf(fx.linger, 2.4)
 	return fx
@@ -751,24 +751,24 @@ static func impact(parent: Node, pos: Vector3, up: Vector3, color: Color, radius
 	var fp := _pm(Vector3.UP, 0.0, 0.0, 0.0)
 	fp.angle_max = 0.0
 	fp.angle_min = 0.0
-	fp.scale_min = 11.0 * p
-	fp.scale_max = 11.0 * p
+	fp.scale_min = 7.5 * p
+	fp.scale_max = 7.5 * p
 	fp.scale_curve = _curve([[0.0, 0.2], [0.12, 0.9], [1.0, 1.0]])
-	fp.color_ramp = _ramp([[0.0, bright], [0.25, color], [1.0, Color(color, 0.0)]])
-	_lift(_burst(fx, "Flash", 1, 0.8, fp, _mat(GLOW, {tex = _tex("soft_glow.png"), frames = Vector2(1, 1), energy = 3.0}), box), 1.8)
+	fp.color_ramp = _ramp([[0.0, bright], [0.2, color], [1.0, Color(color, 0.0)]])
+	_lift(_burst(fx, "Flash", 1, 0.6, fp, _mat(GLOW, {tex = _tex("soft_glow.png"), frames = Vector2(1, 1), energy = 2.2}), box), 1.6)
 	var cp := fp.duplicate() as ParticleProcessMaterial
-	cp.scale_min = 3.4 * p
-	cp.scale_max = 3.4 * p
+	cp.scale_min = 2.6 * p
+	cp.scale_max = 2.6 * p
 	cp.color_ramp = _ramp([[0.0, Color(1, 1, 1)], [0.3, bright], [1.0, Color(color, 0.0)]])
 	_lift(_burst(fx, "Core", 1, 0.5, cp, _mat(GLOW, {tex = _tex("soft_glow.png"), frames = Vector2(1, 1), energy = 5.0}), box), 1.4)
 	var pp := fp.duplicate() as ParticleProcessMaterial
-	pp.scale_min = 4.2 * p
-	pp.scale_max = 4.2 * p
+	pp.scale_min = 3.6 * p
+	pp.scale_max = 3.6 * p
 	pp.scale_curve = _curve([[0.0, 0.5], [1.0, 1.0]])
-	pp.color_ramp = _ramp([[0.0, Color(color, 0.0)], [0.1, bright], [1.0, Color(color, 0.0)]])
-	_burst(fx, "Pillar", 1, 1.4, pp, _mat(GLOW, {
+	pp.color_ramp = _ramp([[0.0, Color(color, 0.0)], [0.08, bright], [0.3, color], [1.0, Color(color, 0.0)]])
+	_burst(fx, "Pillar", 1, 1.1, pp, _mat(GLOW, {
 		tex = _tex("soft_glow.png"), frames = Vector2(1, 1), orient = 3, size_scale = Vector2(1.0, 7.0), lift = 0.42,
-		energy = 1.8, soft_distance = 1.0,
+		energy = 1.3, soft_distance = 1.0,
 	}), box)
 
 	# Sparks skimming out over the ground.
@@ -864,13 +864,13 @@ static func impact(parent: Node, pos: Vector3, up: Vector3, color: Color, radius
 		var rs := radius * lerpf(0.3, 1.3 + 0.7 * p, e)
 		ring.size = Vector3(rs, ring.size.y, rs)
 		ring.modulate.a = (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.04, t)
-		ring.emission_energy = 2.6 * p * (1.0 - k * 0.6)
+		ring.emission_energy = 2.6 * p * (1.0 - k * 0.6) * ring.modulate.a
 		var k2 := clampf((t - 0.12) / 1.6, 0.0, 1.0)
 		var e2 := 1.0 - pow(1.0 - k2, 2.5)
 		var r2 := radius * lerpf(0.3, 1.6 + 0.8 * p, e2)
 		ripple.size = Vector3(r2, ripple.size.y, r2)
 		ripple.modulate.a = (1.0 - k2) * (1.0 - k2) * smoothstep(0.12, 0.22, t) * 0.5
-		ripple.emission_energy = 1.4 * p
+		ripple.emission_energy = 1.4 * p * ripple.modulate.a
 		# The lingering glow: bright at once, fading over about 5 s.
 		var g := smoothstep(0.0, 0.1, t) * exp(-t * 0.55)
 		glow.modulate.a = g
@@ -900,17 +900,33 @@ static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	sp.gravity = up * 0.01 + drift * 0.15
 	sp.angular_velocity_min = -4.0
 	sp.angular_velocity_max = 4.0
-	sp.scale_min = 20.0
-	sp.scale_max = 34.0
+	sp.scale_min = 26.0
+	sp.scale_max = 44.0
 	sp.scale_curve = _curve([[0.0, 0.6], [1.0, 1.0]])
-	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.3, Color(1, 1, 1, 0.85)], [0.8, Color(0.8, 0.8, 0.8, 1)], [1.0, Color(0.7, 0.7, 0.7, 0)]])
-	var scud := _particles(fx, "Scud", 46, duration + 2.0, sp, _mat(PUFF, {
-		puff_tex = _tex("smoke.png"), albedo = Color(0.4, 0.43, 0.48), albedo_base = Color(0.4, 0.43, 0.48),
-		opacity = 0.7, erode = 0.4, forward_scatter = 0.15, ambient = 1.0, sun_strength = 0.8, soft_distance = 8.0,
+	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.25, Color(1, 1, 1, 0.9)], [0.8, Color(0.75, 0.75, 0.75, 1)], [1.0, Color(0.65, 0.65, 0.65, 0)]])
+	var scud := _particles(fx, "Scud", 96, duration + 2.0, sp, _mat(PUFF, {
+		puff_tex = _tex("smoke.png"), albedo = Color(0.34, 0.37, 0.42), albedo_base = Color(0.34, 0.37, 0.42),
+		opacity = 0.85, erode = 0.35, forward_scatter = 0.15, ambient = 0.95, sun_strength = 0.75, soft_distance = 8.0,
 	}), box, true)
 	scud.preprocess = 0.0
 	_lift(scud, top - 2.0)
 	fx.add_emitter(scud)
+	# The cloud's belly thickening over the target as it gathers.
+	var bp := _pm(Vector3.UP, 0.0, 0.0, 0.3)
+	_disc(bp, radius * 0.8, 6.0)
+	bp.gravity = drift * 0.1
+	bp.angular_velocity_min = -3.0
+	bp.angular_velocity_max = 3.0
+	bp.scale_min = 22.0
+	bp.scale_max = 36.0
+	bp.scale_curve = _curve([[0.0, 0.4], [1.0, 1.0]])
+	bp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.35, Color(1, 1, 1, 0.9)], [1.0, Color(1, 1, 1, 0.9)]])
+	var belly := _particles(fx, "Belly", 40, duration + 3.0, bp, _mat(PUFF, {
+		puff_tex = _tex("smoke.png"), albedo = Color(0.28, 0.3, 0.35), albedo_base = Color(0.28, 0.3, 0.35),
+		opacity = 0.85, erode = 0.3, forward_scatter = 0.1, ambient = 0.9, sun_strength = 0.6, soft_distance = 8.0,
+	}), box, true)
+	_lift(belly, top - 6.0)
+	fx.add_emitter(belly)
 
 	# A gust over the ground: dust swirling inward.
 	var gp := _pm(Vector3.UP, 30.0, 0.3, 1.2)
@@ -955,6 +971,7 @@ static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	fx.on_tick(func(t: float, _env: float, _dt: float) -> void:
 		var k := clampf(t / maxf(duration, 0.1), 0.0, 1.0)
 		fx.set_rate(scud, 0.5 + 0.5 * k)
+		fx.set_rate(belly, smoothstep(0.15, 0.7, k))
 		fx.set_rate(gust, smoothstep(0.1, 0.6, k))
 		fx.set_rate(leaves, smoothstep(0.2, 0.7, k))
 	)
@@ -1122,7 +1139,7 @@ static func seed_burst(parent: Node, pos: Vector3, up: Vector3, radius := 14.0) 
 		var rs := radius * lerpf(0.3, 1.5, e)
 		wave.size = Vector3(rs, wave.size.y, rs)
 		wave.modulate.a = (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.06, t) * 0.7
-		wave.emission_energy = 1.5 * (1.0 - k * 0.5)
+		wave.emission_energy = 1.5 * (1.0 - k * 0.5) * wave.modulate.a
 		var ws := radius * lerpf(0.5, 1.6, e)
 		wash.size = Vector3(ws, wash.size.y, ws)
 		var g := smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.6, 2.6, t))
@@ -1249,11 +1266,11 @@ static func smolder(parent: Node, pos: Vector3, up: Vector3, radius: float, dura
 		crack.size = Vector3(s, crack.size.y, s)
 		var fade := 1.0 - smoothstep(duration, duration + 0.6, t)
 		crack.modulate.a = smoothstep(0.0, 0.3, t) * fade
-		crack.emission_energy = (0.6 + 4.5 * heat) * (1.0 + flick) * fade
+		crack.emission_energy = (1.0 + 8.0 * heat) * (1.0 + flick) * fade
 		var gs := radius * lerpf(0.6, 1.8, k)
 		glow.size = Vector3(gs, glow.size.y, gs)
 		glow.modulate.a = crack.modulate.a * (0.3 + 0.7 * k)
-		glow.emission_energy = (0.3 + 2.4 * heat) * (1.0 + flick) * fade
+		glow.emission_energy = (0.4 + 3.2 * heat) * (1.0 + flick) * fade
 		light.light_energy = (0.5 + 6.0 * heat) * (1.0 + flick) * fade
 		smoke_mat.set_shader_parameter("glow_energy", 1.5 * heat * fade)
 		fx.set_rate(smoke, 0.3 + 0.7 * k)
@@ -1392,12 +1409,12 @@ static func call_ring(parent: Node, pos: Vector3, up: Vector3, color: Color, rad
 		var rs := lerpf(3.0, radius * 2.0, 1.0 - pow(1.0 - k, 2.2))
 		ring.size = Vector3(rs, ring.size.y, rs)
 		ring.modulate.a = (1.0 - k) * smoothstep(0.0, 0.1, t)
-		ring.emission_energy = 3.0 * (1.0 - k * 0.5)
+		ring.emission_energy = 3.0 * (1.0 - k * 0.5) * ring.modulate.a
 		var k2 := clampf((t - 0.5) / 3.2, 0.0, 1.0)
 		var r2 := lerpf(3.0, radius * 1.7, 1.0 - pow(1.0 - k2, 2.2))
 		ring2.size = Vector3(r2, ring2.size.y, r2)
 		ring2.modulate.a = (1.0 - k2) * smoothstep(0.5, 0.7, t) * 0.8
-		ring2.emission_energy = 2.0
+		ring2.emission_energy = 2.0 * ring2.modulate.a
 	)
 	fx.linger = maxf(fx.linger, 4.5)
 	return fx
@@ -1582,7 +1599,8 @@ static func _burst(fx: FxEffect, node_name: String, amount: int, lifetime: float
 	return p
 
 
-## An emissive decal projected down onto the ground (rings, glows), `size` metres across.
+## An emissive decal projected down onto the ground (rings, glows), `size` metres across. Note: a decal's
+## modulate alpha fades only its albedo, not its emission, so fades must scale emission_energy too.
 static func _decal(fx: FxEffect, file: String, size: float, color: Color) -> Decal:
 	var d := Decal.new()
 	d.texture_emission = _tex(file)
@@ -1593,6 +1611,8 @@ static func _decal(fx: FxEffect, file: String, size: float, color: Color) -> Dec
 	d.size = Vector3(size, 24.0, size)
 	d.upper_fade = 0.15
 	d.lower_fade = 0.15
+	# Not on Liora: a spell's light lies on the ground, not over her.
+	d.cull_mask = 0xFFFFF & ~HERO_LAYER
 	fx.add_child(d)
 	return d
 

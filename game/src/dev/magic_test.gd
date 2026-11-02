@@ -27,11 +27,11 @@ const TIMES := {
 ## Per spell: target distance (m, in front of Liora), camera distance, look height, and the capture times
 ## after the cast starts as [label, seconds] with W = the gather, T = the impact.
 const SPELL_SETUPS := {
-	&"rain": {"dist": 20.0, "cam": 64.0, "look": 16.0, "side": 0.75},
+	&"rain": {"dist": 20.0, "cam": 95.0, "look": 40.0, "side": 0.75, "fov": 72.0},
 	&"spring": {"dist": 11.0, "cam": 15.0, "look": 2.5, "side": 0.9},
 	&"seed": {"dist": 11.0, "cam": 15.0, "look": 1.5, "side": 0.9},
 	&"uplift": {"dist": 22.0, "cam": 62.0, "look": 5.0, "side": 0.8},
-	&"volcano": {"dist": 26.0, "cam": 78.0, "look": 10.0, "side": 0.8},
+	&"volcano": {"dist": 26.0, "cam": 52.0, "look": 9.0, "side": 0.8},
 }
 
 var mode := "spells"
@@ -161,31 +161,47 @@ func _run_spells() -> void:
 		var times: Array = []
 		match id:
 			&"rain":
-				times = [["gathering the storm", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.12],
-					["clouds gather", t_hit + 1.4], ["the gust", t_hit + 2.4], ["rain", t_hit + 5.5]]
+				times = [["gathering the storm", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.22],
+					["clouds gather", t_hit + 1.6], ["the gust", t_hit + 2.5], ["rain", t_hit + 9.0]]
 			&"spring":
-				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.12],
+				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.22],
 					["the spring bursts", t_hit + 0.55], ["spray", t_hit + 1.3], ["the spring", t_hit + 3.5]]
 			&"seed":
-				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.1],
+				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.2],
 					["bursting into green", t_hit + 0.45], ["sparkles", t_hit + 1.1], ["afterglow", t_hit + 2.6]]
 			&"uplift":
-				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.12],
+				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.22],
 					["the ground cracks", t_hit + 1.0], ["rising", t_hit + 3.0], ["dust", t_hit + 6.0]]
 			&"volcano":
-				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.15],
+				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.25],
 					["the ground wakes", t_hit + 2.0], ["molten cracks", t_hit + 3.7], ["eruption", t_hit + 6.5]]
 		caster.mana = SpellDefs.MANA_MAX
 		_clock = 0.0
 		caster.try_cast(id, target)
 		var frames: Array[Image] = []
-		for entry in times:
+		for i in times.size():
+			var entry: Array = times[i]
+			# The gather close on Liora (the glyph, the swirl, the ember), the rest framed on the spell.
+			if i == 0:
+				cam.fov = 50.0
+				_frame_near(target)
+			else:
+				cam.fov = float(st.get("fov", 50.0))
+				_frame_arc(target, float(st.cam), float(st.look), float(st.side))
 			await _wait_until(float(entry[1]))
 			_caption.text = "%s  ·  %s  ·  %.1f s" % [String(SpellDefs.SPELLS[id].name), entry[0], _clock]
 			await _frames(1)
 			frames.append(await _grab())
 		_save_sheet(frames, 3, "%s_%s.jpg" % [_base, sid])
 		print("magic_test: %s reactions so far %s" % [sid, tribe.reaction_kinds()])
+
+
+## Close on Liora from the front and a little to the side, looking down at the glyph under her.
+func _frame_near(target: Vector3) -> void:
+	var a := Vector3.UP * R
+	var along := (target - a).normalized()
+	var side := along.cross(Vector3.UP).normalized()
+	cam.look_at_from_position(a + along * 5.5 + side * 3.0 + Vector3.UP * 3.4, a + Vector3.UP * 1.0, Vector3.UP)
 
 
 ## Side-on to the line from Liora to the target, both in frame.
