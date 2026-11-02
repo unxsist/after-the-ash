@@ -2,6 +2,9 @@
 
 Newest first.
 
+- [The First Rain, fixed: walking Liora, and finding her](2026-11-02-first-rain-fix.md) — clicks walk Liora again; a glyph over her head and her portrait at the screen edge show where she is
+- [The First Rain, fixed: walking Liora, and finding her](2026-11-02-first-rain-fix.md) — clicks walk Liora again; a glyph over her head and her portrait at the screen edge show where she is
+- [Milestone 5: The First Rain](2026-11-02-the-first-rain.md) — the first mission, the echo's chime voice and the Bloom tongue, a loading screen, a new HUD, pause menu and settings; the heroine is named Liora
 - [Assets pass 1: everything looks better](2026-11-01-assets-pass.md) — village buildings and yards, villagers with hands, faces and layered clothing, 24 new plants and rocks, cliffs with strata, real beaches and surf
 - [Milestones 3 and 4: the tribe, and the fallen god](2026-11-01-the-tribe.md) — the heroine, the village, 140 villagers living their day, the sacred site and its awakening, seasons, light shafts, rainbows, auroras, cinematic tour
 - [Milestone 2: rain carves a river](2026-10-31-rain-carves-a-river.md) — five spells through a live simulation: rain, springs and rivers, seeds, uplift, volcanoes and lava; painted spell bar; growing and withering vegetation; playtest fixes

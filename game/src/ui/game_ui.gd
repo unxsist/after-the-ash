@@ -29,6 +29,7 @@ const InfoCluster := preload("res://src/ui/hud/info_cluster.gd")
 const Markers := preload("res://src/ui/hud/markers.gd")
 const WalkMarker := preload("res://src/ui/hud/walk_marker.gd")
 const Cursors := preload("res://src/ui/hud/cursors.gd")
+const LioraLocator := preload("res://src/ui/hud/liora_locator.gd")
 
 ## Canvas layers: world overlays under the HUD, the spell bar (Caster) at 8, dialogue above it.
 const LAYER_WORLD := 6
@@ -44,6 +45,7 @@ var _bubbles: Bubbles
 var _objectives: Objectives
 var _toasts: Toasts
 var _info: InfoCluster
+var _locator: Control  # where Liora is (a glyph over her head, her portrait at the edge when off screen)
 var _markers: Markers
 var _world3d: Node3D
 var _walk: WalkMarker
@@ -108,6 +110,8 @@ func _build() -> void:
 	_hud.add_child(_objectives)
 	_toasts = Toasts.new()
 	_hud.add_child(_toasts)
+	_locator = LioraLocator.new()
+	_hud.add_child(_locator)
 
 	_dialogue = DialogueBox.new()
 	_dialogue.ended.connect(_on_line_ended)
@@ -206,6 +210,16 @@ func world_marker(id: StringName, pos: Vector3, label := "") -> void:
 
 func clear_marker(id: StringName) -> void:
 	_markers.clear_marker(id)
+
+
+## Liora, so the HUD can always show where she is (Main calls this once she exists).
+func track_hero(node: Node3D) -> void:
+	_locator.hero = node
+
+
+## The camera glides back to Liora.
+func find_hero() -> void:
+	_locator.find_her()
 
 
 ## Where Liora was sent (a small ring on the ground, fading).
