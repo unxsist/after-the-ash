@@ -165,6 +165,7 @@ func _on_generated() -> void:
 	LoadingScreen.set_progress(0.65, "Waking the village")
 	await get_tree().process_frame
 	_build_settlement()
+	_link_hero()
 	LoadingScreen.set_progress(0.9, "Lighting the hearths")
 	var fauna := Fauna.new()
 	fauna.name = "Fauna"
@@ -219,6 +220,17 @@ func _on_generated() -> void:
 
 ## The village, its people, the heroine and the sacred site around the first oasis. Each part is
 ## optional (built by its own part) and loaded by path, so the game runs with any subset.
+## Clicks walk Liora and casts go through her. The caster (made when the world starts) and Liora (made with
+## the settlement) can come in either order, so both places link them.
+func _link_hero() -> void:
+	if caster and heroine and heroine.has_method("play_cast") and heroine.has_signal("cast_arrived"):
+		caster.hero = heroine
+	if heroine:
+		GameUI.track_hero(heroine)
+	if Shot.args.has("hero-check"):
+		print("hero-check: caster.hero linked = ", caster != null and caster.hero == heroine and heroine != null)
+
+
 func _build_settlement() -> void:
 	if Shot.args.has("no-settlement"):
 		return
@@ -468,8 +480,7 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	weather.fx_parent = self
 	if not Shot.active() or Shot.args.has("weather"):
 		add_child(weather)
-	if heroine and heroine.has_method("play_cast") and heroine.has_signal("cast_arrived"):
-		caster.hero = heroine
+	_link_hero()
 	if Shot.args.has("select"):
 		caster.select.call_deferred(StringName(Shot.arg("select")))
 	if Shot.args.has("tribe-debug"):
