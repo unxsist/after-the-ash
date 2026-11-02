@@ -94,7 +94,8 @@ func _ready() -> void:
 		_:
 			await _run_spells()
 	print("magic_test: done")
-	get_tree().quit()
+	# Exit hard like Shot does: a normal quit on lavapipe can spin in cleanup for a long time.
+	OS.kill(OS.get_process_id())
 
 
 func _process(delta: float) -> void:
