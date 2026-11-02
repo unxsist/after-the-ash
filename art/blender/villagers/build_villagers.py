@@ -1,5 +1,5 @@
 """Builds the villager crowd assets: one mesh per TribeDefs.VARIANTS entry plus its vertex animation
-texture (VAT) holding every clip in TribeDefs.ANIMS.
+texture (VAT) holding every clip in TribeDefs.ANIMS and ANIMS_M6 (vanims.CLIPS; toddlers skip vanims.SKIP).
 
 blender -b --python art/blender/villagers/build_villagers.py -- [--only=woman,man] [--preview=clip:t[,clip:t]]
     [--preview-out=art/work/villagers/preview.png] [--no-export]
@@ -12,7 +12,7 @@ Outputs (game/assets/models/villagers/):
   villager_<variant>_nrm.png  RGBA8, the same layout: frame f's normals (xyz * 0.5 + 0.5)
   villagers.json              fps, variant order, per variant: vertex/triangle counts, VAT columns, frames,
                               clip table (start, frames, duration, ground speed and sideways speed at playback
-                              rate 1), optional parts
+                              rate 1, once for clips that play once and hold), optional parts
 """
 import json
 import math
@@ -298,7 +298,8 @@ def main():
                                    tris_by_part=b.part_tris,
                                    clips={c["name"]: dict(start=c["start"], frames=c["frames"],
                                                           duration=round(c["duration"], 4),
-                                                          speed=round(c["speed"], 4), side=round(c["side"], 4))
+                                                          speed=round(c["speed"], 4), side=round(c["side"], 4),
+                                                          **({"once": True} if c.get("once") else {}))
                                           for c in baked.clips})
     if "preview" in args:
         out = args.get("preview-out", os.path.join(ROOT, "art", "work", "villagers", "preview.png"))

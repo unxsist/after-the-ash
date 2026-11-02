@@ -3,20 +3,23 @@
 // Mesh: UV = atlas UV; UV2.x = VAT column; UV2.y = tint slot + 8 * load id + 32 * optional part
 // + 0.05 + 0.9 * ambient occlusion (baked at the rest pose).
 // VAT: `vat` (half float) row r = frame r's object-space positions (A = visible); `vat_nrm` (RGBA8) the
-// same layout holding normals * 0.5 + 0.5. clips[i] = (first row, frames, duration s, 0).
+// same layout holding normals * 0.5 + 0.5. clips[i] = (first row, frames, duration s, once): once-clips (lie)
+// play once and hold their last frame.
 //
 // Per instance:
-//   INSTANCE_CUSTOM.x = clip A + 16 * clip B + 256 * floor(512 * phase of B)   (B = the clip we blend from)
+//   INSTANCE_CUSTOM.x = clip A + 32 * clip B + 1024 * floor(512 * phase of B)   (B = the clip we blend from)
 //   INSTANCE_CUSTOM.y = crowd time at which clip A's phase was 0 (adjusted when the rate changes)
 //   INSTANCE_CUSTOM.z = clip A playback rate
 //   INSTANCE_CUSTOM.w = crowd time clip A started (the cross-fade from B runs for blend_time)
 //   COLOR.r = palette index of dye A + 16 * B + 256 * C + 4096 * D
-//   COLOR.g = skin tone (multiplies the atlas skin, ~0.6..1.3) + 4 * hair tone (0..1, light to dark)
+//   COLOR.g = skin tone (multiplies the atlas skin, ~0.6..1.3) + 4 * hair tone (0..9, light to dark)
+//             + 64 * weariness (0..15: thirst or hunger greys and dims them)
 //   COLOR.b = carried load (0 none, 1 basket, 2 jar, 3 wood) + 4 * flags: 1 = no flowers,
 //             2 = dissolving away since clip A started, 4 = dissolving in since clip A started,
 //             8 / 16 / 32 = optional part 1 / 2 / 3 left off, 64 / 128 / 256 / 512 = dye A / B / C / D
 //             uses the atlas's second pattern set
-//   COLOR.a = random seed 0..1
+//             + 4096 * fade (0..255: passing away, the body dissolves into light)
+//   COLOR.a = random seed 0..1 + glow (0..63: the warm glow before the fade, or a birth / arrival shimmer)
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
@@ -26,7 +29,7 @@ uniform sampler2D vat : filter_nearest, repeat_disable;
 uniform sampler2D vat_nrm : filter_nearest, repeat_disable;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform int frames_total = 1;
-uniform vec4 clips[16];
+uniform vec4 clips[32];
 uniform vec3 palette[16];
 uniform float crowd_time = 0.0;
 uniform float blend_time = 0.25;
@@ -55,6 +58,16 @@ uniform float back_rim = 0.8;
 uniform float local_light_knee = 1.4;
 uniform float local_light_soft = 0.6;
 uniform float vertex_ao_strength = 0.85;
+// Passing away (Crowd.fade_away) and arrivals (Crowd.appear_glow): a warm glow, then a dissolve with a bright edge.
+uniform vec3 glow_color : source_color = vec3(1.0, 0.82, 0.56);
+uniform float glow_energy = 1.6;
+uniform vec3 edge_color : source_color = vec3(1.0, 0.86, 0.62);
+uniform float edge_energy = 5.0;
+uniform float edge_width = 0.07;
+uniform float dissolve_scale = 7.0;
+// Weariness (Crowd.set_weary): desaturated, a little grey and dim, less rim light.
+uniform float weary_desat = 0.55;
+uniform float weary_dim = 0.22;
 // 1 = palette by seed, 2 = atlas tint mask, 3 = per-instance colour data, 4 = instance custom data,
 // 5 = baked ambient occlusion, 6 = material slots
 uniform int debug_view = 0;
@@ -67,13 +80,25 @@ varying float v_cloud;
 varying float v_fade;
 varying float v_far;
 varying vec3 v_dbg;
+varying vec3 v_obj;
+varying flat vec3 v_fx;  // weariness, fade, glow (0..1)
 
 void sample_clip(int vid, vec4 c, float phase, out vec3 p, out vec3 n, out float vis) {
-	float fr = fract(phase) * c.y;
-	float f0 = floor(fr);
+	float fr;
+	float f0;
+	int r1;
+	if (c.w > 0.5) {
+		// once: frame 0 .. last over the duration, then hold the last
+		fr = clamp(phase, 0.0, 1.0) * (c.y - 1.0);
+		f0 = min(floor(fr), c.y - 2.0);
+		r1 = int(c.x + f0 + 1.0);
+	} else {
+		fr = fract(phase) * c.y;
+		f0 = floor(fr);
+		r1 = int(c.x + mod(f0 + 1.0, c.y));
+	}
 	float t = fr - f0;
 	int r0 = int(c.x + f0);
-	int r1 = int(c.x + mod(f0 + 1.0, c.y));
 	vec4 a = texelFetch(vat, ivec2(vid, r0), 0);
 	vec4 b = texelFetch(vat, ivec2(vid, r1), 0);
 	p = mix(a.xyz, b.xyz, t);
@@ -89,9 +114,9 @@ void vertex() {
 	int vload = int(mod(floor(code / 8.0), 4.0));
 	int vpart = int(floor(code / 32.0));
 	float cx = INSTANCE_CUSTOM.x + 0.5;
-	int clip_a = int(mod(cx, 16.0));
-	int clip_b = int(mod(floor(cx / 16.0), 16.0));
-	float phase_b = floor(cx / 256.0) / 512.0;
+	int clip_a = int(mod(cx, 32.0));
+	int clip_b = int(mod(floor(cx / 32.0), 32.0));
+	float phase_b = floor(cx / 1024.0) / 512.0;
 	vec4 ca = clips[clip_a];
 	float phase_a = (crowd_time - INSTANCE_CUSTOM.y) * INSTANCE_CUSTOM.z / max(ca.z, 0.01);
 	vec3 p, n;
@@ -117,7 +142,9 @@ void vertex() {
 	}
 	// the instance's carried load (UV2.y load id) or none; flowers and optional garments per instance
 	int inst_load = int(mod(COLOR.b + 0.5, 4.0));
-	int flags = int((COLOR.b + 0.5) / 4.0);
+	int flags = int(mod(floor((COLOR.b + 0.5) / 4.0), 1024.0));
+	v_fx = vec3(floor((COLOR.g + 0.001) / 64.0) / 15.0, floor((COLOR.b + 0.5) / 4096.0) / 255.0,
+		floor(COLOR.a + 0.0001) / 63.0);
 	if (vload > 0 && vload != inst_load) {
 		vis = 0.0;
 	}
@@ -143,6 +170,7 @@ void vertex() {
 	if (vis < 0.5 || v_fade <= 0.0) {
 		p = vec3(0.0);  // collapsed: nothing to rasterize
 	}
+	v_obj = p;
 	VERTEX = p * boost;
 	NORMAL = dot(n, n) > 1e-8 ? normalize(n) : vec3(0.0, 1.0, 0.0);
 	v_dbg = vec3(float(clip_a) / 15.0, fract(phase_a), blend);
@@ -173,6 +201,20 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+float hash3(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float vnoise3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
 void fragment() {
 	if (v_fade < 1.0) {
 		// dissolve out at the edge of the view range
@@ -180,12 +222,22 @@ void fragment() {
 			discard;
 		}
 	}
+	// passing away: the body breaks up into light (noise in the clip's space, so the pattern stays on the body)
+	float edge = 0.0;
+	if (v_fx.y > 0.0) {
+		float n = vnoise3(v_obj * dissolve_scale) * 0.7 + vnoise3(v_obj * dissolve_scale * 3.1 + 7.0) * 0.3;
+		float thr = v_fx.y * (1.0 + edge_width * 2.0) - edge_width;
+		if (n < thr) {
+			discard;
+		}
+		edge = 1.0 - smoothstep(thr, thr + edge_width, n);
+	}
 	vec4 tex = texture(atlas, UV);
 	vec3 col = tex.rgb;
-	float seed = v_look.a;
+	float seed = fract(v_look.a);
 	int cols = int(v_look.r + 0.5);
 	float skin = fract(v_look.g * 0.25) * 4.0;
-	float hair_tone = floor(v_look.g * 0.25 + 0.001) / 15.0;
+	float hair_tone = floor(mod(v_look.g, 64.0) * 0.25 + 0.001) / 15.0;
 	float rough = 0.85;
 	float spec = 0.25;
 	if ((v_slot >= 2 && v_slot <= 4) || v_slot == 7) {
@@ -209,6 +261,12 @@ void fragment() {
 		spec = 0.5;
 	} else if (v_slot == 6) {
 		rough = 0.7;
+	}
+	float weary = v_fx.x;
+	if (weary > 0.0) {
+		// tired: the colours drain toward an ashen grey, a little darker
+		float l = dot(col, vec3(0.3, 0.59, 0.11));
+		col = mix(col, vec3(l) * vec3(0.95, 0.95, 1.0), weary_desat * weary) * (1.0 - weary_dim * weary);
 	}
 	if (debug_view == 1) {
 		col = pal(int(seed * 16.0));
@@ -234,7 +292,14 @@ void fragment() {
 	float rim = pow(1.0 - clamp(dot(wn, view_w), 0.0, 1.0), 3.0);
 	float toward_sun = clamp(dot(-view_w, sun_direction) * 0.5 + 0.5, 0.0, 1.0);
 	vec3 rim_col = sky * 0.8 + sun_color.rgb * daylight(v_world) * toward_sun * 0.6;
-	EMISSION += rim_col * rim * rim_strength * mix(ALBEDO, vec3(0.6), 0.5) * mix(0.6, 1.0, v_ao);
+	EMISSION += rim_col * rim * rim_strength * mix(ALBEDO, vec3(0.6), 0.5) * mix(0.6, 1.0, v_ao) * (1.0 - 0.5 * weary);
+	float glow = max(v_fx.z, edge);
+	if (glow > 0.0) {
+		// the warm inner glow, strongest at the silhouette, and the bright dissolving edge
+		float soft = mix(0.55, 1.0, rim) * v_fx.z;
+		ALBEDO = mix(ALBEDO, glow_color * 0.9, 0.4 * v_fx.z);
+		EMISSION += glow_color * glow_energy * soft + edge_color * edge_energy * edge * edge;
+	}
 	if (debug_view != 0) {
 		EMISSION = ALBEDO;
 	}
