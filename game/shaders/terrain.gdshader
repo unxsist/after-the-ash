@@ -437,10 +437,13 @@ void fragment() {
 	float w1 = 0.0;
 	float w2 = 0.0;
 	float w3 = 0.0;
+	float w4 = 0.0;  // the fifth strongest (only its weight: see the soft cutoff below)
 	for (int i = 0; i < LAYERS; i++) {
 		w[i] /= max(total, 1e-4);
 		float wi = w[i];
-		if (wi <= w3) continue;
+		if (wi <= w4) continue;
+		if (wi <= w3) { w4 = wi; continue; }
+		w4 = w3;
 		if (wi > w2) {
 			w3 = w2; i3 = i2;
 			if (wi > w1) {
@@ -450,13 +453,20 @@ void fragment() {
 			} else { w2 = wi; i2 = i; }
 		} else { w3 = wi; i3 = i; }
 	}
+	// Soft cutoff: every kept layer gives up the weight of the strongest dropped one, so a layer has faded
+	// to nothing by the time it drops out of the top few (no popping where several layers meet).
 	int max_layers = quality == 0 ? 2 : (quality == 3 ? 4 : 3);
+	float cut = max_layers == 2 ? w2 : (max_layers == 3 ? w3 : w4);
 	int li[4] = {i0, i1, i2, i3};
-	float lw[4] = {w0, w1, max_layers > 2 ? w2 : 0.0, max_layers > 3 ? w3 : 0.0};
+	float lw[4] = {w0 - cut, w1 - cut, max_layers > 2 ? w2 - cut : 0.0, max_layers > 3 ? w3 - cut : 0.0};
 	float lsum = 0.0;
 	for (int k = 0; k < 4; k++) {
-		if (lw[k] < 0.02) lw[k] = 0.0;
+		if (lw[k] < 0.01) lw[k] = 0.0;
 		lsum += lw[k];
+	}
+	if (lsum < 1e-4) {  // a tie for the last place: keep the strongest
+		lw[0] = 1.0;
+		lsum = 1.0;
 	}
 
 	// Projections, shared by every layer. Flat ground: the world axis the ground faces most, the second
