@@ -172,6 +172,8 @@ func _start_mission() -> void:
 	print("[test] pre-roll: %.0f game seconds of world before the mission (the title screen)" % pre)
 	await _wait(pre)
 	_think = float(Shot.arg("think", "5"))
+	# The descent arrives in the morning light (Main.begin_descent).
+	main.sky.set_local_hour(main.oasis_dir, 8.4)
 	director = MissionDirector.new()
 	main.set("mission", director)
 	main.add_child(director)
@@ -323,8 +325,8 @@ func _play_slope(s: MissionStep) -> void:
 func _play_green(s: MissionStep) -> void:
 	await _wait(_think)
 	var site: Vector3 = main.site_dir
-	print("[test] t=%6.1f hill at the start of the climb: life %.3f (%.0f%%), moisture %.2f, ash %.2f" % [t, fr.site_life(),
-		fr.site_progress() * 100.0, _ring_mean(site, 30.0, 2), _ring_mean(site, 30.0, 3)])
+	print("[test] t=%6.1f hill at the start of the climb: life %.3f (%.0f%% of %.2f), moisture %.2f, ash %.2f, %d of 12 ring points on land" % [
+		t, fr.site_life(), fr.site_progress() * 100.0, fr.site_threshold(), _ring_mean(site, 30.0, 2), _ring_mean(site, 30.0, 3), fr.ring_land()])
 	await _capture("hill", site, 90.0)
 	if director.current != s or not director.active:
 		return
@@ -340,7 +342,8 @@ func _play_green(s: MissionStep) -> void:
 			last_rain = t
 			await _wait(4.0)
 			continue
-		await _cast(&"seed", target)
+		if not await _cast(&"seed", target):
+			await _wait(3.0)
 		await _wait(4.0)
 		if not shot_half and fr.site_progress() >= 0.5:
 			shot_half = true

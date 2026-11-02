@@ -17,8 +17,11 @@ const SEED_REACH := 24.0
 ## A spring counts on the hill within this distance of the site (m).
 const HILL_REACH := 55.0
 ## Main's test for the site: mean life of 12 points on a ring of this radius (m) above this level.
+## Where some of those points lie in the sea (a coastal hill), the mission asks for SITE_LAND_LIFE on
+## the land points instead, and wakes the site itself (site_threshold()).
 const SITE_RING := 30.0
 const SITE_THRESHOLD := 0.45
+const SITE_LAND_LIFE := 0.6
 ## The slope from the fields to the stones: a waypoint every SLOPE_STEP metres; it counts once the mean
 ## life around it (SLOPE_RADIUS) reaches SLOPE_LIFE.
 const SLOPE_STEP := 9.0
@@ -319,16 +322,33 @@ func ring_point(k: int) -> Vector3:
 	return (site_dir + o).normalized()
 
 
-## The barest stretch of the ring (for a hint and its marker).
+## The barest stretch of the ring on land (for a hint and its marker).
 func barest_ring_point() -> Vector3:
 	var best := site_dir
 	var low := INF
 	for k in 12:
-		var l := data.surface_at(ring_point(k)).g
+		var p := ring_point(k)
+		if data.height_at(p) <= 0.6:
+			continue
+		var l := data.surface_at(p).g
 		if l < low:
 			low = l
-			best = ring_point(k)
+			best = p
 	return best
+
+
+## How many of the ring's 12 points are land (life can't grow in the sea).
+func ring_land() -> int:
+	var n := 0
+	for k in 12:
+		if data.height_at(ring_point(k)) > 0.4:
+			n += 1
+	return n
+
+
+## The ring life at which the site wakes: Main's 0.45, or less where the sea takes part of the ring.
+func site_threshold() -> float:
+	return minf(SITE_THRESHOLD, SITE_LAND_LIFE * ring_land() / 12.0)
 
 
 ## Latches every slope waypoint that has come alive; returns the share reached (1 when there is none).
@@ -356,7 +376,7 @@ func site_state() -> StringName:
 func site_progress() -> float:
 	if site_state() != &"dormant":
 		return 1.0
-	return clampf(site_life() / SITE_THRESHOLD, 0.0, 1.0)
+	return clampf(site_life() / site_threshold(), 0.0, 1.0)
 
 
 # --- Steps ---------------------------------------------------------------------------------------
@@ -541,7 +561,7 @@ func _green_hill() -> MissionStep:
 		d.highlight_spell(&"seed")
 	# Done at the threshold; the awakening step frames the site first, then wakes it (unless Main's own
 	# check got there first).
-	s.done = func() -> bool: return site_state() != &"dormant" or site_life() >= SITE_THRESHOLD
+	s.done = func() -> bool: return site_state() != &"dormant" or site_life() >= site_threshold()
 	s.on_update = func(_dt: float) -> void:
 		var p := site_progress()
 		if p > _best_progress + 0.02:
