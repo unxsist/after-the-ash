@@ -166,6 +166,14 @@ func _notification(what: int) -> void:
 		sets.append(p.set)
 		rids.append_array([p.pipeline, p.shader])
 	rids.append_array([_lava, _lava_tmp, _lava_flux, _eco, _eco_tmp, _surface2, _snapshot, _brush_buf, _flags_buf])
+	# A frame later: the old scene's materials (still holding these textures for a moment) go first, or
+	# they rebuild their uniform sets against freed textures.
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree:
+		tree.process_frame.connect(_free_later.bind(rd, sets, rids, water), CONNECT_ONE_SHOT)
+
+
+static func _free_later(rd: RenderingDevice, sets: Array[RID], rids: Array[RID], water: PlanetSim) -> void:
 	RenderingServer.call_on_render_thread(func() -> void:
 		for s in sets:
 			if rd.uniform_set_is_valid(s):

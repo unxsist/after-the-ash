@@ -79,6 +79,13 @@ func unregister(key: String) -> void:
 	_systems.erase(key)
 
 
+## Forgets systems that were freed (the last scene's, after a reload) and haven't registered again.
+func _prune() -> void:
+	for key in _systems.keys():
+		if not is_instance_valid(_systems[key]):
+			_systems.erase(key)
+
+
 func has_save(slot := "slot0") -> bool:
 	return FileAccess.file_exists(_dir(slot) + "state.bin") and FileAccess.file_exists(_dir(slot) + "world.bin")
 
@@ -239,6 +246,7 @@ func _texture_rids() -> Dictionary:
 
 ## Everything but the textures: the engine's own bits and every registered system's save_state().
 func _gather() -> Dictionary:
+	_prune()
 	var m := _main
 	var cam: PlanetCamera = m.camera
 	var sky: TimeOfDay = m.sky
@@ -260,7 +268,7 @@ func _gather() -> Dictionary:
 	var systems := {}
 	for key in _systems:
 		var n: Node = _systems[key]
-		if is_instance_valid(n) and n.has_method("save_state"):
+		if n.has_method("save_state"):
 			systems[key] = n.call("save_state")
 	var mission: Node = m.get("mission")
 	if mission and not _systems.values().has(mission) and mission.has_method("save_state"):
@@ -468,6 +476,7 @@ func load_into(main: Node, slot := "slot0") -> bool:
 	if caster and _engine.has("mana"):
 		caster.set("mana", _engine.mana)
 	_restored = true
+	_prune()
 	for key in _systems.keys():
 		_give(key)
 	if not main.title_mode:
@@ -491,7 +500,7 @@ func apply_view(main: Node, snap := false) -> void:
 
 
 func _give(key: String) -> void:
-	var node: Node = _systems.get(key)
+	var node: Variant = _systems.get(key)
 	if node == null or not is_instance_valid(node) or not _pending.has(key):
 		return
 	if node.has_method("load_state"):

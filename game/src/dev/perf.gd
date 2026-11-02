@@ -78,7 +78,7 @@ var recorded: Array = []
 var _history: Array = []
 var _frame_start := 0
 var _end: _End
-var _parents: Array[Node] = []
+var _parents: Array = []
 var _probes := {}  # parent -> Array[_Probe], in order
 var _dirty := {}  # parent -> true when its children changed
 var _log: FileAccess
@@ -137,7 +137,7 @@ func _mark(parent: Node, n: Node) -> void:
 
 
 ## Lays probes out again: P C1 P C2 P ... Cn P (each probe stamps the time it processes).
-func _rebuild(parent: Node) -> void:
+func _rebuild(parent) -> void:
 	_dirty.erase(parent)
 	if not is_instance_valid(parent) or not parent.is_inside_tree():
 		_parents.erase(parent)
@@ -172,7 +172,12 @@ func _process(_delta: float) -> void:
 	if _frame_start > 0:
 		_close_frame(now)
 	for parent in _dirty.keys():
-		_rebuild(parent)
+		if is_instance_valid(parent):
+			_rebuild(parent)
+		else:
+			_dirty.erase(parent)
+			_probes.erase(parent)
+			_parents.erase(parent)
 	_frame_start = Time.get_ticks_usec()
 
 

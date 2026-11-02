@@ -44,10 +44,16 @@ var life_fraction := 0.0
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_PREDELETE or not _height_rd.is_valid():
 		return
-	var rids: Array[RID] = [_height_rd, _surface_rd]
+	# A frame later, once the materials sampling them are gone (see WorldSim).
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree:
+		tree.process_frame.connect(_free_later.bind([_height_rd, _surface_rd]), CONNECT_ONE_SHOT)
+
+
+static func _free_later(rids: Array) -> void:
 	RenderingServer.call_on_render_thread(func() -> void:
 		var rd := RenderingServer.get_rendering_device()
-		for r in rids:
+		for r: RID in rids:
 			if r.is_valid():
 				rd.free_rid(r))
 
