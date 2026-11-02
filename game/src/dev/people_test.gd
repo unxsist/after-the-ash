@@ -18,6 +18,7 @@ extends Node3D
 ##   save     save_state -> JSON -> load_state into a fresh tribe; compares the people
 ##   names    a sample of Bloom names
 ##   bench    CPU per frame for 25, 100 and 200 people
+##   hud      what the info cluster's needs row shows for a thirsty, crowded tribe (GameUI.set_world_info)
 
 const R := 400.0
 const DAY := 480.0
@@ -57,6 +58,8 @@ func _run() -> void:
 				await _save()
 			"bench":
 				await _bench()
+			"hud":
+				await _hud()
 	get_tree().quit()
 
 
@@ -360,6 +363,27 @@ func _save() -> void:
 	print("save: %s" % ("PASS" if same and diffs == 0 else "FAIL"))
 	print("save: e.g. %s" % [after.slice(0, 3).map(func(p: Dictionary) -> String: return "%s (%s, %.1f d)" % [p.called, p.variant, p.age])])
 	tribe = t2
+
+
+# --- the HUD -----------------------------------------------------------------------------------------
+
+func _hud() -> void:
+	await _setup(4, 28)
+	_world_drought(0)
+	print("\n=== hud: 28 people, two dry days ===")
+	_advance(0.5, DAY * 2.2)
+	var info := {hour = _hour, season = 0.3, people = tribe.agent_count(), life = 0.2, mana = 10.0, mana_max = 100.0}
+	info.merge(tribe.summary(), true)
+	GameUI.set_world_info(info)
+	await get_tree().process_frame
+	var cl: Control = GameUI._info
+	print("hud: water %s (ember %s), food %s (ember %s), homes %s (ember %s), row shown %s" % [cl._water.text,
+		cl._water.get_meta(&"warn", false), cl._food.text, cl._food.get_meta(&"warn", false), cl._homes.text,
+		cl._homes.get_meta(&"warn", false), cl._needs_row.visible])
+	for k in [&"people", &"water", &"food", &"homes"]:
+		cl._show_tip(k)
+		print("hud: tip %s: %s" % [k, cl._tip_label.text.replace("\n", " / ")])
+	cl._show_tip(&"")
 
 
 # --- names and performance ---------------------------------------------------------------------------

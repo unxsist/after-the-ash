@@ -25,6 +25,8 @@ extends Node3D
 ## heights are sampled a few agents per frame.
 ##
 ## API: setup(data, village, count), set_hour(h); step(dt) runs from _process unless `manual`.
+## Dev (main.tscn): --people=N, --people-debug (prints the needs every few seconds), --people-thirst (dry
+## wells and thirsty people from the start), --people-hungry (an empty granary).
 ## Milestone 6: summary(), react(kind, pos, radius), worshippers(), call_to_prayer(pos, duration),
 ## save_state() / load_state(d), people(); signals born, faded, needs_changed (and announced, for tests).
 
@@ -251,6 +253,15 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 			needs.add_well(_poi_xy(pi), _plane_dir(_poi_xy(pi)), START_WELLS)
 	needs.tally(_agents)
 	needs.store = needs.consumption * START_FOOD_DAYS
+	if Shot.args.has("people-thirst"):
+		for s in needs.sources:
+			s.level = 0.0
+		for a in _agents:
+			a.water = _rng.randf_range(0.0, 0.2)
+	if Shot.args.has("people-hungry"):
+		needs.store = 0.0
+		for a in _agents:
+			a.food = _rng.randf_range(0.0, 0.2)
 	_econ_day = day
 	for a in _agents:
 		a.need_day = day
@@ -764,6 +775,8 @@ func _needs_tick() -> void:
 	if clock - _summary_emit >= 1.0:
 		_summary_emit = clock
 		needs_changed.emit(_summary)
+		if Shot.args.has("people-debug") and int(clock) % 5 == 0:
+			_debug_print()
 
 
 func _update_person(a: Agent) -> void:
@@ -950,6 +963,18 @@ func _sample_world() -> void:
 			react(&"rain", _world_xy(Vector2.ZERO), 80.0)
 		elif r < 0.1:
 			_raining = false
+
+
+func _debug_print() -> void:
+	var s := _summary
+	var wells := []
+	for w in needs.sources:
+		wells.append("%s %.0f/%.0f aq %.2f wet %.2f" % ["open" if w.open else "well", w.level, w.cap, w.aquifer, w.wet])
+	var vy := float(village.call("field_yield")) if village.has_method("field_yield") else -1.0
+	print("people: day %.2f h %.1f | %d (%d ch, %d el) homes %d free %d | water %.2f food %.1f d (crop %.1f) yield %.1f (village %.1f, %d field spots) eats %.1f | mood %.2f thirsty %d hungry %d weak %d | sites %d | %s | %s" % [
+		day, hour, s.people, s.children, s.elders, s.capacity, s.homes_free, s.water, s.food_days, needs.crop, s.yield, vy,
+		(_by_type.get(Poi.FIELD, []) as Array).size(), s.eats, s.mood, s.thirsty, s.hungry, s.weak, s.building,
+		", ".join(wells), stats()])
 
 
 func _field_yield() -> float:
