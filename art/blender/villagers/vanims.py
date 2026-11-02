@@ -1386,7 +1386,7 @@ def cheer(ctx, t):
             p.local["fore_" + s] = R(pitch=-30 + 15 * ext, yaw=sx * 10)
         p.hands["L"] = p.hands["R"] = "open"
         return p
-    up = 0.72 if ctx.elder else 1.0
+    up = 0.86 if ctx.elder else 1.0
     for s in sides:
         sx = 1 if s == "L" else -1
         p.local["clav_" + s] = R(roll=-sx * 8 * ext * up)
