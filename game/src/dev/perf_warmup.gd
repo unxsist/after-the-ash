@@ -12,6 +12,13 @@ extends RefCounted
 
 const FRAMES := 2
 
+## The warm effects' materials and meshes, kept for the whole session: Godot frees a generated shader
+## (ParticleProcessMaterial, BaseMaterial3D) when the last material using it goes, so an effect created
+## after all of its kind were freed builds its shaders again (measured on a machine without a GPU by perf_fx.tscn: rain
+## 1 ms to create while another lives, 36 ms after the last was freed; a volcano 1 ms vs 239 ms plus an
+## 859 ms frame).
+static var _keep: Array = []
+
 
 static func run(main: Node) -> void:
 	var t0 := Time.get_ticks_usec()
@@ -38,6 +45,7 @@ static func run(main: Node) -> void:
 		await tree.process_frame
 	for n in made:
 		if is_instance_valid(n):
+			_hold(n)
 			n.queue_free()
 	# Where the camera goes first: the plaza, the village from higher up (far trees fading), the site.
 	var views: Array = [[center, 16.0, -42.0], [center, 170.0, 0.0]]
@@ -95,6 +103,23 @@ static func _effects(main: Node, pos: Vector3, up: Vector3) -> Array:
 			if n is Node:
 				out.append(n)
 	return out
+
+
+## Keeps the materials and meshes of a node tree alive (see _keep).
+static func _hold(n: Node) -> void:
+	if n is GPUParticles3D:
+		var p := n as GPUParticles3D
+		if p.process_material:
+			_keep.append(p.process_material)
+		for i in p.draw_passes:
+			if p.get_draw_pass_mesh(i):
+				_keep.append(p.get_draw_pass_mesh(i))
+	if n is GeometryInstance3D and (n as GeometryInstance3D).material_override:
+		_keep.append((n as GeometryInstance3D).material_override)
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		_keep.append((n as MeshInstance3D).mesh)
+	for c in n.get_children():
+		_hold(c)
 
 
 static func _has(script: Script, method: String) -> bool:

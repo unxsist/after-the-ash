@@ -219,6 +219,7 @@ class Tile:
 	var pre_cells := PackedInt32Array()
 	var pre_mask := PackedByteArray()
 	var visit := PackedInt32Array()
+	var queued := false  # in Scatter._queue (a flag: the queue holds up to all 96 tiles)
 
 
 ## Areas kept free of vegetation (villages, sacred sites): one byte per texel per face, 1 = keep clear.
@@ -285,7 +286,9 @@ func flush_exclusions() -> void:
 		var tile: Tile = _tiles.get(key)
 		if tile == null:
 			continue
-		_queue.erase(tile)
+		if tile.queued:
+			_queue.erase(tile)
+			tile.queued = false
 		tile.again = false
 		if tile.cursor > 0 or tile.flushing:
 			_run_tile(tile, 0)  # finish the pass in progress first, so the next one starts at cell 0
@@ -368,7 +371,7 @@ func _precompute_blocks() -> void:
 		if tile.pre_version != _version and tile.cursor == 0:
 			tiles.append(tile)
 	for tile in _hot:
-		if tile.pre_version != _version and not tile in _queue:
+		if tile.pre_version != _version and not tile.queued:
 			tiles.append(tile)
 	if tiles.is_empty():
 		return
@@ -447,9 +450,11 @@ func process_queue(ms: float) -> bool:
 		if not _run_tile(tile, deadline):
 			return false
 		_queue.pop_front()
+		tile.queued = false
 		if tile.again:
 			tile.again = false
 			_queue.append(tile)
+			tile.queued = true
 		if Time.get_ticks_usec() > deadline:
 			break
 	return _queue.is_empty()
@@ -529,11 +534,12 @@ func update(ms: float) -> void:
 
 
 func _enqueue(tile: Tile) -> void:
-	if tile in _queue:
+	if tile.queued:
 		# Already queued: if it is part-way through, go over it once more afterwards.
 		tile.again = tile.again or (tile.cursor > 0 and _queue[0] == tile)
 		return
 	_queue.append(tile)
+	tile.queued = true
 
 
 # --- Ecology -------------------------------------------------------------------------------------
