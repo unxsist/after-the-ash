@@ -367,7 +367,8 @@ func _populate_tribe() -> void:
 		return
 	var c: Vector3 = village.get("center") if village else oasis_dir
 	tribe.call("set_hour", sky.local_hour(c))
-	tribe.call("setup", data, village, int(Shot.arg("people", "140")))
+	# Milestone 6 (people): World 1 starts with a handful (about 25) and grows toward 200 as land heals.
+	tribe.call("setup", data, village, int(Shot.arg("people", "25")))
 
 
 ## The god's echo fades and life floods back over the hill: green spreads out from the site.
@@ -832,12 +833,16 @@ func _process(_delta: float) -> void:
 	t0 = Perf.since(&"main.wander", t0)
 	if Engine.get_process_frames() % 30 == 0 and not title_mode and sky and data.is_ready():
 		t0 = Time.get_ticks_usec()
-		GameUI.set_world_info({
+		var info := {
 			hour = sky.local_hour(oasis_dir), season = sky.season,
 			people = (tribe.get("_agents") as Array).size() if tribe else 0,
 			life = data.life_fraction,
 			mana = caster.mana if caster else 0.0, mana_max = SpellDefs.MANA_MAX,
-		})
+		}
+		# Milestone 6 (people): the tribe's needs at a glance (water, food, homes, mood, births, losses).
+		if tribe and tribe.has_method("summary") and tribe.get("crowd") != null:
+			info.merge(tribe.call("summary"), true)
+		GameUI.set_world_info(info)
 		Perf.since(&"main.world_info", t0)
 	# The mission frames the camera first and wakes the site itself while it owns it.
 	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant" \
