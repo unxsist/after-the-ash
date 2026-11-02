@@ -22,7 +22,8 @@ const RAIN_FILL := 4.0       ## while the ground around it is wet, a well fills 
 const DRINK_BELOW := 0.75    ## people drink when their water falls under this
 const EAT_BELOW := 0.6       ## and eat when their food does
 const CROP_DAYS := 1.5       ## the fields hold this many days of their yield before it spoils on the stalk
-const HARVEST := 16.0        ## rations a farmer at work brings in per game day
+const HARVEST := 28.0        ## rations a farmer at work brings in per game day
+const GLEAN := 0.35          ## share of a day's food people pick from the fields themselves, farmers or not
 const STORE_DAYS := 8.0      ## the granary holds this many days of the tribe's food...
 const STORE_MIN := 60.0      ## ...and at least this many rations
 const SPOIL := 0.03          ## share of the granary lost per day
@@ -172,7 +173,7 @@ func advance(dd: float, farmers: int) -> void:
 	crop += dd * yield_per_day
 	if crop > crop_cap:
 		crop = maxf(crop_cap, crop - dd * crop * 0.5)  # overripe: it spoils on the stalk
-	var cut := minf(crop, dd * farmers * HARVEST)
+	var cut := minf(crop, dd * (farmers * HARVEST + consumption * GLEAN))
 	crop -= cut
 	store_cap = maxf(STORE_MIN, consumption * STORE_DAYS)
 	store = minf(store + cut, store_cap)

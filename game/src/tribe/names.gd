@@ -13,8 +13,8 @@ const RESERVED := ["Liora", "Ilu", "Oru", "Mimi", "Sela"]
 
 ## Roots that make good name beginnings (from the lexicon, softened).
 const ROOTS := ["Ora", "Lumi", "Nalu", "Mora", "Elu", "Ilo", "Ami", "Vani", "Wenu", "Talo", "Yasu", "Tuma",
-	"Hana", "Lani", "Noa", "Mila", "Tali", "Suri", "Emi", "Ana", "Shai", "Lio", "Mai", "Wela", "Hiro", "Saya",
-	"Tsu", "Rima", "Navi", "Yuna", "Mele", "Lua", "Kalu", "Oya", "Ema", "Heli"]
+	"Hana", "Lani", "Noa", "Mila", "Tali", "Suri", "Emi", "Ana", "Shai", "Mai", "Wela", "Hiro", "Saya",
+	"Tsu", "Rima", "Navi", "Yuna", "Mele", "Lua", "Kalu", "Oya", "Ema", "Heli"]  # (no "Lio": too close to Liora)
 ## Name endings, leaning feminine or masculine (the tongue barely marks it; this is taste).
 const ENDS_F := ["ya", "mi", "la", "na", "e", "ri", "wa", "lia", "ni", "sa", "ra", "lei"]
 const ENDS_M := ["ro", "lu", "su", "to", "mo", "nu", "ho", "ru", "o", "an", "vo", "tsu"]
@@ -29,7 +29,7 @@ const VOWEL_W := [11, 7, 9, 8, 7, 2, 2, 1]
 static func make(rng: RandomNumberGenerator, sex: StringName, taken: Dictionary) -> String:
 	for attempt in 40:
 		var n := _candidate(rng, sex)
-		if n.length() >= 3 and n.length() <= 7 and not taken.has(n) and not n in RESERVED and _sounds_right(n):
+		if n.length() >= 3 and n.length() <= 7 and not taken.has(n) and not n in RESERVED and not n.begins_with("Lio") and _sounds_right(n):
 			return n
 	# A very big tribe: add a syllable until it is new.
 	var base := _candidate(rng, sex)

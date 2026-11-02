@@ -46,7 +46,7 @@ const DAY_SECONDS := 480.0  ## nominal game seconds per day (work_site amounts a
 const NEEDS_TICK := 0.5  ## real seconds between needs ticks
 const NEEDS_BATCHES := 4  ## people are updated in this many round-robin batches
 const BIRTH_RATE := 0.14  ## births per adult per game day when everything is plentiful
-const FADE_GAP := 0.08  ## game days between two people fading (never all at once)
+const FADE_GAP := 0.1  ## game days between two people fading (never all at once)
 const WANDER_DELAY := 0.3  ## game days after the last one fades before wanderers come
 const WARN_GAP := 0.4  ## game days before the same warning toast again
 const PLEA_GAP := 0.15  ## game days between pleading barks
@@ -841,8 +841,9 @@ func _plan_building() -> void:
 			field_sites += 1
 		else:
 			home_sites += 1
-	var content: bool = int(s.thirsty) == 0 and int(s.hungry) == 0 and float(s.mood) >= 0.5
-	if int(s.homes_free) <= 1 and content and home_sites < 1 + _agents.size() / 40 and day >= _retry[&"home"] \
+	var content: bool = int(s.thirsty) == 0 and int(s.hungry) == 0 and float(s.mood) >= 0.6 \
+		and (needs.has_open_water() or needs.water_fraction() >= 0.6) and needs.food_days() >= 1.5
+	if int(s.homes_free) <= 1 and content and home_sites < 1 + _agents.size() / 30 and day >= _retry[&"home"] \
 			and _agents.size() < MAX_PEOPLE:
 		var id := int(village.call("begin_site", &"home", Vector3.ZERO))
 		_retry[&"home"] = day + (0.25 if id < 0 else 0.05)
@@ -865,10 +866,12 @@ func _warnings(dd: float) -> void:
 	var s := _summary
 	var open := needs.has_open_water()
 	var wf := needs.water_fraction()
+	# (a little hysteresis, so a well hovering at a threshold doesn't toast every minute)
+	var was_w: StringName = _status[&"water"]
 	var w := &"ok"
-	if not open and wf < 0.04:
+	if not open and wf < (0.08 if was_w == &"dry" else 0.04):
 		w = &"dry"
-	elif not open and wf < 0.25:
+	elif not open and wf < (0.35 if was_w != &"ok" else 0.25):
 		w = &"low"
 	var f := &"ok"
 	if needs.store < needs.consumption * 0.25:
@@ -1176,8 +1179,8 @@ func _decide(a: Agent, warm := false) -> void:
 	if a.toddler:
 		w[&"work"] = 0.0
 	if a.weak:
-		# thirsty or hungry: they sit down more, and work little
-		w[&"work"] *= 0.1 if a.hard else 0.35
+		# thirsty or hungry: they sit down more, and work less (but the fields still need them)
+		w[&"work"] *= 0.25 if a.hard else 0.5
 		w[&"rest"] += 1.0 if a.hard else 0.5
 		w[&"gather"] *= 0.6
 	if a.night_owl and (hour >= 21.5 or hour < 5.5):
@@ -1212,7 +1215,7 @@ func _go_work(a: Agent, warm: bool) -> void:
 	# A construction site that wants hands comes first for able adults.
 	if a.stage == &"adult" and not a.weak:
 		var st := _site_needing_builders()
-		if not st.is_empty() and _rng.randf() < 0.75:
+		if not st.is_empty() and _rng.randf() < 0.9:
 			_go_build(a, st, warm)
 			return
 	var kinds := []
@@ -2023,14 +2026,16 @@ func _find_place(type: int, xy: Vector2) -> int:
 func _connect_village() -> void:
 	for s in [&"home_built", &"field_built"]:
 		if village.has_signal(s):
-			village.connect(s, _on_village_built)
+			village.connect(s, _on_village_built.bind(&"field" if s == &"field_built" else &"home"))
 	if village.has_signal(&"site_changed"):
 		village.connect(&"site_changed", func(_s: Dictionary) -> void: _sites_timer = 0.0)
 
 
-func _on_village_built(_poi: int) -> void:
+func _on_village_built(_poi: int, kind: StringName) -> void:
 	_sync_village()
 	_sites_timer = 0.0
+	if kind == &"field":
+		_retry[&"field"] = maxf(_retry[&"field"], day + 0.4)  # let the new field's yield show first
 
 
 func _site_by_id(id: int) -> Dictionary:

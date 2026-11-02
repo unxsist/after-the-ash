@@ -3,14 +3,14 @@ extends RefCounted
 ## Life stages of the Bloom (Milestone 6): ages in game days (a game day is 8 real minutes at speed 1),
 ## which crowd variant a person wears at each stage, and what each stage needs and endures.
 ##
-##   toddler (newborn) -> child at 1.5 days -> adult at 5 days -> elder at 24 days -> returns to the earth
-##   of old age somewhere between 32 and 44 days (rarely seen in one sitting, and gently).
+##   toddler (newborn) -> child at 1.5 days -> adult at 5 days -> elder at 32 days -> returns to the earth
+##   of old age somewhere between 38 and 48 days (rarely seen in one sitting, and gently).
 
 const TODDLER_UNTIL := 1.5
 const CHILD_UNTIL := 5.0
-const ELDER_FROM := 24.0
-const LIFESPAN_MIN := 32.0
-const LIFESPAN_MAX := 44.0
+const ELDER_FROM := 32.0
+const LIFESPAN_MIN := 38.0
+const LIFESPAN_MAX := 48.0
 
 ## Adults' looks when a child grows up (girls; boys become men).
 const WOMAN_LOOKS := [[&"woman", 0.5], [&"mother", 0.25], [&"gatherer", 0.25]]
@@ -87,12 +87,12 @@ static func start_age(variant: StringName, rng: RandomNumberGenerator) -> float:
 		&"child":
 			return rng.randf_range(TODDLER_UNTIL, CHILD_UNTIL - 0.2)
 		&"elder":
-			return rng.randf_range(ELDER_FROM, ELDER_FROM + 9.0)
+			return rng.randf_range(ELDER_FROM, ELDER_FROM + 8.0)
 	return rng.randf_range(CHILD_UNTIL + 0.5, ELDER_FROM - 1.0)
 
 
 static func lifespan(age: float, rng: RandomNumberGenerator) -> float:
-	return maxf(rng.randf_range(LIFESPAN_MIN, LIFESPAN_MAX), age + rng.randf_range(3.0, 10.0))
+	return maxf(rng.randf_range(LIFESPAN_MIN, LIFESPAN_MAX), age + rng.randf_range(6.0, 16.0))
 
 
 ## Food a person eats per day, in rations (one ration feeds an adult for a day).
