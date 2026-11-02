@@ -5,6 +5,7 @@ extends Node
 ##   flight   low over the land and the mountains, out to orbit, around and back down (terrain LOD,
 ##            vegetation coming into view, first-use pipelines)
 ##   casts    every spell through Liora, one after another (first-use effects, sounds, brushes, storms)
+##   save     with --save: one autosave (the frames that copy the world off the GPU, the write)
 ## Frame counts, not seconds, so the camera path is the same whatever the frame rate. It prints a summary
 ## and writes it as JSON to --perf-out (relative paths from the repo root; default user://perf_run.json).
 ##   --perf-run[=scale]   scale multiplies the phase lengths (default 1)
@@ -96,6 +97,12 @@ func _run() -> void:
 		caster.try_cast(id, spot)
 		await _wait(_frames(60))
 	await _wait(_frames(120))
+	# With --save: one autosave, to see what it costs per frame (the capture frames and the write).
+	if Shot.args.has("save"):
+		_begin("save")
+		if SaveGame.autosave():
+			await SaveGame.saved
+		await _wait(_frames(20))
 	_begin("")
 	mon.recording = false
 	_report(mon.recorded)
