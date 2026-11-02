@@ -982,17 +982,17 @@
 				"text": "Ema mila nae\u2026 eo olae. Eo nae."
 			},
 			{
-				"duration": 4.31,
+				"duration": 4.07,
 				"emotion": "warm",
 				"file": "echo_voice/awakening_6.ogg",
 				"key": "awakening.6",
 				"line": "Liora. Your people named you \"my light\". They named you well.",
-				"lufs": -19.2,
-				"peak": -3.6,
+				"lufs": -19.1,
+				"peak": -5.4,
 				"size": "",
-				"speech": 3.69,
+				"speech": 3.46,
 				"stems": {
-					"chimes": -22.4,
+					"chimes": -22.5,
 					"reverb": -15.5
 				},
 				"text": "Liora\u2026 aora-ema. Vaa, vaa."
