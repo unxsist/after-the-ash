@@ -77,6 +77,15 @@ void vertex() {
 	float dist_focus = acos(clamp(dot(dir, focus_dir), -1.0, 1.0)) * planet_radius;
 	float fade = (rings.x < 0.0 ? 1.0 : smoothstep(rings.x, rings.y, dist_focus))
 			* (1.0 - smoothstep(rings.z, rings.w, dist_focus));
+	v_ground_n = dir;
+	v_dry = 0.0;
+	v_shade = COLOR.b;
+	v_var = 0.5;
+	if (fade <= 0.0) {
+		// outside its ring (the window's corners): no samples, no triangles
+		VERTEX = vec3(0.0);
+		NORMAL = dir;
+	} else {
 	float h = ground_h(dir);
 	vec4 srf = texture(surface_map, dir);
 	float life = srf.g;
@@ -134,8 +143,8 @@ void vertex() {
 	NORMAL = gn;
 	v_ground_n = gn;
 	v_dry = clamp(1.0 - moist * 1.25 + ash * 0.8, 0.0, 1.0);
-	v_shade = COLOR.b;
 	v_var = hash12(cellf + 7.7);
+	}
 }
 
 void fragment() {

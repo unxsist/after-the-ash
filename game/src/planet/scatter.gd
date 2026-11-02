@@ -332,6 +332,7 @@ var _exclusion_flush_queued := false
 
 func setup(planet_data: PlanetData) -> void:
 	data = planet_data
+	GameSettings.load_settings()  # (once; dev scenes that skip Main still get the player's preset)
 	_quality = clampi(GameSettings.quality, 0, 3)
 	ensure_time_global()
 	if not FileAccess.file_exists(CATALOG):

@@ -39,6 +39,29 @@ view of glb files for shape checks: `blender -b --python art/blender/preview.py 
   `art/tools/veg_gallery.sh` wraps a gallery shot with timing and peak memory;
   `art/tools/veg_shots.sh` renders the player-camera views (through `tools/heavy.sh`).
 
+## Vegetation v3: the nature pass (M7, 2026-11-03)
+
+- **Textures** (GPT image):
+  2 x 2 **spray atlases** (oak, birch, bush, conifer, olive, blossom, willow; four different painted twig
+  sprays per texture, stalk at each quadrant's bottom centre), painted **far-crown masses** (`leaf_far7`),
+  a painted broadleaf bark (`bark_broadleaf7`) and a **grass blade atlas** (`grass_blades7`, 16 columns).
+- **Processing** (`art/tools/veg_process.py`): crisp masks (GPT's halos dropped), each quadrant re-laid to
+  fill it, its stalk point written to `game/assets/textures/vegetation/atlas.json`; every cutout's alpha
+  becomes a distance ramp across the silhouette (0.5 on the edge, ±5 px), and `coverage.json` gets per-mip
+  alpha multipliers that keep mip 0's coverage at the cut. `veg_godot.py` writes them into the foliage
+  materials (`alpha_mip_scale`).
+- **Spray-card crowns** (`veg_tree.build_sprays`): each card hangs from a twig node by its painted stalk,
+  points outward from its foliage clump (never straight up), faces up and out, droops and is folded along
+  its midrib (3 x 3 vertices, 8 triangles). Clump and crown normals and AO as before. Far LODs: a sixth to
+  an eighth of the cards at about twice the size, or (oak, giant oak, beech, birch) painted crown masses
+  hugging the clumps (`leaves_far` slot, `far_materials` in `veg_godot.py`, tinted to each species).
+  Conifers sweep scale-leaf sprays along their whorls; willows hang quadrants of the willow atlas.
+- **Grass blades** (`bloom_small.py` `grass_blades`): the near grass field's clumps (11 blades x 3 segments,
+  and a 7-blade single-segment far clump); NORMAL carries each vertex's sideways direction and COLOR.a its
+  half width, so `grass_field.gdshader` can widen distant blades (see `src/planet/grass_field.gd`).
+- **Catalog aliases**: `rock_scree_slope` and `rock_shards_slope` reuse the scree and medium-rock scenes
+  with their own ecology (steep slopes).
+
 ## Conventions
 
 - 1 unit = 1 m, origin at the base centre, Blender Z-up (exported as glTF Y-up). Trunks and rocks

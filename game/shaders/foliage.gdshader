@@ -9,18 +9,20 @@
 //
 // M7 nature, anti-shimmer: the cutout's alpha is a soft distance-like ramp (art/tools/veg_process.py), and
 // alpha_mip_scale holds per-mip multipliers measured on the texture's own mip chain so every mip keeps
-// the coverage of mip 0 at the cut (leaves neither thin out nor swell far away). Alpha to coverage
-// feathers the cut when MSAA is on; without MSAA the cut is a plain test at alpha_cut + alpha_edge, which
-// TAA's jitter resolves into smooth, stable edges (the cut is the same every frame).
+// the coverage of mip 0 at the cut (leaves neither thin out nor swell far away). The cut is a plain
+// alpha test at alpha_cut + alpha_edge (the ramp's edge), the same every frame, which TAA's jitter
+// resolves into smooth, stable edges. No alpha to coverage: in Godot 4.7 a material that writes
+// ALPHA_ANTIALIASING_EDGE goes to the transparent pass (no shadows, no depth prepass), see
+// scene_shader_forward_clustered.cpp (has_base_alpha includes uses_alpha_antialiasing).
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque, specular_disabled, alpha_to_coverage_and_one;
+render_mode cull_disabled, depth_draw_opaque, specular_disabled;
 
 #include "res://shaders/include/planet_light.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float alpha_cut : hint_range(0.05, 0.95) = 0.4;
-// The alpha-to-coverage ramp is centred on alpha_cut + alpha_edge (and without MSAA that is the cut).
+// The cut sits at alpha_cut + alpha_edge: 0.5 is the silhouette of the ramp alpha (veg_process.py ISO).
 uniform float alpha_edge : hint_range(0.0, 0.4) = 0.1;
 // Coverage-preserving mips: alpha multiplier per mip level (veg_process.py measures them). All zero =
 // unmeasured: fall back to raising alpha with the mip level by alpha_mip_boost.
@@ -145,8 +147,7 @@ void fragment() {
 		cover = 1.0 + lod * alpha_mip_boost;
 	}
 	ALPHA = tex.a * cover;
-	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
-	ALPHA_ANTIALIASING_EDGE = alpha_edge;
+	ALPHA_SCISSOR_THRESHOLD = alpha_cut + alpha_edge;
 	// Leaves right in front of the camera dissolve, so a low camera never sees only a wall of foliage.
 	ALPHA *= smoothstep(2.5, 7.0, dist);
 	float calm = smoothstep(calm_begin, calm_end, dist);

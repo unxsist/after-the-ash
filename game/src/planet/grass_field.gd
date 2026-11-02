@@ -68,7 +68,8 @@ func apply_quality(q: int) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = near_mesh if k == 0 else far_mesh
-		mm.instance_count = _grid * _grid  # identity transforms: the shader places everything
+		mm.instance_count = _grid * _grid
+		mm.buffer = _identity_buffer(_grid * _grid)  # identity transforms: the shader places everything
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "GrassRing%d" % k
 		mmi.multimesh = mm
@@ -91,6 +92,13 @@ func instances() -> Vector2i:
 		for i in m.get_surface_count():
 			tris += c * (m.surface_get_array_index_len(i) / 3)
 	return Vector2i(n, tris)
+
+
+static func _identity_buffer(count: int) -> PackedFloat32Array:
+	var buf := PackedFloat32Array([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+	while buf.size() < count * 12:
+		buf.append_array(buf.slice(0, mini(buf.size(), count * 12 - buf.size())))
+	return buf
 
 
 static func _mesh(path: String) -> Mesh:

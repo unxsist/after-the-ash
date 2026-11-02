@@ -154,25 +154,25 @@ MATERIALS.update({
         "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0)}),
     "leaves_oak7_far": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_far7.png", "tint": (0.9, 0.94, 0.72, 1.0), **SPRAY, "deciduous": 1.0,
-        "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0), "calm_begin": 400.0}),
+        "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0)}),
     "leaves_giant7": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_oak7.png", "tint": (0.94, 0.98, 0.84, 1.0), **SPRAY, "wind_bend": 0.25,
         "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35}),
     "leaves_giant7_far": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_far7.png", "tint": (0.85, 0.92, 0.66, 1.0), **SPRAY, "wind_bend": 0.25,
-        "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35, "calm_begin": 400.0}),
+        "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35}),
     "leaves_beech7": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_birch7.png", "tint": (0.82, 0.92, 0.9, 1.0), **SPRAY, "deciduous": 1.0,
         "autumn_pick": 0.6}),
     "leaves_beech7_far": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_far7.png", "tint": (1.04, 1.09, 0.77, 1.0), **SPRAY, "deciduous": 1.0,
-        "autumn_pick": 0.6, "calm_begin": 400.0}),
+        "autumn_pick": 0.6}),
     "leaves_birch7": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_birch7.png", "tint": (0.92, 1.0, 0.9, 1.0), **SPRAY, "wind_bend": 0.4,
         "flutter": 0.07, "translucency": 1.7, "deciduous": 1.0, "autumn_pick": 0.95}),
     "leaves_birch7_far": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_far7.png", "tint": (1.17, 1.18, 0.77, 1.0), **SPRAY, "wind_bend": 0.4,
-        "translucency": 1.7, "deciduous": 1.0, "autumn_pick": 0.95, "calm_begin": 400.0}),
+        "translucency": 1.7, "deciduous": 1.0, "autumn_pick": 0.95}),
     "leaves_blossom7": ("bloom", "foliage", {**BLOSSOM, **SPRAY, "albedo_tex": "tex:leaf_blossom7.png",
         "card_variation": 0.05, "deciduous": 1.0, "autumn_pick": 0.08}),
     "leaves_bush7": ("bloom", "foliage", {

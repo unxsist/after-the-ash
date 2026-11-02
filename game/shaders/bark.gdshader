@@ -112,6 +112,10 @@ void fragment() {
 	float near_k = smoothstep(2.0, 6.0, length(VERTEX));
 	if (near_k < 0.999 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) > near_k) discard;
 	vec4 tex = texture(albedo_tex, UV);
+	// M7 nature: far away the bark's fine contrast and normal detail settle (they only crawl at a few
+	// pixels per trunk); the trunk keeps its colour and lighting.
+	float calm = smoothstep(30.0, 150.0, length(VERTEX));
+	tex.rgb = mix(tex.rgb, textureLod(albedo_tex, UV, 7.0).rgb, calm * 0.6);
 	vec3 col = tex.rgb * tint.rgb * brightness;
 	col *= 1.0 + (v_seed - 0.5) * hue_variation * 2.0;
 	vec3 nmap = texture(normal_tex, UV).rgb;
@@ -143,7 +147,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = roughness;
 	NORMAL_MAP = nmap;
-	NORMAL_MAP_DEPTH = normal_strength * (1.0 - ash * 0.6);
+	NORMAL_MAP_DEPTH = normal_strength * (1.0 - ash * 0.6) * (1.0 - 0.7 * calm);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
 	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * ao;
