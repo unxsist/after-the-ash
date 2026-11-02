@@ -9,6 +9,9 @@
 //   4 erode      dissolve or deposit sediment depending on transport capacity, evaporate
 //   5 advect     carry sediment along the velocity field (semi-Lagrangian, via the cube sampler)
 //   6 thermal    let over-steep slopes slump (keeps peaks from turning into needles)
+// Live (M7): marsh (cover.r) holds water back, roots (cover.g) bind the soil, and `flow` becomes a running
+// average of the discharge (m^2/s, for waterfalls and foam) instead of a total. At generation the cover is
+// empty and flow_decay 0, so the pre-erosion is unchanged.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
@@ -20,6 +23,7 @@ layout(set = 0, binding = 4, rgba32f) uniform restrict imageCube flux_img;
 layout(set = 0, binding = 5, rgba32f) uniform restrict imageCube vel_img;   // xyz velocity (m/s), w = sin(slope)
 layout(set = 0, binding = 6, rgba32ui) uniform restrict uimageCube nb_img;
 layout(set = 0, binding = 7, r32f) uniform restrict imageCube flow_img;     // accumulated discharge
+layout(set = 0, binding = 8, rgba8) uniform restrict readonly imageCube cover_img; // marsh, roots, fertile, damp
 
 layout(push_constant, std430) uniform Params {
 	float pass_id;
@@ -34,9 +38,14 @@ layout(push_constant, std430) uniform Params {
 	float radius;
 	float talus;       // max stable height difference per cell for thermal erosion
 	float rain_seed;
+	float flow_decay;  // 0: flow accumulates (generation); > 0: running average rate per second (live)
+	float marsh_hold;  // share of the outflow marsh holds back
+	float root_bind;   // share of the dissolving roots prevent
+	float pad;
 } p;
 
 #include "common.glslinc"
+#include "sim_window.glslinc"
 
 const float G = 9.81;
 
@@ -89,7 +98,7 @@ float comp(vec4 v, int k) {
 }
 
 void main() {
-	ivec3 id = ivec3(gl_GlobalInvocationID);
+	ivec3 id = sim_id();
 	int n = int(p.size);
 	if (id.x >= n || id.y >= n) return;
 	int pass_id = int(p.pass_id + 0.5);
@@ -137,6 +146,7 @@ void main() {
 			float dh = surf - (imageLoad(height_img, nb).r + imageLoad(water_img, nb).r);
 			nf[k] = max(0.0, comp(f, k) * 0.995 + p.dt * G * dh / p.cell);
 		}
+		nf *= 1.0 - p.marsh_hold * imageLoad(cover_img, id).r;
 		float total = nf.x + nf.y + nf.z + nf.w;
 		float k = total > 0.0 ? min(1.0, w * p.cell * p.cell / (total * p.dt)) : 0.0;
 		imageStore(flux_img, id, nf * k);
@@ -178,7 +188,8 @@ void main() {
 		float speed = length(v.xyz);
 		float cap = p.capacity * max(v.w, 0.03) * speed * clamp(w, 0.0, 1.0);
 		if (cap > s) {
-			float amt = min(p.dissolve * (cap - s) * p.dt, 0.05);
+			float bind = 1.0 - p.root_bind * imageLoad(cover_img, id).g;
+			float amt = min(p.dissolve * bind * (cap - s) * p.dt, 0.05);
 			h -= amt;
 			s += amt;
 		} else {
@@ -193,7 +204,8 @@ void main() {
 		}
 		w *= 1.0 - p.evaporate * p.dt;
 		float flow = imageLoad(flow_img, id).r;
-		flow += speed * w * p.dt;
+		if (p.flow_decay > 0.0) flow = mix(flow, speed * w, min(p.flow_decay * p.dt, 1.0));
+		else flow += speed * w * p.dt;
 		imageStore(height_img, id, vec4(h));
 		imageStore(sediment_img, id, vec4(s));
 		imageStore(water_img, id, vec4(w));

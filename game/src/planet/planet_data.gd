@@ -36,6 +36,8 @@ var _heights: Array[PackedFloat32Array] = []
 var _surface: Array[PackedByteArray] = []
 ## Live simulation extras (filled by WorldSim's readback): basalt, wetness, heat, lava cover.
 var _surface2: Array[PackedByteArray] = []
+## M7: the cover state (WorldSim's readback): marsh, roots, fertile, damp.
+var _cover: Array[PackedByteArray] = []
 ## Share of the land that is alive (0..1), refreshed with each readback.
 var life_fraction := 0.0
 
@@ -155,12 +157,25 @@ func _bilinear(arr: PackedFloat32Array, s: float, t: float) -> float:
 	return lerpf(a, b, ty)
 
 
+## M7: the cover state at a direction: r = marsh (reeds, pools), g = roots (bound soil, root bridges),
+## b = fertile (burn scars; reserved for a later Renewal burn), a = damp (soil moisture as a 0..1 wet look).
+## Zeros before the live simulation's first readback.
+func cover_at(dir: Vector3) -> Color:
+	if _cover.size() != 6:
+		return Color(0, 0, 0, 0)
+	var f := face_st(dir)
+	var n := FACE_SIZE
+	var i := (clampi(int(f.z * n), 0, n - 1) * n + clampi(int(f.y * n), 0, n - 1)) * 4
+	var s := _cover[int(f.x)]
+	return Color(s[i] / 255.0, s[i + 1] / 255.0, s[i + 2] / 255.0, s[i + 3] / 255.0)
+
+
+## Raw cover bytes of a face (RGBA8, FACE_SIZE^2), or empty before the live sim's first readback.
+func cover_bytes(face: int) -> PackedByteArray:
+	return _cover[face] if _cover.size() == 6 else PackedByteArray()
+
+
 ## Live-simulation sample (r = basalt, g = wetness, b = heat, a = lava cover); zeros before the sim runs.
-## M7 contract (dynamics fills it): the cover state at a direction (marsh, roots, fertile, spare).
-func cover_at(_dir: Vector3) -> Color:
-	return Color(0, 0, 0, 0)
-
-
 func surface2_at(dir: Vector3) -> Color:
 	if _surface2.size() != 6:
 		return Color(0, 0, 0, 0)
@@ -190,8 +205,8 @@ func apply_readback(heights: Array, surface: Array, surface2: Array) -> void:
 
 
 ## Swaps in a readback whose life fraction is already known (WorldSim works it out on a worker thread):
-## only references change hands here, nothing is copied.
-func commit_readback(heights: Array, surface: Array, surface2: Array, life: float) -> void:
+## only references change hands here, nothing is copied. `cover` (M7) is kept when not given.
+func commit_readback(heights: Array, surface: Array, surface2: Array, life: float, cover: Array = []) -> void:
 	for f in 6:
 		_heights[f] = heights[f]
 		_surface[f] = surface[f]
@@ -199,6 +214,10 @@ func commit_readback(heights: Array, surface: Array, surface2: Array, life: floa
 	if surface2.size() == 6:
 		for f in 6:
 			_surface2.append(surface2[f])
+	if cover.size() == 6:
+		_cover.clear()
+		for f in 6:
+			_cover.append(cover[f])
 	life_fraction = life
 
 
@@ -288,15 +307,20 @@ func _generate_rt() -> void:
 # --- Cache: generation (with erosion) is slow on software GPUs, so keep the result per parameters ---
 
 const CACHE_DIR := "user://world_cache/"
+## The generator's shaders: the cache key hashes their contents (M7: not their modification times, which
+## change with every checkout and with edits to the live simulation).
 const GEN_FILES: Array[String] = ["res://shaders/compute/planet_height.glsl", "res://shaders/compute/planet_surface.glsl",
-	"res://shaders/compute/erosion.glsl", "res://shaders/compute/common.glslinc",
-	"res://src/sim/planet_sim.gd", "res://src/planet/planet_data.gd"]
+	"res://shaders/compute/common.glslinc"]
+## Bump when what generation does changes outside GEN_FILES: the pre-erosion (erosion.glsl, PlanetSim's
+## defaults) or the oases. Live-only simulation changes (M7: soil water, cover) leave generated worlds alone.
+const GEN_VERSION := 1
 
 
 func _cache_path() -> String:
-	var key: Array = [FACE_SIZE, radius, seed, land_bias, mountain_height, ocean_depth, hill_height, erosion_iterations]
+	var key: Array = [FACE_SIZE, radius, seed, land_bias, mountain_height, ocean_depth, hill_height, erosion_iterations,
+		GEN_VERSION]
 	for f in GEN_FILES:
-		key.append(FileAccess.get_modified_time(f))
+		key.append(FileAccess.get_md5(f))
 	return CACHE_DIR + "world_%x.bin" % hash(key)
 
 

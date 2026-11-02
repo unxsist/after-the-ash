@@ -394,7 +394,8 @@ func _populate_tribe() -> void:
 ## The god's echo fades and life floods back over the hill: green spreads out from the site.
 func _on_site_awakened() -> void:
 	if world:
-		world.add_effect(WorldSim.Brush.WATER, site_dir, 55.0, 0.004, 12.0)
+		var soak := SpellPhysics.SITE_AWAKENING  # M7 dynamics: a soaking rain, not a flood
+		world.add_effect(soak.brush, site_dir, 55.0, soak.amount, soak.duration)
 		world.add_effect(WorldSim.Brush.LIFE, site_dir, 50.0, 0.85, 0.6)
 
 
@@ -494,6 +495,8 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	terrain_mat.set_shader_parameter("lava_map", world.lava_texture)
 	terrain_mat.set_shader_parameter("surface2_map", world.surface2_texture)
 	terrain_mat.set_shader_parameter("live", true)
+	terrain_mat.set_shader_parameter("cover_map", world.cover_texture)  # M7 cover (dynamics)
+	terrain_mat.set_shader_parameter("has_cover", true)  # M7 cover (dynamics)
 	water_mat.set_shader_parameter("height_map", data.height_texture)
 	water_mat.set_shader_parameter("water_map", world.water_texture)
 	water_mat.set_shader_parameter("velocity_map", world.velocity_texture)
