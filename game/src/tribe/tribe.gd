@@ -120,6 +120,7 @@ var _yield_timer := 0.0
 var _retry := {&"home": 0.0, &"field": 0.0}
 var _birth_acc := 0.0
 var _birth_toast := -10.0
+var _debug_t := -10.0
 var _last_fade := -10.0
 var _wanderers_at := -1.0
 var _status := {&"water": &"ok", &"food": &"ok", &"people": &"ok"}
@@ -786,7 +787,8 @@ func _needs_tick() -> void:
 	if clock - _summary_emit >= 1.0:
 		_summary_emit = clock
 		needs_changed.emit(_summary)
-		if Shot.args.has("people-debug") and int(clock) % 5 == 0:
+		if Shot.args.has("people-debug") and clock - _debug_t >= 5.0:
+			_debug_t = clock
 			_debug_print()
 
 

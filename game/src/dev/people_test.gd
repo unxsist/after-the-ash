@@ -19,6 +19,9 @@ extends Node3D
 ##   names    a sample of Bloom names
 ##   bench    CPU per frame for 25, 100 and 200 people
 ##   hud      what the info cluster's needs row shows for a thirsty, crowded tribe (GameUI.set_world_info)
+##   real     the real Village on World 1's first oasis, from the generated-world cache (user://world_cache, made
+##            by any planet run with the same XDG_DATA_HOME), and the tribe on it for --days (default 3): the well's
+##            ground, the fields' fallback yield, homes. The generated ground, before the live sim moves water.
 ## HUD shot (renders, but no planet: cheap, no heavy lock needed):
 ##   godot --rendering-driver vulkan res://scenes/dev/people_test.tscn -- --hudshot[=dry|plenty] [--info-tip=water]
 ##       --shot=the working notes --shot-size=1280x720
@@ -67,6 +70,8 @@ func _run() -> void:
 				await _bench()
 			"hud":
 				await _hud()
+			"real":
+				await _real()
 	get_tree().quit()
 
 
@@ -370,6 +375,62 @@ func _save() -> void:
 	print("save: %s" % ("PASS" if same and diffs == 0 else "FAIL"))
 	print("save: e.g. %s" % [after.slice(0, 3).map(func(p: Dictionary) -> String: return "%s (%s, %.1f d)" % [p.called, p.variant, p.age])])
 	tribe = t2
+
+
+# --- the real village -------------------------------------------------------------------------------
+
+func _real() -> void:
+	var files := DirAccess.get_files_at("user://world_cache/")
+	if files.is_empty():
+		print("real: no world cache in user://world_cache/ (run main.tscn once with this XDG_DATA_HOME)")
+		return
+	var f := FileAccess.open_compressed("user://world_cache/" + files[0], FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var pd := PlanetData.new()
+	for v in f.get_var():
+		pd.oases.append(v)
+	for face in 6:
+		pd._heights.append(f.get_var())
+		pd._surface.append(f.get_var())
+	for c in get_children():
+		c.free()
+	var o := pd.oases[0]
+	var v := Village.new()
+	add_child(v)
+	v.build(pd, Vector3(o.x, o.y, o.z), 60.0, null)
+	heroine = Node3D.new()
+	add_child(heroine)
+	weather = FakeWeather.new()
+	tribe = Tribe.new()
+	tribe.manual = true
+	tribe.quiet = true
+	add_child(tribe)
+	_hour = 10.0
+	tribe.set_hour(_hour)
+	await tribe.setup(pd, v, int(Shot.arg("people", "25")))
+	var shrines: Array = v.pois_of(TribeDefs.Poi.SHRINE)
+	if not shrines.is_empty():
+		heroine.global_position = shrines[0].pos
+	var counts := {}
+	for p in v.pois:
+		var k: String = TribeDefs.Poi.keys()[p.type]
+		counts[k] = counts.get(k, 0) + 1
+	print("\n=== real: World 1, oasis 0, the real village ===\nreal: places %s" % counts)
+	print("real: homes %d places for %d people; granary place %s; village field_yield() %.1f" % [tribe.summary().capacity,
+		tribe.agent_count(), tribe._granary >= 0, v.field_yield()])
+	_log.clear()
+	tribe.announced.connect(func(t: String, k: StringName) -> void: _note("[%s] %s" % [k, t]))
+	tribe.faded.connect(func(p: Dictionary) -> void: _note("faded: %s (%s)" % [p.name, p.cause]))
+	var dt := float(Shot.arg("dt", "0.5"))
+	var days := int(Shot.arg("days", "3"))
+	for i in int(days * DAY / dt):
+		_hour = fposmod(_hour + dt / DAY * 24.0, 24.0)
+		tribe.set_hour(_hour)
+		tribe.step(dt)
+		if i % int(DAY / dt / 4) == 0:
+			_flush_log()
+			tribe._debug_print()
+	_flush_log()
+	tribe._debug_print()
 
 
 # --- the HUD -----------------------------------------------------------------------------------------

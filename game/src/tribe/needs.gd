@@ -28,7 +28,7 @@ const STORE_DAYS := 8.0      ## the granary holds this many days of the tribe's 
 const STORE_MIN := 60.0      ## ...and at least this many rations
 const SPOIL := 0.03          ## share of the granary lost per day
 const FULL_FOOD_DAYS := 5.0  ## summary food = 1 at this many days of food in the granary
-const FIELD_SPOT_YIELD := 4.5  ## fallback estimate: rations per day from one field spot at full health
+const FIELD_SPOT_YIELD := 2.0  ## fallback estimate: rations per day from one field spot at full health (World 1's village has 17)
 const NEED_LOW := 0.25       ## under this a person is thirsty / hungry (weary, slow)
 
 ## Water sources: {xy: Vector2 (village plane), dir: Vector3, level, cap (person-days), open: bool,
