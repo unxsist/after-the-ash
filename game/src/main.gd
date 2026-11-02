@@ -674,6 +674,7 @@ func _start_title() -> void:
 	# WorldSim's deferred `started` may have enabled the caster during the await before this.
 	if caster:
 		caster.enabled = false
+	GameUI.set_hud_visible(false)  # the title is clean: the HUD fades in with the descent
 	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
 		var title := TitleScreen.new()
 		title.sun_screen_deg = TITLE_SUN_SCREEN
@@ -733,6 +734,7 @@ func begin_descent() -> void:
 		return
 	title_mode = false
 	sky.speed = GameSettings.time_speed
+	GameUI.set_hud_visible(true)
 	# Arrive in the golden morning light.
 	sky.set_local_hour(oasis_dir, 8.4)
 	camera.ease_rate = 0.9
