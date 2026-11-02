@@ -106,6 +106,9 @@ vec3 surface_normal(vec3 d) {
 }
 
 void fragment() {
+	// M7: where every vertex of the triangle is dry it lies under the ground (see vertex()), hidden; drop it
+	// before any lookup (this mesh covers every terrain chunk, so this is most of its pixels).
+	if (v_depth < 0.0005 && !debug_view) discard;
 	vec3 d = normalize(v_dir);
 	float w = texture(water_map, d).r;
 	if (debug_view) {
