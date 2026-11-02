@@ -824,8 +824,10 @@ void fragment() {
 		nrm = normalize(mix(nrm, n, wetness * 0.35));
 		// Puddles: soaked hollows on gentle ground hold a still film that mirrors the sky.
 		float hollow = clamp(lap1 * 9.0 + lap3 * 2.0 + (bn2 - 0.5) * 0.7 + (fbm2o(p * 0.6) - 0.5) * 0.5, -1.0, 1.0);
-		float puddle = smoothstep(0.45, 0.85, soak + hollow * 0.6) * (1.0 - smoothstep(0.05, 0.12, slope))
-			* (1.0 - rock) * (1.0 - beach) * (1.0 - smoothstep(0.004, 0.008, film));
+		// Only water makes puddles: what the sim left here, or rain falling now (then the deepest hollows).
+		float wet_src = max(soak, rain * 0.6);
+		float puddle = smoothstep(0.55, 0.9, wet_src + hollow * 0.5) * smoothstep(0.1, 0.4, wet_src)
+			* (1.0 - smoothstep(0.02, 0.06, slope)) * (1.0 - rock) * (1.0 - beach) * (1.0 - smoothstep(0.004, 0.008, film));
 		vec3 pn = up;
 		if (rain > 0.02 && view_d < 45.0) {
 			vec2 ruv = ax0 == 0 ? p.zy : (ax0 == 1 ? p.xz : p.xy);
