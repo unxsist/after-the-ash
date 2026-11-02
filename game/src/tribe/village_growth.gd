@@ -856,10 +856,9 @@ func _show_stage(site: Dictionary) -> void:
 			_fire(site, fa + 0.75, pr + 1.5)
 		if st >= 2:
 			_prop(site, "site_thatch", fa - 1.9, pr + 1.2, 0.8, PI * 0.5)
-			var info := v.kit.info(asset)
-			var wall := float(info.get("wall", [pr - 1.0])[0])
-			_prop(site, "site_scaffold", fa + PI + rng.randf_range(-0.4, 0.4), wall + 0.7, 0.0, PI, true)
-			_prop(site, "ladder", fa - 1.1, wall + (0.14 if st == 2 else 0.3), 0.0, 0.0, true)
+			var back := PI + rng.randf_range(-0.4, 0.4)
+			_prop(site, "site_scaffold", fa + back, _wall_r(asset, back) + 0.7, 0.0, PI, true)
+			_prop(site, "ladder", fa - 1.1, _wall_r(asset, -1.1) + (0.14 if st == 2 else 0.3), 0.0, 0.0, true)
 	else:
 		# a work building: staked out, then a pole scaffold over its frame
 		var r := maxf(pr - 0.4, 0.8)
@@ -952,6 +951,14 @@ func _node(site: Dictionary, id: String, xf: Transform3D) -> MeshInstance3D:
 	return mi
 
 
+## The wall's distance from a home's centre at `rel` radians from its front (its wall is an ellipse).
+func _wall_r(asset: String, rel: float) -> float:
+	var wall: Array = v.kit.info(asset).get("wall", [2.5, 2.5])
+	var x := sin(rel) / float(wall[0])
+	var y := cos(rel) / float(wall[1])
+	return 1.0 / sqrt(x * x + y * y)
+
+
 ## Where a site prop may go: at angle `a` (local, round the site's centre), `dist` metres out, clear of
 ## buildings and lanes (it tries a few angles either side). INF if nowhere.
 func _prop_spot(site: Dictionary, a: float, dist: float, r: float) -> Vector2:
@@ -981,6 +988,8 @@ func _prop(site: Dictionary, id: String, a: float, dist: float, r: float, yaw: f
 	var q := _prop_spot(site, a, dist, 0.0 if on_plat else r)
 	if q == Vector2.INF:
 		return
+	if site.kind == &"home" and v._in_parts({id = site.asset, basis = site.basis, local = site.local}, q, 0.5):
+		return  # (into the second dome of a double home)
 	var c: Vector2 = site.local
 	var outv := (q - c).normalized().rotated(yaw)
 	var d := v.dir_at(q)
