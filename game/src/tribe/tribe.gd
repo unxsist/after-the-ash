@@ -897,10 +897,11 @@ func _warnings(dd: float) -> void:
 		w = &"dry"
 	elif not open and wf < (0.35 if was_w != &"ok" else 0.25):
 		w = &"low"
+	var was_f: StringName = _status[&"food"]
 	var f := &"ok"
-	if needs.store < needs.consumption * 0.25:
+	if needs.store < needs.consumption * (0.4 if was_f == &"empty" else 0.25):
 		f = &"empty"
-	elif needs.food_days() < 1.5 and needs.yield_per_day < needs.consumption:
+	elif needs.food_days() < (2.2 if was_f != &"ok" else 1.5) and needs.yield_per_day < needs.consumption * (1.1 if was_f != &"ok" else 1.0):
 		f = &"low"
 	var p := &"weak" if int(s.get("weak", 0)) > 0 else &"ok"
 	if w != &"ok" or f == &"empty" or int(s.thirsty) + int(s.hungry) > 0:
