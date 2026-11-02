@@ -292,10 +292,15 @@ def main():
                         reps)
         print(f"villager {v}: {len(reps)} VAT columns, round trip max error {err:.5f} m")
         height = float(np.array(b.m.co)[:, 2].max())
+        extra = {}
+        if "build" in vanims.clips_for(v):
+            # where the build clip's stake stands (its top, Godot axes, villager space): line builders up with posts
+            top = vanims._build_geom(vanims.Ctx(v, b.sk))["top"]
+            extra["stake"] = [round(float(x), 3) for x in to_godot(np.array(top))]
         meta["variants"][v] = dict(vertices=n, triangles=t, columns=int(len(reps)), frames=len(baked.pos),
                                    height=round(height, 3), parts=[dict(name=nm, p=pr) for nm, pr in vbody.PARTS.get(v, [])],
                                    exclusive=[list(x) for x in vbody.EXCLUSIVE.get(v, [])],
-                                   tris_by_part=b.part_tris,
+                                   tris_by_part=b.part_tris, **extra,
                                    clips={c["name"]: dict(start=c["start"], frames=c["frames"],
                                                           duration=round(c["duration"], 4),
                                                           speed=round(c["speed"], 4), side=round(c["side"], 4),

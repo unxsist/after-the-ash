@@ -337,6 +337,13 @@ func clip_side(variant: StringName, clip: StringName) -> float:
 	return float(_by_name[variant].clips[clip].get("side", 0.0))
 
 
+## Where the build clip's stake stands in the villager's own frame (its top; the villager faces +Z): put a
+## builder so this lands on the post being driven. Zero for variants without the clip.
+func stake_offset(variant: StringName) -> Vector3:
+	var s: Array = _meta.get("variants", {}).get(String(variant), {}).get("stake", [])
+	return Vector3(s[0], s[1], s[2]) if s.size() == 3 else Vector3.ZERO
+
+
 func clip_duration(variant: StringName, clip: StringName) -> float:
 	return _by_name[variant].clips[clip].duration
 
