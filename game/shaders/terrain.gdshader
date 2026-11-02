@@ -333,8 +333,9 @@ void fragment() {
 	vec3 kd = vec3(1.0 - far_k, far_k - vfar_k, vfar_k);   // weights of the near, far and very far tiles
 
 	// Break up every boundary with noise so blends never look like smooth gradients.
-	float bn = fbm3(p * 0.12);
-	float bn2 = fbm3(p * 0.9 + 7.0);
+	// (low: two octaves instead of four)
+	float bn = quality == 0 ? fbm2o(p * 0.12) : fbm3(p * 0.12);
+	float bn2 = quality == 0 ? fbm2o(p * 0.9 + 7.0) : fbm3(p * 0.9 + 7.0);
 	float macro = fbm2o(p * 0.022 + 41.0);   // ~45 m zones: shingle stretches, crust pans, flower meadows
 
 	float winter = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));
@@ -738,12 +739,15 @@ void fragment() {
 		float c1 = fbm3(cp);
 		float c2 = fbm3(cp * 2.3 + 11.0);
 		float crown = smoothstep(0.38, 0.62, c1 * 0.7 + c2 * 0.3);
-		vec3 tn = normalize(cross(up, abs(up.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-		vec3 bt = cross(up, tn);
-		float e = 0.6;
-		float gx = fbm3((p + tn * e) * 0.16) - c1;
-		float gy = fbm3((p + bt * e) * 0.16) - c1;
-		vec3 cn = normalize(up - (tn * gx + bt * gy) * 6.0);
+		vec3 cn = up;
+		if (quality > 0) {  // crowns as bumps (low: flat, only the colour)
+			vec3 tn = normalize(cross(up, abs(up.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+			vec3 bt = cross(up, tn);
+			float e = 0.6;
+			float gx = fbm3((p + tn * e) * 0.16) - c1;
+			float gy = fbm3((p + bt * e) * 0.16) - c1;
+			cn = normalize(up - (tn * gx + bt * gy) * 6.0);
+		}
 		vec3 leaf = mix(vec3(0.05, 0.1, 0.03), vec3(0.14, 0.22, 0.07), c2);
 		leaf = mix(leaf, vec3(0.2, 0.24, 0.08), smoothstep(0.7, 0.9, c2) * 0.5); // sunlit crown tops
 		leaf = mix(leaf * 0.35, leaf, crown);  // shadowed gaps between crowns
@@ -860,7 +864,19 @@ void fragment() {
 	float glint_cell = hash3(floor(p * 3.0));
 	float glints = step(0.985, glint_cell) * crystal;
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
-	EMISSION += vec3(0.9, 0.95, 1.0) * glints * facing * daylight(p) * 6.0;
+	float dry = 1.0 - wetness;
+	// M7: close up (high and ultra), single crystal grains a few centimeters apart, each with its own
+	// tilted facet, flash as the view or the sun moves: dense in the crystal fields, rare on plain ash.
+	float grain_k = quality >= 2 ? (1.0 - smoothstep(18.0, 40.0, view_d)) * ash_area : 0.0;
+	if (grain_k > 0.01) {
+		vec3 gc = floor(p * 14.0);
+		float gh = hash3(gc);
+		float grain = step(1.0 - (0.025 + crystal * 0.2), gh);
+		vec3 facet = normalize(up + (vec3(hash3(gc + 11.0), hash3(gc + 23.0), hash3(gc + 37.0)) - 0.5) * 0.7);
+		float flash = pow(max(dot(reflect(-sun_direction, facet), V), 0.0), 300.0);
+		EMISSION += vec3(0.85, 0.93, 1.0) * grain * flash * grain_k * daylight(p) * v_cloud * 40.0 * dry;
+	}
+	EMISSION += vec3(0.9, 0.95, 1.0) * glints * facing * daylight(p) * 6.0 * dry * (1.0 - grain_k * 0.7);
 	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
 	EMISSION += lava_glow;
 	EMISSION += blight_glow * (1.0 - daylight(p)) * (0.7 + 0.3 * sin(TIME * 0.8 + fbm3(p * 0.1) * 6.0));

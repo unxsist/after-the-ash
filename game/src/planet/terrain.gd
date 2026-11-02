@@ -23,6 +23,8 @@ var _chunks: Array[Dictionary] = []
 var _frame := 0
 var _quality := -1
 var _quality_override := -1
+## Dev: >= 0 rains (for the shaders only) over the point the camera looks at; see --ground-rain.
+var dev_rain := -1.0
 var _rain_key := ""
 
 
@@ -124,7 +126,9 @@ func _update_rain() -> void:
 			cells[i] = Vector4(d.x, d.y, d.z, float(st.get("intensity", 0.0)))
 			radii[i] = float(st.get("radius", 0.0))
 	# Dev: --ground-rain=I rains (for the shaders only) over the point the camera looks down on.
-	if Shot.args.has("ground-rain"):
+	if dev_rain < 0.0 and Shot.args.has("ground-rain"):
+		dev_rain = float(Shot.arg("ground-rain", "1"))
+	if dev_rain > 0.0:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
 			var f := cam.global_position.normalized()
@@ -134,7 +138,7 @@ func _update_rain() -> void:
 			var c := o.dot(o) - data.radius * data.radius
 			if bq * bq - c > 0.0:
 				f = (o + hit * (-bq - sqrt(bq * bq - c))).normalized()
-			cells[3] = Vector4(f.x, f.y, f.z, float(Shot.arg("ground-rain", "1")))
+			cells[3] = Vector4(f.x, f.y, f.z, dev_rain)
 			radii[3] = 0.25
 	var key := str(cells) + str(radii)
 	if key == _rain_key:

@@ -12,12 +12,15 @@ extends Node
 ##                                     village, village-far, ...). HEADING in degrees (default: the spot's own,
 ##                                     which faces the sea for coasts, or main's 25). TIER (M7 ground):
 ##                                     q0..q3 = the ground shaders' quality tier, m6 = the M6 terrain shader
-##                                     (res://shaders/terrain/_m6_ref.gdshader, a local copy) for before/after.
+##                                     (res://shaders/terrain/_m6_ref.gdshader, a local copy) for before/after;
+##                                     a "+rain" suffix (q2+rain) rains on the view for the shaders only.
 ## --tt-out=DIR       where the JPGs go (relative to the repo root)
 ## --tt-frames=N      frames per shot (default 14); --tt-warm=N extra frames before the first (default 10)
 ## --tt-no-veg        hide the vegetation (fast terrain iteration)
 ## --tt-spots         print the spots found and quit
-## --tt-bench         measure the render time of each view instead of saving it (use with --tt-no-veg)
+## --tt-bench         measure the render time of each view instead of saving it (use with --tt-no-veg);
+##                    --tt-bench=save measures and saves (M7 ground)
+## SPOT demo-ID (M7 ground): where main's --demo casts spell ID (e.g. demo-spring with --demo=rain,spring)
 ## Pass main's own flags too (--view=mid so main skips the title, --no-settlement, --clouds=0, --season=X).
 
 const MAIN := "res://scenes/main.tscn"
@@ -72,7 +75,8 @@ func _run() -> void:
 			await get_tree().process_frame
 		if Shot.args.has("tt-bench"):
 			await _bench(spec)
-			continue
+			if Shot.arg("tt-bench") != "save":
+				continue
 		await RenderingServer.frame_post_draw
 		var img: Image = Shot._vp.get_texture().get_image()
 		var name := "%s_%s_%s%s.jpg" % [spot.replace(":", "_"), view, str(hour).replace(".", "h"), ("_" + tier) if tier != "" else ""]
@@ -120,6 +124,8 @@ func _spot_dir(spot: String) -> Vector3:
 	if spot.contains(":"):
 		var c := spot.split(":")
 		return Vector3(float(c[0]), float(c[1]), float(c[2])).normalized()
+	if spot.begins_with("demo-") and main.has_method("_demo_spot"):
+		return (main.call("_demo_spot", StringName(spot.substr(5))) as Vector3).normalized()
 	if spot == "village":
 		var v: Node3D = main.get("village")
 		if v:
@@ -213,6 +219,8 @@ func _set_tier(tier: String) -> void:
 	var t: Node = main.get("terrain")
 	if t == null or not t.has_method("set_quality_override"):
 		return
+	t.set("dev_rain", 0.8 if tier.ends_with("+rain") else -1.0)
+	tier = tier.trim_suffix("+rain")
 	var mat: ShaderMaterial = t.get("material")
 	if _new_shader == null:
 		_new_shader = mat.shader
