@@ -5,7 +5,7 @@ extends Node3D
 ## slowly, and a faint wash inside it. Both are tinted with the spell's colour and breathe gently;
 ## an invalid target turns them a dull ember-grey and stills them.
 ##
-##   marker.set_spell(&"rain")        # tint and default radius from SpellDefs; &"" hides the marker
+##   marker.set_spell(&"rain")        # tint and default radius from SpellDefs (spells and totems); &"" hides it
 ##   marker.set_radius(34.0)          # meters on the ground
 ##   marker.set_valid(ok)
 ##   marker.place(hit_point, hit_point.normalized())
@@ -64,12 +64,12 @@ func _decal(file: String) -> Decal:
 func set_spell(id: StringName) -> void:
 	_id = id
 	visible = id != &""
-	if not visible or not SpellDefs.SPELLS.has(id):
+	if not visible or not SpellDefs.has(id):
 		return
 	_target_tint = SpellDefs.color_of(id)
 	if _tint == Color.WHITE:
 		_tint = _target_tint
-	set_radius(float(SpellDefs.SPELLS[id]["radius_m"]))
+	set_radius(float(SpellDefs.def_of(id)["radius_m"]))
 	_life = 0.0
 
 

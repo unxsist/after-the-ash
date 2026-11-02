@@ -7,9 +7,17 @@ extends Control
 ## Keys 1-5 or a click select a spell; the same key, a second click or Esc clears it. Hovering a
 ## medallion shows a painted tooltip. The bar only reports choices: the caster decides whether a cast
 ## is allowed and calls `flash_denied` when it is not.
+##
+## Milestone 6: a second, smaller group to the right, "Totems" (SpellDefs.TOTEM_ORDER, keys 6-8): the
+## prayer totem and "build here" are chosen and aimed like spells; Call to Prayer is an action
+## (`action_pressed`) with a cooldown sweep (set_cooldown). The orb shimmers as mana flows in
+## (mana_inflow: a glint drops into it in the source's colour) and its tooltip breaks the inflow down by
+## source (set_mana_sources).
 
 signal spell_selected(id: StringName)
 signal spell_cleared()
+## Milestone 6: an action medallion (Call to Prayer) was pressed; it isn't selected.
+signal action_pressed(id: StringName)
 
 const DIR := "res://assets/ui/spells/"
 const TITLE := "res://assets/ui/title/"
@@ -40,6 +48,11 @@ const SLOT_Y := 100.0
 const ORB_C := Vector2(110, 100)
 const ORB := 112.0           # glass sphere diameter; the gold frame is 1.6 times as wide
 const TOOLTIP_DELAY := 0.35
+## The "Totems" group, hanging to the right of the spells (outside SIZE, so the spells stay centred).
+const TOTEM_SLOT := 92.0
+const TOTEM_X0 := 1050.0
+const TOTEM_STEP := 106.0
+const TOTEM_Y := 112.0
 
 var _slots := {}  # id -> _Slot
 var _selected := &""
@@ -50,6 +63,7 @@ var _tooltip: _Tooltip
 var _tip_slot: Control
 var _tip_timer := 0.0
 var _hover_sfx: AudioStreamPlayer
+var _rates := {}
 
 
 func _init() -> void:
@@ -91,7 +105,25 @@ func set_mana(current: float, maximum: float) -> void:
 	_mana_max = maxf(maximum, 0.001)
 	_orb.set_fraction(clampf(current / _mana_max, 0.0, 1.0), int(floor(current)))
 	if _tooltip.visible and _tip_slot == _orb:
-		_tooltip.show_mana(_mana, _mana_max)
+		_tooltip.show_mana(_mana, _mana_max, _rates)
+
+
+## Milestone 6: mana flowed in from `source` (SpellDefs.SOURCES): the orb shimmers in its colour.
+func mana_inflow(amount: float, source: StringName) -> void:
+	_orb.inflow(SpellDefs.SOURCE_COLORS.get(source, SpellBar.GOLD), amount)
+
+
+## Milestone 6: mana per second by source ({worship, life, wellspring}), for the orb's tooltip.
+func set_mana_sources(rates: Dictionary) -> void:
+	_rates = rates.duplicate()
+
+
+## Milestone 6: an action cooling down: `fraction` of the cooldown left (0 = ready), `seconds` left.
+func set_cooldown(id: StringName, fraction: float, seconds: float) -> void:
+	if _slots.has(id):
+		(_slots[id] as _Slot).set_cooldown(fraction, seconds)
+		if _tooltip.visible and _tip_slot == _slots[id]:
+			_tooltip.show_spell(id, seconds)
 
 
 ## Shows `id` as selected without emitting a signal; `&""` clears the selection.
@@ -150,8 +182,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_choose(&"")
 			get_viewport().set_input_as_handled()
 		return
-	for id in SpellDefs.ORDER:
-		var key: int = SpellDefs.SPELLS[id]["hotkey"]
+	for id in SpellDefs.ORDER + SpellDefs.TOTEM_ORDER:
+		var key: int = SpellDefs.def_of(id)["hotkey"]
 		if k.physical_keycode == key or k.keycode == key:
 			_choose(&"" if _selected == id else id)
 			get_viewport().set_input_as_handled()
@@ -159,6 +191,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _choose(id: StringName) -> void:
+	if SpellDefs.is_action(id):
+		(_slots[id] as _Slot).set_selected(true)
+		(_slots[id] as _Slot).set_selected(false)
+		action_pressed.emit(id)
+		return
 	set_selected(id)
 	if id == &"":
 		spell_cleared.emit()
@@ -195,9 +232,9 @@ func _process(delta: float) -> void:
 
 func _open_tooltip(c: Control) -> void:
 	if c is _Slot:
-		_tooltip.show_spell((c as _Slot).id)
+		_tooltip.show_spell((c as _Slot).id, (c as _Slot).cooldown_seconds())
 	else:
-		_tooltip.show_mana(_mana, _mana_max)
+		_tooltip.show_mana(_mana, _mana_max, _rates)
 	# Above the medallion's ornament and the ember bud of a selected one.
 	_tooltip.point_at(c.position + Vector2(c.size.x * 0.5, -c.size.y * 0.16), get_global_rect().position.x,
 			get_viewport_rect().size.x)
@@ -299,6 +336,29 @@ func _build() -> void:
 		add_child(s)
 		_slots[id] = s
 
+	# The Totems group: a short vine of its own, a small caption, three smaller medallions.
+	var tw := TOTEM_STEP * 2.0 + TOTEM_SLOT + 70.0
+	var tvine := sprite(DIR + "bar_vine.png", Vector2(TOTEM_X0 + TOTEM_STEP - 6.0, TOTEM_Y + TOTEM_SLOT * 0.3),
+			Vector2(tw, 70))
+	tvine.stretch_mode = TextureRect.STRETCH_SCALE
+	tvine.flip_h = true
+	add_child(tvine)
+	var cap := caption("TOTEMS", CAPS, 17, Color(GOLD, 0.85))
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.size = Vector2(tw, 24)
+	cap.position = Vector2(TOTEM_X0 + TOTEM_STEP - tw * 0.5, TOTEM_Y - TOTEM_SLOT * 0.5 - 50.0)
+	cap.add_theme_constant_override("outline_size", 0)
+	add_child(cap)
+	for i in SpellDefs.TOTEM_ORDER.size():
+		var id: StringName = SpellDefs.TOTEM_ORDER[i]
+		var s := _Slot.new()
+		s.setup(id, Vector2(TOTEM_X0 + TOTEM_STEP * i, TOTEM_Y), TOTEM_SLOT)
+		s.gui_input.connect(_on_slot_input.bind(id))
+		s.mouse_entered.connect(_on_hover.bind(s, true))
+		s.mouse_exited.connect(_on_hover.bind(s, false))
+		add_child(s)
+		_slots[id] = s
+
 	_tooltip = _Tooltip.new()
 	add_child(_tooltip)
 
@@ -330,10 +390,14 @@ class _Slot extends Control:
 	var _highlight := false
 	var _hint: TextureRect
 	var _hint_a := 0.0
+	var _cool := 0.0
+	var _cool_s := 0.0
+	var _action := false
 
 	func setup(spell: StringName, center: Vector2, d: float) -> void:
 		id = spell
-		var def: Dictionary = SpellDefs.SPELLS[id]
+		var def: Dictionary = SpellDefs.def_of(id)
+		_action = SpellDefs.is_action(id)
 		size = Vector2(d, d)
 		position = center - size * 0.5
 		_base = position
@@ -358,7 +422,7 @@ class _Slot extends Control:
 		_ring = SpellBar.sprite(SpellBar.DIR + "slot_ring.png", c, size)
 		add_child(_ring)
 
-		var els: Array = def["elements"]
+		var els: Array = def.get("elements", [])
 		var gem := d * 0.2
 		for i in els.size():
 			var off := (i - (els.size() - 1) * 0.5) * gem * 0.92
@@ -393,7 +457,8 @@ class _Slot extends Control:
 		_key.size = Vector2(32, 32)
 		_key.position = Vector2(c.x - 16, key_y - 17)
 		add_child(_key)
-		_cost = SpellBar.caption(str(int(def["cost"])), SpellBar.numbers(), 24, SpellBar.GOLD)
+		_cost = SpellBar.caption("" if _action else str(int(def["cost"])), SpellBar.numbers(), 24 if d > 100.0 else 21,
+				SpellBar.GOLD)
 		_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_cost.size = Vector2(d, 30)
 		_cost.position = Vector2(0, key_y + 16)
@@ -401,15 +466,28 @@ class _Slot extends Control:
 
 	## Dims and greys the icon when unaffordable, tints it ember on a denied cast, and sweeps a glint
 	## of light across it when it becomes castable. A soft circular mask hides the painted edge.
+	## `cool` (an action cooling down) shades the part of the dial still to go, clockwise from the top,
+	## with a thin gold edge on the sweep.
 	const ICON_SHADER := """shader_type canvas_item;
 uniform float dim = 0.0;
 uniform float flash = 0.0;
 uniform float sheen = -1.0;
+uniform float cool = 0.0;
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	float l = dot(c.rgb, vec3(0.3, 0.55, 0.15));
 	c.rgb = mix(c.rgb, vec3(l) * vec3(0.8, 0.82, 0.88), dim * 0.85);
 	c.rgb *= 1.0 - dim * 0.42;
+	if (cool > 0.0) {
+		vec2 q = UV - 0.5;
+		float ang = fract(atan(q.x, -q.y) / 6.28318 + 1.0);
+		float done = 1.0 - cool;
+		float aa = fwidth(ang) * 1.5;
+		float shade = smoothstep(done - aa, done + aa, ang);
+		c.rgb = mix(c.rgb, c.rgb * vec3(0.2, 0.22, 0.28), shade * 0.8);
+		float edge = exp(-pow((ang - done) / max(aa * 2.0, 0.004), 2.0)) * step(0.02, length(q));
+		c.rgb += vec3(1.0, 0.82, 0.45) * edge * 0.8;
+	}
 	c.rgb = mix(c.rgb, vec3(1.0, 0.38, 0.2) * (0.35 + l), flash * 0.6);
 	if (sheen >= 0.0) {
 		float band = exp(-pow((UV.x * 0.8 + UV.y * 0.6 - mix(-0.2, 1.6, sheen)) / 0.09, 2.0));
@@ -423,6 +501,16 @@ void fragment() {
 		_selected = on
 		if on:
 			_pop = 1.0
+
+	func set_cooldown(fraction: float, seconds: float) -> void:
+		_cool = clampf(fraction, 0.0, 1.0)
+		_cool_s = seconds
+		(_icon.material as ShaderMaterial).set_shader_parameter("cool", _cool)
+		if _action:
+			_cost.text = "" if seconds <= 0.0 else "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]
+
+	func cooldown_seconds() -> float:
+		return _cool_s
 
 	func set_hover(on: bool) -> void:
 		_hover = on
@@ -499,6 +587,7 @@ void fragment() {
 ## The mana orb: dark glass, liquid light masked by a shader at the mana level, highlights and the
 ## gold cradle. The level follows the sphere's volume, so half the mana sits at half the height.
 class _Orb extends Control:
+	const GLINTS := 6
 	var _liquid: TextureRect
 	var _glow: TextureRect
 	var _label: Label
@@ -506,6 +595,13 @@ class _Orb extends Control:
 	var _target := 0.0
 	var _flash := 0.0
 	var _t := 0.0
+	var _d := 112.0
+	var _shimmer := 0.0
+	var _shimmer_color := Color(1.0, 0.82, 0.45)
+	var _glints: Array[TextureRect] = []
+	var _glint_t: Array[float] = []
+	var _glint_x: Array[float] = []
+	var _glint_wait := 0.0
 
 	func setup(center: Vector2, d: float) -> void:
 		size = Vector2(d, d) * 1.2
@@ -523,6 +619,15 @@ class _Orb extends Control:
 		m.shader = SpellBar.shader("liquid", LIQUID_SHADER)
 		_liquid.material = m
 		add_child(_liquid)
+		# Glints: a drop of light falls into the orb as mana arrives.
+		for i in GLINTS:
+			var g := SpellBar.sprite(SpellBar.FX + "soft_glow.png", c, Vector2(22, 22))
+			g.material = SpellBar.additive()
+			g.modulate.a = 0.0
+			add_child(g)
+			_glints.append(g)
+			_glint_t.append(-1.0)
+			_glint_x.append(0.0)
 		var shine := SpellBar.sprite(SpellBar.DIR + "orb_shine.png", c, Vector2(d, d))
 		add_child(shine)
 		add_child(SpellBar.sprite(SpellBar.DIR + "orb_frame.png", c, Vector2(d, d) * 1.6))
@@ -541,6 +646,21 @@ class _Orb extends Control:
 	func flash_denied() -> void:
 		_flash = 1.0
 
+	## Mana flowed in: the liquid shimmers in `color` and a glint drops into it (at most a few a second).
+	func inflow(color: Color, amount: float) -> void:
+		_d = size.x / 1.2
+		_shimmer = minf(_shimmer + 0.25 + amount * 0.15, 1.2)
+		_shimmer_color = _shimmer_color.lerp(color, 0.5)
+		if _glint_wait > 0.0:
+			return
+		_glint_wait = 0.14
+		for i in GLINTS:
+			if _glint_t[i] < 0.0:
+				_glint_t[i] = 0.0
+				_glint_x[i] = randf_range(-0.28, 0.28)
+				_glints[i].modulate = Color(color.r * 1.3, color.g * 1.3, color.b * 1.3, 0.0)
+				break
+
 	## Height (0 = bottom, 1 = top) of liquid filling fraction `v` of a sphere's volume.
 	static func height_for_volume(v: float) -> float:
 		var h := v
@@ -555,17 +675,41 @@ class _Orb extends Control:
 		_t += delta
 		_level = lerpf(_level, _target, 1.0 - exp(-delta * 3.0))
 		_flash = maxf(_flash - delta * 1.6, 0.0)
+		_shimmer = maxf(_shimmer - delta * (0.9 + _shimmer), 0.0)
+		_glint_wait -= delta
 		var m := _liquid.material as ShaderMaterial
 		m.set_shader_parameter("level", _level)
 		m.set_shader_parameter("flash", _flash)
+		m.set_shader_parameter("shimmer", minf(_shimmer, 1.0))
+		m.set_shader_parameter("shimmer_color", _shimmer_color)
 		var full := smoothstep(0.97, 1.0, _level)
-		_glow.modulate.a = 0.12 + 0.22 * _level + full * (0.12 + 0.08 * sin(_t * 2.0))
+		_glow.modulate.a = 0.12 + 0.22 * _level + full * (0.12 + 0.08 * sin(_t * 2.0)) + 0.25 * minf(_shimmer, 1.0)
+		_glow.modulate = Color(Color(0.45, 0.85, 1.0).lerp(_shimmer_color, minf(_shimmer, 1.0) * 0.6), _glow.modulate.a)
+		# Glints fall from near the top of the glass to the liquid's surface and melt into it.
+		var c := size * 0.5
+		for i in GLINTS:
+			if _glint_t[i] < 0.0:
+				continue
+			_glint_t[i] += delta / 0.55
+			var k := _glint_t[i]
+			if k >= 1.0:
+				_glint_t[i] = -1.0
+				_glints[i].modulate.a = 0.0
+				continue
+			var top := -_d * 0.38
+			var surf := _d * (0.5 - _level) - 4.0
+			var y := lerpf(top, maxf(surf, top + 6.0), k * k)
+			_glints[i].position = c + Vector2(_glint_x[i] * _d, y) - _glints[i].size * 0.5
+			_glints[i].modulate.a = sin(k * PI) * 0.95
+			_glints[i].scale = Vector2.ONE * lerpf(0.6, 1.25, k)
 
 	## Liquid light below the mana level. The surface is seen slightly from above, as an ellipse with
 	## a bright rim that ripples; the painted currents turn slowly.
 	const LIQUID_SHADER := """shader_type canvas_item;
 uniform float level = 0.5;
 uniform float flash = 0.0;
+uniform float shimmer = 0.0;
+uniform vec3 shimmer_color = vec3(1.0, 0.82, 0.45);
 void fragment() {
 	vec2 c = UV - 0.5;
 	float r = length(c);
@@ -587,6 +731,13 @@ void fragment() {
 	float rim = exp(-pow((y - front) / max(aa * 1.6, 0.006), 2.0));
 	col.rgb += vec3(0.8, 1.0, 1.0) * rim * 0.45 * step(0.003, level);
 	col.rgb = mix(col.rgb, vec3(1.0, 0.4, 0.22) * dot(col.rgb, vec3(0.4)), flash * 0.6);
+	// Inflow: the surface brightens in the source's colour and points of light twinkle in the liquid.
+	vec2 cell = floor(UV * 26.0);
+	float rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+	float tw = pow(0.5 + 0.5 * sin(TIME * (3.0 + rnd * 5.0) + rnd * 40.0), 12.0) * step(0.55, rnd);
+	vec2 inc = fract(UV * 26.0) - 0.5;
+	float dotm = exp(-dot(inc, inc) * 30.0);
+	col.rgb += shimmer_color * shimmer * (0.18 + rim * 0.9 + tw * dotm * 1.6);
 	col.a *= body * step(0.003, level);
 	COLOR = col * COLOR;
 }"""
@@ -601,6 +752,7 @@ class _Tooltip extends Control:
 	var _elements: HBoxContainer
 	var _text: Label
 	var _cost: Label
+	var _sources: VBoxContainer
 	var _pointer: TextureRect
 	var _tween: Tween
 	var _anchor := Vector2.ZERO
@@ -649,6 +801,11 @@ class _Tooltip extends Control:
 		_box.add_child(_text)
 		_cost = SpellBar.caption("", SpellBar.numbers(), 22, Color(SpellBar.GOLD, 0.9))
 		_box.add_child(_cost)
+		_sources = VBoxContainer.new()
+		_sources.add_theme_constant_override("separation", 0)
+		_sources.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_sources.visible = false
+		_box.add_child(_sources)
 		_pointer = TextureRect.new()
 		_pointer.texture = SpellBar.tex(SpellBar.DIR + "tooltip_pointer.png")
 		_pointer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -657,11 +814,25 @@ class _Tooltip extends Control:
 		_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_pointer)
 
-	func show_spell(id: StringName) -> void:
-		var def: Dictionary = SpellDefs.SPELLS[id]
+	func show_spell(id: StringName, cooldown := 0.0) -> void:
+		var def: Dictionary = SpellDefs.def_of(id)
 		_title.text = String(def["name"])
 		for c in _elements.get_children():
 			c.queue_free()
+		_sources.visible = false
+		if not def.has("elements"):
+			# Totems and actions: a small italic line instead of the element gems.
+			var kind := "An act of worship" if SpellDefs.is_action(id) else "Totem"
+			_elements.add_child(SpellBar.caption(kind, SpellBar.SERIF_ITALIC, 24, Color(SpellBar.STONE, 0.75)))
+			_elements.visible = true
+			_text.text = String(def["text"])
+			if SpellDefs.is_action(id):
+				_cost.text = "Ready" if cooldown <= 0.0 else "Ready in %d:%02d" % [int(cooldown) / 60, int(cooldown) % 60]
+			else:
+				_cost.text = "%d mana" % int(def["cost"])
+			_cost.visible = true
+			_relayout()
+			return
 		var els: Array = def["elements"]
 		for i in els.size():
 			var g := TextureRect.new()
@@ -683,14 +854,43 @@ class _Tooltip extends Control:
 		_cost.visible = true
 		_relayout()
 
-	func show_mana(current: float, maximum: float) -> void:
+	func show_mana(current: float, maximum: float, rates := {}) -> void:
 		_title.text = "Mana"
 		for c in _elements.get_children():
 			c.queue_free()
 		_elements.visible = false
-		_text.text = "%d of %d. It flows back over time, and faster the more of the world is alive." % [
+		_text.text = "%d of %d. Devotion rises from your people as they pray and dance, and the living world adds a little." % [
 				int(current), int(maximum)]
 		_cost.visible = false
+		# The inflow by source: a coloured dot, the source and its rate.
+		for c in _sources.get_children():
+			c.queue_free()
+		for src in SpellDefs.SOURCES:
+			var r := float(rates.get(src, 0.0))
+			if src == &"wellspring" and r < 0.005:
+				continue
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var dot := TextureRect.new()
+			dot.texture = SpellBar.tex(SpellBar.FX + "soft_glow.png")
+			dot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			dot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			dot.custom_minimum_size = Vector2(18, 18)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			dot.material = SpellBar.additive()
+			dot.modulate = SpellDefs.SOURCE_COLORS[src]
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(dot)
+			var name_l := SpellBar.caption(String(SpellDefs.SOURCE_NAMES[src]), SpellBar.SERIF_ITALIC, 23,
+					(SpellDefs.SOURCE_COLORS[src] as Color).lerp(SpellBar.STONE, 0.45))
+			name_l.custom_minimum_size = Vector2(220, 0)
+			row.add_child(name_l)
+			var rate_l := SpellBar.caption(("+%.1f" % r) + " a second" if r >= 0.05 else "resting",
+					SpellBar.numbers(), 22, Color(SpellBar.GOLD, 0.9 if r >= 0.05 else 0.55))
+			row.add_child(rate_l)
+			_sources.add_child(row)
+		_sources.visible = true
 		_relayout()
 
 	func _relayout() -> void:

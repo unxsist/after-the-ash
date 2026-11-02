@@ -9,11 +9,14 @@ extends Node3D
 ##   setup(data)                  the world she stands on (null: a smooth 400 m sphere, for tests)
 ##   place(dir, facing)           puts her at a direction from the planet centre, facing a tangent
 ##   walk_to(dir)  -> arrived     walks there along the ground, turning smoothly
-##   play_cast(target, color)     the cast animation; the light leaves the staff and lands on target
+##   play_cast(target, color, opts)  the cast animation; the light leaves the staff and lands on target.
+##                                opts (Milestone 6): windup (gather slowed by this factor, 1 = 0.86 s),
+##                                power (glyph, flare and streak size), element (SpellDefs.Element: what
+##                                the streak sheds), anticipation (false: no glyph and leaf swirl)
 ##   set_idle_spot(dir)           where she returns to when she has nothing to do
 ## Extras: signals cast_released(target) (the light leaves the staff, ~0.86 s into the cast) and
 ## cast_arrived(target) (it lands: start the spell's effect here); set_channeling(on) loops the
-## channel pose; `busy` while casting.
+## channel pose; `busy` while casting. mote_absorbed(amount): worship motes reach the staff (a soft flare).
 
 signal arrived
 signal cast_released(target: Vector3)
@@ -52,6 +55,12 @@ var _cast_time := -1.0
 var _cast_target := Vector3.ZERO
 var _cast_color := Color.WHITE
 var _released := false
+## Milestone 6 anticipation: the gather is slowed by `_windup` (anim speed 1/_windup until the release).
+var _windup := 1.0
+var _power := 1.0
+var _element := -1
+var _anticipation: Node3D
+var _absorb := 0.0
 var _rng := RandomNumberGenerator.new()
 
 var _model: Node3D
@@ -114,6 +123,8 @@ func place(at_dir: Vector3, face: Vector3) -> void:
 	_height_ready = false
 	busy = false
 	_cast_time = -1.0
+	if _anim:
+		_anim.speed_scale = 1.0
 	HeroineLooks.set_all(&"pulse", 0.0)
 	_state = &"idle"
 	_idle_time = 0.0
@@ -129,15 +140,28 @@ func walk_to(to_dir: Vector3) -> void:
 	_start_walk()
 
 
-func play_cast(target: Vector3, color: Color) -> void:
+func play_cast(target: Vector3, color: Color, opts := {}) -> void:
 	busy = true
 	_cast_target = target
 	_cast_color = color
 	_cast_time = 0.0
 	_released = false
 	_state = &"cast"
+	_windup = clampf(float(opts.get("windup", 1.0)), 0.5, 3.0)
+	_power = float(opts.get("power", 1.0))
+	_element = int(opts.get("element", -1))
 	_anim.play(&"cast", 0.2)
+	_anim.speed_scale = 1.0 / _windup
 	HeroineLooks.set_all(&"spell_color", color)
+	# Anticipation: a glyph of light opens under her, leaves and light swirl up, motes gather in the staff.
+	if bool(opts.get("anticipation", true)):
+		var parent := get_parent() if get_parent() else self
+		_anticipation = SpellFx.anticipation(parent, global_position, dir, color, CAST_RELEASE * _windup, self, _power)
+
+
+## Worship motes reached the staff: the ember flares softly (WorshipMotes calls this).
+func mote_absorbed(amount: float) -> void:
+	_absorb = minf(_absorb + 0.25 + amount * 0.1, 1.5)
 
 
 func set_idle_spot(spot_dir: Vector3) -> void:
@@ -215,19 +239,22 @@ func _finish_walk() -> void:
 
 
 func _cast(delta: float) -> void:
-	_cast_time += delta
+	# The gather (up to the release) runs slowed by the wind-up; the rest at normal speed.
+	_cast_time += delta / _windup if _cast_time < CAST_RELEASE else delta
+	if _cast_time >= CAST_RELEASE and _anim.speed_scale != 1.0:
+		_anim.speed_scale = 1.0
 	# Turn to face the target during the gather.
 	var t := _tangent(_cast_target - global_position)
 	if _cast_time < 0.7:
 		facing = _turn(facing, t, TURN_RATE * 1.6 * delta)
 	# The ember swells as the staff rises, flares at the release, then settles.
-	var pulse := smoothstep(0.25, CAST_RELEASE, _cast_time) * 2.0 * exp(-maxf(_cast_time - CAST_RELEASE, 0.0) * 3.0)
+	var pulse := smoothstep(0.2, CAST_RELEASE, _cast_time) * (2.0 + _power) * exp(-maxf(_cast_time - CAST_RELEASE, 0.0) * 3.0)
 	HeroineLooks.set_all(&"pulse", pulse)
 	if not _released and _cast_time >= CAST_RELEASE:
 		_released = true
 		var from := staff_tip()
 		var parent := get_parent() if get_parent() else self
-		var s := HeroineStreak.launch(parent, from, _cast_target, _cast_color)
+		var s := HeroineStreak.launch(parent, from, _cast_target, _cast_color, _power, _element)
 		s.arrived.connect(func(at: Vector3) -> void: cast_arrived.emit(at))
 		cast_released.emit(_cast_target)
 	if _cast_time >= CAST_LENGTH + 0.1:
@@ -237,6 +264,7 @@ func _cast(delta: float) -> void:
 func _end_cast() -> void:
 	busy = false
 	_cast_time = -1.0
+	_anim.speed_scale = 1.0
 	HeroineLooks.set_all(&"pulse", 0.0)
 	_state = &"idle"
 	_idle_time = 0.0
@@ -504,12 +532,15 @@ func _sun() -> Vector3:
 	return _sky.sun_dir if is_instance_valid(_sky) else sun_direction
 
 
-func _update_glow(_delta: float) -> void:
+func _update_glow(delta: float) -> void:
 	var tip := staff_tip()
 	var day := smoothstep(-0.12, 0.3, dir.dot(_sun()))
 	var pulse := 0.0
 	if _cast_time >= 0.0:
-		pulse = smoothstep(0.25, CAST_RELEASE, _cast_time) * exp(-maxf(_cast_time - CAST_RELEASE, 0.0) * 3.0)
+		pulse = smoothstep(0.2, CAST_RELEASE, _cast_time) * (1.0 + 0.5 * (_power - 1.0)) \
+				* exp(-maxf(_cast_time - CAST_RELEASE, 0.0) * 3.0)
+	_absorb = maxf(_absorb - delta * (_absorb * 3.0 + 0.1), 0.0)
+	pulse += _absorb * 0.5
 	# From the god's-eye view she must stay findable: further away, the ground glow widens and
 	# brightens and the ember's halo grows, so she reads as a soft warm light on the land. Close
 	# up both stay subtle.
@@ -518,8 +549,10 @@ func _update_glow(_delta: float) -> void:
 	var far := smoothstep(14.0, 130.0, cd)
 	_ember_light.global_position = tip
 	_ember_light.light_energy = lerpf(1.5, 0.45, day) * (1.0 + pulse * 3.0)
-	if pulse > 0.0:
-		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, pulse * 0.7)
+	if _cast_time >= 0.0 and pulse > 0.0:
+		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, minf(pulse, 1.0) * 0.7)
+	elif _absorb > 0.0:
+		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(Color(1.0, 0.85, 0.5), minf(_absorb, 1.0))
 	_halo.global_position = tip
 	_embers.global_position = tip
 	_embers_mat.set_shader_parameter("energy", lerpf(4.0, 1.6, day) * (1.0 + pulse * 2.0))
