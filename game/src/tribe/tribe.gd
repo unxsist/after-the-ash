@@ -208,6 +208,16 @@ class Agent:
 func _ready() -> void:
 	_rng.seed = 1234
 	_still_after = float(Shot.arg("tribe-still", "-1"))
+	# Saved with the world (a load before setup() is kept and applied once the tribe is populated).
+	var save := get_node_or_null(^"/root/SaveGame")
+	if save and not manual:
+		save.call("register", "tribe", self)
+
+
+func _exit_tree() -> void:
+	var save := get_node_or_null(^"/root/SaveGame")
+	if save and save.has_method("unregister") and not manual:
+		save.call("unregister", "tribe")
 
 
 func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
@@ -266,9 +276,6 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 	for a in _agents:
 		a.need_day = day
 	_connect_village()
-	var save := get_node_or_null(^"/root/SaveGame")
-	if save:
-		save.call("register", "tribe", self)
 	_block = _block_of(hour)
 	# start the day in progress: everyone already at (or on the way to) what the hour asks of them
 	for a in _agents:

@@ -39,7 +39,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	var which := String(Shot.arg("scenario", "all"))
-	var list := ["names", "plenty", "drought", "rain", "wipeout", "react", "save", "bench"] if which == "all" else [which]
+	var list := ["names", "plenty", "drought", "rain", "wipeout", "react", "save", "hud", "bench"] if which == "all" else [which]
 	for s in list:
 		match s:
 			"names":
