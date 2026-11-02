@@ -39,6 +39,7 @@ func _ready() -> void:
 	await _walk_test("run 30 m", 30.0, false, RUN_EXPECT)
 	await _walk_test("hurry 6 m", 6.0, true, HURRY_EXPECT)
 	await _glide_test()
+	await _camera_test()
 	await _shore_test()
 	print("heroine_move_test: ", "PASS" if _fails == 0 else "FAIL (%d)" % _fails)
 	get_tree().quit(_fails)
@@ -145,6 +146,57 @@ func _glide_test() -> void:
 	await _frames(2)
 	_check(hero._state == &"idle" and hero._model.visible and not hero.busy and get_children().filter(func(n: Node) -> bool: return n is HeroineStreak).is_empty(),
 		"glide: place() during a glide ends it cleanly")
+
+
+## The game's camera, looking at her from nearby (not following): it follows the glide and lets go after;
+## when it already follows her (F), it keeps following.
+func _camera_test() -> void:
+	var cam := PlanetCamera.new()
+	cam.data = world
+	add_child(cam)
+	cam.current = true
+	cam.hero = hero
+	hero._glide_cool = 0.0
+	hero.place(Vector3.UP, Vector3.FORWARD)
+	cam.look_from(Vector3.UP, 40.0)
+	cam.snap()
+	await _frames(3)
+	var to := _ahead(70.0)
+	_arrived = 0
+	hero.glide_to(to)
+	var followed := false
+	var lag := 0.0
+	var t := 0.0
+	while _arrived == 0 and t < 12.0:
+		await get_tree().process_frame
+		t += STEP
+		followed = followed or cam.is_following()
+		lag = maxf(lag, cam.focus.angle_to(hero.dir) * R)
+	await _seconds(1.0)
+	_check(followed and not cam.is_following(), "camera: follows the glide from nearby, lets go after (lagged at most %.1f m)" % lag)
+	_check(cam.focus.angle_to(to) * R < 2.0, "camera: settles on her at the spot (%.1f m)" % (cam.focus.angle_to(to) * R))
+	await _seconds(Heroine.GLIDE_COOLDOWN)
+	cam.follow()
+	hero.glide_to(_ahead(40.0, hero.dir))
+	t = 0.0
+	_arrived = 0
+	while _arrived == 0 and t < 12.0:
+		await get_tree().process_frame
+		t += STEP
+	_check(cam.is_following(), "camera: still follows her after a glide when it followed before (F)")
+	# Far out, it doesn't come down for a glide.
+	cam.stop_follow()
+	await _seconds(Heroine.GLIDE_COOLDOWN)
+	cam.look_from(hero.dir, 600.0)
+	cam.snap()
+	await _frames(2)
+	hero.glide_to(_ahead(30.0, hero.dir))
+	await _seconds(1.0)
+	_check(not cam.is_following(), "camera: from orbit height it leaves the view alone")
+	while hero._state == &"glide":
+		await get_tree().process_frame
+	cam.queue_free()
+	await _frames(1)
 
 
 func _shore_test() -> void:
