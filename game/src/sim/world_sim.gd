@@ -10,7 +10,9 @@ extends Node
 
 signal started
 
-enum Brush { WATER, LIFE, UPLIFT, LAVA, CONE }
+## M7 (the plan of milestone 7): RAIN soaks (mostly soil moisture, a thin film of runoff), WETLAND makes marsh,
+## ROOTBIND binds the soil. The dynamics part fills them in brush.glsl and eco.glsl.
+enum Brush { WATER, LIFE, UPLIFT, LAVA, CONE, RAIN, WETLAND, ROOTBIND }
 
 const MAX_BRUSHES := 16
 const READBACK_INTERVAL := 2.0
@@ -32,6 +34,8 @@ var water_texture := TextureCubemapRD.new()
 var velocity_texture := TextureCubemapRD.new()
 var lava_texture := TextureCubemapRD.new()
 var surface2_texture := TextureCubemapRD.new()
+## M7 contract: the cover state (rgba8: marsh, roots, fertile, spare), filled by the dynamics part.
+var cover_texture := TextureCubemapRD.new()
 
 ## Active effects: {type, dir, radius (rad), amount (per sim-second), time_left (s, <0 = forever)}.
 var _effects: Array[Dictionary] = []
@@ -100,6 +104,12 @@ func add_effect(type: Brush, dir: Vector3, radius_m: float, amount: float, durat
 	_effects.append({id = id, type = type, dir = dir.normalized(), radius = radius_m / data.radius,
 		amount = amount, time_left = duration, forever = duration < 0.0})
 	return id
+
+
+## M7 contract (dynamics fills it): grows a root bridge across water from `from_dir` to `to_dir` over
+## `duration_s` simulated seconds. Returns an effect id, or -1 if no bridge can grow there.
+func add_bridge(_from_dir: Vector3, _to_dir: Vector3, _width_m: float, _duration_s: float) -> int:
+	return -1
 
 
 ## Calls `fn` once the simulation has run `seconds` more nominal seconds.

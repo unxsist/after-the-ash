@@ -424,7 +424,7 @@ func _apply(id: StringName, pos: Vector3) -> void:
 			_fx("gather", [fx_parent, pos, up, r, RAIN_GATHER])
 			_sfx(&"rain_gather", pos)
 			_after(RAIN_GATHER, func() -> void:
-				world.add_effect(WorldSim.Brush.WATER, up, r, 0.005, dur)
+				world.add_effect(SpellPhysics.RAIN.brush, up, r, SpellPhysics.RAIN.amount, dur)
 				_fx("rain", [fx_parent, pos, up, r, dur])
 				_react(&"rain", pos, r * 1.6))
 			_later(RAIN_GATHER + 1.5, func() -> void: _sfx(&"thunder", pos + up * 60.0))
@@ -433,13 +433,13 @@ func _apply(id: StringName, pos: Vector3) -> void:
 			_sfx(&"spring_burst" if _has_sfx(&"spring_burst") else &"spring_open", pos)
 			_add_spring(up, pos)
 		&"seed":
-			world.add_effect(WorldSim.Brush.LIFE, up, r, 0.7, 0.4)
+			world.add_effect(SpellPhysics.SEED.brush, up, r, SpellPhysics.SEED.amount, SpellPhysics.SEED.duration)
 			_fx("sprout", [fx_parent, pos, up, r * 0.5])
 			_fx("seed_burst", [fx_parent, pos, up, r])
 			_sfx(&"seed_burst" if _has_sfx(&"seed_burst") else &"sprout", pos)
 		&"uplift":
 			var dur: float = def.duration_s
-			world.add_effect(WorldSim.Brush.UPLIFT, up, r, 0.08, dur)
+			world.add_effect(SpellPhysics.UPLIFT.brush, up, r, SpellPhysics.UPLIFT.amount, dur)
 			var u: Node = _fx("uplift", [fx_parent, pos, up, r, dur])
 			if u and u.has_signal("shake"):
 				u.connect("shake", _on_shake)
@@ -449,7 +449,7 @@ func _apply(id: StringName, pos: Vector3) -> void:
 		&"volcano":
 			# The ground wakes first: a deep rumble, molten cracks, a glow and a growing shake.
 			var dur: float = def.duration_s
-			world.add_effect(WorldSim.Brush.CONE, up, r, 0.5, 5.0)
+			world.add_effect(SpellPhysics.VOLCANO_CONE.brush, up, r, SpellPhysics.VOLCANO_CONE.amount, SpellPhysics.VOLCANO_CONE.duration)
 			_fx("uplift", [fx_parent, pos, up, r, 5.0])
 			var w: Node = _fx("smolder", [fx_parent, pos, up, r * 0.5, VOLCANO_WAKE])
 			if w and w.has_signal("shake"):
@@ -460,7 +460,7 @@ func _apply(id: StringName, pos: Vector3) -> void:
 
 func _erupt(up: Vector3, dur: float) -> void:
 	var vent := up * (data.radius + maxf(data.height_at(up), 0.0) + 1.0)
-	world.add_effect(WorldSim.Brush.LAVA, up, 7.0, 0.3, dur)
+	world.add_effect(SpellPhysics.VOLCANO_LAVA.brush, up, SpellPhysics.VOLCANO_LAVA.radius_m, SpellPhysics.VOLCANO_LAVA.amount, dur)
 	_volcanoes.append({up = up, until = Time.get_ticks_msec() + int((dur + 90.0) * 1000.0), erupt_left = dur})
 	var v: Node = _fx("volcano", [fx_parent, vent, up, dur])
 	if v and v.has_signal("shake"):
@@ -677,7 +677,7 @@ func load_state(d: Dictionary) -> void:
 		if hold > 1.0 and world:
 			var r := float(SpellDefs.SPELLS[&"rain"].radius_m)
 			var pos := dir * (data.radius + maxf(data.height_at(dir), 0.0))
-			world.add_effect(WorldSim.Brush.WATER, dir, r, 0.005, hold)
+			world.add_effect(SpellPhysics.RAIN.brush, dir, r, SpellPhysics.RAIN.amount, hold)
 			_fx("rain", [fx_parent, pos, dir, r, hold])
 	# Springs.
 	for sp in _springs:
@@ -703,7 +703,7 @@ func load_state(d: Dictionary) -> void:
 		_volcanoes.append({up = up, until = now + int(float(v.get("left", 0.0)) * 1000.0), erupt_left = erupt})
 		if erupt > 3.0 and world:
 			var vent := up * (data.radius + maxf(data.height_at(up), 0.0) + 1.0)
-			world.add_effect(WorldSim.Brush.LAVA, up, 7.0, 0.3, erupt)
+			world.add_effect(SpellPhysics.VOLCANO_LAVA.brush, up, SpellPhysics.VOLCANO_LAVA.radius_m, SpellPhysics.VOLCANO_LAVA.amount, erupt)
 			var fx: Node = _fx("volcano", [fx_parent, vent, up, erupt])
 			if fx and fx.has_signal("shake"):
 				fx.connect("shake", _on_shake)

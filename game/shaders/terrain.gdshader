@@ -7,6 +7,7 @@ render_mode cull_back, depth_draw_opaque;
 
 #include "res://shaders/include/planet_light.gdshaderinc"
 #include "res://shaders/terrain/terrain_common.gdshaderinc"
+#include "res://shaders/include/cover.gdshaderinc"  // M7 cover (dynamics)
 
 global uniform float season;
 
@@ -693,6 +694,7 @@ void fragment() {
 			lava_glow = hot * glow * (0.6 + 1.6 * heat * heat);
 		}
 	}
+	apply_cover(d, albedo, rough, nrm);  // M7 cover (dynamics): marsh, roots
 	if (debug_view == 1) albedo = surf.rgb;
 	if (debug_view == 2) albedo = vec3(w[0] + w[7] + w[16], w[1] + w[9] + w[12], w[4] + w[10] + w[11]);
 	if (debug_view == 3) albedo = textureLod(albedo_array, vec3(UV, 0.0), 6.0).rgb; // raw ash sample

@@ -28,6 +28,9 @@ const WALK_SPEED := 0.7273
 const TURN_RATE := 2.6  # rad/s
 const ARRIVE_DIST := 0.3
 const CAST_RELEASE := 0.86
+## M7 contract: the spirit glide (double-click). The caster spends GLIDE_COST and calls glide_to().
+const GLIDE_COST := 6.0
+const GLIDE_COOLDOWN := 4.0
 const CAST_LENGTH := 1.6
 ## Visual layer of her meshes, so her own ground glow (a decal) doesn't paint her.
 const LAYER := 1 << 19
@@ -132,12 +135,26 @@ func place(at_dir: Vector3, face: Vector3) -> void:
 	_update_transform(0.0)
 
 
-func walk_to(to_dir: Vector3) -> void:
+## M7 contract (the liora part fills it): she runs on long trips, or when `hurry` is set (casting).
+func walk_to(to_dir: Vector3, _hurry := false) -> void:
 	_target = to_dir.normalized()
 	_notify = true
 	if busy:
 		return  # starts walking after the cast
 	_start_walk()
+
+
+## M7 contract (liora fills it): she becomes a streak of light and flies to `to_dir`. False if she can't.
+func glide_to(_to_dir: Vector3) -> bool:
+	return false
+
+
+func can_glide() -> bool:
+	return false
+
+
+func is_moving() -> bool:
+	return _state == &"walk"
 
 
 func play_cast(target: Vector3, color: Color, opts := {}) -> void:

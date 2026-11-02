@@ -156,6 +156,11 @@ func _bilinear(arr: PackedFloat32Array, s: float, t: float) -> float:
 
 
 ## Live-simulation sample (r = basalt, g = wetness, b = heat, a = lava cover); zeros before the sim runs.
+## M7 contract (dynamics fills it): the cover state at a direction (marsh, roots, fertile, spare).
+func cover_at(_dir: Vector3) -> Color:
+	return Color(0, 0, 0, 0)
+
+
 func surface2_at(dir: Vector3) -> Color:
 	if _surface2.size() != 6:
 		return Color(0, 0, 0, 0)
