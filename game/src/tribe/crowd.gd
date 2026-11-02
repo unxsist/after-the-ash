@@ -220,6 +220,7 @@ func spawn(variant: StringName) -> int:
 	inst.blend_start = -100.0
 	inst.handle = _insts.size()
 	inst.variant.members.append(inst)
+	inst.variant.layout_dirty = true  # spawned after the first frame (a birth, a wanderer): re-pack
 	_insts.append(inst)
 	return inst.handle
 
