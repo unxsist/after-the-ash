@@ -31,6 +31,7 @@ func _ready() -> void:
 		await _planet()
 		_exit()
 		return
+	LoadingScreen.finish()  # (the boot splash: Main finishes it; this harness has no Main)
 	if not _load_world():
 		_exit()
 		return

@@ -695,6 +695,12 @@ func _field_begin(site: Dictionary, op: Dictionary, hub: Vector2) -> void:
 		site.pois.append(_site_poi(q, along if k % 2 else -along, 1, site.id, &"till"))
 
 
+## The world clock new plants grow from (Scatter's `world_time`); 0 (grown at once) when loading a save or
+## without Scatter.
+func _now() -> float:
+	return v.scatter.time if (v.scatter != null and not _loading) else 0.0
+
+
 ## A SITE POI (extra: site id, role &"build" | &"carry" | &"till").
 func _site_poi(q: Vector2, facing: Vector2, cap: int, id: int, role: StringName) -> int:
 	v._poi(TribeDefs.Poi.SITE, q, facing, cap, {site = id, role = role})
@@ -785,8 +791,7 @@ func _field_done(site: Dictionary) -> void:
 	for bed: Dictionary in site.beds:
 		v._bed_crops(bed.c, bed.size, along, across, bed.a, bed.b, bed.top, xforms)
 	# The crops come up over the next few minutes (the foliage shader grows them from their birth time).
-	var wt: Variant = RenderingServer.global_shader_parameter_get(&"world_time")
-	var birth := float(wt) if (wt is float and not _loading) else 0.0
+	var birth := _now()
 	for k: String in xforms:
 		_crops(k, xforms[k], birth, site.seed)
 	var first := v.pois.size()
@@ -1045,8 +1050,7 @@ func _cord(site: Dictionary, pts: Array[Vector3]) -> void:
 ## The household's planting: shrubs at the foot of its platform away from the door, flowers round the
 ## rim, coming up over a minute or so (none on a lane, a yard or another building).
 func _plant_home(rec: Dictionary) -> void:
-	var wt: Variant = RenderingServer.global_shader_parameter_get(&"world_time")
-	var birth := float(wt) if (wt is float and not _loading) else 0.0
+	var birth := _now()
 	var pc: Vector2 = rec.plat_c
 	var pr: float = rec.plat_r
 	var door := v._flat((rec.basis as Basis) * Vector3(0, 0, -1))
