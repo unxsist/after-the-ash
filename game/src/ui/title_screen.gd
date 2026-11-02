@@ -36,6 +36,7 @@ var _hint: Control
 var _version: Label
 var _credits: Label
 var _active := true
+var _confirm: Control
 
 
 func _ready() -> void:
@@ -58,10 +59,15 @@ func _ready() -> void:
 				l.queue_free())
 
 
-## True once there is a journey to continue (saving is not in yet): the menu then offers Continue and
-## New Journey instead of Begin.
+## True when a saved journey is loaded behind the title (SaveGame restores it at startup): the menu then
+## offers Continue and New Journey instead of Begin.
 static func has_progress() -> bool:
-	return false
+	return SaveGame.has_save() and SaveGame.continuing
+
+
+## Begins at once (Main, after New Journey reloaded the world).
+func begin_now() -> void:
+	_on_begin()
 
 
 # --- Building --------------------------------------------------------------------------------------
@@ -291,8 +297,16 @@ func _intro() -> void:
 
 func _on_chosen(id: StringName) -> void:
 	match id:
-		&"begin", &"continue", &"new":
+		&"begin", &"continue":
 			_on_begin()
+		&"new":
+			_confirm_new()
+		&"new_yes":
+			_active = false
+			MenuStyle.sfx(&"begin", -3.0)
+			SaveGame.start_new_journey()
+		&"new_no":
+			_close_confirm()
 		&"settings":
 			_open_settings()
 		&"quit":
@@ -311,6 +325,36 @@ func _on_begin() -> void:
 	t.tween_property(_fx.get_child(0), "modulate:a", 0.0, 3.0).set_trans(Tween.TRANS_SINE)
 	begin_requested.emit()
 	get_tree().create_timer(7.0).timeout.connect(_show_hint)
+
+
+## New Journey replaces the saved world: ask first, in the menu's place.
+func _confirm_new() -> void:
+	_menu.visible = false
+	_confirm = Control.new()
+	_confirm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_confirm.position = _menu.position
+	var note := MenuStyle.label("A new journey begins on fresh ash.\nThe world you have healed will be lost.", SERIF_ITALIC, 30, STONE)
+	note.position = Vector2(0, -12)
+	note.size = Vector2(700, 90)
+	_confirm.add_child(note)
+	var list := MenuList.new()
+	list.layout = MenuList.Layout.LEFT
+	list.position = Vector2(0, 110)
+	list.setup([[&"new_yes", "Begin Anew"], [&"new_no", "Go Back"]])
+	list.chosen.connect(_on_chosen)
+	_confirm.add_child(list)
+	_left.add_child(_confirm)
+	list.reveal(0.0, 0.08, 0.35)
+	list.focus(&"new_no")
+
+
+func _close_confirm() -> void:
+	if _confirm:
+		_confirm.queue_free()
+		_confirm = null
+	_menu.visible = true
+	_menu.unlock()
+	_menu.focus(&"new")
 
 
 func _open_settings(tab := &"") -> void:

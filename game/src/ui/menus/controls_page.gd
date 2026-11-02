@@ -10,18 +10,20 @@ const M := preload("res://src/ui/menus/menu_style.gd")
 const LEFT := [
 	["mouse_left", "Walk Liora", "click the land"],
 	["keys:1 2 3 4 5", "Choose a spell", "then click to cast"],
-	["mouse_right", "Put the spell away", "right click"],
+	["mouse_right", "Turn and tilt", "right-drag; a right click puts the spell away"],
+	["keys:F Home", "Follow Liora", "F or double-click her; Home finds her"],
 	["keys:Esc", "Pause", "menu, settings, controls"],
 	["keys:V", "Cinematic tour", "any key returns"],
 	["keys:F12", "Keep a picture", "saved in Pictures"],
 ]
 const RIGHT := [
-	["mouse_drag", "Move across the world", "drag"],
+	["mouse_drag", "Move across the world", "drag, or middle-drag"],
 	["mouse_wheel", "Descend and rise", "scroll or pinch"],
 	["keys:W A S D", "Move the view", ""],
-	["keys:Q E R F", "Turn and tilt", "Q E turn, R F tilt"],
+	["keys:Q E Z X", "Turn and tilt", "Q E turn, Z X tilt"],
 	["keys:[ ]", "Slower or faster days", ""],
 	["keys:F11", "Fullscreen", ""],
+	["keys:F9", "Frame timing", "for reporting stutters"],
 ]
 
 ## One line per row, action then how (inside the settings panel, under its tabs).

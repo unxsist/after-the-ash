@@ -64,6 +64,12 @@ func _ready() -> void:
 		run.set("main", self)
 		add_child(run)
 	data.seed = float(Shot.arg("seed", "7"))
+	# M6 engine: Continue starts from the save: its seed now, its world once generated, its systems once built.
+	SaveGame.attach(self)
+	if SaveGame.wants_load():
+		var saved_seed := SaveGame.begin_load()
+		if not is_nan(saved_seed):
+			data.seed = saved_seed
 	_build_environment()
 	sky = TimeOfDay.new()
 	sky.atmosphere = atmosphere
@@ -137,6 +143,8 @@ func _build_environment() -> void:
 
 func _on_generated() -> void:
 	LoadingScreen.set_progress(0.4, "Raising the land")
+	if SaveGame.continuing:
+		SaveGame.restore_world(data)  # M6 engine: the saved planet, before anything is built on it
 	await get_tree().process_frame
 	RenderingServer.global_shader_parameter_set("weather_map", atmosphere.weather_texture)
 	RenderingServer.global_shader_parameter_set("cloud_shape", atmosphere.shape_texture)
@@ -157,6 +165,7 @@ func _on_generated() -> void:
 	world.name = "WorldSim"
 	add_child(world)
 	world.started.connect(_on_world_started.bind(mat, water_mat))
+	SaveGame.restore_sim(world)  # M6 engine: the saved water, lava and ecology (when continuing)
 	world.setup(data)
 	var motes := AshMotes.new()
 	motes.camera = camera
@@ -192,6 +201,9 @@ func _on_generated() -> void:
 	var view := String(Shot.arg("view", ""))
 	if view == "" or Shot.args.has("title"):
 		_start_title()
+		SaveGame.load_into(self)  # M6 engine: a continued journey's people, village and Liora
+		if SaveGame.consume_new_journey() and _title:
+			_title.begin_now.call_deferred()  # New Journey was chosen: straight into the descent
 		LoadingScreen.finish()
 		Shot.release()
 		return
@@ -218,6 +230,7 @@ func _on_generated() -> void:
 		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
 		camera.snap()
 	_populate_tribe()
+	SaveGame.load_into(self)  # M6 engine: with --continue, the saved journey
 	LoadingScreen.finish()
 	PauseMenu.enabled = true
 	Shot.release()
@@ -258,6 +271,7 @@ func _build_settlement() -> void:
 				facing = (fires[0].pos as Vector3) - spot * data.radius
 		heroine.call("place", spot, facing)
 		heroine.call("set_idle_spot", spot)
+		camera.hero = heroine  # M6 engine: F / double-click follows her, Home jumps to her
 	var ss := _maybe("res://src/sites/sacred_site.gd")
 	if ss:
 		site_dir = ss.pick_spot(data) if ss.has_method("pick_spot") else _find_site_spot(center)
@@ -614,7 +628,11 @@ func _start_mission() -> void:
 		mission = ms.new()
 		mission.name = "Mission"
 		add_child(mission)
+		SaveGame.restore_system("mission", mission)  # M6 engine: a continued journey resumes its mission
 		mission.call("start", self)
+
+
+var _title: TitleScreen
 
 
 func _start_title() -> void:
@@ -628,6 +646,7 @@ func _start_title() -> void:
 		title.planet_radius = data.radius
 		title.begin_requested.connect(begin_descent)
 		add_child(title)
+		_title = title
 	camera.locked = true
 	camera.auto_orbit = false
 	camera.frame_yaw = TITLE_FRAME_YAW
@@ -686,7 +705,9 @@ func begin_descent() -> void:
 	camera.pitch_override = 0.0
 	var t := create_tween()
 	t.tween_property(camera, "frame_yaw", 0.0, 5.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if heroine:
+	if SaveGame.continuing:
+		SaveGame.apply_view(self)  # M6 engine: Continue returns to the hour and the view the journey was left at
+	elif heroine:
 		# Come down to her: the heroine at the heart of her village.
 		camera.look_from(heroine.global_position.normalized(), 45.0, deg_to_rad(25.0), -20.0)
 	else:

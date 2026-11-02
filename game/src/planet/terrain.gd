@@ -56,17 +56,20 @@ func setup(planet_data: PlanetData, terrain_material: ShaderMaterial, water: Sha
 				_chunks.append({
 					node = mi, water = wi, dir = info.dir, angle = info.angle, hmax = info.hmax,
 					size_m = chunk_m, lod = -1, s0 = s0, t0 = t0,
+					reach = acos(clampf((data.radius - 40.0) / (data.radius + info.hmax), -1.0, 1.0)) + info.angle,
 				})
 	_update(true)
 
 
 func _process(_delta: float) -> void:
 	_frame += 1
-	if _frame % 3 == 0:
-		_update(false)
+	# A third of the chunks every frame (each chunk every third frame), so the cost is even.
+	_update(false, _frame % 3)
 
 
-func _update(force: bool) -> void:
+## Shows, hides and switches the level of detail of the chunks (all of them, or those with index % 3 ==
+## `third`).
+func _update(force: bool, third := -1) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _chunks.is_empty():
 		return
@@ -78,14 +81,12 @@ func _update(force: bool) -> void:
 	var r := data.radius
 	# Angle from the camera's nadir to its horizon on a sphere of the lowest ground.
 	var horizon := acos(clampf((r - 40.0) / maxf(cam_dist, r), -1.0, 1.0))
-	for c in _chunks:
+	for ci in range(maxi(third, 0), _chunks.size(), 1 if third < 0 else 3):
+		var c: Dictionary = _chunks[ci]
 		var node: MeshInstance3D = c.node
-		# A peak of height hmax stays visible a little beyond the horizon.
-		var hmax: float = c.hmax
-		var spread: float = c.angle
-		var beyond := acos(clampf((r - 40.0) / (r + hmax), -1.0, 1.0))
+		# A peak of height hmax stays visible a little beyond the horizon (`reach`, see setup).
 		var ang := cam_dir.angle_to(c.dir)
-		var shown := ang < horizon + beyond + spread
+		var shown := ang < horizon + float(c.reach)
 		var wnode: MeshInstance3D = c.water
 		if node.visible != shown:
 			node.visible = shown

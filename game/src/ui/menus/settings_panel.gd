@@ -246,6 +246,10 @@ func _build_game() -> Control:
 	y += ROW_GAP
 	_selector_row(p, "Text speed", y, GameSettings.TEXT_SPEED_NAMES, func() -> int: return GameSettings.text_speed, func(i: int) -> void:
 		GameSettings.text_speed = i)
+	y += ROW_GAP
+	# M6 engine: the view moves when the cursor touches the window's edge (PlanetCamera).
+	_toggle_row(p, "Edge panning", y, func() -> bool: return GameSettings.edge_pan, func(on: bool) -> void:
+		GameSettings.edge_pan = on)
 	y += ROW_GAP * 1.4
 	var note := M.label("The pace of the days applies when you next begin a journey.", M.SERIF_ITALIC, 28, Color(0.93, 0.9, 0.84, 0.7))
 	note.position = Vector2(0, y)

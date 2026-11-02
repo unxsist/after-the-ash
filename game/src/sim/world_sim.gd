@@ -41,6 +41,13 @@ var _readback_timer := 0.0
 var _readback_pending := 0
 var _readback := {}
 var _ready_rt := false
+## The readback's CPU work (float conversion, life scan, changed tiles) runs on a worker thread; the
+## result is committed to PlanetData on the main thread once the task is done.
+var _apply_task := -1
+var _apply_rb := {}
+## A saved world to start from instead of the generated one (SaveGame): {textures = {name: [6 faces of
+## bytes]}, clock, step, effects}. Set before setup().
+var restore := {}
 
 # Render-thread state.
 var _rd: RenderingDevice
@@ -61,7 +68,29 @@ var _pipes := {}   # name -> {shader, pipeline, set}
 func setup(planet: PlanetData) -> void:
 	data = planet
 	_size = PlanetData.FACE_SIZE
+	if not restore.is_empty():
+		sim_clock = float(restore.get("clock", 0.0))
+		for e: Dictionary in restore.get("effects", []):
+			_effects.append(e.duplicate())
 	RenderingServer.call_on_render_thread(_setup_rt)
+
+
+## The simulation's state textures by name (render-thread RIDs), for saving. Height and surface belong to
+## PlanetData; scratch textures (lava_tmp, eco_tmp, the change snapshot) are left out.
+func state_textures() -> Dictionary:
+	return {water = _water.water, flux = _water.flux, velocity = _water.velocity, flow = _water.flow,
+		sediment_a = _water._sediment[0], sediment_b = _water._sediment[1], lava = _lava, lava_flux = _lava_flux,
+		eco = _eco, surface2 = _surface2}
+
+
+## Plain-data state besides the textures: the clock, the water step (which sediment buffer is current) and
+## the running effects (with their ids, so systems holding an id, like springs, keep it valid). Timers
+## (`after`) hold callables and are not saved.
+func save_state() -> Dictionary:
+	var effects: Array = []
+	for e in _effects:
+		effects.append(e.duplicate())
+	return {clock = sim_clock, step = _water._step if _water else 0, effects = effects}
 
 
 ## Starts an effect. `radius_m` on the ground, `amount` per simulated second, `duration` in real
@@ -114,7 +143,8 @@ func _process(delta: float) -> void:
 		for t in due:
 			(t.fn as Callable).call()
 	_readback_timer += delta
-	var do_readback := _readback_timer >= READBACK_INTERVAL and _readback_pending == 0
+	_poll_apply()
+	var do_readback := _readback_timer >= READBACK_INTERVAL and _readback_pending == 0 and _apply_task < 0
 	if do_readback:
 		_readback_timer = 0.0
 	if steps > 0 or do_readback:
@@ -158,13 +188,33 @@ func _setup_rt() -> void:
 	_pipe("change", "res://shaders/compute/change.glsl",
 		[_img(0, surface), _img(1, _surface2), _img(2, height), _img(3, _snapshot), _buf(4, _flags_buf)])
 
-	# Seed the ecology from the generated surface, and the change snapshot from the start state.
+	# Seed the ecology from the generated surface (or restore a saved world), and the change snapshot
+	# from the start state.
+	var restored := _restore_rt()
 	var cl := _rd.compute_list_begin()
-	_run(cl, "eco", PackedFloat32Array([0, _size, STEP_DT, 0, 0, 0, 0, 0]))
+	if not restored:
+		_run(cl, "eco", PackedFloat32Array([0, _size, STEP_DT, 0, 0, 0, 0, 0]))
 	_run(cl, "change", PackedFloat32Array([_size, regions, 0, 0]))
 	_rd.compute_list_end()
 	_rd.buffer_clear(_flags_buf, 0, 6 * regions * regions * 4)
 	_finish_setup.call_deferred()
+
+
+## Uploads a saved world's textures (see `restore`). Returns false when there is nothing to restore.
+func _restore_rt() -> bool:
+	var tex: Dictionary = restore.get("textures", {})
+	if tex.is_empty():
+		return false
+	var rids := state_textures()
+	for key in rids:
+		var faces: Array = tex.get(key, [])
+		if faces.size() != 6:
+			push_warning("WorldSim: the save has no '%s'; it starts empty" % key)
+			continue
+		for f in 6:
+			_rd.texture_update(rids[key], f, faces[f])
+	_water._step = int(restore.get("step", 0))
+	return true
 
 
 func _finish_setup() -> void:
@@ -234,24 +284,46 @@ func _readback_part_done() -> void:
 		_apply_readback.call_deferred(_readback.duplicate())
 
 
+## The bytes are in: convert and scan them on a worker thread (they are several MB), then commit.
 func _apply_readback(rb: Dictionary) -> void:
+	_apply_rb = rb
+	_apply_task = WorkerThreadPool.add_task(_prepare_readback.bind(rb), false, "readback")
+
+
+## Worker thread: heights to floats, the life fraction and the changed tiles. Touches only `rb`.
+static func _prepare_readback(rb: Dictionary) -> void:
 	var t0 := Time.get_ticks_usec()
-	Perf.event("readback")
 	var heights: Array = []
 	for b in rb.height:
 		heights.append((b as PackedByteArray).to_float32_array())
-	t0 = Perf.since(&"~readback.convert", t0)
-	data.apply_readback(heights, rb.surface, rb.surface2)
-	t0 = Perf.since(&"~readback.lifescan", t0)
+	rb.heights = heights
+	rb.life = PlanetData.life_of(heights, rb.surface)
 	var flags: PackedInt32Array = (rb.flags as PackedByteArray).to_int32_array()
 	var regions: Array = []
 	var r := PlanetData.REGIONS
 	for i in flags.size():
 		if flags[i] != 0:
 			regions.append(Vector3i(i / (r * r), i % r, (i / r) % r))
+	rb.regions = regions
+	rb.worker_usec = Time.get_ticks_usec() - t0
+
+
+## Main thread: once the worker is done, swap the new arrays in and tell everyone (Scatter queues tiles).
+func _poll_apply() -> void:
+	if _apply_task < 0 or not WorkerThreadPool.is_task_completed(_apply_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_apply_task)
+	_apply_task = -1
+	var rb := _apply_rb
+	_apply_rb = {}
+	var t0 := Time.get_ticks_usec()
+	Perf.add(&"readback.worker(bg)", rb.get("worker_usec", 0))
+	data.commit_readback(rb.heights, rb.surface, rb.surface2, rb.life)
+	t0 = Perf.since(&"readback.commit", t0)
+	var regions: Array = rb.regions
 	Perf.event("refresh %d tiles" % regions.size())
 	data.refreshed.emit(regions)
-	Perf.since(&"~refreshed.emit", t0)
+	Perf.since(&"refreshed.emit", t0)
 
 
 ## Dev: water depth per face, read synchronously (render thread). Slow; tests only.
