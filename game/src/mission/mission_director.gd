@@ -172,6 +172,8 @@ func _run_step(s: MissionStep) -> void:
 	active = true
 	if s.on_active.is_valid():
 		s.on_active.call()
+	if not s.brief.is_empty():
+		say(s.brief)  # not awaited: the objective is live while it is spoken
 	var shown_progress := -1.0
 	while s.done.is_valid() and not s.done.call():
 		await get_tree().create_timer(POLL, false).timeout
@@ -213,7 +215,7 @@ func _finish() -> void:
 	note("mission", "complete")
 	finished = true
 	var info: Dictionary = mission.call("summary") if mission.has_method("summary") else {}
-	await show_complete(info.get("title", title), info.get("lines", []))
+	await show_complete(info.get("title", title), info.get("lines", []), info.get("subtitle", ""))
 	GameUI.clear_objectives()
 	_shown.clear()
 	unlock_all(info.get("unlock_note", ""))
@@ -274,11 +276,13 @@ func hint_now(key: String, h: Dictionary, gap := 10.0) -> void:
 # --- Dialogue ------------------------------------------------------------------------------------
 
 ## Plays lines in order and waits until they are done; never two at once. Entries:
-##   {speaker, key, text, at}   a line (`text` is the fallback when the shared script lacks `key`;
-##                              `at` = world position or a Callable returning one, for villagers)
+##   {speaker, key, text, at}   a line: the shared script's text and speaker for `key` when it has it,
+##                              else `speaker` and `text`; `at` = world position, or a Callable taking
+##                              the speaker and returning one (villagers' voices are positional)
 ##   {wait = seconds}           a pause
 ##   {until = Callable, max = seconds}   waits for a condition (at most `max`)
 ##   {toast = text, kind}       a toast (with a chime for &"success")
+##   {bark = key}               a villager's bubble from the script (does not wait)
 func say(lines: Array) -> void:
 	if lines.is_empty():
 		return
@@ -288,7 +292,11 @@ func say(lines: Array) -> void:
 	var batch: Array = []
 	for l: Dictionary in lines:
 		if l.has("speaker"):
-			batch.append({speaker = l.speaker, text = text_of(l), at = _at(l)})
+			var e := script_entry(l)
+			batch.append({speaker = e.speaker, text = e.text, at = _at(l, e.speaker)})
+			continue
+		if l.has("bark"):
+			_bark(String(l.bark))
 			continue
 		await _play(batch)
 		batch.clear()
@@ -307,28 +315,61 @@ func say(lines: Array) -> void:
 	_talking = false
 
 
-## The text of a line: the shared script's, or the fallback.
-func text_of(l: Dictionary) -> String:
+## {speaker, text} of a line: the shared script's (text may carry an {emotion} tag for the voice) when
+## it has the key, else the line's own.
+func script_entry(l: Dictionary) -> Dictionary:
 	var key: String = l.get("key", "")
-	if key != "":
-		var s := String(Dialogue.line(key))
-		if s != "" and s != key and s != "[%s]" % key and s != "<%s>" % key:
-			return s
-	return l.get("text", key)
+	var out := {speaker = StringName(l.get("speaker", &"echo")), text = String(l.get("text", key))}
+	if key == "":
+		return out
+	if Dialogue.has_method("entry"):
+		var e: Dictionary = Dialogue.call("entry", key)
+		if not e.is_empty() and String(e.get("text", "")) != "":
+			out.text = String(e.text)
+			if String(e.get("speaker", "")) != "":
+				out.speaker = StringName(e.speaker)
+			return out
+	var s := String(Dialogue.line(key))
+	if s != "" and s != key and s != "[%s]" % key and s != "<%s>" % key:
+		out.text = s
+	return out
 
 
-func _at(l: Dictionary) -> Vector3:
+## The text of a line to show outside dialogue (toasts, the complete screen): no {emotion} tag.
+func text_of(l: Dictionary) -> String:
+	return plain(script_entry(l).text)
+
+
+static func plain(text: String) -> String:
+	if text.begins_with("{"):
+		var i := text.find("}")
+		if i > 0:
+			return text.substr(i + 1).strip_edges()
+	return text
+
+
+func _at(l: Dictionary, speaker: StringName) -> Vector3:
 	var at: Variant = l.get("at", Vector3.INF)
 	if at is Callable:
-		return (at as Callable).call()
+		return (at as Callable).call(speaker)
 	return at
+
+
+func _bark(key: String) -> void:
+	var e := script_entry(mission.call("lines", [key])[0] if mission and mission.has_method("lines") else {key = key})
+	var where := Vector3.INF
+	if mission and mission.has_method("place_of"):
+		where = mission.call("place_of", e.speaker)
+	note(current.id if current else &"", "bark %s: %s" % [e.speaker, plain(e.text)])
+	if where != Vector3.INF:
+		Dialogue.bark(e.speaker, e.text, where)
 
 
 func _play(batch: Array) -> void:
 	if batch.is_empty():
 		return
 	for b in batch:
-		note(current.id if current else &"", "line %s: %s" % [b.speaker, b.text])
+		note(current.id if current else &"", "line %s: %s" % [b.speaker, plain(b.text)])
 	# Works whether Dialogue.play() is a coroutine or returns at once and emits `finished` later.
 	var done := [false]
 	var cb := func() -> void: done[0] = true
@@ -377,9 +418,13 @@ func unlock_all(note := "") -> void:
 		celebrate(note)
 
 
-## Points the player at a spell on the bar: its highlight, or (on the current bar) its tooltip for a
-## few seconds.
+## Points the player at a spell on the bar: the HUD's golden pulse, or (on the plain bar) its tooltip
+## for a few seconds.
 func highlight_spell(id: StringName) -> void:
+	if GameUI.has_method("highlight_spell"):
+		GameUI.call("highlight_spell", id)
+		_tooltip_for = id
+		return
 	var bar: Object = caster.get("_bar") if caster else null
 	if bar == null:
 		return
@@ -395,6 +440,11 @@ func highlight_spell(id: StringName) -> void:
 
 
 func clear_highlight(id: StringName) -> void:
+	if GameUI.has_method("highlight_spell"):
+		if _tooltip_for == id:
+			GameUI.call("highlight_spell", &"")
+			_tooltip_for = &""
+		return
 	var bar: Object = caster.get("_bar") if caster else null
 	if bar == null:
 		return
@@ -520,26 +570,29 @@ static func heading_toward(from_dir: Vector3, to_dir: Vector3) -> float:
 
 # --- Mission complete ----------------------------------------------------------------------------
 
-## The menus' mission complete screen when it exists (waits for Continue), else a toast.
-func show_complete(heading: String, lines: Array) -> void:
-	var scr := _complete_screen()
+## The menus' mission complete screen when it exists (waits for Continue), else a toast. `lines` are
+## short "Label: value" rows; `subtitle` is a line of story.
+func show_complete(heading: String, lines: Array, subtitle := "") -> void:
+	var scr := _complete_screen(heading, lines, subtitle)
 	if scr and scr.has_method("show_complete"):
 		complete_screen = scr
-		scr.call("show_complete", heading, lines)
 		note("mission", "complete screen")
 		if scr.has_signal("continue_pressed"):
 			await scr.continue_pressed
 		complete_screen = null
 		return
 	celebrate("%s: complete" % heading)
+	note("mission", "summary: %s" % subtitle)
 	for l in lines:
 		note("mission", "summary: %s" % l)
 
 
-func _complete_screen() -> Object:
+## Opens the screen: an autoload node, or the class's static open(), or a new instance.
+func _complete_screen(heading: String, lines: Array, subtitle: String) -> Object:
 	var root := get_tree().root
 	var node := root.get_node_or_null("MissionCompleteScreen")
-	if node:
+	if node and node.has_method("show_complete"):
+		node.call("show_complete", heading, lines, subtitle)
 		return node
 	var path := ""
 	for g in ProjectSettings.get_global_class_list():
@@ -551,7 +604,11 @@ func _complete_screen() -> Object:
 				path = p
 	if path == "":
 		return null
-	var scr: Object = (load(path) as Script).new()
+	var script := load(path) as Script
+	for m in script.get_script_method_list():
+		if m.name == "open":
+			return script.call("open", heading, lines, subtitle)
+	var scr: Object = script.new()
 	if scr is Node:
 		var parent := Shot.ui_parent()
 		if not (scr is CanvasLayer):
@@ -560,6 +617,8 @@ func _complete_screen() -> Object:
 			parent.add_child(layer)
 			parent = layer
 		parent.add_child(scr)
+	if scr.has_method("show_complete"):
+		scr.call("show_complete", heading, lines, subtitle)
 	return scr
 
 

@@ -23,6 +23,9 @@ var marker_label := ""
 ## Played before the objective appears, and after the step is done.
 var intro: Array = []
 var outro: Array = []
+## Spoken right after the objective appears (the how-to that refers to the marker); the step polls
+## its condition meanwhile.
+var brief: Array = []
 ## Toast when the step is done ("" = none).
 var toast := ""
 ## Hints, tried in order: {after (step seconds), idle (seconds without a player action, default 8),

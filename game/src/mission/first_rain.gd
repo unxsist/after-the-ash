@@ -34,50 +34,75 @@ const DAY_SPEED := 0.25
 const DAMP := 0.2
 const WET := 0.05
 
-## key -> [speaker, fallback text]. Speakers: echo (the fallen god), keeper (the Shrine Keeper), elder, child.
+## Lines by key in the shared script (assets/narrative/lines.json, written by the narrative part,
+## which also gives each line its speaker and an {emotion} tag for the voice). Here: key -> [speaker,
+## fallback text], used when the script lacks the key. Keys marked "mission" are the mission's own
+## additions, not yet in the script. Speakers: echo (the fallen god), keeper (the Shrine Keeper),
+## elder, child, gatherer.
 const LINES := {
-	"first_rain.arrival.1": ["echo", "…Liora. Little flame. You hear me. After so long, someone hears me."],
-	"first_rain.arrival.2": ["echo", "This world burned. The sky fell as ash, and the green went to sleep beneath it."],
-	"first_rain.arrival.3": ["echo", "But your people still keep their fire, and you carry a spark of what I was."],
-	"first_rain.arrival.4": ["echo", "Go to the shrine. The Keeper has waited for you."],
-	"first_rain.shrine.1": ["keeper", "Liora! You are awake. The ancestors kept you a long time."],
-	"first_rain.shrine.2": ["keeper", "Look at the fields: the soil cracks like old bark, and the well gives only mud."],
-	"first_rain.shrine.3": ["keeper", "Our songs ask for rain. Perhaps the sky will listen to you."],
-	"first_rain.rain.1": ["echo", "The sky still remembers how to weep. Call to it."],
-	"first_rain.rain.2": ["echo", "Take Rain from the stones below, then touch the terraced fields."],
-	"first_rain.rain_done.1": ["echo", "Watch it run. Water finds the low places, and carries the ash away."],
-	"first_rain.rain_done.2": ["keeper", "Rain! Do you smell it? The earth is breathing again!"],
-	"first_rain.seed.1": ["echo", "Wet earth is waiting earth. Give it something to hold."],
-	"first_rain.seed.2": ["echo", "Seed is the green stone. Plant it where the rain has fallen."],
-	"first_rain.seed_done.1": ["child", "Grandfather, look! Little leaves, all by themselves!"],
-	"first_rain.seed_done.2": ["elder", "Not by themselves, child. Liora called them, and someone is listening to us again."],
-	"first_rain.hill.1": ["echo", "Look up, little flame. On the hill, where the old stones stand… that is where I fell."],
-	"first_rain.hill.2": ["echo", "Rain passes, and the hill dries in the wind. Open a spring there: its water never stops."],
-	"first_rain.spring_done.1": ["echo", "Yes. Let it find its way down. Where water goes, life can follow."],
-	"first_rain.slope.1": ["echo", "Now lead the green up the slope, from the fields to the stones. Plant where the water runs."],
-	"first_rain.slope_done.1": ["keeper", "Look, up the hill! A green road, all the way to the old stones!"],
-	"first_rain.climb.1": ["echo", "Closer. Now wrap the stones in life, on every side. Rain where the ground is dry."],
-	"first_rain.climb_half.1": ["echo", "…warmth. I had forgotten warmth."],
-	"first_rain.awake.1": ["echo", "Ah… I can see again. Through the leaves. Through you."],
-	"first_rain.awake.2": ["echo", "I kept this world green, once. When the fire came I gave everything to hold it, and I broke."],
-	"first_rain.awake.3": ["echo", "Others like me sleep beneath the ash. Wake them, Liora. Wake the world."],
-	"hint.walk_shrine.1": ["echo", "Touch the land where you wish to go, and your feet will follow."],
-	"hint.walk_shrine.2": ["echo", "Come. I will guide your steps this once."],
-	"hint.rain.select": ["echo", "Rain is the first stone, blue as deep water. Press 1, or touch it."],
-	"hint.rain.aim": ["echo", "Now touch the fields, where the marker stands."],
-	"hint.rain.miss": ["echo", "The rain fell far from the fields. Call it again, over the marker."],
-	"hint.rain.guide": ["echo", "There, below the village. I have readied the rain for you."],
-	"hint.seed.select": ["echo", "Seed is the green stone. Press 3, then touch the damp earth."],
-	"hint.seed.dry": ["echo", "Seeds wither on dry ash. Plant where the rain has darkened the ground."],
-	"hint.seed.dried": ["echo", "The ground has dried again. Call the rain once more, then plant."],
-	"hint.seed.guide": ["echo", "Here, by the fields. The seed is ready in your hand."],
-	"hint.spring.select": ["echo", "Spring is the stone of water and rock. Press 2, then touch the hillside."],
-	"hint.spring.guide": ["echo", "Up there, on the slope below the stones."],
-	"hint.slope.start": ["echo", "Plant a seed by the marker. Each living patch reaches for the next."],
-	"hint.climb.start": ["echo", "Plant seeds around the stones, on every side. The spring's water helps them spread."],
-	"hint.climb.dry": ["echo", "That ground is dry ash. Rain over the hill first, then plant."],
-	"hint.climb.mana": ["echo", "Your strength returns as the world lives again. Wait a breath, and watch."],
-	"hint.climb.stuck": ["echo", "Life must circle the stones. This side is still bare."],
+	"arrival.1": ["echo", "…you hear me, little flame?"],
+	"arrival.2": ["echo", "This world was green once. Then the sky broke, and ash fell like snow."],
+	"arrival.3": ["echo", "Nothing grows in the ash. The water sleeps, and your people wait."],
+	"arrival.4": ["echo", "But you carry the Bloom, Liora. Where you walk, life remembers itself."],
+	"arrival.5": ["echo", "Your people have gathered at the shrine by the sacred tree. Will you go to them?"],
+	"shrine.go.1": ["echo", "Click on the ground to walk there. Follow the column of light to the shrine."],
+	"shrine.meet.1": ["keeper", "Ah, there you are, Liora! The tree said you would come."],
+	"shrine.meet.2": ["keeper", "Our fields are dry and the wells are low. The little ones drink more dust than water."],
+	"shrine.meet.3": ["keeper", "They say you can call the rain, Liora. Will you show an old woman?"],
+	"rain.intro.1": ["echo", "Your gifts hang on the vine at the bottom of the screen. The first of them is Rain."],
+	"rain.intro.2": ["echo", "Choose Rain from the vine below, or press 1. Then click on the dry fields, where the light stands."],
+	"rain.cast.1": ["echo", "Yes, like that. Now watch the water. It always knows the way down."],
+	"rain.cast.2": ["keeper", "Rain! Real rain! Look at it run between the furrows!"],
+	"rain.done.1": ["keeper", "The fields are drinking. Bless you, Liora."],
+	"rain.done.2": ["gatherer", "Ha! Mud on my feet again. I missed mud."],
+	"seed.intro.1": ["echo", "Wet ground is waiting ground. Give it something to hold on to."],
+	"seed.intro.2": ["echo", "Choose Seed from the vine, or press 3. Then click the damp earth near the fields."],
+	"seed.cast.1": ["child", "Look! Little leaves! They came up so fast!"],
+	"seed.cast.2": ["elder", "Hmph. In my day, seeds took a whole season to do that. I suppose I'll allow it."],
+	"seed.cast.3": ["child", "Liora, do it again! Over there, where it's still grey!"],
+	"seed.done.1": ["gatherer", "Green on the terraces! I'll fetch the big baskets. Well, soon."],
+	"hill.intro.1": ["echo", "Look up, past the village. On that hill sleeps a great stone face. Something of me sleeps with it."],
+	"hill.intro.2": ["elder", "The hill of the fallen one? Nobody climbs up there. The ash is thick, and the stones… hum."],
+	"hill.spring.1": ["echo", "A spring never runs dry. Choose Spring, or press 2, and open one high on the hill."],
+	"hill.spring_done.1": ["echo", "Yes. Let it find its way down. Where water goes, life can follow."],  # mission
+	"hill.slope.1": ["echo", "Now lead the green up the slope, from the fields to the stones. Plant where the water runs."],  # mission
+	"hill.slope_done.1": ["keeper", "Look, up the hill! A green road, all the way to the old stones!"],  # mission
+	"hill.intro.3": ["echo", "Lead life up the hill to the ring of stones. Rain on the slopes, then sow Seed where the ground is wet."],
+	"hill.life1.1": ["gatherer", "The green is climbing! I've never seen the hill this colour."],
+	"hill.life2.1": ["echo", "Closer. I can feel the roots reaching for me."],
+	"hill.life3.1": ["child", "The stones are glowing! Is it waking up? Is it?"],
+	"hill.life3.2": ["keeper", "Hush, little one. Listen."],
+	"awakening.1": ["echo", "…ah. I remember the light."],
+	"awakening.2": ["echo", "I was a gardener once. I sang rain onto small worlds and watched them bloom."],
+	"awakening.3": ["echo", "Then I fell. Everything I had grown was buried in what was left of me."],
+	"awakening.4": ["echo", "The ash on this world is my ash. I am sorry, little flame."],
+	"awakening.5": ["echo", "When I fell, I held one spark close. Perhaps that is why you can hear me."],
+	"awakening.6": ["echo", "Liora. Your people named you \"my light\". They named you well."],
+	"awakening.7": ["echo", "There is more of me, asleep in other places. Wake me, and I will remember the rest."],
+	"awakening.end.1": ["keeper", "The stones are singing. In all my years, I never once heard them sing."],
+	"awakening.end.2": ["elder", "Hmph. Well. Thank you, Liora. Don't tell anyone I got misty."],
+	"awakening.end.3": ["child", "Can we wake up another one? Please? Tomorrow?"],
+	"hint.shrine.1": ["echo", "Click anywhere on the land, and Liora will walk there. The shrine waits in the light."],
+	"hint.shrine.2": ["echo", "Lost? Look for the arrow at the edge of the screen. It points the way."],
+	"hint.shrine.guide": ["echo", "Come. I will guide your steps this once."],  # mission
+	"hint.camera.1": ["echo", "Drag the land to turn the world, and use the wheel to come closer or rise higher."],
+	"hint.rain.1": ["echo", "Your gifts hang on the vine at the bottom of the screen. Rain is the first. Press 1 to choose it."],
+	"hint.rain.2": ["echo", "With Rain chosen, click on the dry fields beside the village. The column of light marks them."],
+	"hint.rain.miss": ["echo", "The rain fell far from the fields. Call it again, over the light."],  # mission
+	"hint.rain.guide": ["echo", "There, below the village. I have readied the rain for you."],  # mission
+	"hint.seed.1": ["echo", "Seeds take root only on damp ground, free of ash. Plant where the rain has fallen."],
+	"hint.seed.2": ["echo", "Seed is the third gift on the vine. Press 3, then click near the wet fields."],
+	"hint.seed.3": ["echo", "On dry ash, seeds wither. If the ground has dried, bring the rain again first."],
+	"hint.seed.guide": ["echo", "Here, by the fields. The seed is ready in your hand."],  # mission
+	"hint.hill.1": ["echo", "The more life grows around the ring of stones, the closer it comes to waking. Your goals show how far."],
+	"hint.hill.2": ["echo", "Water runs downhill. Rain high on the slope, and it will carry life down with it."],
+	"hint.hill.3": ["echo", "Seeds wither on dry ash. Rain first, then sow where the ground is dark and wet."],
+	"hint.hill.4": ["echo", "A spring keeps the ground wet for good. Press 2 and open one near the top of the hill."],
+	"hint.hill.slope": ["echo", "Plant a seed by the light. Each living patch reaches for the next."],  # mission
+	"hint.hill.bare": ["echo", "Life must circle the stones. This side is still bare."],  # mission
+	"hint.mana.1": ["echo", "Not enough mana yet. The orb at the end of the vine fills again while you wait."],
+	"hint.mana.2": ["echo", "Your mana grows with the life in the world. The greener it is, the faster it returns."],
+	"mission.complete.text": ["", "The hill is green and the stones sing again. The first echo of the fallen god is awake."],
 }
 
 var title := TITLE
@@ -411,7 +436,7 @@ func _arrival() -> MissionStep:
 		if heroine:
 			heroine.call("set_idle_spot", heroine.get("dir"))
 	# A breath after the descent to take in the village before the voice comes.
-	s.intro = [{wait = 1.5}] + lines(["first_rain.arrival.1", "first_rain.arrival.2", "first_rain.arrival.3", "first_rain.arrival.4"])
+	s.intro = [{wait = 1.5}] + lines(["arrival.1", "arrival.2", "arrival.3", "arrival.4", "arrival.5"])
 	return s
 
 
@@ -420,27 +445,30 @@ func _walk_shrine() -> MissionStep:
 	s.objective = "Walk Liora to the shrine"
 	s.marker = func() -> Vector3: return _ground(shrine_dir, 4.0)
 	s.marker_label = "Shrine"
+	s.brief = lines(["shrine.go.1"])
 	s.on_active = func() -> void: _walk_from = maxf(shrine_distance(), SHRINE_REACH + 1.0)
 	s.progress = func() -> float: return 1.0 - clampf((shrine_distance() - SHRINE_REACH) / (_walk_from - SHRINE_REACH), 0.0, 1.0)
 	s.done = func() -> bool: return heroine == null or shrine_distance() <= SHRINE_REACH
 	s.hints = [
-		{after = 18.0, idle = 12.0, when = standing, lines = lines(["hint.walk_shrine.1"]),
+		{after = 18.0, idle = 12.0, when = standing, lines = lines(["hint.shrine.1"]),
 			toast = "Click the ground near the shrine to send Liora there"},
-		{after = 60.0, idle = 25.0, when = standing, lines = lines(["hint.walk_shrine.2"]), action = _guide_walk},
+		{after = 36.0, idle = 14.0, when = standing, lines = lines(["hint.camera.1"])},
+		{after = 50.0, idle = 14.0, when = standing, lines = lines(["hint.shrine.2"])},
+		{after = 75.0, idle = 20.0, when = standing, lines = lines(["hint.shrine.guide"]), action = _guide_walk},
 	]
 	s.toast = "Liora reaches the shrine"
 	s.on_done = func() -> void:
 		d.hold_heroine = false
 		if heroine and not shrine_spots.is_empty():
 			heroine.call("set_idle_spot", shrine_spots[0])
-	s.outro = lines(["first_rain.shrine.1", "first_rain.shrine.2", "first_rain.shrine.3"], func() -> Vector3: return _ground(shrine_dir, 2.0))
+	s.outro = lines(["shrine.meet.1", "shrine.meet.2", "shrine.meet.3"])
 	return s
 
 
 func _rain_fields() -> MissionStep:
 	var s := MissionStep.new(&"rain_fields")
 	s.on_enter = func() -> void: d.unlock_spell(&"rain")
-	s.intro = lines(["first_rain.rain.1", "first_rain.rain.2"])
+	s.intro = lines(["rain.intro.1", "rain.intro.2"])
 	s.objective = "Bring rain to the terraced fields"
 	s.marker = func() -> Vector3: return _ground(field.center, 3.0) if not field.is_empty() else Vector3.INF
 	s.marker_label = "Terraced fields"
@@ -449,24 +477,23 @@ func _rain_fields() -> MissionStep:
 		d.highlight_spell(&"rain")
 	s.done = func() -> bool: return _rain_at >= 0.0 or field.is_empty()
 	s.hints = [
-		{after = 14.0, when = func() -> bool: return d.caster.selected != &"rain", lines = lines(["hint.rain.select"]),
+		{after = 14.0, when = func() -> bool: return d.caster.selected != &"rain", lines = lines(["hint.rain.1"]),
 			action = func() -> void: d.highlight_spell(&"rain")},
-		{after = 14.0, when = func() -> bool: return d.caster.selected == &"rain", lines = lines(["hint.rain.aim"])},
+		{after = 14.0, when = func() -> bool: return d.caster.selected == &"rain", lines = lines(["hint.rain.2"])},
 		{after = 50.0, idle = 15.0, lines = lines(["hint.rain.guide"]), action = _guide_rain},
 	]
 	s.on_done = func() -> void: d.clear_highlight(&"rain")
-	s.outro = [
-		{wait = 2.5},  # the light flies from Liora's staff to the clouds
+	s.outro = lines(["rain.cast.1"]) + [
 		{until = fields_wet, max = 14.0},
 		{toast = "Rain falls on the fields"},
-	] + lines(["first_rain.rain_done.1"]) + lines(["first_rain.rain_done.2"], func() -> Vector3: return _ground(field.center, 1.5))
+	] + lines(["rain.cast.2", "rain.done.1"]) + [{bark = "rain.done.2"}]
 	return s
 
 
 func _seed_fields() -> MissionStep:
 	var s := MissionStep.new(&"seed_fields")
 	s.on_enter = func() -> void: d.unlock_spell(&"seed")
-	s.intro = lines(["first_rain.seed.1", "first_rain.seed.2"])
+	s.intro = lines(["seed.intro.1", "seed.intro.2"])
 	s.objective = "Plant seeds on the damp ground by the fields"
 	s.marker = func() -> Vector3: return _ground(field.center, 3.0) if not field.is_empty() else Vector3.INF
 	s.marker_label = "Damp ground"
@@ -475,20 +502,19 @@ func _seed_fields() -> MissionStep:
 		d.highlight_spell(&"seed")
 	s.done = func() -> bool: return _seed_pos != Vector3.ZERO or field.is_empty()
 	s.hints = [
-		{after = 14.0, when = func() -> bool: return d.caster.selected != &"seed", lines = lines(["hint.seed.select"]),
+		{after = 14.0, when = func() -> bool: return d.caster.selected != &"seed", lines = lines(["hint.seed.2"]),
 			action = func() -> void: d.highlight_spell(&"seed")},
-		{after = 35.0, idle = 10.0, when = func() -> bool: return not is_damp(field.center), lines = lines(["hint.seed.dried"]),
+		{after = 35.0, idle = 10.0, when = func() -> bool: return not is_damp(field.center), lines = lines(["hint.seed.3"]),
 			action = func() -> void: d.caster.select(&"rain"), repeat = 60.0},
 		{after = 55.0, idle = 15.0, when = func() -> bool: return is_damp(field.center), lines = lines(["hint.seed.guide"]),
 			action = _guide_seed},
 	]
 	s.on_done = func() -> void: d.clear_highlight(&"seed")
-	var at_field := func() -> Vector3: return _ground(field.center, 1.5)
 	s.outro = [
 		{wait = 2.5},
 		{until = func() -> bool: return mean_around(_seed_pos.normalized(), 5.0, 1) > minf(_seed_life0 + 0.2, 0.9), max = 16.0},
 		{toast = "Life takes root"},
-	] + lines(["first_rain.seed_done.1", "first_rain.seed_done.2"], at_field)
+	] + lines(["seed.cast.1", "seed.cast.2"]) + [{bark = "seed.cast.3"}, {bark = "seed.done.1"}]
 	return s
 
 
@@ -499,7 +525,7 @@ func _spring_hill() -> MissionStep:
 		var c := _village_dir()
 		var span := _dist(c, site_dir)
 		d.nudge_camera(c.slerp(site_dir, 0.62), clampf(span * 1.35, 90.0, 240.0), MissionDirector.heading_toward(c, site_dir), 1.2)
-	s.intro = lines(["first_rain.hill.1", "first_rain.hill.2"])
+	s.intro = lines(["hill.intro.1", "hill.intro.2", "hill.spring.1"])
 	s.objective = "Open a spring on the hill below the stones"
 	s.marker = func() -> Vector3: return _ground(spring_spot, 3.0)
 	s.marker_label = "Spring"
@@ -508,15 +534,15 @@ func _spring_hill() -> MissionStep:
 		d.unlock_spell(&"spring")
 	s.done = func() -> bool: return _spring_pos != Vector3.ZERO or site_state() != &"dormant"
 	s.hints = [
-		{after = 16.0, when = func() -> bool: return d.caster.selected != &"spring", lines = lines(["hint.spring.select"]),
+		{after = 16.0, when = func() -> bool: return d.caster.selected != &"spring", lines = lines(["hint.hill.4"]),
 			action = func() -> void: d.highlight_spell(&"spring")},
-		{after = 50.0, idle = 15.0, lines = lines(["hint.spring.guide"]), action = _guide_spring},
+		{after = 50.0, idle = 15.0, lines = lines(["hint.hill.2"]), action = _guide_spring},
 	]
 	s.on_done = func() -> void: d.clear_highlight(&"spring")
 	s.outro = [
 		{wait = 3.0},
 		{toast = "A spring flows on the hill"},
-	] + lines(["first_rain.spring_done.1"])
+	] + lines(["hill.spring_done.1"])
 	return s
 
 
@@ -524,7 +550,7 @@ func _climb_slope() -> MissionStep:
 	var s := MissionStep.new(&"climb_slope")
 	# Where the fields lie close under the hill, their rain has greened the slope already.
 	s.skip_if = func() -> bool: return slope_progress() >= 1.0 or site_state() != &"dormant"
-	s.intro = lines(["first_rain.slope.1"])
+	s.intro = lines(["hill.slope.1"])
 	s.objective = "Lead the green up the slope to the stones"
 	s.marker = func() -> Vector3: return _ground(next_slope_point(), 2.5) if not slope_points.is_empty() else Vector3.INF
 	s.marker_label = "Plant here"
@@ -538,18 +564,18 @@ func _climb_slope() -> MissionStep:
 			reached[0] = _slope_reached.size()
 			Sfx.play(&"sprout")
 	s.hints = [
-		{after = 20.0, idle = 12.0, lines = lines(["hint.slope.start"]), action = func() -> void: d.caster.select(&"seed")},
+		{after = 20.0, idle = 12.0, lines = lines(["hint.hill.slope"]), action = func() -> void: d.caster.select(&"seed")},
 		{after = 30.0, idle = 6.0, when = func() -> bool: return d.caster.mana < SpellDefs.SPELLS[&"seed"].cost,
-			lines = lines(["hint.climb.mana"])},
+			lines = lines(["hint.mana.1"])},
 	]
 	s.toast = "The green reaches the stones"
-	s.outro = lines(["first_rain.slope_done.1"], func() -> Vector3: return _ground(shrine_dir, 2.0))
+	s.outro = lines(["hill.slope_done.1"])
 	return s
 
 
 func _green_hill() -> MissionStep:
 	var s := MissionStep.new(&"green_hill")
-	s.intro = lines(["first_rain.climb.1"])
+	s.intro = lines(["hill.intro.3"])
 	s.objective = "Wrap the stones in life"
 	s.marker = func() -> Vector3: return site.call("plaza_point") + site_dir * 6.0 if site.has_method("plaza_point") else _ground(site_dir, 6.0)
 	s.marker_label = "The fallen god"
@@ -569,18 +595,20 @@ func _green_hill() -> MissionStep:
 			_best_at = d.clock
 		var marks := [0.25, 0.5, 0.75]
 		var notes := ["The green climbs the hill", "Halfway to the stones", "The stones stir…"]
+		var talk := [["hill.life1.1"], ["hill.life2.1"], ["hill.life3.1", "hill.life3.2"]]
 		while _milestone < marks.size() and p >= marks[_milestone]:
 			d.celebrate(notes[_milestone])
-			if _milestone == 1:
-				d.say(lines(["first_rain.climb_half.1"]))
+			if p < 1.0:
+				d.say(lines(talk[_milestone]))
 			_milestone += 1
 	s.hints = [
 		{after = 25.0, idle = 12.0, when = func() -> bool: return d.casts_near(&"seed", site_dir, HILL_REACH, d.clock - d.step_clock).is_empty(),
-			lines = lines(["hint.climb.start"]), action = func() -> void: d.highlight_spell(&"seed")},
+			lines = lines(["hint.hill.1"]), action = func() -> void: d.highlight_spell(&"seed")},
 		{after = 30.0, idle = 6.0, when = func() -> bool: return d.caster.mana < SpellDefs.SPELLS[&"seed"].cost,
-			lines = lines(["hint.climb.mana"])},
+			lines = lines(["hint.mana.2"])},
+		{after = 50.0, idle = 10.0, when = func() -> bool: return d.clock - _best_at > 30.0, lines = lines(["hint.hill.2"])},
 		{after = 70.0, idle = 10.0, repeat = 70.0, when = func() -> bool: return d.clock - _best_at > 45.0,
-			lines = lines(["hint.climb.stuck"]), action = _guide_bare},
+			lines = lines(["hint.hill.bare"]), action = _guide_bare},
 	]
 	s.on_done = func() -> void: GameUI.clear_marker(&"green_hill_bare")
 	return s
@@ -610,7 +638,8 @@ func _awakening() -> MissionStep:
 		d.release_camera()
 		d.caster.enabled = true
 		GameUI.set_hud_visible(true)
-	s.outro = [{wait = 1.5}] + lines(["first_rain.awake.1", "first_rain.awake.2", "first_rain.awake.3"])
+	s.outro = [{wait = 1.5}] + lines(["awakening.1", "awakening.2", "awakening.3", "awakening.4", "awakening.5",
+		"awakening.6", "awakening.7", "awakening.end.1", "awakening.end.2", "awakening.end.3"])
 	return s
 
 
@@ -663,7 +692,7 @@ func on_cast(id: StringName, pos: Vector3) -> void:
 					_seed_pos = pos
 					_seed_life0 = mean_around(pos.normalized(), 5.0, 1)
 				else:
-					d.hint_now("seed_dry", {lines = lines(["hint.seed.dry"])})
+					d.hint_now("seed_dry", {lines = lines(["hint.seed.1"])})
 			elif id == &"rain" and near_fields(pos, FIELD_REACH):
 				d.caster.select.call_deferred(&"seed")
 		&"spring_hill":
@@ -671,32 +700,46 @@ func on_cast(id: StringName, pos: Vector3) -> void:
 				_spring_pos = pos
 		&"climb_slope", &"green_hill":
 			if id == &"seed" and _dist(pos, site_dir) <= HILL_REACH + 20.0 and not is_damp(pos):
-				d.hint_now("climb_dry", {lines = lines(["hint.climb.dry"])}, 25.0)
+				d.hint_now("climb_dry", {lines = lines(["hint.hill.3"])}, 25.0)
 
 
 # --- Lines and summary ---------------------------------------------------------------------------
 
-## Line entries for keys (speaker and fallback from LINES); `at` places villager voices.
-func lines(keys: Array, at: Variant = null) -> Array:
+## Line entries for keys: speaker and fallback text from LINES (the director prefers the shared
+## script's text and speaker when it has the key); villagers speak from where they would be.
+func lines(keys: Array) -> Array:
 	var out: Array = []
 	for k: String in keys:
 		var def: Array = LINES.get(k, ["echo", k])
-		var l := {speaker = StringName(def[0]), key = k, text = def[1]}
-		if at != null and def[0] != "echo":
-			l.at = at
-		out.append(l)
+		out.append({speaker = StringName(def[0]), key = k, text = def[1], at = place_of})
 	return out
 
 
+## Where a villager's voice comes from: the Keeper at her shrine, the others by the fields while the
+## mission is there, else at the village heart. The echo is everywhere (Vector3.INF).
+func place_of(speaker: StringName) -> Vector3:
+	match speaker:
+		&"echo", &"":
+			return Vector3.INF
+		&"keeper":
+			return _ground(shrine_dir, 1.6)
+	var step := d.current.id if d.current else &""
+	if not field.is_empty() and step in [&"rain_fields", &"seed_fields"]:
+		return _ground(field.center, 1.6)
+	return _ground(_village_dir(), 1.6)
+
+
+## For the mission complete screen: a line of story and short "Label: value" rows.
 func summary() -> Dictionary:
-	var secs := int(d.clock - _started_at)
+	var mins := maxi(int(round((d.clock - _started_at) / 60.0)), 1)
+	var tribe: Node = main.get("tribe")
+	var people: int = (tribe.get("_agents") as Array).size() if tribe and tribe.get("_agents") is Array else 0
+	var rows: Array = ["Time: %d min" % mins, "Spells cast: %d" % d.casts.size()]
+	if people > 0:
+		rows.append("People: %d" % people)
 	return {
 		title = TITLE,
-		lines = [
-			"The fields drink again, and the hill of the fallen god is green.",
-			"Time: %d min %02d s" % [secs / 60, secs % 60],
-			"Spells cast: %d" % d.casts.size(),
-			"New powers wake: Uplift and Volcano",
-		],
+		subtitle = d.text_of({key = "mission.complete.text", text = LINES["mission.complete.text"][1]}),
+		lines = rows,
 		unlock_note = "New spells: Uplift and Volcano",
 	}

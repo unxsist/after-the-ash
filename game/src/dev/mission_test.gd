@@ -211,12 +211,21 @@ func _on_mission_completed() -> void:
 
 func _watchdog() -> void:
 	var limit := float(Shot.arg("max-game", "2400"))
-	await _wait(limit)
-	if director and not director.finished:
-		print("[test] t=%6.1f GAVE UP: mission stuck in %s" % [t, director.current.id if director.current else &"?"])
-		for h in director.history:
-			print("[test]   ", h)
-		get_tree().quit(1)
+	var stall := float(Shot.arg("max-stall", "400"))
+	var start := t
+	var last_step: MissionStep = null
+	var since := t
+	while director and not director.finished:
+		await _wait(5.0)
+		if director.current != last_step:
+			last_step = director.current
+			since = t
+		if t - start > limit or t - since > stall:
+			print("[test] t=%6.1f GAVE UP: mission stuck in %s" % [t, director.current.id if director.current else &"?"])
+			for h in director.history:
+				print("[test]   ", h)
+			get_tree().quit(1)
+			return
 
 
 func _autoplay() -> void:
