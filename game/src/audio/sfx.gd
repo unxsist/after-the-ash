@@ -22,9 +22,11 @@ const IDS: Array[StringName] = [
 	&"spell_impact_tide", &"spell_impact_stone", &"spell_impact_ember", &"spell_impact_bloom",
 	&"rain_gather", &"spring_burst", &"seed_burst", &"uplift_crack", &"volcano_rumble",
 	&"call_prayer", &"totem_place", &"mote_absorb",
+	# M7 spells: the gentle rain's gather, Wetland, Rootbind (and its bridge), Liora setting off to cast.
+	&"rain_gather_soft", &"wetland_rise", &"rootbind_grow", &"rootbind_bridge", &"spell_order",
 ]
 ## Interface sounds: they keep their pitch (almost).
-const UI_IDS: Array[StringName] = [&"spell_select", &"spell_denied", &"ui_hover", &"ui_select"]
+const UI_IDS: Array[StringName] = [&"spell_select", &"spell_denied", &"ui_hover", &"ui_select", &"spell_order"]  # M7 spells: spell_order
 
 ## Positional sounds sit at full level up to UNIT_SIZE metres and fall off by 6 dB per doubling after that:
 ## about -10 dB at the 200 m of a high camera and -12 dB at 250 m, still audible across a 400 m planet.

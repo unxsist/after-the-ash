@@ -7,15 +7,16 @@ extends Control
 const M := preload("res://src/ui/menus/menu_style.gd")
 ## [glyph, action, how]; a glyph is a mouse image id or key rows ("W|A S D" = W above A S D). "how" is
 ## left out where the key caps already say it.
+# M7 spells: seven spells on 1-7 (out of reach, Liora walks there first), totems on 8 9 0, the spirit glide.
 const LEFT := [
 	["mouse_left", "Walk Liora", "click the land"],
-	["keys:1 2 3 4 5", "Choose a spell", "then click to cast"],
-	["mouse_right", "Put a spell away", "right click"],
+	["mouse_left", "Spirit glide", "double-click the land"],
+	["keys:1 – 7", "Choose a spell", "click to cast; she walks in reach"],
+	["keys:8 9 0", "Totems and prayer", ""],
+	["mouse_right", "Put a spell away", "right click, or Esc; stops her"],
 	["mouse_right", "Turn and tilt", "right-drag"],
 	["keys:F Home", "Find Liora", "F follows, Home jumps"],
 	["keys:Esc", "Pause", "menu, settings, controls"],
-	["keys:V", "Cinematic tour", "any key returns"],
-	["keys:F12", "Keep a picture", "saved in Pictures"],
 ]
 const RIGHT := [
 	["mouse_drag", "Move across the world", "drag, or middle-drag"],
@@ -23,8 +24,9 @@ const RIGHT := [
 	["keys:W A S D", "Move the view", ""],
 	["keys:Q E Z X", "Turn and tilt", "Q E turn, Z X tilt"],
 	["keys:[ ]", "Slower or faster days", ""],
-	["keys:F11", "Fullscreen", ""],
-	["keys:F9", "Frame timing", "for reporting stutters"],
+	["keys:V", "Cinematic tour", "any key returns"],
+	["keys:F12", "Keep a picture", "saved in Pictures"],
+	["keys:F11 F9", "Fullscreen, frame timing", "F9 for reporting stutters"],
 ]
 
 ## One line per row, action then how (inside the settings panel, under its tabs).

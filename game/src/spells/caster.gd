@@ -324,10 +324,12 @@ func glide_to(dir: Vector3) -> bool:
 
 ## The mana a spirit glide costs (the heroine's GLIDE_COST; 6 if she doesn't say).
 func glide_cost() -> float:
-	if _hero_ok() and hero.get_script():
-		var consts: Dictionary = (hero.get_script() as Script).get_script_constant_map()
+	var sc: Script = hero.get_script() if _hero_ok() else null
+	while sc:
+		var consts := sc.get_script_constant_map()
 		if consts.has("GLIDE_COST"):
 			return float(consts["GLIDE_COST"])
+		sc = sc.get_base_script()
 	return 6.0
 
 

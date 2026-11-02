@@ -61,6 +61,7 @@ var _last_hint := -INF
 var _talking := false
 var _order_stamp := -1
 var _locked_note := -INF
+var _order_told := false
 var _cam_restore := {}
 var _tooltip_for: StringName = &""
 var _day_speed := {}
@@ -76,8 +77,7 @@ func start(m: Node) -> void:
 	data = main.data
 	caster = main.get("caster")
 	if caster:
-		caster.cast.connect(_on_cast)
-		_order_stamp = caster.last_order_msec
+		_connect_caster()
 	mission = FirstRain.new(self)
 	title = mission.get("title")
 	steps = mission.call("build")
@@ -100,15 +100,14 @@ func _process(delta: float) -> void:
 	if caster == null:
 		caster = main.get("caster")
 		if caster:
-			caster.cast.connect(_on_cast)
-			_order_stamp = caster.last_order_msec
+			_connect_caster()
 		return
 	# The echo lends Liora strength while she learns (M6 made worship the main source of mana, and the
 	# mission runs in the morning with a small tribe): a steady wellspring until the mission ends.
 	if caster.has_method("add_mana") and caster.get("enabled") and caster.mana < SpellDefs.MANA_MAX:
 		caster.add_mana(ECHO_MANA_PER_S * delta, &"wellspring")
-	# A walk order from the player (the caster stamps it).
-	if caster.last_order_msec != _order_stamp:
+	# A walk order from the player (the caster stamps it). M7: Liora on her way to cast counts as busy too.
+	if caster.last_order_msec != _order_stamp or (caster.has_method("has_order") and caster.has_order()):
 		_order_stamp = caster.last_order_msec
 		idle_clock = 0.0
 	if hold_heroine:
@@ -484,6 +483,22 @@ func casts_near(id: StringName, dir: Vector3, reach_m: float, since := 0.0) -> A
 		if c.t >= since and (id == &"" or c.id == id) and (c.pos as Vector3).normalized().angle_to(dir) * data.radius <= reach_m:
 			out.append(c)
 	return out
+
+
+func _connect_caster() -> void:
+	caster.cast.connect(_on_cast)
+	_order_stamp = caster.last_order_msec
+	if caster.has_signal("order_given"):
+		caster.connect("order_given", _on_order)
+
+
+## M7: the first time a click lies beyond Liora's reach, a word on why she runs off first (a toast, not a
+## voiced line).
+func _on_order(_id: StringName, _pos: Vector3, _stand: Vector3) -> void:
+	idle_clock = 0.0
+	if not _order_told:
+		_order_told = true
+		GameUI.notify("Liora goes closer first: her gifts only reach so far", &"info")
 
 
 func _on_cast(id: StringName, pos: Vector3) -> void:

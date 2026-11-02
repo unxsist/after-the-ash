@@ -1,12 +1,14 @@
 extends Node3D
 ## Spell bar and target marker test: the bar over a rolling patch of ash and moss on a 400 m planet,
 ## centred on (0, 400, 0) so "up" is +Y and the planet lighting include works (like gallery.gd).
-## The marker follows the mouse; keys 1-5 select, Esc clears, D flashes "denied", M drains the mana.
+## The marker follows the mouse; keys 1-7 select (M7), Esc clears, D flashes "denied", M drains the mana.
 ## User args (after `--`):
-##   --select=ID     start with a spell selected (rain, spring, seed, uplift, volcano)
+##   --select=ID     start with a spell selected (rain, spring, wetland, seed, rootbind, uplift, volcano)
 ##   --mana=N        mana (of 100); spells above it dim
 ##   --tooltip=ID    show that slot's tooltip (or the orb's: --tooltip=mana)
 ##   --invalid       show the marker as an invalid target
+##   --walk          (M7) the out-of-reach cue: a dotted path from a point behind the camera's left to the area
+##   --pending       (M7) the marker as a pending order (dimmer, calmer)
 ##   --dist=M        camera distance to the marker (default 120)
 ##   --time=day|dusk|night
 ##   --selftest      check the bar's keys and signals, print PASS/FAIL and quit (headless is fine)
@@ -29,6 +31,9 @@ var _planet: PlanetData
 
 
 func _ready() -> void:
+	# The boot splash covers everything until someone says the world is ready.
+	if not Shot.args.has("planet"):
+		LoadingScreen.finish()
 	marker = TargetMarker.new()
 	add_child(marker)
 	if Shot.args.has("planet"):
@@ -59,6 +64,11 @@ func _ready() -> void:
 		bar.set_selected(sel)
 		_on_selected(sel)
 	marker.set_valid(not Shot.args.has("invalid"))
+	# M7: the out-of-reach cue and a pending order's look.
+	if Shot.args.has("walk"):
+		marker.set_walk(_surface(-48.0, 30.0), _surface(-14.0, 2.0))
+	if Shot.args.has("pending"):
+		marker.set_pending(true)
 	var tip := StringName(Shot.arg("tooltip", ""))
 	if SpellDefs.SPELLS.has(tip) or tip == &"mana":
 		bar.show_tooltip.call_deferred(tip)
@@ -140,7 +150,7 @@ func _selftest() -> void:
 	var got: Array[String] = []
 	bar.spell_selected.connect(func(id: StringName) -> void: got.append("sel:" + id))
 	bar.spell_cleared.connect(func() -> void: got.append("clr"))
-	for k in [KEY_1, KEY_1, KEY_5, KEY_3, KEY_ESCAPE, KEY_ESCAPE]:
+	for k in [KEY_1, KEY_1, KEY_7, KEY_4, KEY_ESCAPE, KEY_ESCAPE]:
 		var ev := InputEventKey.new()
 		ev.keycode = k
 		ev.physical_keycode = k

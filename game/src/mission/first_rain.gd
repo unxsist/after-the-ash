@@ -56,7 +56,7 @@ const LINES := {
 	"rain.done.1": ["keeper", "The fields are drinking. Bless you, Liora."],
 	"rain.done.2": ["gatherer", "Ha! Mud on my feet again. I missed mud."],
 	"seed.intro.1": ["echo", "Wet ground is waiting ground. Give it something to hold on to."],
-	"seed.intro.2": ["echo", "Choose Seed from the vine, or press 3. Then click the damp earth near the fields."],
+	"seed.intro.2": ["echo", "Choose Seed from the vine, or press 4. Then click the damp earth near the fields."],
 	"seed.cast.1": ["child", "Look! Little leaves! They came up so fast!"],
 	"seed.cast.2": ["elder", "Hmph. In my day, seeds took a whole season to do that. I suppose I'll allow it."],
 	"seed.cast.3": ["child", "Liora, do it again! Over there, where it's still grey!"],
@@ -91,7 +91,7 @@ const LINES := {
 	"hint.rain.miss": ["echo", "The rain fell far from the fields. Call it again, over the light."],  # mission
 	"hint.rain.guide": ["echo", "There, below the village. I have readied the rain for you."],  # mission
 	"hint.seed.1": ["echo", "Seeds take root only on damp ground, free of ash. Plant where the rain has fallen."],
-	"hint.seed.2": ["echo", "Seed is the third gift on the vine. Press 3, then click near the wet fields."],
+	"hint.seed.2": ["echo", "Seed is the fourth gift on the vine. Press 4, then click near the wet fields."],
 	"hint.seed.3": ["echo", "On dry ash, seeds wither. If the ground has dried, bring the rain again first."],
 	"hint.seed.guide": ["echo", "Here, by the fields. The seed is ready in your hand."],  # mission
 	"hint.hill.1": ["echo", "The more life grows around the ring of stones, the closer it comes to waking. Your goals show how far."],
@@ -744,5 +744,5 @@ func summary() -> Dictionary:
 		title = TITLE,
 		subtitle = d.text_of({key = "mission.complete.text", text = LINES["mission.complete.text"][1]}),
 		lines = rows,
-		unlock_note = "New spells: Uplift and Volcano",
+		unlock_note = "New spells: Wetland, Rootbind, Uplift and Volcano",
 	}

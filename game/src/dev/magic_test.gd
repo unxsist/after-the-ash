@@ -468,9 +468,151 @@ func _logic() -> void:
 	bar.show_tooltip(&"call_prayer")
 	bar.show_tooltip(&"totem_prayer")
 	_check(bar._slots.has(&"totem_prayer") and bar._slots.has(&"call_prayer"), "bar: Totems group")
+	_check(bar._slots.has(&"wetland") and bar._slots.has(&"rootbind"), "bar: Wetland and Rootbind")
+	_logic_m7()
 	await get_tree().process_frame
 	print("magic_test: %s (%d failed)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	get_tree().quit(_fails)
+
+
+## Milestone 7: reach, walk-into-range orders and how they end, mana at the click and at the cast, locked
+## spells, stand points around water, the spirit glide's routing, Rootbind's bridge and its fallback, and the
+## world side of the new spells through SpellPhysics. Liora walks for real (her _process is stepped here).
+func _logic_m7() -> void:
+	var river := RiverData.new()
+	caster.data = river
+	caster.hero = hero
+	caster.locked_spells = {}
+	caster.enabled = true
+	hero.place(Vector3.UP, Vector3.FORWARD)
+	# Reach (along the surface from Liora).
+	_check(caster.in_reach(&"seed", _surface(0.0, -20.0)), "m7: seed in reach at 20 m")
+	_check(not caster.in_reach(&"seed", _surface(0.0, -30.0)), "m7: seed out of reach at 30 m (reach 25)")
+	_check(caster.in_reach(&"uplift", _surface(0.0, -55.0)), "m7: uplift in reach at 55 m (reach 60)")
+	_check(caster.in_reach(&"call_prayer", _surface(0.0, -300.0)), "m7: call to prayer has no reach")
+	# An order: she hurries to a stand point inside reach, then casts; the mana goes at the cast.
+	var casts: Array = []
+	caster.cast.connect(func(id: StringName, _p: Vector3) -> void: casts.append(id))
+	var target := _surface(0.0, -60.0)
+	caster.mana = 50.0
+	_check(caster.try_cast(&"rain", target), "m7: a far rain is accepted as an order")
+	_check(caster.has_order() and caster.order_id() == &"rain", "m7: the order is pending")
+	_check(absf(caster.mana - 50.0) < 0.01, "m7: no mana spent at the order (%.1f)" % caster.mana)
+	_check(hero.is_moving(), "m7: Liora sets off")
+	var stand: Vector3 = caster._order.stand
+	var sd := stand.angle_to(target.normalized()) * R
+	_check(sd > 30.0 and sd < 40.0, "m7: stand point %.1f m from the target (reach 40)" % sd)
+	_check(not casts.has(&"rain"), "m7: no cast before she gets there")
+	_run_hero(hero, 90.0, func() -> bool: return not caster.has_order())
+	_check(casts.has(&"rain"), "m7: she casts once she is in reach")
+	_check(absf(caster.mana - 38.0) < 0.01, "m7: mana spent at the cast (%.1f, rain costs 12)" % caster.mana)
+	_check(caster._hero_dist(target) <= SpellDefs.reach_of(&"rain") + Caster.REACH_SLACK, "m7: cast from within reach (%.1f m)" % caster._hero_dist(target))
+	_check((hero.get("_idle_spot") as Vector3).angle_to(hero.dir) < 0.01, "m7: she stays where she cast")
+	_run_hero(hero, 3.0)
+	# Cancelling.
+	hero.place(Vector3.UP, Vector3.FORWARD)
+	caster.mana = 50.0
+	caster.select(&"rain")
+	caster.try_cast(&"rain", target)
+	caster.select(&"rain")
+	_check(caster.has_order(), "m7: choosing the same spell keeps the order")
+	caster.select(&"seed")
+	_check(not caster.has_order(), "m7: choosing another spell cancels it")
+	caster.select(&"rain")
+	caster.try_cast(&"rain", target)
+	_run_hero(hero, 1.0)
+	caster.cancel_order()
+	_run_hero(hero, 0.5)
+	_check(not caster.has_order() and not hero.is_moving(), "m7: a right click or Esc cancels it and she stops")
+	caster.try_cast(&"rain", target)
+	caster._walk_click(_surface(5.0, -5.0), false)
+	_check(not caster.has_order() and hero.is_moving(), "m7: a click elsewhere cancels it; she walks there")
+	_check(casts.count(&"rain") == 1, "m7: no cast from cancelled orders")
+	# Mana: refused at the click; short again by the cast.
+	hero.place(Vector3.UP, Vector3.FORWARD)
+	caster.mana = 5.0
+	_check(not caster.try_cast(&"rain", target), "m7: unaffordable at the click: refused")
+	caster.mana = 50.0
+	var cancelled: Array = []
+	caster.order_cancelled.connect(func(id: StringName) -> void: cancelled.append(id))
+	caster.try_cast(&"rain", target)
+	caster.mana = 3.0
+	_run_hero(hero, 90.0, func() -> bool: return not caster.has_order())
+	_check(casts.count(&"rain") == 1 and cancelled.has(&"rain"), "m7: short of mana when she gets there: denied")
+	# Locked spells stay refused, in reach or not.
+	caster.locked_spells = {&"wetland": true}
+	caster.mana = 100.0
+	_check(not caster.try_cast(&"wetland", _surface(0.0, -5.0)), "m7: a locked spell is refused")
+	_check(not caster.try_cast(&"wetland", _surface(0.0, -80.0)) and not caster.has_order(), "m7: no order for a locked spell")
+	caster.locked_spells = {}
+	# Stand points stay out of the river (10-30 m south); they slide toward the target instead.
+	hero.place(Vector3.UP, Vector3.FORWARD)
+	var st := caster._plan_stand(&"rain", _surface(0.0, 55.0))
+	_check(not st.is_empty() and not river.is_water(st.dir), "m7: stand point on land past the river")
+	_check(st.dir.angle_to(_surface(0.0, 55.0).normalized()) * R <= 40.0, "m7: and still within reach")
+	_check(caster._plan_stand(&"rain", _surface(0.0, -250.0)).is_empty(), "m7: no stand point across open sea")
+	# Rootbind on water: a bridge from the shore near Liora; without one, a plain rootbind.
+	world.bridges.clear()
+	world.effects.clear()
+	world.bridge_ok = true
+	caster.try_cast(&"rootbind", _surface(0.0, 20.0), true)
+	_check(world.bridges.size() == 1, "m7: rootbind on water grows a bridge")
+	if world.bridges.size() == 1:
+		var sm: float = (world.bridges[0][0] as Vector3).angle_to(Vector3.UP) * R
+		_check(sm > 8.0 and sm < 10.5, "m7: the bridge starts at the shore near Liora (%.1f m out)" % sm)
+	world.bridge_ok = false
+	caster.try_cast(&"rootbind", _surface(0.0, 20.0), true)
+	_check(world.effects.any(func(e: Array) -> bool: return e[0] == SpellPhysics.ROOTBIND.brush), "m7: no bridge (-1): a plain rootbind")
+	world.effects.clear()
+	caster.try_cast(&"rootbind", _surface(-5.0, -5.0), true)
+	_check(world.bridges.size() == 1 and world.effects.any(func(e: Array) -> bool: return e[0] == SpellPhysics.ROOTBIND.brush),
+			"m7: rootbind on land binds the soil")
+	# Wetland and the gentle rain go through SpellPhysics.
+	caster.try_cast(&"wetland", _surface(5.0, -5.0), true)
+	_check(world.effects.any(func(e: Array) -> bool: return e[0] == SpellPhysics.WETLAND.brush and absf(e[2] - 16.0) < 0.01),
+			"m7: wetland brush over its 16 m")
+	caster._storms.clear()
+	world.effects.clear()
+	caster.try_cast(&"rain", _surface(0.0, -10.0), true)
+	_check(caster._storms.size() == 1 and absf(float(caster._storms[0].strength) - Caster.RAIN_STORM) < 0.01, "m7: a light storm over the rain")
+	for i in int((Caster.RAIN_GATHER + 0.5) / 0.05):
+		world.tick(0.05)
+	_check(world.effects.any(func(e: Array) -> bool: return e[0] == SpellPhysics.RAIN.brush and absf(e[2] - 20.0) < 0.01 \
+			and absf(e[4] - 15.0) < 0.01), "m7: rain brush: 20 m for 15 s")
+	# The spirit glide: a double click spends GLIDE_COST and glides; otherwise she walks.
+	var gh := GlideHero.new()
+	add_child(gh)
+	gh.setup(null)
+	gh.place(Vector3.UP, Vector3.FORWARD)
+	caster.hero = gh
+	caster.mana = 20.0
+	caster._walk_click(_surface(30.0, -10.0), true)
+	_check(gh.glides.size() == 1 and absf(caster.mana - 14.0) < 0.01, "m7: double click glides for %.0f mana (left %.1f)" % [caster.glide_cost(), caster.mana])
+	gh.allow = false
+	caster._walk_click(_surface(-30.0, -10.0), true)
+	_check(gh.glides.size() == 1 and gh.is_moving(), "m7: can't glide yet: she walks instead")
+	gh.allow = true
+	caster.mana = 2.0
+	caster._walk_click(_surface(-20.0, -5.0), true)
+	_check(gh.glides.size() == 1 and absf(caster.mana - 2.0) < 0.01, "m7: no mana for a glide: she walks")
+	caster.mana = 20.0
+	caster._walk_click(_surface(10.0, -12.0), false)
+	_check(gh.glides.size() == 1, "m7: a single click walks")
+	caster.hero = hero
+	gh.queue_free()
+	caster.data = data
+
+
+## Steps Liora (and the caster's order) for up to `seconds`, or until `until` says stop.
+func _run_hero(h: Node3D, seconds: float, until := Callable()) -> void:
+	var dt := 0.05
+	var t := 0.0
+	while t < seconds:
+		h._process(dt)
+		caster._update_order(dt)
+		t += dt
+		if until.is_valid() and bool(until.call()):
+			break
 
 
 ## One manual step of the caster, its motes, the tribe and the fake world.
@@ -668,6 +810,14 @@ class MagicData extends PlanetData:
 ## Records brushes and runs `after` timers on its own clock (no GPU simulation).
 class MagicWorld extends WorldSim:
 	var effects: Array = []  # [type, dir, radius, amount, duration]
+	var bridges: Array = []  # [from_dir, to_dir, width, duration]
+	var bridge_ok := true
+
+	func add_bridge(from_dir: Vector3, to_dir: Vector3, width_m: float, duration_s: float) -> int:
+		if not bridge_ok:
+			return -1
+		bridges.append([from_dir, to_dir, width_m, duration_s])
+		return bridges.size()
 
 	func add_effect(type: Brush, dir: Vector3, radius_m: float, amount: float, duration: float) -> int:
 		effects.append([type, dir, radius_m, amount, duration])
@@ -686,6 +836,35 @@ class MagicWorld extends WorldSim:
 			if not e.forever:
 				e.time_left -= delta
 		_effects = _effects.filter(func(e: Dictionary) -> bool: return e.forever or e.time_left > 0.0)
+
+
+## M7: land with a river from 10 to 30 m south of the set's centre (deep sea beyond the set, as MagicData).
+class RiverData extends MagicData:
+	func height_at(d: Vector3) -> float:
+		var n := d.normalized()
+		if n.y <= 0.9:
+			return -30.0
+		var south := n.z * 400.0
+		return -2.0 if south > 10.0 and south < 30.0 else 0.5
+
+	func is_water(d: Vector3) -> bool:
+		return height_at(d) < 0.0
+
+
+## M7: a Liora who can glide (the liora part fills the real one): it records glides and lands at once.
+class GlideHero extends Heroine:
+	var allow := true
+	var glides: Array = []
+
+	func can_glide() -> bool:
+		return allow
+
+	func glide_to(to_dir: Vector3) -> bool:
+		if not allow:
+			return false
+		glides.append(to_dir)
+		place(to_dir, facing)
+		return true
 
 
 ## A crowd that prays (strength 1, 2 during a call to prayer) and remembers how it was asked to react.

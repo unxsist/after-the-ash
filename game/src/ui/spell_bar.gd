@@ -1,14 +1,19 @@
 class_name SpellBar
 extends Control
-## The spell bar (art/mockups/hud_a.png): a floating cluster at the bottom centre where five painted
+## The spell bar (art/mockups/hud_a.png): a floating cluster at the bottom centre where the painted spell
 ## medallions hang on a slender gold vine, with the mana orb cradled at its left end. Every piece is
-## GPT-image art from art/inbox/spell_* (installed by art/tools/spell_ui_assets.py).
+## GPT-image art from art/inbox/spell_* (installed by art/tools/spell_ui_assets.py; M7's Wetland and
+## Rootbind by art/tools/spells7_assets.py).
 ##
-## Keys 1-5 or a click select a spell; the same key, a second click or Esc clears it. Hovering a
+## Milestone 7: seven spells, keys 1-7, in SpellDefs.ORDER (the elements grouped: every neighbour shares one),
+## and the Totems group on keys 8, 9 and 0. The medallions are a little smaller so the whole cluster still
+## fits a 1920 px wide layout.
+##
+## Keys or a click select a spell; the same key, a second click or Esc clears it. Hovering a
 ## medallion shows a painted tooltip. The bar only reports choices: the caster decides whether a cast
 ## is allowed and calls `flash_denied` when it is not.
 ##
-## Milestone 6: a second, smaller group to the right, "Totems" (SpellDefs.TOTEM_ORDER, keys 6-8): the
+## Milestone 6: a second, smaller group to the right, "Totems" (SpellDefs.TOTEM_ORDER, keys 8, 9, 0): the
 ## prayer totem and "build here" are chosen and aimed like spells; Call to Prayer is an action
 ## (`action_pressed`) with a cooldown sweep (set_cooldown). The orb shimmers as mana flows in
 ## (mana_inflow: a glint drops into it in the source's colour) and its tooltip breaks the inflow down by
@@ -38,20 +43,20 @@ const GEM_FILES := {
 }
 
 ## Layout at the 1920x1080 base. The cluster's box; medallions hang on the vine at `SLOT_Y`.
-const SIZE := Vector2(960, 254)
+const SIZE := Vector2(1132, 254)
 ## A medallion's box. The art is normalised by spell_ui_assets.py: the gold ring's centre line is at
 ## 0.86 of the half-width (so the icon is drawn at 0.86), and the halo canvas is 1.6 times as wide.
-const SLOT := 122.0
-const SLOT_X0 := 272.0       # first medallion centre
-const SLOT_STEP := 134.0
+const SLOT := 112.0
+const SLOT_X0 := 266.0       # first medallion centre
+const SLOT_STEP := 118.0
 const SLOT_Y := 100.0
 const ORB_C := Vector2(110, 100)
 const ORB := 112.0           # glass sphere diameter; the gold frame is 1.6 times as wide
 const TOOLTIP_DELAY := 0.35
 ## The "Totems" group, hanging to the right of the spells (outside SIZE, so the spells stay centred).
-const TOTEM_SLOT := 92.0
-const TOTEM_X0 := 1050.0
-const TOTEM_STEP := 106.0
+const TOTEM_SLOT := 88.0
+const TOTEM_X0 := 1212.0
+const TOTEM_STEP := 100.0
 const TOTEM_Y := 112.0
 
 var _slots := {}  # id -> _Slot
@@ -301,6 +306,13 @@ static func sprite(path: String, center: Vector2, size: Vector2) -> TextureRect:
 	return r
 
 
+## The tooltip's cost line: the mana, and (M7) how far from Liora it reaches.
+static func cost_line(id: StringName) -> String:
+	var reach := SpellDefs.reach_of(id)
+	var cost := "%d mana" % int(SpellDefs.def_of(id)["cost"])
+	return cost if reach <= 0.0 else "%s  ·  reach %d m" % [cost, int(reach)]
+
+
 static func caption(text: String, font: Font, font_size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -317,7 +329,7 @@ static func caption(text: String, font: Font, font_size: int, color: Color) -> L
 func _build() -> void:
 	size = SIZE
 	# The vine runs behind everything, from under the orb to a curl past the last medallion.
-	var vine_w := SLOT_X0 + SLOT_STEP * 4 + SLOT * 0.5 + 96.0 - (ORB_C.x - 20.0)
+	var vine_w := SLOT_X0 + SLOT_STEP * (SpellDefs.ORDER.size() - 1) + SLOT * 0.5 + 96.0 - (ORB_C.x - 20.0)
 	var vine := sprite(DIR + "bar_vine.png", Vector2(ORB_C.x - 20.0 + vine_w * 0.5, SLOT_Y + SLOT * 0.3),
 			Vector2(vine_w, 92))
 	vine.stretch_mode = TextureRect.STRETCH_SCALE
@@ -832,7 +844,7 @@ class _Tooltip extends Control:
 			if SpellDefs.is_action(id):
 				_cost.text = "Ready" if cooldown <= 0.0 else "Ready in %d:%02d" % [int(cooldown) / 60, int(cooldown) % 60]
 			else:
-				_cost.text = "%d mana" % int(def["cost"])
+				_cost.text = SpellBar.cost_line(id)
 			_cost.visible = true
 			_relayout()
 			return
@@ -853,7 +865,7 @@ class _Tooltip extends Control:
 				_elements.add_child(SpellBar.caption("·", SpellBar.SERIF, 24, Color(SpellBar.STONE, 0.6)))
 		_elements.visible = true
 		_text.text = String(def["text"])
-		_cost.text = "%d mana" % int(def["cost"])
+		_cost.text = SpellBar.cost_line(id)
 		_cost.visible = true
 		_relayout()
 

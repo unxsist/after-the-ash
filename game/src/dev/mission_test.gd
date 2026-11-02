@@ -396,6 +396,13 @@ func _cast(id: StringName, dir: Vector3) -> bool:
 		await _wait(1.0)
 	var ok: bool = main.caster.try_cast(id, fr._ground(dir.normalized()))
 	print("[test] t=%6.1f cast %s %s%s" % [t, id, "ok" if ok else "REFUSED", " (waited %.0f s for mana)" % waited if waited > 0.0 else ""])
+	# M7 spells: beyond Liora's reach the click is an order; like a player, wait until she has cast it.
+	if ok and main.caster.has_method("has_order") and main.caster.has_order():
+		var t0 := t
+		print("[test] t=%6.1f   Liora goes in reach first (%.0f m away, reach %.0f m)" % [t, main.caster._hero_dist(dir), SpellDefs.reach_of(id)])
+		while main.caster.has_order() and t - t0 < 120.0:
+			await _wait(0.5)
+		print("[test] t=%6.1f   %s after %.1f s" % [t, "cast" if not main.caster.has_order() else "STILL WALKING", t - t0])
 	return ok
 
 
