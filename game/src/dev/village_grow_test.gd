@@ -164,6 +164,7 @@ func _logic() -> void:
 			g._hamlets.size(), village.buildings.size(), village._terraces.size(), village.pois.size(), _poi_counts(),
 			begin_ms, done_ms])
 	_report()
+	_surfaces()
 	var t3 := Time.get_ticks_usec()
 	var acc := 0.0
 	for i in 20000:
@@ -292,10 +293,13 @@ func _shots() -> void:
 			var f: float = [0.02, 0.2, 0.5, 0.8, 1.0][k]
 			village.work_site(id, need * f - float(g._sites[id].work) if g._sites.has(id) else 0.0)
 			await get_tree().process_frame
+			if g._sites.has(id):
+				print("village_grow_test: stage %d: %s" % [k, (g._sites[id].nodes as Array).map(func(n: Node) -> String: return String(n.name))])
 			_look(at, 17.0, -28.0, 200.0 + 25.0)
 			await _capture("%s_stage_%d.jpg" % [base, k])
 	if "field" in only:
 		var id := village.begin_site(&"field")
+		print("village_grow_test: field site %d" % id)
 		if id >= 0:
 			var s: Dictionary = village.sites().filter(func(x: Dictionary) -> bool: return x.id == id)[0]
 			var at: Vector3 = (s.pos as Vector3).normalized()
@@ -506,3 +510,24 @@ func _rescatter(r: float) -> void:
 				regions[PlanetData.region_of(village.dir_at(p))] = true
 	sc.refresh_regions(regions.keys(), true)
 	sc.update(INF)
+
+
+## Draw surfaces by kind of node (a diagnostic): what each new home costs.
+func _surfaces() -> void:
+	var by := {}
+	for n in village.find_children("*", "GeometryInstance3D", true, false):
+		var mesh: Mesh = null
+		if n is MeshInstance3D:
+			mesh = (n as MeshInstance3D).mesh
+		elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
+			mesh = (n as MultiMeshInstance3D).multimesh.mesh
+		if mesh == null:
+			continue
+		var key := String(n.name)
+		for c in "0123456789@":
+			key = key.replace(c, "")
+		key = key.trim_suffix("_").trim_suffix("_h")
+		by[key] = by.get(key, 0) + mesh.get_surface_count()
+	var keys := by.keys()
+	keys.sort_custom(func(a, b) -> bool: return by[a] > by[b])
+	print("grow: surfaces by kind: %s" % ", ".join(keys.slice(0, 24).map(func(k) -> String: return "%s %d" % [k, by[k]])))

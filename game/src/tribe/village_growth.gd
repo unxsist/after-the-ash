@@ -548,9 +548,14 @@ func _plan_field(near: Vector3) -> Dictionary:
 			# ("build here" steers the fields too)
 			for k in 4:
 				centres.append([_v2(t.at), 5.0, 18.0])
+	# ...and the open ground round the village's edge, and round each hamlet
+	for k in maxi(2, centres.size() / 3):
+		centres.append([Vector2.ZERO, 26.0, v.radius_m * 1.15])
+	for h in _hamlets:
+		centres.append([_v2(h.at), 8.0, HAMLET_RADIUS + 6.0])
 	var best := {}
 	var best_score := -INF
-	for k in 160:
+	for k in 260:
 		var c: Array = centres[rng.randi() % centres.size()] if not centres.is_empty() else [Vector2.ZERO, 30.0, 55.0]
 		var a := rng.randf() * TAU
 		var p: Vector2 = c[0] + Vector2(cos(a), sin(a)) * rng.randf_range(c[1], c[2])
@@ -632,6 +637,8 @@ func _site_begin(op: Dictionary) -> void:
 		v._excl.append([v.dir_at(pc), pr + 4.0])
 		v._clear_garden(pc, pr + 1.2)
 		v._grow_disc(pc, pr + 1.8, INF, 0.45)
+		site.ring = v._grow_cell(pc).discs.back()
+		site.ring_at = pc
 		# Its lane: from the door to the plaza or the hearth (or onto a lane on the way).
 		var dir := v.dir_at(p)
 		var basis := v._basis_at(dir, face)
@@ -686,6 +693,8 @@ func _field_begin(site: Dictionary, op: Dictionary, hub: Vector2) -> void:
 	v._excl.append([v.dir_at(p), rad + 0.8])
 	v._clear_garden(p, rad + 0.6)
 	v._grow_disc(p, rad + 0.6, INF, 0.35)
+	site.ring = v._grow_cell(p).discs.back()
+	site.ring_at = p
 	var d := v.dir_at(p)
 	site.pos = d * (v.data.radius + v.ground_h(p))
 	site.basis = v._basis_at(d, along)
@@ -743,6 +752,11 @@ func _site_done(op: Dictionary) -> void:
 		v.pois[pi].done = true
 	site.stage = 99
 	site.work = site.need
+	# The builders' trodden ground grows back (the meadow under it shows again).
+	if site.has("ring"):
+		var cell := v._grow_cell(site.ring_at)
+		cell.discs.erase(site.ring)
+		v._mark_cell(site.ring_at)
 	if site.kind == &"field":
 		_field_done(site)
 		v.site_changed.emit(_public(site))
@@ -936,7 +950,7 @@ func _show_field(site: Dictionary, st: int, rng: RandomNumberGenerator) -> void:
 func _clear_stage(site: Dictionary) -> void:
 	for n: Node in site.nodes:
 		if is_instance_valid(n):
-			n.queue_free()
+			n.free()  # (now: the next stage's props take the same names)
 	site.nodes.clear()
 	if not (site.life_nodes as Array).is_empty():
 		v.life.remove_nodes(site.life_nodes)
@@ -970,13 +984,14 @@ func _wall_r(asset: String, rel: float) -> float:
 ## buildings and lanes (it tries a few angles either side). INF if nowhere.
 func _prop_spot(site: Dictionary, a: float, dist: float, r: float) -> Vector2:
 	var c: Vector2 = site.local
-	for k in 7:
-		var aa := a + (0.0 if k == 0 else (0.28 * ((k + 1) / 2) * (1.0 if k % 2 else -1.0)))
-		var q := c + Vector2(cos(aa), sin(aa)) * dist
-		if r <= 0.0:
-			return q
-		if _free_but(q, r, 0.1, int(site.get("occ", -1))) and not v._near_lane(q, r * 0.6) and v._dry(q):
-			return q
+	for d: float in [dist, dist - 0.5, dist + 0.8]:
+		for k in 19:
+			var aa := a + (0.0 if k == 0 else (0.33 * ((k + 1) / 2) * (1.0 if k % 2 else -1.0)))
+			var q := c + Vector2(cos(aa), sin(aa)) * d
+			if r <= 0.0:
+				return q
+			if _free_but(q, r, 0.1, int(site.get("occ", -1))) and not v._near_lane(q, r * 0.6) and v._dry(q):
+				return q
 	return Vector2.INF
 
 
