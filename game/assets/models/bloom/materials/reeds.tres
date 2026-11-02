@@ -1,7 +1,7 @@
 [gd_resource type="ShaderMaterial" load_steps=3 format=3]
 
 [ext_resource type="Shader" path="res://shaders/foliage.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://assets/textures/vegetation/reeds_clump.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/reeds7.png" id="2"]
 
 [resource]
 shader = ExtResource("1")
@@ -12,6 +12,5 @@ shader_parameter/alpha_cut = 0.4
 shader_parameter/translucency = 0.9
 shader_parameter/deciduous = 0.55
 shader_parameter/hue_variation = 0.1
-shader_parameter/tint = Color(0.82, 1.0, 0.68, 1.0)
 shader_parameter/autumn_pick = 0.75
-shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 1.0001, 1.006, 1.0304, 1.0172, 1.1262, 1.1571, 1.3234, 1.4845, 1.4845)
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 1.002, 1.0169, 1.0727, 1.089, 1.4761, 1.2594, 2.0836, 3.2507, 3.2507)
