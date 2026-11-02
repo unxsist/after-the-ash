@@ -19,6 +19,8 @@ signal mission_completed
 const POLL := 0.25
 ## A hint waits at least this long after the previous one.
 const HINT_GAP := 14.0
+## Completed objectives kept in the tracker above the current one.
+const SHOWN_DONE := 2
 const COMPLETE_SCREEN_PATHS := ["res://src/ui/menus/mission_complete_screen.gd", "res://src/ui/menus/mission_complete.gd"]
 
 var main: Node
@@ -225,10 +227,11 @@ func _finish() -> void:
 	mission_completed.emit()
 
 
-## The objective tracker: every objective so far, the current one last.
+## The objective tracker: the current objective under the last few that are done (older ones drop off
+## so the list stays short).
 func _show_objectives() -> void:
 	var items: Array = []
-	for o in _shown:
+	for o in _shown.slice(maxi(_shown.size() - (SHOWN_DONE + 1), 0)):
 		items.append(o.duplicate())
 	GameUI.set_objectives(title, items)
 
