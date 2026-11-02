@@ -147,11 +147,17 @@ func _logic() -> void:
 			await get_tree().process_frame  # (the grown ground rebuilds at the end of the frame)
 		var begin_ms := 0.0
 		var done_ms := 0.0
+		var begin_sum := 0.0
+		var done_sum := 0.0
 		for i in times.size():
 			if i % 2 == 0:
 				begin_ms = maxf(begin_ms, times[i])
+				begin_sum += times[i]
 			else:
 				done_ms = maxf(done_ms, times[i])
+				done_sum += times[i]
+		print("grow: begin_site %.1f ms on average, a home's finish %.1f ms (headless)" % [begin_sum / maxf(times.size() / 2, 1),
+			done_sum / maxf(times.size() / 2, 1)])
 		print("grow: +%d homes: %d homes (%s), capacity %d, %d fields (yield %.1f), %d hamlets, %d buildings, %d terraces, %d pois %s; slowest begin %.0f ms, finish %.0f ms" % [
 			target, g.home_count(), _clusters(), village.capacity(), village._fields.size(), village.field_yield(),
 			g._hamlets.size(), village.buildings.size(), village._terraces.size(), village.pois.size(), _poi_counts(),

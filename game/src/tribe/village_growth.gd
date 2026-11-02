@@ -75,6 +75,8 @@ var _rng := RandomNumberGenerator.new()
 var _lights_dirty := false
 var _ops_open := 0
 var _loading := false  # replaying a save's log
+var _wells: Array[Vector2] = []  # WATER POIs (local), refreshed when the POIs change
+var _wells_at := -1
 
 
 func _init(village: Village) -> void:
@@ -1302,8 +1304,13 @@ func _life(p: Vector2, r: float) -> float:
 ## Metres to the nearest water: the wells, the sea, rivers and lakes (wet ground). INF beyond 40 m.
 func _water_dist(p: Vector2) -> float:
 	var best := INF
-	for w in v.pois_of(TribeDefs.Poi.WATER):
-		best = minf(best, p.distance_to(v.local_of(w.pos)))
+	if _wells_at != v.pois.size():
+		_wells.clear()
+		for w in v.pois_of(TribeDefs.Poi.WATER):
+			_wells.append(v.local_of(w.pos))
+		_wells_at = v.pois.size()
+	for w in _wells:
+		best = minf(best, p.distance_to(w))
 	for ring: float in [6.0, 12.0, 20.0, 30.0, 40.0]:
 		if ring >= best:
 			break
