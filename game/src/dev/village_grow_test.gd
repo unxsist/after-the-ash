@@ -448,7 +448,11 @@ func _planet() -> void:
 	await _main_views(base + "_start", h)
 	# The player has healed the land round the village (rain, springs, seeds) and set two totems.
 	g.dev_heal(float(Shot.arg("heal", "230")))
-	_rescatter(170.0)
+	# Let the live ecology settle (a few readbacks of the sim): life stays where the land can hold it
+	# and fades off bare rock, and the village then grows on what the sim says is healed, as in play.
+	for i in int(Shot.arg("settle-frames", "48")):
+		await get_tree().process_frame
+	_rescatter(230.0)
 	g.dev_totems()
 	for target: int in [10, 25]:
 		while g.home_count() < village.START_HOMES + target:
