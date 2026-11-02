@@ -99,14 +99,14 @@ func _process(delta: float) -> void:
 	idle_clock += delta
 	if caster == null:
 		caster = main.get("caster")
-	# The echo lends Liora strength while she learns (M6 made worship the main source of mana, and the
-	# mission runs in the morning with a small tribe): a steady wellspring until the mission ends.
-	if caster and caster.has_method("add_mana") and caster.get("enabled") and caster.mana < SpellDefs.MANA_MAX:
-		caster.add_mana(ECHO_MANA_PER_S * delta, &"wellspring")
 		if caster:
 			caster.cast.connect(_on_cast)
 			_order_stamp = caster.last_order_msec
 		return
+	# The echo lends Liora strength while she learns (M6 made worship the main source of mana, and the
+	# mission runs in the morning with a small tribe): a steady wellspring until the mission ends.
+	if caster.has_method("add_mana") and caster.get("enabled") and caster.mana < SpellDefs.MANA_MAX:
+		caster.add_mana(ECHO_MANA_PER_S * delta, &"wellspring")
 	# A walk order from the player (the caster stamps it).
 	if caster.last_order_msec != _order_stamp:
 		_order_stamp = caster.last_order_msec
