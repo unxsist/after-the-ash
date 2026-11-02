@@ -25,6 +25,18 @@ extends Node3D
 ## their transform and birth time, follow the ground when it moves and lose their ash dusting when the
 ## ash washes away. The work is queued and done in _process within `budget_ms` per frame.
 ##
+## Order (M7 nature): the healed land is composed, not sprinkled. Static noise fields per face (see
+## "Order") decide where groves stand and which species leads each one: a forest field puts trees in
+## groves with clearings and meadows between them, bushes along the grove edges, ferns and moss under
+## the trees and flowers in the meadows; a community field per habitat picks one or two species per
+## grove (oak or beech in the lowland, cypress, thuja or olive on dry ground, flowers or tall grass per
+## meadow drift). The simulation still decides whether anything grows (life, ash, moisture): order only
+## decides what grows where. Trees and bushes sit on a jittered grid (even spacing, no clumps of
+## trunks) and grow bigger toward the heart of a grove.
+##
+## Quality (GameSettings.quality, 0..3) scales view ranges, the far-LOD distance and ground-cover
+## density (density at setup; ranges live), and sizes the near grass field (GrassField).
+##
 ## Per-instance custom data (INSTANCE_CUSTOM), read by foliage, bark, crystal and rock.gdshader:
 ##   x = growth seconds (integer part) + variation seed (fraction)
 ##   y = ash dusting (0 = clean)
@@ -90,6 +102,9 @@ var _version := 0  # bumped by every refresh: tiles last looked at before it re-
 var _instant := false  # setup: everything appears fully grown, no sustain or wither
 var _rng := RandomNumberGenerator.new()
 var _placed_h := 0.0
+var _site_failed := false  # set by _place: the spot failed only its Site rule
+var _quality := 2  # GameSettings.quality when set up (density); ranges follow it live
+var _grass: Node3D  # GrassField (M7 nature)
 static var _time_global_added := false
 
 
@@ -148,6 +163,16 @@ class Kind:
 	var far_mesh: Mesh
 	var far_begin := 0.0
 	var far_shadow := 0
+	# Order (M7): forest window [lo, hi] (lo > hi = prefers open ground), the factor's floor, and a
+	# community band [community, lo, hi] on that community's species noise.
+	var forest := PackedFloat32Array()
+	var forest_floor := 0.0
+	var community := -1
+	var band_lo := 0.0
+	var band_hi := 1.0
+	var marsh := false  # also grows on marsh (PlanetData.cover_at().r), whatever the site rule says
+	var base_range := 0.0
+	var base_far := 0.0
 
 
 ## One kind on one tile: its candidates (generated per cell) and its chunks of live instances.
@@ -163,6 +188,7 @@ class Slot:
 	var inst := PackedInt32Array()  # instance index in its cell's chunk, -1 = none
 	var geo := PackedByteArray()  # 0 = unknown, 1 = ground was unsuitable (cleared when it moves)
 	var pend := PackedFloat32Array()  # sustain kinds: time the spot may be born (0 = not pending)
+	var order := PackedByteArray()  # the forest field at the candidate (0..255), see "Order"
 
 	func count() -> int:
 		var n := 0
@@ -282,6 +308,8 @@ func flush_exclusions() -> void:
 	var all := (1 << _kinds.size()) - 1
 	var pending := _pending_exclusion
 	_pending_exclusion = {}
+	if _grass:
+		_grass.call("exclusion_changed")
 	for key in pending:
 		var tile: Tile = _tiles.get(key)
 		if tile == null:
@@ -304,6 +332,7 @@ var _exclusion_flush_queued := false
 
 func setup(planet_data: PlanetData) -> void:
 	data = planet_data
+	_quality = clampi(GameSettings.quality, 0, 3)
 	ensure_time_global()
 	if not FileAccess.file_exists(CATALOG):
 		return
@@ -331,6 +360,56 @@ func setup(planet_data: PlanetData) -> void:
 	_instant = false
 	print("scatter: %d instances of %d kinds in %d ms" % [instance_count(), _kinds.size(), Time.get_ticks_msec() - t])
 	data.refreshed.connect(refresh_regions)
+	# M7 nature: dense grass blades near the camera (sized by quality; Low has none).
+	var gf := load("res://src/planet/grass_field.gd")
+	if gf:
+		_grass = gf.new()
+		_grass.name = "GrassField"
+		add_child(_grass)
+		_grass.call("setup", data, self)
+
+
+## The quality preset's view ranges on every kind and live chunk (density stays as set up).
+func apply_quality(q: int) -> void:
+	_quality = clampi(q, 0, 3)
+	for k in _kinds:
+		_scale_ranges(k)
+	for key in _tiles:
+		for slot in _tiles[key].slots:
+			if slot == null:
+				continue
+			var k: Kind = slot.kind
+			for ch in (slot as Slot).chunks:
+				if ch == null or ch.mmi == null:
+					continue
+				if k.far_mesh:
+					ch.mmi.visibility_range_end = k.far_begin
+					if ch.far_mmi:
+						ch.far_mmi.visibility_range_begin = k.far_begin
+				else:
+					ch.mmi.visibility_range_end = k.view_range
+					ch.mmi.visibility_range_end_margin = k.view_range * 0.15
+	if _grass:
+		_grass.call("apply_quality", _quality)
+
+
+func _scale_ranges(k: Kind) -> void:
+	if k.far_mesh:
+		k.far_begin = k.base_far * QUALITY_FAR[_quality]
+	else:
+		k.view_range = k.base_range * QUALITY_RANGE[_quality]
+
+
+## The cover state's raw bytes of a face (RGBA8: marsh, roots, fertile, spare) when PlanetData has them.
+func _cover_bytes(face: int) -> PackedByteArray:
+	if data.has_method(&"cover_bytes"):
+		return data.call(&"cover_bytes", face)
+	return PackedByteArray()
+
+
+static func _texel_dir(face: int, ti: int) -> Vector3:
+	var n := PlanetData.FACE_SIZE
+	return PlanetData.cube_dir(face, (ti % n + 0.5) / n, (ti / n + 0.5) / n).normalized()
 
 
 ## Registers the `world_time` global shader uniform when project.godot doesn't declare it (it must exist
@@ -513,6 +592,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if clock_running:
 		time += delta
+	if data and clampi(GameSettings.quality, 0, 3) != _quality:
+		apply_quality(GameSettings.quality)
 	update(budget_ms)
 
 
@@ -601,27 +682,41 @@ const ROLE_SUSTAIN := {Role.BUSH: 4.0, Role.TREE: 12.0}
 ##   spacing   N: at most one candidate per N x N cells (landmarks keep ~10 N metres apart)
 ##   range     view range (m), for small things that tell the story from the player's camera
 const ECO := {
-	# Trees: oak and beech groves on rich ground; the birch is the pioneer; willows by water;
-	# olives and thuja on dry, higher ground; the giant oak only where life has long been deep.
-	"bloom_oak_giant": {"life": [0.5, 0.8], "far": 230.0, "spacing": 3},
-	"bloom_birch": {"life": [0.42, 0.8]},
+	# Trees (M7 order): oak and beech groves on rich ground, each grove mostly one of them; the giant oak
+	# in the heart of old groves; birches as pioneers along grove edges; blossom trees as accents where
+	# groves open into meadows; willows by water; olives, cypress and thuja on dry, higher ground, again
+	# one or two kinds per stand.
+	"bloom_oak": {"forest": [0.46, 0.62], "grove": [Community.BROAD, 0.0, 0.54]},
+	"bloom_beech": {"moist": [0.25, 0.5], "forest": [0.46, 0.62], "grove": [Community.BROAD, 0.46, 1.0]},
+	"bloom_oak_giant": {"life": [0.5, 0.8], "far": 230.0, "spacing": 3, "forest": [0.6, 0.72]},
+	"bloom_birch": {"life": [0.42, 0.8], "forest": [0.38, 0.5, 0.62, 0.74]},
+	"bloom_blossom": {"forest": [0.3, 0.4, 0.5, 0.58]},
 	# Living ground is damp (moisture 0.5 and up, mostly above 0.9 in the oases), so "dry" means
-	# below about 0.8; willows and reeds also need water close by (Site.BANK).
-	"bloom_willow": {"moist": [0.8, 0.94], "h": [LAND, 14.0], "life": [0.5, 0.85], "site": Site.BANK},
-	"bloom_olive": {"moist": [0.92, 0.66], "h": [3.0, 45.0], "life": [0.45, 0.85]},
-	"bloom_thuja": {"h": [2.5, 60.0]},
-	"bloom_cypress": {"moist": [0.98, 0.78]},
-	"bloom_beech": {"moist": [0.25, 0.5]},
-	# Shrubs.
-	"bloom_broom": {"moist": [0.92, 0.66], "life": [0.3, 0.7], "slope_min": 6.0},
-	# Ground cover.
+	# below about 0.8; willows and reeds also need water close by (Site.BANK) or marsh.
+	"bloom_willow": {"moist": [0.8, 0.94], "h": [LAND, 14.0], "life": [0.5, 0.85], "site": Site.BANK,
+			"marsh": true},
+	"bloom_olive": {"moist": [0.92, 0.66], "h": [3.0, 45.0], "life": [0.45, 0.85], "forest": [0.36, 0.52],
+			"grove": [Community.DRY, 0.6, 1.0]},
+	"bloom_thuja": {"h": [2.5, 60.0], "moist": [0.98, 0.8], "forest": [0.4, 0.56],
+			"grove": [Community.DRY, 0.3, 0.68]},
+	"bloom_cypress": {"moist": [0.98, 0.78], "forest": [0.4, 0.56], "grove": [Community.DRY, 0.0, 0.38]},
+	# Shrubs: the round bushes and the flowering ones line the grove edges (a few stand inside), broom
+	# takes dry, open slopes.
+	"bloom_bush_round": {"forest": [0.3, 0.42, 0.62, 0.74], "forest_floor": 0.12},
+	"bloom_bush_wide": {"forest": [0.26, 0.38, 0.5, 0.6]},
+	"bloom_broom": {"moist": [0.92, 0.66], "life": [0.3, 0.7], "slope_min": 6.0, "forest": [0.5, 0.36]},
+	# Ground cover: grass everywhere (thinner in deep shade); ferns and moss under the trees; the
+	# meadows between groves carry drifts of either wildflowers, tall grass or small flowers.
+	"bloom_grass": {"forest": [0.75, 0.6], "forest_floor": 0.45},
 	"bloom_reeds": {"role": Role.GROUND, "moist": [0.78, 0.94], "h": [LAND, 10.0], "life": [0.1, 0.4],
-			"site": Site.BANK},
-	"bloom_tallgrass": {"life": [0.18, 0.55], "patch": 22.0},
-	"bloom_wildflowers": {"life": [0.28, 0.7], "patch": 16.0},
-	"bloom_ferns": {"moist": [0.38, 0.62]},
+			"site": Site.BANK, "marsh": true},
+	"bloom_tallgrass": {"life": [0.18, 0.55], "forest": [0.48, 0.36], "grove": [Community.MEADOW, 0.34, 0.68]},
+	"bloom_wildflowers": {"life": [0.28, 0.7], "forest": [0.46, 0.34], "grove": [Community.MEADOW, 0.0, 0.4]},
+	"bloom_flowers": {"forest": [0.5, 0.38], "grove": [Community.MEADOW, 0.62, 1.0]},
+	"bloom_ferns": {"moist": [0.38, 0.62], "forest": [0.5, 0.64]},
 	# Moss cushions: damp shade, and the first green on weathering lava fields.
-	"bloom_moss": {"role": Role.GROUND, "moist": [0.48, 0.75], "life": [0.25, 0.7], "basalt": [0.65, 0.95]},
+	"bloom_moss": {"role": Role.GROUND, "moist": [0.48, 0.75], "life": [0.25, 0.7], "basalt": [0.65, 0.95],
+			"forest": [0.48, 0.62], "forest_floor": 0.3},
 	# Dead flora: charred stumps and dead shrubs at the blight's edge, bleached snags on deep ash.
 	"ash_stump_charred": {"role": Role.STILLED, "ash": [0.45, 0.8, 0.55], "life_end": [0.15, 0.42], "range": 150.0},
 	"ash_shrub_dead": {"role": Role.STILLED, "ash": [0.5, 0.82, 0.7], "life_end": [0.12, 0.38], "range": 120.0},
@@ -634,8 +729,29 @@ const ECO := {
 	"rock_pebbles": {"site": Site.WATER, "h": [-0.4, 8.0]},
 	"rock_outcrop": {"site": Site.RIDGE, "h": [5.0, 80.0]},
 	"rock_scree": {"site": Site.FOOT},
-	"rock_boulder_moss": {"life": [0.45, 0.85]},
+	# M7: scree and broken rock on the steep slopes themselves (same meshes as rock_scree / rock_medium_b).
+	"rock_scree_slope": {"slope_min": 24.0, "range": 170.0},
+	"rock_shards_slope": {"slope_min": 30.0, "range": 190.0},
+	"rock_boulder_moss": {"life": [0.45, 0.85], "forest": [0.45, 0.6], "forest_floor": 0.25},
 }
+
+# --- Order (M7 nature) ------------------------------------------------------------------------------
+# Static, smooth noise fields per face (value noise, see _drift): the forest field (groves vs open
+# ground, two octaves, ~75 m and ~30 m) and one species field per community. A kind's "forest" window
+# multiplies its chance (dynamic: it is read per candidate from Slot.order, and rich, long-living ground
+# widens the groves a little, so seeding and rain still grow trees where a meadow was); its community
+# band is folded into the candidate's fixed gate (static), like the drifts.
+enum Community { BROAD, DRY, MEADOW }
+## Feature size (m) of each community's species field.
+const COMMUNITY_SIZE := {Community.BROAD: 62.0, Community.DRY: 46.0, Community.MEADOW: 28.0}
+## Soft edge of a community band (on the 0..1 field): where two species meet, they mix.
+const BAND_SOFT := 0.07
+## Per quality preset (Low, Medium, High, Ultra): view-range and far-LOD distance scale, and the
+## ground-cover density scale.
+const QUALITY_RANGE: Array[float] = [0.65, 0.85, 1.0, 1.25]
+const QUALITY_FAR: Array[float] = [0.7, 0.85, 1.0, 1.3]
+const QUALITY_COVER: Array[float] = [0.45, 0.7, 1.0, 1.25]
+
 ## Where trees switch to their far LOD (m), and the cross-fade around it.
 const FAR_BEGIN := 170.0
 const FAR_FADE := 30.0
@@ -835,6 +951,14 @@ func _load_kind(entry: Dictionary) -> Kind:
 	k.patch = eco.get("patch", 0.0)
 	k.spacing = eco.get("spacing", 1)
 	k.downhill = eco.get("downhill", false)
+	if eco.has("forest"):
+		k.forest = PackedFloat32Array(eco.forest)
+	k.forest_floor = eco.get("forest_floor", 0.0)
+	if eco.has("grove"):
+		k.community = eco.grove[0]
+		k.band_lo = eco.grove[1]
+		k.band_hi = eco.grove[2]
+	k.marsh = eco.get("marsh", false)
 	if eco.has("range"):
 		k.view_range = eco.range
 		if not entry.has("far_scene"):
@@ -856,6 +980,11 @@ func _load_kind(entry: Dictionary) -> Kind:
 			# Cheap far meshes reach out to where the terrain's painted canopy (380-560 m) has taken
 			# over, so no species fades out before it; dead trees reach across the ash plains.
 			k.view_range = maxf(k.view_range, FAR_REACH if k.role == Role.TREE else FAR_REACH * 0.7)
+	k.base_range = k.view_range
+	k.base_far = k.far_begin
+	_scale_ranges(k)
+	if k.role == Role.GROUND:
+		k.density *= QUALITY_COVER[_quality]
 	k.sustain = ROLE_SUSTAIN.get(k.role, 0.0)
 	k.grow_min = GROW_SECONDS[k.role][0]
 	k.grow_max = GROW_SECONDS[k.role][1]
@@ -1126,23 +1255,37 @@ func _generate_cell(tile: Tile, slot: Slot, cell: int) -> void:
 	slot.cell_count[cell] = count
 	var s0 := tile.s0 + (cell % CELLS) * tile.cell_st
 	var t0 := tile.t0 + (cell / CELLS) * tile.cell_st
-	var cs := tile.cell_st / 1024.0
 	var texel := PackedInt32Array()
 	var gate := PackedFloat32Array()
+	var order := PackedByteArray()
 	texel.resize(count)
 	gate.resize(count)
+	order.resize(count)
 	for j in count:
 		var hsh := _cand_seed(slot, cell, j)
-		var s := s0 + (hsh & 1023) * cs
-		var t := t0 + ((hsh >> 10) & 1023) * cs
+		var at := _cand_at(slot, cell, j, count, hsh)
+		var s := s0 + at.x * tile.cell_st
+		var t := t0 + at.y * tile.cell_st
 		texel[j] = mini(int(t * n), n - 1) * n + mini(int(s * n), n - 1)
 		gate[j] = (hsh >> 20) / 4096.0
 		if k.patch > 0.0:
 			# Drifts: outside them the gate rises above 1, so the spot never grows.
 			var drift := smoothstep(0.38, 0.62, _drift(tile.face, s, t, k.patch, slot.base))
 			gate[j] = gate[j] / maxf(drift, 0.001)
+		if k.community >= 0:
+			# The species band of its community (static, like the drifts).
+			var x := _community(tile.face, s, t, k.community)
+			var band := smoothstep(k.band_lo - BAND_SOFT, k.band_lo + BAND_SOFT, x) \
+					* (1.0 - smoothstep(k.band_hi - BAND_SOFT, k.band_hi + BAND_SOFT, x))
+			if k.band_lo <= 0.0:
+				band = 1.0 - smoothstep(k.band_hi - BAND_SOFT, k.band_hi + BAND_SOFT, x)
+			elif k.band_hi >= 1.0:
+				band = smoothstep(k.band_lo - BAND_SOFT, k.band_lo + BAND_SOFT, x)
+			gate[j] = gate[j] / maxf(band, 0.001)
+		order[j] = clampi(int(_forest(tile.face, s, t) * 255.0 + 0.5), 0, 255) if not k.forest.is_empty() else 255
 	slot.texel.append_array(texel)
 	slot.gate.append_array(gate)
+	slot.order.append_array(order)
 	var none := PackedInt32Array()
 	none.resize(count)
 	none.fill(-1)
@@ -1179,6 +1322,53 @@ static func _lattice(face: int, x: int, y: int, salt: int) -> float:
 	return (hash(Vector4i(face, x, y, salt)) & 65535) / 65535.0
 
 
+## Where candidate j of `count` in a cell stands, as a fraction of the cell (s, t). Trees and bushes
+## take one sub-square each of a jittered grid (even spacing: no clumps of trunks, no gaps), the rest
+## a plain random spot.
+func _cand_at(slot: Slot, cell: int, j: int, count: int, hsh: int) -> Vector2:
+	var fx := (hsh & 1023) / 1024.0
+	var fy := ((hsh >> 10) & 1023) / 1024.0
+	var role := slot.kind.role
+	if count < 2 or not (role == Role.TREE or role == Role.BUSH):
+		return Vector2(fx, fy)
+	var g := ceili(sqrt(float(count)))
+	# a per-cell rotation of the sub-squares, so the lattice doesn't line up between cells
+	var q := (j + (_cand_seed(slot, cell, 65534) & 255)) % (g * g)
+	return Vector2((q % g + 0.15 + 0.7 * fx) / g, (q / g + 0.15 + 0.7 * fy) / g)
+
+
+## The forest field at face (s, t), 0..1: groves where it is high, meadows and clearings where low.
+func _forest(face: int, s: float, t: float) -> float:
+	var salt := int(data.seed) * 977 + 31
+	var v := _drift(face, s, t, 78.0, salt) * 0.68 + _drift(face, s, t, 31.0, salt + 1) * 0.32
+	# value noise bunches around 0.5: stretch it so groves and meadows both get real cores
+	return clampf((v - 0.5) * 1.7 + 0.5, 0.0, 1.0)
+
+
+## A community's species field at face (s, t), 0..1 (stretched like the forest field).
+func _community(face: int, s: float, t: float, c: int) -> float:
+	var v := _drift(face, s, t, COMMUNITY_SIZE[c], int(data.seed) * 131 + 700 + c)
+	return clampf((v - 0.5) * 1.9 + 0.5, 0.0, 1.0)
+
+
+## A kind's forest factor for a candidate's forest byte, on ground with this life (byte). Rich,
+## long-living ground widens the groves (tree and shrub windows shift toward open ground).
+static func _forest_factor(k: Kind, order: int, life: int) -> float:
+	if k.forest.is_empty():
+		return 1.0
+	var f := order / 255.0
+	if k.role == Role.TREE or k.role == Role.BUSH:
+		f += 0.14 * smoothstep(0.78, 1.0, life / 255.0)
+	var v: float
+	if k.forest.size() == 4:
+		v = smoothstep(k.forest[0], k.forest[1], f) * (1.0 - smoothstep(k.forest[2], k.forest[3], f))
+	elif k.forest[0] > k.forest[1]:
+		v = 1.0 - smoothstep(k.forest[1], k.forest[0], f)
+	else:
+		v = smoothstep(k.forest[0], k.forest[1], f)
+	return k.forest_floor + (1.0 - k.forest_floor) * v
+
+
 ## Applies the ecology to one cell's candidates of one kind. Returns true when something there is
 ## still on its way (a pending birth or a withering plant), so the cell is looked at again soon.
 func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: PackedFloat32Array,
@@ -1204,6 +1394,10 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 	var f_moist := k.f_moist
 	var h_min := k.h_min
 	var h_max := k.h_max
+	var orders := slot.order
+	var ordered := not k.forest.is_empty()
+	var marsh_bytes := _cover_bytes(tile.face) if k.marsh else PackedByteArray()
+	var marsh_probe := k.marsh and marsh_bytes.is_empty() and data.has_method(&"cover_at")
 	for c in range(c0, c0 + slot.cell_count[cell]):
 		var ti := texel[c]
 		var b := ti * 4
@@ -1212,6 +1406,18 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 		var chance := f_ash[ash] * f_life[life] * f_crystal[surf[b + 3]] * f_moist[surf[b + 2]]
 		if has_s2:
 			chance *= f_basalt[s2[b]]
+		if ordered:
+			chance *= _forest_factor(k, orders[c], life)
+		var marsh := 0.0
+		if k.marsh:
+			# Marsh (Wetland, M7 cover state): reeds and willows grow there whatever the site rule
+			# says, as long as the ground lives and isn't buried in ash.
+			if not marsh_bytes.is_empty():
+				marsh = marsh_bytes[b] / 255.0
+			elif marsh_probe and f_ash[ash] > 0.0:
+				marsh = (data.call(&"cover_at", _texel_dir(tile.face, ti)) as Color).r
+			if marsh > 0.2:
+				chance = maxf(chance, smoothstep(0.2, 0.55, marsh) * f_ash[ash] * maxf(f_life[life], 0.6))
 		var ht := hgt[ti]
 		if ht < h_min or ht > h_max:
 			chance = 0.0
@@ -1250,7 +1456,7 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 				ch.buf[o + 13] = dust
 				ch.dirty = true
 		elif chance > g:
-			if slot.geo[c] != 0:
+			if slot.geo[c] != 0 and not (k.marsh and marsh > 0.2 and slot.geo[c] == 2):
 				continue
 			if sustain:
 				var due := slot.pend[c]
@@ -1263,16 +1469,17 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 					hot = true
 					continue
 				slot.pend[c] = 0.0
-			if not _birth(tile, slot, ch, cell, c, ash, life, hgt):
-				slot.geo[c] = 1
+			if not _birth(tile, slot, ch, cell, c, ash, life, hgt, marsh > 0.2):
+				# 2 = only the site rule failed (marsh may still grow it), 1 = unsuitable ground
+				slot.geo[c] = 2 if _site_failed else 1
 		elif sustain and slot.pend[c] != 0.0:
 			slot.pend[c] = 0.0
 	return hot
 
 
 func _birth(tile: Tile, slot: Slot, ch: Chunk, cell: int, c: int, ash: int, life: int,
-		hgt: PackedFloat32Array) -> bool:
-	var row := _place(tile, slot, cell, c - slot.cell_start[cell], hgt)
+		hgt: PackedFloat32Array, on_marsh := false) -> bool:
+	var row := _place(tile, slot, cell, c - slot.cell_start[cell], hgt, on_marsh, slot.order[c] / 255.0)
 	if row.is_empty():
 		return false
 	var k := slot.kind
@@ -1326,14 +1533,20 @@ func _refit(ch: Chunk, i: int) -> void:
 
 ## The instance row (MultiMesh buffer layout) for candidate j of a cell, or empty when the ground there
 ## doesn't suit the kind (sea, too steep, or a rock that belongs elsewhere). Sets _placed_h.
-func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array) -> PackedFloat32Array:
+func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array, on_marsh := false,
+		forest := 1.0) -> PackedFloat32Array:
 	var k := slot.kind
+	_site_failed = false
 	var hsh := _cand_seed(slot, cell, j)
-	var s := tile.s0 + ((cell % CELLS) + (hsh & 1023) / 1024.0) * tile.cell_st
-	var t := tile.t0 + ((cell / CELLS) + ((hsh >> 10) & 1023) / 1024.0) * tile.cell_st
+	var at := _cand_at(slot, cell, j, slot.cell_count[cell], hsh)
+	var s := tile.s0 + ((cell % CELLS) + at.x) * tile.cell_st
+	var t := tile.t0 + ((cell / CELLS) + at.y) * tile.cell_st
 	_rng.seed = hsh
 	var yaw := _rng.randf() * TAU
 	var sc := lerpf(k.scale_min, k.scale_max, _rng.randf())
+	if k.role == Role.TREE and not k.forest.is_empty():
+		# Natural size: young, smaller trees at the grove's edge, the big ones in its heart.
+		sc *= lerpf(0.82, 1.1, smoothstep(k.forest[0], minf(k.forest[k.forest.size() - 1] + 0.15, 1.0), forest))
 	var vseed := _rng.randf()
 	var roll := _rng.randf()
 	var h := data._bilinear(hgt, s, t)
@@ -1362,7 +1575,8 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array) 
 		var steep := smoothstep(0.35, 0.7, slope)
 		if roll > (steep * 0.8 if k.height > 2.5 else 0.25 + steep * 0.6):
 			return PackedFloat32Array()
-	if k.site != Site.ANY and not _site_ok(k, hgt, i, h, slope):
+	if k.site != Site.ANY and not on_marsh and not _site_ok(k, hgt, i, h, slope):
+		_site_failed = true
 		return PackedFloat32Array()
 	var up := dir
 	if k.follow_slope:

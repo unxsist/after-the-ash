@@ -12,3 +12,4 @@ shader_parameter/alpha_cut = 0.4
 shader_parameter/tint = Color(0.72, 0.84, 0.62, 1.0)
 shader_parameter/translucency = 0.5
 shader_parameter/deciduous = 0.45
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.9929, 1.028, 1.0235, 1.106, 1.1715, 1.1993, 1.4115, 1.2832, 1.6568, 1.6568)

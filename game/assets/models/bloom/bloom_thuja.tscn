@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/bloom/bloom_thuja.glb" id="1"]
 [ext_resource type="Material" path="res://assets/models/bloom/materials/bark_conifer.tres" id="2"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_conifer.tres" id="3"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_conifer7.tres" id="3"]
 
 [node name="bloom_thuja" instance=ExtResource("1")]
 

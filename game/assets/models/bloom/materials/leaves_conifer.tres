@@ -12,3 +12,4 @@ shader_parameter/sheen = 0.03
 shader_parameter/translucency = 0.6
 shader_parameter/wind_bend = 0.22
 shader_parameter/flutter = 0.03
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 0.9757, 0.9376, 0.9296, 0.9159, 1.0043, 1.0398, 0.977, 0.967, 0.967)

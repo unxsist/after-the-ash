@@ -16,6 +16,17 @@ import veg_common as vc  # noqa: E402
 import veg_tree as vt  # noqa: E402
 
 
+def sprays_if(*atlases, **kw):
+    """Spray-card crown options when every atlas exists (veg_process.py has made it), else None (the
+    tree keeps its older disc-card crown)."""
+    for a in atlases:
+        vt.atlas_info(a)  # loads atlas.json
+    if all(a in vt._ATLAS for a in atlases):
+        return dict(atlases=list(atlases), **kw)
+    print(f"  (no atlas {atlases}: older crown)")
+    return None
+
+
 def trunk_line(rng, top, lean=0.25, base=-0.4, step=0.35, bend=0.25, origin=(0.0, 0.0), lean_dir=None,
                twist=0.0):
     """A trunk polyline from below the ground to `top`, leaning and gently bending. `twist` (radians
@@ -66,7 +77,7 @@ class Stem:
 
 
 def hanging(geo, nodes, crown, mat, rng, count, width, height, reach, ground=0.9,
-            length_frac=(0.45, 0.92), segs=4, ao_floor=0.35, centre_xy=(0.0, 0.0)):
+            length_frac=(0.45, 0.92), segs=4, ao_floor=0.35, centre_xy=(0.0, 0.0), atlas=None):
     """Willow curtains: vertical strips of hanging branchlets (texture: twigs hang from the top
     edge) that fall from the upper crown toward the ground and sway more toward their tips."""
     cand = [n for n in nodes if n.tips <= 3 and n.parent is not None and crown.depth(n.p) > 0.55
@@ -86,6 +97,16 @@ def hanging(geo, nodes, crown, mat, rng, count, width, height, reach, ground=0.9
         side = vc.rot_about(side, out, rng.uniform(-0.35, 0.35))
         phase = rng.random()
         w0 = vt.bend_weight(n, height, reach)
+        # atlas (M7): a random quadrant of the top-anchored willow atlas, else the whole texture
+        u0, u1, vt0, vt1 = 0.0, 1.0, 1.0, 0.0
+        if atlas:
+            info = vt.atlas_info(atlas)
+            q = rng.randrange(4)
+            qx, qy = q % 2, q // 2
+            u0, u1 = qx * 0.5, qx * 0.5 + 0.5
+            vt0, vt1 = 1.0 - qy * 0.5, 0.5 - qy * 0.5
+            if rng.random() < 0.5:
+                u0, u1 = u1, u0
         rows = []
         for s in range(segs + 1):
             t = s / segs
@@ -94,8 +115,9 @@ def hanging(geo, nodes, crown, mat, rng, count, width, height, reach, ground=0.9
             ao = vc.lerp(1.0, ao_floor, t ** 0.7) * vc.lerp(0.7, 1.0, vc.smoothstep(0.4, 1.0, crown.depth(top)))
             col = (min(1.0, w0 + 0.7 * t), phase, ao, t)
             wt = w * (1.0 - 0.3 * t)
-            row = [geo.vert(p - side * wt * 0.5, nrm, (0.0, 1.0 - t), col),
-                   geo.vert(p + side * wt * 0.5, nrm, (1.0, 1.0 - t), col)]
+            vv = vt0 + (vt1 - vt0) * t
+            row = [geo.vert(p - side * wt * 0.5, nrm, (u0, vv), col),
+                   geo.vert(p + side * wt * 0.5, nrm, (u1, vv), col)]
             rows.append(row)
         for s in range(segs):
             geo.face((rows[s][0], rows[s][1], rows[s + 1][1], rows[s + 1][0]), mat)
@@ -105,7 +127,9 @@ def tree(asset_id, seed, stems, lobes, n_attr, n_cards, card_size, leaf_mats, he
          mat_weights=None, step=0.32, influence=2.6, kill=0.55, tropism=0.18, min_radius=0.04,
          twig_tips=3, wiggle_amp=0.18, ao_floor=0.25, clumps=14, crown_normal_mix=0.38, clump_r=None,
          flare=0.6, root_reach=(2.2, 3.4), bark_tile=0.6, ridges=0.0, far_cards=None, far_size=2.1,
-         far_min_radius=None, hang=None, bark_sides=None, lobes_n=5, bulge=0.12):
+         far_min_radius=None, hang=None, bark_sides=None, lobes_n=5, bulge=0.12, sprays=None):
+    """sprays (M7 nature): dict(atlases=[atlas per leaf material], ...build_sprays options) builds the
+    crown from spray cards (veg_tree.build_sprays) instead of the older disc cards."""
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
     clump_crown = None
@@ -134,8 +158,11 @@ def tree(asset_id, seed, stems, lobes, n_attr, n_cards, card_size, leaf_mats, he
     height = height or max(n.p.z for n in all_order)
     reach = max(Vector((n.p.x, n.p.y)).length for n in all_order)
 
+    far_atlas = sprays.get("far_atlas") if sprays else None
+
     def build(far):
-        g = vc.Geo(["bark"] + leaf_mats)
+        # The far LOD can swap its leaves for painted far-crown masses (one extra slot, "leaves_far").
+        g = vc.Geo(["bark"] + (["leaves_far"] if far and far_atlas else leaf_mats))
         r = random.Random(seed * 7 + (1 if far else 0))
         for s, nodes, order in skeletons:
             fl = s.flare if s.flare is not None else flare
@@ -152,7 +179,31 @@ def tree(asset_id, seed, stems, lobes, n_attr, n_cards, card_size, leaf_mats, he
                                    base_z=0.0, centre=Vector((s.pts[0].x, s.pts[0].y, 0)))
         wood = g.tri_count()
         mats = list(range(1, 1 + len(leaf_mats)))
-        if far:
+        if sprays:
+            sp = dict(sprays)
+            atl = sp.pop("atlases")
+            far_k = sp.pop("far_k", 6)
+            sp.pop("far_atlas", None)
+            if far and far_atlas:
+                fc = far_cards or max(40, n_cards // 8)
+                fs = (card_size[0] * far_size * 1.1, card_size[1] * far_size * 1.1)
+                vt.build_sprays(g, all_order, crown, [1], fc, fs, height, reach, r, [far_atlas],
+                                twig_tips=twig_tips + 4, ao_floor=ao_floor,
+                                crown_normal_mix=min(0.8, crown_normal_mix + 0.25), clump_crown=clump_crown)
+            elif far:
+                # Far LOD: a sixth of the sprays at about twice the size, on the same clumps, so the
+                # crown keeps its masses and silhouette while leaves merge into bigger shapes.
+                fc = far_cards or max(40, n_cards // far_k)
+                fs = (card_size[0] * far_size, card_size[1] * far_size)
+                vt.build_sprays(g, all_order, crown, mats, fc, fs, height, reach, r, atl,
+                                twig_tips=twig_tips + 3, mat_weights=mat_weights, ao_floor=ao_floor,
+                                crown_normal_mix=min(0.8, crown_normal_mix + 0.2), clump_crown=clump_crown,
+                                **{**sp, "droop": sp.get("droop", 0.18) * 0.5})
+            else:
+                vt.build_sprays(g, all_order, crown, mats, n_cards, card_size, height, reach, r, atl,
+                                twig_tips=twig_tips, mat_weights=mat_weights, ao_floor=ao_floor,
+                                crown_normal_mix=crown_normal_mix, clump_crown=clump_crown, **sp)
+        elif far:
             fc = far_cards or max(40, n_cards // 7)
             fs = (card_size[0] * far_size, card_size[1] * far_size)
             vt.build_crown(g, all_order, crown, mats, fc, fs, height, reach, r, twig_tips=twig_tips + 3,
@@ -169,7 +220,7 @@ def tree(asset_id, seed, stems, lobes, n_attr, n_cards, card_size, leaf_mats, he
                 hc, hw = max(16, hc // 5), hw * 1.9
             hanging(g, all_order, crown, hang.get("mat", 1), r, hc, hw, height, reach,
                     ground=hang.get("ground", 0.9), length_frac=hang.get("length", (0.45, 0.92)),
-                    segs=2 if far else hang.get("segs", 4))
+                    segs=2 if far else hang.get("segs", 4), atlas=hang.get("atlas"))
         return g, wood
 
     for far in (False, True):
@@ -199,8 +250,9 @@ def bloom_oak():
          [((0, 0, 7.4), (5.2, 4.8, 3.4)), ((2.2, 1.4, 8.6), (3.0, 3.0, 2.4)),
           ((-2.6, -0.6, 6.6), (2.8, 3.0, 2.3)), ((0.4, -2.6, 7.8), (2.8, 2.6, 2.5)),
           ((-0.8, 2.4, 6.2), (2.4, 2.2, 1.8))],
-         n_attr=1500, n_cards=680, card_size=(1.2, 1.75), leaf_mats=["leaves"], height=11.5,
-         clumps=24, clump_r=(1.3, 2.2), ridges=0.05, root_reach=(2.4, 3.6))
+         n_attr=1500, n_cards=640, card_size=(1.35, 1.9), leaf_mats=["leaves"], height=11.5,
+         clumps=24, clump_r=(1.3, 2.2), ridges=0.05, root_reach=(2.4, 3.6),
+         sprays=sprays_if("leaf_oak7", up_bias=0.3, facing_up=0.55, droop=0.16, far_atlas="leaf_far7"))
 
 
 def bloom_beech():
@@ -209,9 +261,10 @@ def bloom_beech():
         "bloom_beech", seed=23, height=8.6, crown_base=2.2,
         lobes=[((0, 0, 5.5), (3.1, 3.0, 3.2)), ((0.7, 0.5, 7.0), (2.2, 2.1, 1.7)),
                ((-0.9, -0.7, 4.4), (2.5, 2.4, 1.9))],
-        base_radius=0.27, roots=5, n_attr=1100, n_cards=520, card_size=(1.0, 1.4),
+        base_radius=0.27, roots=5, n_attr=1100, n_cards=500, card_size=(1.05, 1.5),
         leaf_mats=["leaves"], step=0.28, influence=2.2, kill=0.45, flare=0.45, min_radius=0.035,
-        clumps=15, clump_r=(1.1, 1.7), root_reach=(2.0, 3.0))
+        clumps=15, clump_r=(1.1, 1.7), root_reach=(2.0, 3.0),
+        sprays=sprays_if("leaf_birch7", up_bias=0.35, facing_up=0.5, droop=0.2, far_atlas="leaf_far7"))
 
 
 def bloom_blossom():
@@ -224,7 +277,8 @@ def bloom_blossom():
         base_radius=0.24, roots=4, n_attr=1300, n_cards=880, card_size=(0.6, 0.88),
         leaf_mats=["blossom", "leaves"], mat_weights=[0.66, 0.34], step=0.24, influence=2.0,
         kill=0.42, tropism=0.08, flare=0.5, min_radius=0.028, wiggle_amp=0.3, ao_floor=0.45,
-        clumps=16, crown_normal_mix=0.3, clump_r=(0.9, 1.5), root_reach=(1.8, 2.6))
+        clumps=16, crown_normal_mix=0.3, clump_r=(0.9, 1.5), root_reach=(1.8, 2.6),
+        sprays=sprays_if("leaf_blossom7", "leaf_birch7", up_bias=0.3, facing_up=0.6, droop=0.12))
 
 
 def bloom_oak_giant():
@@ -245,11 +299,12 @@ def bloom_oak_giant():
              ((-6.0, 2.5, 12.0), (5.5, 5.5, 3.6)), ((-2.0, -6.0, 12.8), (5.5, 5.0, 4.0)),
              ((4.0, -5.0, 11.5), (5.0, 4.8, 3.4)), ((0.5, 1.5, 16.0), (5.0, 5.0, 3.0))]
     tree("bloom_oak_giant", 79, [Stem(trunk, 1.05, limbs=limbs, roots=8, flare=0.9)], lobes,
-         n_attr=3600, n_cards=2300, card_size=(1.5, 2.2), leaf_mats=["leaves"], height=19.0,
+         n_attr=3600, n_cards=1800, card_size=(1.7, 2.5), leaf_mats=["leaves"], height=19.0,
          step=0.45, influence=3.4, kill=0.8, tropism=0.12, min_radius=0.085, clumps=46,
          bark_sides=lambda r: 14 if r > 0.6 else 10 if r > 0.3 else 7 if r > 0.16 else 5 if r > 0.1 else 4,
          clump_r=(1.8, 3.0), wiggle_amp=0.35, ridges=0.08, root_reach=(2.6, 4.2), far_cards=300,
-         far_size=2.0, lobes_n=7, ao_floor=0.2)
+         far_size=2.0, lobes_n=7, ao_floor=0.2,
+         sprays=sprays_if("leaf_oak7", up_bias=0.25, facing_up=0.6, droop=0.16, far_atlas="leaf_far7"))
 
 
 def bloom_willow():
@@ -263,11 +318,13 @@ def bloom_willow():
     tree("bloom_willow", 93, [Stem(trunk, 0.36, limbs=limbs, roots=5)],
          [((0, 0, 7.0), (4.6, 4.4, 2.6)), ((1.2, 0.6, 8.2), (2.6, 2.6, 1.6)),
           ((-1.6, -1.0, 6.6), (2.6, 2.6, 1.8))],
-         n_attr=1000, n_cards=130, card_size=(0.8, 1.1), leaf_mats=["leaves"], height=9.2,
+         n_attr=1000, n_cards=150, card_size=(0.9, 1.3), leaf_mats=["leaves"], height=9.2,
          step=0.32, influence=2.4, kill=0.5, tropism=0.25, clumps=14, clump_r=(1.2, 1.9),
          ridges=0.07, root_reach=(2.0, 3.2), wiggle_amp=0.25, bulge=0.3,
-         hang={"count": 420, "width": 0.7, "ground": 0.5, "length": (0.35, 0.97), "segs": 4},
-         far_cards=50)
+         hang={"count": 400, "width": 0.85, "ground": 0.5, "length": (0.35, 0.97), "segs": 4,
+               "atlas": "leaf_willow7" if sprays_if("leaf_willow7") else None},
+         far_cards=50, sprays=sprays_if("leaf_willow7", hang=True, facing_up=0.2, droop=0.0, fold=0.08))
+    # (M7: the dome keeps its cards in the willow texture; hanging() maps quadrants once leaf_willow7 exists)
 
 
 def bloom_olive():
@@ -283,10 +340,10 @@ def bloom_olive():
     tree("bloom_olive", 133, stems,
          [((0.5, 0.4, 4.2), (4.0, 3.6, 1.7)), ((-2.6, -0.8, 3.6), (2.2, 2.4, 1.4)),
           ((1.8, -2.4, 3.9), (2.0, 1.9, 1.3)), ((2.6, 1.9, 4.6), (1.8, 1.8, 1.1))],
-         n_attr=900, n_cards=640, card_size=(0.8, 1.15), leaf_mats=["leaves"], height=5.8,
+         n_attr=900, n_cards=560, card_size=(0.9, 1.3), leaf_mats=["leaves"], height=5.8,
          step=0.26, influence=1.9, kill=0.42, tropism=0.05, min_radius=0.03, clumps=26,
          clump_r=(1.1, 1.7), wiggle_amp=0.45, ridges=0.14, root_reach=(1.6, 2.6), ao_floor=0.42,
-         lobes_n=4, far_cards=80)
+         lobes_n=4, far_cards=80, sprays=sprays_if("leaf_olive7", up_bias=0.25, facing_up=0.6, droop=0.1))
 
 
 def bloom_birch():
@@ -301,18 +358,21 @@ def bloom_birch():
         c = pts[-1] + d * 0.6
         h = [12.0, 10.0, 8.2][k]
         lobes.append(((c.x, c.y, (top + h) * 0.5 + 0.4), (1.9 - 0.2 * k, 1.8 - 0.2 * k, (h - top) * 0.55)))
-    tree("bloom_birch", 153, stems, lobes, n_attr=900, n_cards=500, card_size=(0.7, 1.0),
+    tree("bloom_birch", 153, stems, lobes, n_attr=900, n_cards=460, card_size=(0.8, 1.2),
          leaf_mats=["leaves"], height=12.0, step=0.28, influence=1.9, kill=0.42, tropism=0.35,
          min_radius=0.025, clumps=20, clump_r=(0.85, 1.3), wiggle_amp=0.2, root_reach=(1.4, 2.2),
-         ao_floor=0.45, far_cards=70, flare=0.35, crown_normal_mix=0.55)
+         ao_floor=0.45, far_cards=70, flare=0.35, crown_normal_mix=0.55,
+         sprays=sprays_if("leaf_birch7", up_bias=0.2, facing_up=0.45, droop=0.3))
 
 
 def conifer(asset_id, seed, height, profile, n_cards, card_size, base_radius, branch_every,
-            branch_len_scale=1.0, branch_up=0.55, droop=0.25, ao_floor=0.3, far=False):
+            branch_len_scale=1.0, branch_up=0.55, droop=0.25, ao_floor=0.3, far=False, atlas=None,
+            sweep=0.3, droop_card=0.12):
     """Trunk with whorls of short branches; leaf cards along the branches. profile(t) -> crown
     radius at height fraction t. `far`: the far LOD (few large cards, no branch tubes)."""
     rng = random.Random(seed)
     geo = vc.Geo(["bark", "leaves"])
+    info = vt.atlas_info(atlas) if atlas else None
     # trunk
     n = int(height / (1.5 if far else 0.5))
     pts, radii = [], []
@@ -364,7 +424,7 @@ def conifer(asset_id, seed, height, profile, n_cards, card_size, base_radius, br
     wood = geo.tri_count()
 
     def axis_normal(p):
-        t = max(p.z, 0) / height
+        t = min(max(p.z, 0) / height, 1.0)
         r = Vector((p.x, p.y, 0))
         rn = r.normalized() if r.length > 1e-4 else Vector((0, 0, 1))
         # cone slope: the normal tilts upward where the crown narrows
@@ -389,14 +449,25 @@ def conifer(asset_id, seed, height, profile, n_cards, card_size, base_radius, br
             phase = rng.random()
 
             def col(q, edge, phase=phase):
-                rq = Vector((q.x, q.y)).length / max(profile(max(q.z, 0) / height), 0.05)
+                rq = Vector((q.x, q.y)).length / max(profile(min(max(q.z, 0) / height, 1.0)), 0.05)
                 ao = vc.lerp(ao_floor, 1.0, vc.smoothstep(0.15, 1.0, rq))
                 ao *= vc.lerp(0.75, 1.0, min(1.0, max(q.z, 0) / height * 1.5))
                 return (min(1.0, bend(q) + 0.06 * edge), phase, ao, edge)
 
             def nrm_fn(q, cn):
                 return (axis_normal(q) * 0.8 + cn * 0.2).normalized()
-            vt.card(geo, p, nrm, size, 1, rng, col, bulge=0.15, nrm_fn=nrm_fn)
+            if atlas:
+                # M7: a scale-leaf spray from the branch, reaching out and up, facing out and up.
+                bd = (bp[-1] - bp[0]).normalized()
+                d = (bd + out * 0.4 + Vector((0, 0, sweep)) + vc.rand_unit(rng) * 0.35).normalized()
+                f = (out * 0.6 + Vector((0, 0, 0.7)) + vc.rand_unit(rng) * 0.25)
+                f = (f - d * f.dot(d)).normalized()
+                q = rng.randrange(4)
+                vt.spray_card(geo, p - d * size * 0.15, d, f, size * 1.15, size * 0.95, 1, q,
+                              info["stalk"][q], rng.random() < 0.5, col, nrm_fn, droop=droop_card,
+                              fold=0.14)
+            else:
+                vt.card(geo, p, nrm, size, 1, rng, col, bulge=0.15, nrm_fn=nrm_fn)
     name = asset_id + ("_far" if far else "")
     print(f"{name}: wood {wood} tris, total {geo.tri_count()} tris")
     ob = vc.to_object(geo, "mesh")
@@ -414,23 +485,26 @@ def thuja_profile(t):
 
 
 def bloom_cypress():
-    # Italian cypress: a tall dark flame, ~11 m tall and under 2 m wide.
-    conifer("bloom_cypress", seed=3, height=11.0, profile=cypress_profile, n_cards=760,
-            card_size=(0.75, 1.0), base_radius=0.22, branch_every=0.16, branch_len_scale=0.9,
-            branch_up=0.9, droop=0.1)
+    # Italian cypress: a tall dark flame, ~11 m tall and under 2 m wide. (M7: scale-leaf sprays that
+    # sweep up along the column.)
+    at = "leaf_conifer7" if sprays_if("leaf_conifer7") else None
+    conifer("bloom_cypress", seed=3, height=11.0, profile=cypress_profile, n_cards=700,
+            card_size=(0.8, 1.1), base_radius=0.22, branch_every=0.16, branch_len_scale=0.9,
+            branch_up=0.9, droop=0.1, atlas=at, sweep=1.1, droop_card=0.05)
     conifer("bloom_cypress", seed=3, height=11.0, profile=cypress_profile, n_cards=110,
             card_size=(1.6, 2.1), base_radius=0.22, branch_every=0.5, branch_len_scale=0.8,
-            branch_up=0.9, droop=0.1, far=True)
+            branch_up=0.9, droop=0.1, far=True, atlas=at, sweep=1.1, droop_card=0.03)
 
 
 def bloom_thuja():
     # Slender conical thuja / juniper, ~8 m, sweeping branches that droop at the tips.
-    conifer("bloom_thuja", seed=9, height=8.2, profile=thuja_profile, n_cards=700,
-            card_size=(0.85, 1.15), base_radius=0.2, branch_every=0.2, branch_len_scale=1.0,
-            branch_up=0.4, droop=0.35)
+    at = "leaf_conifer7" if sprays_if("leaf_conifer7") else None
+    conifer("bloom_thuja", seed=9, height=8.2, profile=thuja_profile, n_cards=640,
+            card_size=(0.9, 1.25), base_radius=0.2, branch_every=0.2, branch_len_scale=1.0,
+            branch_up=0.4, droop=0.35, atlas=at, sweep=0.15, droop_card=0.2)
     conifer("bloom_thuja", seed=9, height=8.2, profile=thuja_profile, n_cards=100,
             card_size=(1.8, 2.4), base_radius=0.2, branch_every=0.55, branch_len_scale=0.85,
-            branch_up=0.4, droop=0.35, far=True)
+            branch_up=0.4, droop=0.35, far=True, atlas=at, sweep=0.15, droop_card=0.1)
 
 
 BUILDERS = {

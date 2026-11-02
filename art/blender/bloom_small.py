@@ -22,7 +22,8 @@ def done(geo, asset_id):
         vc.bpy.data.objects.remove(o)
 
 
-def bush(asset_id, seed, lobes, n_cards, card_size, leaf_mats, mat_weights=None, stems=4):
+def bush(asset_id, seed, lobes, n_cards, card_size, leaf_mats, mat_weights=None, stems=4, atlases=None):
+    """atlases (M7 nature): one spray atlas per leaf material; the crown is then built from spray cards."""
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
     height = max(l.c.z + l.r.z for l in crown.lobes)
@@ -37,9 +38,16 @@ def bush(asset_id, seed, lobes, n_cards, card_size, leaf_mats, mat_weights=None,
     vt.build_bark(geo, nodes, 0, height * 1.6, reach * 1.6, 0.016, crown, bark_tile=0.4, flare=0.2,
                   rng=rng, sides_for=lambda r: 4 if r > 0.03 else 3, ao_floor=0.3)
     mats = list(range(1, 1 + len(leaf_mats)))
-    vt.build_crown(geo, order, crown, mats, n_cards, card_size, height * 1.6, reach * 1.6, rng,
-                   twig_tips=4, clumps=10, mat_weights=mat_weights, bulge=0.15, ao_floor=0.3,
-                   shell_bias=0.5)
+    for a in atlases or []:
+        vt.atlas_info(a)
+    if atlases and all(a in vt._ATLAS for a in atlases):
+        vt.build_sprays(geo, order, crown, mats, n_cards, card_size, height * 1.6, reach * 1.6, rng,
+                        atlases, twig_tips=4, mat_weights=mat_weights, ao_floor=0.3, up_bias=0.45,
+                        facing_up=0.5, droop=0.15, crown_normal_mix=0.6, max_rise=0.7)
+    else:
+        vt.build_crown(geo, order, crown, mats, n_cards, card_size, height * 1.6, reach * 1.6, rng,
+                       twig_tips=4, clumps=10, mat_weights=mat_weights, bulge=0.15, ao_floor=0.3,
+                       shell_bias=0.5)
     done(geo, asset_id)
 
 
@@ -47,7 +55,7 @@ def bloom_bush_round():
     bush("bloom_bush_round", 31,
          [((0, 0, 0.85), (1.05, 1.0, 0.8)), ((0.35, 0.3, 1.25), (0.6, 0.6, 0.45)),
           ((-0.45, -0.2, 0.7), (0.65, 0.7, 0.55))],
-         n_cards=300, card_size=(0.42, 0.62), leaf_mats=["leaves"])
+         n_cards=230, card_size=(0.55, 0.8), leaf_mats=["leaves"], atlases=["leaf_bush7"])
 
 
 def bloom_bush_wide():
@@ -55,8 +63,8 @@ def bloom_bush_wide():
     bush("bloom_bush_wide", 37,
          [((0, 0, 0.6), (1.6, 1.4, 0.55)), ((0.7, 0.4, 0.8), (0.8, 0.8, 0.4)),
           ((-0.8, -0.3, 0.55), (0.8, 0.9, 0.45))],
-         n_cards=320, card_size=(0.4, 0.6), leaf_mats=["leaves", "blossom"],
-         mat_weights=[0.72, 0.28])
+         n_cards=250, card_size=(0.5, 0.75), leaf_mats=["leaves", "blossom"],
+         mat_weights=[0.72, 0.28], atlases=["leaf_bush7", "leaf_blossom7"])
 
 
 def tuft(geo, rng, n_cards, height, width, tilt, mat, segs=3, normal_up=0.85, spread=0.12,
@@ -235,7 +243,58 @@ def bloom_moss():
     done(geo, "bloom_moss")
 
 
+def grass_blades(asset_id, seed, n_blades, segs, height=(0.32, 0.62), hw0=(0.018, 0.028), radius=0.16):
+    """M7 nature: the near grass field's clump (src/planet/grass_field.gd), real blade geometry, no alpha.
+    Each blade is a tapered strip with its painted colour from one column of grass_blades7.png (16
+    columns; UV.u stays inside the painted blade, UV.v runs up it). The grass shader lights blades with
+    the ground's normal, so the mesh normal carries something else: each vertex's sideways direction
+    from its blade's axis, and COLOR.a its half width (m x 10). With both, the shader widens distant
+    blades to at least about a pixel instead of letting them alias into shimmer.
+    COLOR: R = bend weight (0 at the root, 1 at the tip), G = phase per blade, B = AO, A = half width."""
+    rng = random.Random(seed)
+    geo = vc.Geo(["grass"])
+    for b in range(n_blades):
+        ang = rng.uniform(0, math.tau)
+        r = radius * math.sqrt(rng.random())
+        root = Vector((math.cos(ang) * r, math.sin(ang) * r, -0.03))
+        out = Vector((math.cos(ang), math.sin(ang), 0)) if r > 0.02 else vc.rand_unit(rng) * Vector((1, 1, 0))
+        out.normalize()
+        lean = rng.uniform(0.15, 0.55)  # how far the tip leans out (fraction of the height)
+        h = rng.uniform(*height)
+        w = rng.uniform(*hw0)
+        side = Vector((-out.y, out.x, 0))
+        side = vc.rot_about(side, Vector((0, 0, 1)), rng.uniform(-0.6, 0.6))
+        col = rng.randrange(16)
+        phase = rng.random()
+        rows = []
+        for k in range(segs + 1):
+            t = k / segs
+            p = root + Vector((0, 0, h * t)) + out * (lean * h * t * t)
+            hw = w * (1.0 - 0.88 * t ** 1.3)
+            row = []
+            for e in (-1, 1):
+                q = p + side * (e * hw)
+                u = (col + 0.5 + e * 0.27 * (hw / w)) / 16.0
+                c = (t ** 1.5, phase, vc.lerp(0.45, 1.0, t ** 0.6), hw * 10.0)
+                row.append(geo.vert(q, side * e, (u, t * 0.86), c))
+            rows.append(row)
+        for k in range(segs):
+            geo.face((rows[k][0], rows[k][1], rows[k + 1][1], rows[k + 1][0]), 0)
+    done(geo, asset_id)
+
+
+def bloom_grass_blades():
+    grass_blades("bloom_grass_blades", 81, 11, 3)
+
+
+def bloom_grass_blades_far():
+    # The outer rings: fewer, wider single-segment blades (each ring's spacing doubles).
+    grass_blades("bloom_grass_blades_far", 83, 7, 1, hw0=(0.03, 0.045), radius=0.22)
+
+
 BUILDERS = {
+    "bloom_grass_blades": bloom_grass_blades,
+    "bloom_grass_blades_far": bloom_grass_blades_far,
     "bloom_reeds": bloom_reeds,
     "bloom_tallgrass": bloom_tallgrass,
     "bloom_wildflowers": bloom_wildflowers,
