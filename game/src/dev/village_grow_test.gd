@@ -11,6 +11,9 @@ extends "res://src/dev/village_test.gd"
 ##       screenshots: <shot>_start_{game,game-far}, <shot>_stage_{0..4} (a home going up), <shot>_field_{0..3},
 ##       <shot>_totem_{prayer,build}, <shot>_grown10_*, <shot>_grown25_*, <shot>_hamlet
 ##   --hour=H (default 10), --heading=DEG, --only=start,stages,field,totems,grown (a subset of the shots)
+##   --planet   the real game instead (main.tscn: terrain, scatter, sky, Main's own camera at its `village`
+##              and `village-far` presets): <shot>_start_*, then the land healed and two totems placed,
+##              <shot>_grown10_*, <shot>_grown25_* (+ _dusk, _high, _hamlet). Through tools/heavy.sh.
 
 var pc: PlanetCamera
 var _events: Array = []
@@ -24,6 +27,10 @@ func _ready() -> void:
 	cam.near = 0.1
 	cam.far = 12000.0
 	add_child(cam)
+	if Shot.args.has("planet"):
+		await _planet()
+		_exit()
+		return
 	if not _load_world():
 		_exit()
 		return
@@ -394,3 +401,101 @@ func _why(asset: String) -> void:
 				reason = "dead"
 		why[reason] = why.get(reason, 0) + 1
 	print("grow: why (%s, 600 candidates): %s" % [asset, why])
+
+
+# --- The real game -----------------------------------------------------------------------------
+
+func _planet() -> void:
+	for kv in [["view", "village"], ["clouds", "0"], ["people", "25"]]:
+		if not Shot.args.has(kv[0]):
+			Shot.args[kv[0]] = kv[1]
+	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	add_child(main)
+	while not (main.get("village") is Village and (main.village as Village).is_built):
+		await get_tree().process_frame
+	for i in 8:
+		await get_tree().process_frame
+	village = main.village
+	data = main.data
+	main.sky.paused = true
+	_hide_ui.call_deferred()
+	var base := String(Shot.arg("shot", "the working notes")).get_basename()
+	var h := float(Shot.arg("hour", "10"))
+	var g := village.growth
+	print("village_grow_test: start: %d homes, capacity %d, yield %.1f" % [g.home_count(), village.capacity(),
+		village.field_yield()])
+	await _main_views(base + "_start", h)
+	# The player has healed the land round the village (rain, springs, seeds) and set two totems.
+	g.dev_heal(float(Shot.arg("heal", "170")))
+	_rescatter(170.0)
+	g.dev_totems()
+	for target: int in [10, 25]:
+		while g.home_count() < village.START_HOMES + target:
+			var hid := village.begin_site(&"home")
+			if hid < 0:
+				break
+			village.work_site(hid, 1e6)
+			if g.home_count() % 3 == 0:
+				var f := village.begin_site(&"field")
+				if f >= 0:
+					village.work_site(f, 1e6)
+			for s: Dictionary in village.sites():
+				if s.kind == &"craft":
+					village.work_site(s.id, 1e6)
+		if target == 25:
+			for i in 3:
+				var sid := village.begin_site(&"home")
+				if sid >= 0:
+					village.work_site(sid, float(g._sites[sid].need) * [0.3, 0.55, 0.85][i])
+		# the new planting and the wild wood's withering run on the world clock: let them settle
+		var sc: Scatter = main.get_node_or_null("Scatter")
+		if sc:
+			sc.time += 300.0
+		for i in 6:
+			await get_tree().process_frame
+		print("village_grow_test: +%d: %d homes, capacity %d, %d fields (yield %.1f), %d hamlets" % [target,
+			g.home_count(), village.capacity(), village._fields.size(), village.field_yield(), g._hamlets.size()])
+		await _main_views("%s_grown%d" % [base, target], h)
+	_main_view("village-far", 18.3)
+	await _capture("%s_grown25_dusk_village-far.jpg" % base)
+	_main_view("village-high", h)
+	await _capture("%s_grown25_high.jpg" % base)
+	for hm: Dictionary in village.hamlets():
+		main.camera.look_from((hm.pos as Vector3).normalized(), 55.0, deg_to_rad(25.0), -24.0)
+		main.camera.snap()
+		await _capture("%s_grown25_hamlet.jpg" % base)
+		break
+	_census()
+
+
+func _main_views(base: String, h: float) -> void:
+	for v in ["village", "village-far"]:
+		_main_view(v, h)
+		await _capture("%s_%s.jpg" % [base, v])
+
+
+func _main_view(v: String, h: float) -> void:
+	var c := village.center
+	main.sky.set_local_hour(c, h)
+	village.set_hour(h)
+	village.life.snap()
+	var views: Dictionary = (main.get_script() as GDScript).get_script_constant_map().get("VIEWS", {})
+	var preset: Array = views.get(v, [180.0, -38.0])
+	main.camera.look_from(c, preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
+	main.camera.snap()
+	main.camera.make_current()
+
+
+## Scatter re-reads the healed ground round the village now (the live sim would within seconds).
+func _rescatter(r: float) -> void:
+	var sc: Scatter = main.get_node_or_null("Scatter")
+	if sc == null:
+		return
+	var regions := {}
+	for j in range(-12, 13):
+		for i in range(-12, 13):
+			var p := Vector2(i, j) * r / 12.0
+			if p.length() <= r:
+				regions[PlanetData.region_of(village.dir_at(p))] = true
+	sc.refresh_regions(regions.keys(), true)
+	sc.update(INF)

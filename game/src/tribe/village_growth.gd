@@ -331,7 +331,10 @@ func _plan_home(near: Vector3) -> Dictionary:
 			anchors.append([_v2(_hamlets[i].at), 7.0, HAMLET_RADIUS, i + 1, 0.4])
 	var best := _best_home(asset, anchors, rng)
 	# Where the chosen kind doesn't fit, a smaller home might (as the starting village's rings fill).
-	for alt: String in ["hut_medium", "hut_porch", "hut_small"]:
+	var alts := ["hut_medium", "hut_porch", "hut_small"]
+	if rng.randf() < 0.5:
+		alts = ["hut_porch", "hut_small", "hut_medium"] if rng.randf() < 0.5 else ["hut_small", "hut_medium", "hut_porch"]
+	for alt: String in alts:
 		if not best.is_empty() or alt == asset:
 			continue
 		asset = alt
