@@ -14,6 +14,9 @@ var objective := ""
 var progress := Callable()
 ## () -> bool: polled a few times a second once the intro has played. Empty = done at once.
 var done := Callable()
+## () -> bool: checked when the step comes up; true = skip it silently (already achieved, e.g. a slope
+## that is green before the step begins). Empty = never.
+var skip_if := Callable()
 ## () -> Vector3: where the world marker stands (Vector3.INF = none). Empty = no marker.
 var marker := Callable()
 var marker_label := ""

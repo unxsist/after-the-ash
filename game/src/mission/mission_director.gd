@@ -139,6 +139,9 @@ func _run() -> void:
 					steps[i].on_done.call()
 				continue
 			from = &""
+		if steps[i].skip_if.is_valid() and steps[i].skip_if.call():
+			note(steps[i].id, "skipped (already done)")
+			continue
 		await _run_step(steps[i])
 		if not is_inside_tree():
 			return

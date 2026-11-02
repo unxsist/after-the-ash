@@ -502,6 +502,8 @@ func _spring_hill() -> MissionStep:
 
 func _climb_slope() -> MissionStep:
 	var s := MissionStep.new(&"climb_slope")
+	# Where the fields lie close under the hill, their rain has greened the slope already.
+	s.skip_if = func() -> bool: return slope_progress() >= 1.0 or site_state() != &"dormant"
 	s.intro = lines(["first_rain.slope.1"])
 	s.objective = "Lead the green up the slope to the stones"
 	s.marker = func() -> Vector3: return _ground(next_slope_point(), 2.5) if not slope_points.is_empty() else Vector3.INF
