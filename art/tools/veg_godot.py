@@ -414,6 +414,8 @@ for _id, _mats, _far in (
         ASSETS[_id]["far_materials"] = _far
 
 
+CUTOUT_TEXTURES_M7 = set()
+
 # M7 nature: scree and broken rock on steep slopes (catalog aliases: same scenes, other ecology in Scatter).
 ASSETS["rock_scree_slope"] = dict(
     category="rock", alias="rock_scree", materials=["rock_scree"], density_hint=0.012, slope_max_deg=48,
@@ -421,6 +423,15 @@ ASSETS["rock_scree_slope"] = dict(
 ASSETS["rock_shards_slope"] = dict(
     category="rock", alias="rock_medium_b", materials=["rock_medium_b"], density_hint=0.006, slope_max_deg=55,
     notes="Broken rock jutting from steep slopes (rock_medium_b). Scale 0.5-1.3.")
+
+
+# M7 nature: painted meadow ground cover , where the textures exist.
+for _mat, _tex in (("wildflowers", "wildflowers7"), ("tallgrass", "tallgrass7"), ("flowers", "flowers7"),
+                   ("fern", "fern7"), ("reeds", "reeds7")):
+    if os.path.exists(os.path.join(GAME, "assets", "textures", "vegetation", _tex + ".png")):
+        MATERIALS[_mat][2]["albedo_tex"] = f"tex:{_tex}.png"
+        MATERIALS[_mat][2].pop("tint", None) if _mat in ("tallgrass", "reeds") else None
+        CUTOUT_TEXTURES_M7.add(_tex)
 
 
 def coverage():
@@ -526,7 +537,7 @@ def texture_settings():
         f = os.path.basename(path)
         s = open(path).read()
         normal = f.endswith("_n.png.import")
-        cutout = f.split(".")[0] in CUTOUT_TEXTURES
+        cutout = f.split(".")[0] in CUTOUT_TEXTURES | CUTOUT_TEXTURES_M7
         sets = {
             "compress/mode": "2",
             "compress/high_quality": "false",

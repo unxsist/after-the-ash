@@ -63,6 +63,11 @@ ATLASES = {
 # Single-image cutouts from the M7 jobs (grass blade atlas: 16 columns, used as colour along blades).
 CUTOUTS.update({
     "grass_blades7": ("nature7_leaves", (255, 0, 255)),
+    "wildflowers7": ("nature7_ground", (255, 0, 255)),
+    "tallgrass7": ("nature7_ground", (255, 0, 255)),
+    "flowers7": ("nature7_ground", (255, 0, 255)),
+    "fern7": ("nature7_ground", (255, 0, 255)),
+    "reeds7": ("nature7_ground", (255, 0, 255)),
 })
 # The cut the foliage shader centres its edge on (alpha_cut + alpha_edge) and the ramp's half width (px).
 ISO = 0.5
