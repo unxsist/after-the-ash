@@ -46,6 +46,7 @@ var hold_heroine := false
 ## life check while this is true (see the hooks in the working notes).
 var owns_site := true
 var finished := false
+const ECHO_MANA_PER_S := 1.2
 ## "[t] step event" lines, for tests and reports.
 var history: PackedStringArray = []
 ## True while the current step's objective is up and its condition is being polled.
@@ -98,6 +99,10 @@ func _process(delta: float) -> void:
 	idle_clock += delta
 	if caster == null:
 		caster = main.get("caster")
+	# The echo lends Liora strength while she learns (M6 made worship the main source of mana, and the
+	# mission runs in the morning with a small tribe): a steady wellspring until the mission ends.
+	if caster and caster.has_method("add_mana") and caster.get("enabled") and caster.mana < SpellDefs.MANA_MAX:
+		caster.add_mana(ECHO_MANA_PER_S * delta, &"wellspring")
 		if caster:
 			caster.cast.connect(_on_cast)
 			_order_stamp = caster.last_order_msec
