@@ -6,11 +6,13 @@ extends Node
 ##   godot --rendering-driver vulkan res://scenes/dev/terrain_test.tscn -- --shot=x --shot-size=1280x720 \
 ##       --view=mid --tt=coast/low/10,ash/mid/17 --tt-out=the working notes
 ##
-## --tt=SPOT/VIEW/HOUR[/HEADING],...  shots. SPOT: oasis, village, coast, deadcoast (lake or sea shores),
+## --tt=SPOT/VIEW/HOUR[/HEADING[/TIER]],...  shots. SPOT: oasis, village, coast, deadcoast (lake or sea shores),
 ##                                     shore, deadshore, rockshore (open sea), cliff, ash, river, or a
 ##                                     direction "x:y:z". VIEW: a main.gd preset (low, mid, high, orbit,
 ##                                     village, village-far, ...). HEADING in degrees (default: the spot's own,
-##                                     which faces the sea for coasts, or main's 25).
+##                                     which faces the sea for coasts, or main's 25). TIER (M7 ground):
+##                                     q0..q3 = the ground shaders' quality tier, m6 = the M6 terrain shader
+##                                     (res://shaders/terrain/_m6_ref.gdshader, a local copy) for before/after.
 ## --tt-out=DIR       where the JPGs go (relative to the repo root)
 ## --tt-frames=N      frames per shot (default 14); --tt-warm=N extra frames before the first (default 10)
 ## --tt-no-veg        hide the vegetation (fast terrain iteration)
@@ -64,6 +66,8 @@ func _run() -> void:
 		var hour := float(parts[2]) if parts.size() > 2 else 10.0
 		var t0 := Time.get_ticks_msec()
 		_aim(spot, view, hour, parts[3] if parts.size() > 3 else "")
+		var tier := parts[4] if parts.size() > 4 else ""
+		_set_tier(tier)  # M7 ground
 		for i in frames:
 			await get_tree().process_frame
 		if Shot.args.has("tt-bench"):
@@ -71,7 +75,7 @@ func _run() -> void:
 			continue
 		await RenderingServer.frame_post_draw
 		var img: Image = Shot._vp.get_texture().get_image()
-		var name := "%s_%s_%s.jpg" % [spot.replace(":", "_"), view, str(hour).replace(".", "h")]
+		var name := "%s_%s_%s%s.jpg" % [spot.replace(":", "_"), view, str(hour).replace(".", "h"), ("_" + tier) if tier != "" else ""]
 		img.save_jpg(out.path_join(name), 0.9)
 		print("[terrain_test] %s (%.0f s)" % [out.path_join(name), (Time.get_ticks_msec() - t0) / 1000.0])
 	_quit()
@@ -199,6 +203,24 @@ func _find_spots() -> void:
 			_spot_heading[key] = north.signed_angle_to(look, d) + deg_to_rad(50.0)
 		print("[terrain_test] spot %s: %s (score %.2f, %.0f m from the oasis, h %.1f)" % [
 			key, str(d), best[key][0], d.angle_to(oasis) * r, data.height_at(d)])
+
+
+## M7 ground: switches the ground shaders' quality tier (q0..q3) or the terrain to the M6 shader (m6).
+var _new_shader: Shader
+
+
+func _set_tier(tier: String) -> void:
+	var t: Node = main.get("terrain")
+	if t == null or not t.has_method("set_quality_override"):
+		return
+	var mat: ShaderMaterial = t.get("material")
+	if _new_shader == null:
+		_new_shader = mat.shader
+	if tier == "m6" and ResourceLoader.exists("res://shaders/terrain/_m6_ref.gdshader"):
+		mat.shader = load("res://shaders/terrain/_m6_ref.gdshader")
+	else:
+		mat.shader = _new_shader
+	t.call("set_quality_override", int(tier.substr(1)) if tier.begins_with("q") else -1)
 
 
 func _quit() -> void:

@@ -2,6 +2,9 @@
 // (see Terrain.gd). Ground materials blend from the surface cubemap: ash, life, moisture, crystals.
 // On top of the material blend: level rock strata on cliffs, wind-built dunes and crusts on the ash
 // plains, and the shore (wet sand, swash and foam in step with the sea's breaking waves, tide pools).
+// Milestone 7 (ground): a sample budget per quality preset (the strongest 2-4 layers per pixel, one planar
+// projection for most pixels), triplanar cliffs, detail normals up close, macro variation far off, wet
+// ground and puddles that mirror the sky, rain ripples, and caustics under rivers and lakes.
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
@@ -17,10 +20,22 @@ uniform samplerCube surface_map : filter_linear, repeat_disable;
 uniform bool live = false;
 uniform samplerCube lava_map : filter_linear, repeat_disable;
 uniform samplerCube surface2_map : filter_linear, repeat_disable;
+// M7: the simulated water depth (m), for puddles, wet banks and caustics under rivers and lakes.
+uniform bool has_water = false;
+uniform samplerCube water_map : filter_linear, repeat_disable;
 uniform float texel_angle = 0.003068;
 // 0 = normal, 1 = surface data (ash, life, moisture), 2 = layer weights (ash, rock, sand),
-// 3 = raw ash sample, 4 = v2 zones (red: cliff/strata, green: shore wet/swash, blue: dunes)
+// 3 = raw ash sample, 4 = v2 zones (red: cliff/strata, green: shore wet/swash, blue: dunes),
+// 5 = M7 wetness (blue: wet, cyan: puddles), 6 = M7 layers blended per pixel (1 red .. 4 white)
 uniform int debug_view = 0;
+
+// M7: GameSettings.quality (Terrain.gd sets it): 0 low, 1 medium, 2 high, 3 ultra. Texture samples per
+// pixel (typical / worst, with textures; the height and sim lookups are another 15-17):
+//   low:    2 layers, 1 projection, no 3-texel normal, half-size textures (mip +1)   ~ 4-8 / 16
+//   medium: 3 layers, 1-2 projections, one caustic layer                             ~ 6-12 / 28
+//   high:   3 layers, triplanar cliffs, detail normal within 22 m                    ~ 8-16 / 32
+//   ultra:  4 layers, detail within 40 m, wider near-tile range                       ~ 10-20 / 44
+uniform int quality = 2;
 
 // Ground material layers (see game/assets/textures/terrain/materials.json for the order):
 // 0 ash, 1 rock, 2 grass, 3 soil, 4 sand, 5 riverbed, 6 moss, 7 ash_crust, 8 basalt,
@@ -34,14 +49,16 @@ const int LAYERS = 17;
 const float tile_m[17] = {5.0, 9.0, 4.0, 4.0, 5.0, 3.0, 3.0, 5.0, 5.0, 10.0, 4.0, 2.5, 4.0, 3.0, 3.0, 4.0, 5.0};
 const float normal_strength[17] = {0.55, 1.1, 0.7, 0.8, 0.7, 1.0, 0.8, 1.0, 1.0, 1.2, 0.6, 1.0, 1.1, 0.8, 0.8, 0.7, 0.9};
 const float albedo_scale[17] = {0.44, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.0};
+// How much a layer darkens when soaked (porous sand, soil and ash a lot, rock and pebbles less).
+const float porosity[17] = {0.75, 0.4, 0.45, 0.7, 0.7, 0.35, 0.4, 0.6, 0.35, 0.4, 0.3, 0.35, 0.3, 0.3, 0.5, 0.45, 0.6};
 // Far away a layer is sampled with tiles this many times larger: detail at the scale the eye can see,
-// and no visible repetition (the near scale fades out between NEAR_END and FAR_START meters).
+// and no visible repetition (the near scale fades out between near_end and far_start meters, see fragment).
 const float far_mult[17] = {4.0, 3.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 4.0, 3.0, 4.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0};
-const float NEAR_END = 26.0;
-const float FAR_START = 72.0;
 // Beyond VFAR_START the far tiles grow four times again (high and orbit views).
 const float VFAR_START = 220.0;
 const float VFAR_END = 420.0;
+// Detail normals (high and ultra): the dominant layer again at this many times its density.
+const float DETAIL_MULT = 5.3;
 // Stand-ins while a newer texture array (fewer slices) is loaded: cliff -> rock, wet sand -> sand, ...
 const int substitute[17] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 1, 4, 5, 1, 3, 6, 2, 7};
 
@@ -91,6 +108,8 @@ void vertex() {
 	NORMAL = d;
 	v_dir = d;
 	v_world = VERTEX;
+	// Cloud shadows are tens of meters across: per vertex is plenty (M7: saves two lookups per pixel).
+	v_cloud = cloud_shadow(VERTEX);
 }
 
 // Ground normal from the height map, `texels` apart, and the Laplacian there (mean of the four
@@ -137,88 +156,85 @@ void tri_proj(float L, float nstr, vec2 q, vec2 qx, vec2 qy, vec3 A, vec3 B, vec
 	r += t.a * wgt;
 }
 
-// Triplanar sample of one ground layer at one scale: albedo (rgb) + height (a), normal offset, roughness.
-void layer_tri(int layer, float scale, vec3 p, vec3 dpdx, vec3 dpdy, vec3 w, out vec4 alb, out vec3 nx, out float rough) {
-	float L = float(layer_slot(layer));
-	float ns = normal_strength[layer];
-	alb = vec4(0.0);
-	nx = vec3(0.0);
-	rough = 0.0;
-	// Ash ripples run across the prevailing wind: each projection turns the image with the wind as it
-	// appears in that plane (a constant per plane, so nothing swims).
-	bool windy = layer == 0;
-	vec2 rx = vec2(1.0, 0.0);
-	vec2 ry = windy ? normalize(vec2(PREVAILING_WIND.x, PREVAILING_WIND.z)) : vec2(1.0, 0.0);
-	vec2 rz = vec2(1.0, 0.0);
-	if (w.x > 0.01) tri_proj(L, ns, p.zy * scale, dpdx.zy * scale, dpdy.zy * scale, vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), rx, w.x, alb, nx, rough);
-	if (w.y > 0.01) tri_proj(L, ns, p.xz * scale, dpdx.xz * scale, dpdy.xz * scale, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), ry, w.y, alb, nx, rough);
-	if (w.z > 0.01) tri_proj(L, ns, p.xy * scale, dpdx.xy * scale, dpdy.xy * scale, vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), rz, w.z, alb, nx, rough);
+// Planar projection along world axis `ax` (0 x, 1 y, 2 z): the position in the plane, its screen-space
+// gradients, and the world directions of the plane's axes.
+void axis_plane(int ax, vec3 p, vec3 dpdx, vec3 dpdy, out vec2 q, out vec2 qx, out vec2 qy, out vec3 A, out vec3 B) {
+	if (ax == 0) {
+		q = p.zy; qx = dpdx.zy; qy = dpdy.zy; A = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0);
+	} else if (ax == 1) {
+		q = p.xz; qx = dpdx.xz; qy = dpdy.xz; A = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 0.0, 1.0);
+	} else {
+		q = p.xy; qx = dpdx.xy; qy = dpdy.xy; A = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 1.0, 0.0);
+	}
 }
 
-// Cliff layers map V to the height (up the planet), so strata stay level everywhere on the sphere.
-// U runs along the two cube axes across the dominant one (the cube face this point is on); the two side
-// projections blend by the normal.
-void layer_cliff(int layer, float scale, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, out vec4 alb, out vec3 nx, out float rough) {
-	float L = float(layer_slot(layer));
-	float ns = normal_strength[layer];
-	vec3 a = abs(up);
-	vec3 G = vec3(0.0, 1.0, 0.0);
-	vec3 H = vec3(0.0, 0.0, 1.0);
-	if (a.y >= a.x && a.y >= a.z) G = vec3(1.0, 0.0, 0.0);
-	else if (a.z >= a.x) { G = vec3(1.0, 0.0, 0.0); H = vec3(0.0, 1.0, 0.0); }
-	float wg = pow(abs(dot(n, G)), 4.0);
-	float wh = pow(abs(dot(n, H)), 4.0);
-	float ws = max(wg + wh, 1e-5);
-	wg /= ws;
-	wh /= ws;
+// One flat (top-down) projection of a layer. Ash ripples run across the prevailing wind: the y projection
+// turns the image with the wind as it appears in that plane (a constant, so nothing swims).
+void flat_proj(int layer, float L, float scale, int ax, vec3 p, vec3 dpdx, vec3 dpdy, float wgt,
+		inout vec4 alb, inout vec3 nx, inout float r) {
+	vec2 q;
+	vec2 qx;
+	vec2 qy;
+	vec3 A;
+	vec3 B;
+	axis_plane(ax, p, dpdx, dpdy, q, qx, qy, A, B);
+	vec2 rot = (layer == 0 && ax == 1) ? normalize(vec2(PREVAILING_WIND.x, PREVAILING_WIND.z)) : vec2(1.0, 0.0);
+	tri_proj(L, normal_strength[layer], q * scale, qx * scale, qy * scale, A, B, rot, wgt, alb, nx, r);
+}
+
+// One side projection of a cliff layer: V follows the height (up the planet), so strata stay level
+// everywhere on the sphere; U runs along world axis S (across the direction the cliff faces).
+void side_proj(int layer, float L, float scale, vec3 S, vec3 p, vec3 up, vec3 dpdx, vec3 dpdy, float wgt,
+		inout vec4 alb, inout vec3 nx, inout float r) {
 	float v = -length(p) * scale;   // image top = uphill
 	float vx = -dot(dpdx, up) * scale;
 	float vy = -dot(dpdy, up) * scale;
-	alb = vec4(0.0);
-	nx = vec3(0.0);
-	rough = 0.0;
 	// -up is the +V direction, so the projection plane's "B" axis is -up.
-	if (wg > 0.01) tri_proj(L, ns, vec2(dot(p, H) * scale, v), vec2(dot(dpdx, H) * scale, vx), vec2(dot(dpdy, H) * scale, vy), H, -up, vec2(1.0, 0.0), wg, alb, nx, rough);
-	if (wh > 0.01) tri_proj(L, ns, vec2(dot(p, G) * scale, v), vec2(dot(dpdx, G) * scale, vx), vec2(dot(dpdy, G) * scale, vy), G, -up, vec2(1.0, 0.0), wh, alb, nx, rough);
+	tri_proj(L, normal_strength[layer], vec2(dot(p, S) * scale, v), vec2(dot(dpdx, S) * scale, vx),
+		vec2(dot(dpdy, S) * scale, vy), S, -up, vec2(1.0, 0.0), wgt, alb, nx, r);
 }
 
 bool is_cliff_layer(int layer) {
 	return layer == 1 || layer == 9;
 }
 
-// A layer at the scale(s) the distance calls for: near tiles close up, far tiles beyond FAR_START,
-// very far tiles beyond VFAR_END, two of them blended in between.
-void layer_scale(int layer, bool cl, float s, float k, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3 tw,
-		inout vec4 a, inout vec3 nx, inout float r) {
-	vec4 a1;
-	vec3 n1;
-	float r1;
-	if (cl) layer_cliff(layer, s, p, up, n, dpdx, dpdy, a1, n1, r1);
-	else layer_tri(layer, s, p, dpdx, dpdy, tw, a1, n1, r1);
-	a += a1 * k;
-	nx += n1 * k;
-	r += r1 * k;
+// A layer at one tile scale. Flat layers: the projection along the axis the ground faces most (`ax.x`),
+// blended with the second axis (weight k.x) only in a narrow band near the diagonals. Cliff layers: the
+// side projection across the cliff (`S0`), the other side (`S1`, weight k.y) where the cliff turns, and
+// on high and ultra the top projection (weight k.z) where the rock lies back (true triplanar rock).
+void layer_scale(int layer, float L, float scale, vec3 p, vec3 up, vec3 dpdx, vec3 dpdy, ivec2 ax, vec3 S0, vec3 S1,
+		vec3 k, float wgt, inout vec4 a, inout vec3 nx, inout float r) {
+	if (is_cliff_layer(layer)) {
+		float side = wgt * (1.0 - k.z);
+		side_proj(layer, L, scale, S0, p, up, dpdx, dpdy, side * (1.0 - k.y), a, nx, r);
+		if (k.y > 0.01) side_proj(layer, L, scale, S1, p, up, dpdx, dpdy, side * k.y, a, nx, r);
+		if (k.z > 0.01) flat_proj(layer, L, scale, ax.x, p, dpdx, dpdy, wgt * k.z, a, nx, r);
+	} else {
+		flat_proj(layer, L, scale, ax.x, p, dpdx, dpdy, wgt * (1.0 - k.x), a, nx, r);
+		if (k.x > 0.01) flat_proj(layer, L, scale, ax.y, p, dpdx, dpdy, wgt * k.x, a, nx, r);
+	}
 }
 
-void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, vec3 tw, vec3 kd,
-		out vec4 alb, out vec3 nrm, out float rough) {
+// A layer at the scale(s) the distance calls for: near tiles close up, far tiles beyond far_start,
+// very far tiles beyond VFAR_END, two of them blended in between (kd = their weights).
+void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, ivec2 ax, vec3 S0, vec3 S1, vec3 k,
+		vec3 kd, out vec4 alb, out vec3 nrm, out float rough) {
 	vec4 a = vec4(0.0);
 	vec3 nx = vec3(0.0);
 	float r = 0.0;
-	bool cl = is_cliff_layer(layer);
+	float L = float(layer_slot(layer));
 	float s = 1.0 / tile_m[layer];
 	// Bigger tiles keep their pattern but not their full relief (giant ripples would corrugate the land).
-	vec3 nk = vec3(1.0, 0.6, 0.4);
-	if (kd.x > 0.01) layer_scale(layer, cl, s, kd.x, p, up, n, dpdx, dpdy, tw, a, nx, r);
+	if (kd.x > 0.01) layer_scale(layer, L, s, p, up, dpdx, dpdy, ax, S0, S1, k, kd.x, a, nx, r);
 	if (kd.y > 0.01) {
 		vec3 n0 = nx;
-		layer_scale(layer, cl, s / far_mult[layer], kd.y, p, up, n, dpdx, dpdy, tw, a, nx, r);
-		nx = n0 + (nx - n0) * nk.y;
+		layer_scale(layer, L, s / far_mult[layer], p, up, dpdx, dpdy, ax, S0, S1, k, kd.y, a, nx, r);
+		nx = n0 + (nx - n0) * 0.6;
 	}
 	if (kd.z > 0.01) {
 		vec3 n0 = nx;
-		layer_scale(layer, cl, s / (far_mult[layer] * 4.0), kd.z, p, up, n, dpdx, dpdy, tw, a, nx, r);
-		nx = n0 + (nx - n0) * nk.z;
+		layer_scale(layer, L, s / (far_mult[layer] * 4.0), p, up, dpdx, dpdy, ax, S0, S1, k, kd.z, a, nx, r);
+		nx = n0 + (nx - n0) * 0.4;
 	}
 	float ks = max(kd.x + kd.y + kd.z, 1e-4);
 	a /= ks;
@@ -291,8 +307,10 @@ void fragment() {
 	float lap1;
 	float lap3;
 	vec3 n = ground_normal(d, 1.0, h, lap1);
-	// Materials follow the broader shape of the land, not every 1 m erosion rill.
-	vec3 n3 = ground_normal(d, 3.0, h, lap3);
+	// Materials follow the broader shape of the land, not every 1 m erosion rill (low: the 1-texel normal).
+	vec3 n3 = n;
+	lap3 = lap1 * 2.0;
+	if (quality > 0) n3 = ground_normal(d, 3.0, h, lap3);
 	float slope = 1.0 - dot(n3, up);
 	// Distance inland from the waterline, estimated from height and slope (exact on a plane): the shore's
 	// bands (wet sand, swash, foam) keep their width on steep and flat coasts alike.
@@ -301,11 +319,16 @@ void fragment() {
 	float xs = h / max(grad3, 0.04);
 	float xs_px = min(fwidth(xs), 2.0);
 	vec4 s2 = live ? texture(surface2_map, d) : vec4(0.0);   // basalt, wet, heat, lava cover
-	// Blurrier mips with distance: fine strata and ripples alias into moire far away.
-	float mip_bias = 1.0 + 1.2 * smoothstep(60.0, 300.0, view_d);
+	// Blurrier mips with distance: fine strata and ripples alias into moire far away. Low reads the textures
+	// one mip down (half size: less bandwidth, the Mac and small cards).
+	float mip_bias = (quality == 0 ? 2.0 : 1.0) * (1.0 + 1.2 * smoothstep(60.0, 300.0, view_d));
 	vec3 dpdx = dFdx(p) * mip_bias;
 	vec3 dpdy = dFdy(p) * mip_bias;
-	float far_k = smoothstep(NEAR_END, FAR_START, view_d);
+	// The near tiles reach further on the higher presets (sharper ground at the player's camera); the band
+	// where near and far tiles blend costs two samples per projection, so it stays short.
+	float near_end = quality == 0 ? 20.0 : (quality == 1 ? 26.0 : (quality == 2 ? 34.0 : 46.0));
+	float far_start = near_end * (quality >= 2 ? 2.2 : 2.5);
+	float far_k = smoothstep(near_end, far_start, view_d);
 	float vfar_k = smoothstep(VFAR_START, VFAR_END, view_d);
 	vec3 kd = vec3(1.0 - far_k, far_k - vfar_k, vfar_k);   // weights of the near, far and very far tiles
 
@@ -401,50 +424,132 @@ void fragment() {
 	w[5] += bed * (1.0 - gravel);
 	w[11] += bed * gravel;
 
-	// Normalize and sharpen with per-layer height (classic height blending).
-	vec3 tw = pow(abs(n), vec3(6.0));
-	tw /= (tw.x + tw.y + tw.z);
+	// Normalize, keep the strongest few layers (2 on low, 3 on medium and high, 4 on ultra) and sharpen with
+	// per-layer height (classic height blending).
 	float total = 0.0;
 	for (int i = 0; i < LAYERS; i++) total += w[i];
+	int i0 = 0;
+	int i1 = 0;
+	int i2 = 0;
+	int i3 = 0;
+	float w0 = 0.0;
+	float w1 = 0.0;
+	float w2 = 0.0;
+	float w3 = 0.0;
+	for (int i = 0; i < LAYERS; i++) {
+		w[i] /= max(total, 1e-4);
+		float wi = w[i];
+		if (wi <= w3) continue;
+		if (wi > w2) {
+			w3 = w2; i3 = i2;
+			if (wi > w1) {
+				w2 = w1; i2 = i1;
+				if (wi > w0) { w1 = w0; i1 = i0; w0 = wi; i0 = i; }
+				else { w1 = wi; i1 = i; }
+			} else { w2 = wi; i2 = i; }
+		} else { w3 = wi; i3 = i; }
+	}
+	int max_layers = quality == 0 ? 2 : (quality == 3 ? 4 : 3);
+	int li[4] = {i0, i1, i2, i3};
+	float lw[4] = {w0, w1, max_layers > 2 ? w2 : 0.0, max_layers > 3 ? w3 : 0.0};
+	float lsum = 0.0;
+	for (int k = 0; k < 4; k++) {
+		if (lw[k] < 0.02) lw[k] = 0.0;
+		lsum += lw[k];
+	}
+
+	// Projections, shared by every layer. Flat ground: the world axis the ground faces most, the second
+	// one blending in only across a narrow band near the cube diagonals (broken up by noise), so most
+	// pixels take one projection instead of the two or three of a full triplanar blend.
+	vec3 an = abs(n3);
+	int ax0 = an.x > an.y ? (an.x > an.z ? 0 : 2) : (an.y > an.z ? 1 : 2);
+	vec3 an2 = an;
+	an2[ax0] = -1.0;
+	int ax1 = an2.x > an2.y ? (an2.x > an2.z ? 0 : 2) : (an2.y > an2.z ? 1 : 2);
+	float band = quality == 0 ? 0.03 : 0.07;
+	float kx = 0.5 * (1.0 - smoothstep(0.0, band, an[ax0] - an[ax1] + (bn - 0.5) * 0.05));
+	// Cliffs: the side projection across the face (U along a cube axis, V up the planet); the other side
+	// where the cliff turns; the top projection (high and ultra) where the rock lies back from vertical.
+	vec3 au = abs(up);
+	vec3 G = vec3(0.0, 1.0, 0.0);
+	vec3 H = vec3(0.0, 0.0, 1.0);
+	if (au.y >= au.x && au.y >= au.z) G = vec3(1.0, 0.0, 0.0);
+	else if (au.z >= au.x) { G = vec3(1.0, 0.0, 0.0); H = vec3(0.0, 1.0, 0.0); }
+	float fg = abs(dot(n, G));
+	float fh = abs(dot(n, H));
+	bool face_g = fg >= fh;  // the cliff faces G: project along G, U runs along H
+	vec3 S0 = face_g ? H : G;
+	vec3 S1 = face_g ? G : H;
+	float ky = 0.5 * (1.0 - smoothstep(0.0, quality == 0 ? 0.06 : 0.14, abs(fg - fh) + (bn2 - 0.5) * 0.06));
+	float kz = quality >= 2 ? smoothstep(0.6, 0.78, dot(n, up)) : 0.0;
+	vec3 pk = vec3(kx, ky, kz);
+	ivec2 pax = ivec2(ax0, ax1);
+
 	vec3 albedo = vec3(0.0);
 	vec3 nrm = vec3(0.0);
 	float rough = 0.0;
 	float best = 0.0;
-	vec4 sa[17];
-	vec3 sn[17];
-	float sr[17];
-	for (int i = 0; i < LAYERS; i++) {
-		w[i] /= max(total, 1e-4);
-		if (w[i] > 0.015) {
+	vec4 sa[4];
+	vec3 sn[4];
+	float sr[4];
+	for (int k = 0; k < 4; k++) {
+		lw[k] /= max(lsum, 1e-4);
+		if (lw[k] > 0.0) {
 			if (use_textures) {
-				layer_sample(i, p, up, n, dpdx, dpdy, tw, kd, sa[i], sn[i], sr[i]);
+				layer_sample(li[k], p, up, n, dpdx, dpdy, pax, S0, S1, pk, kd, sa[k], sn[k], sr[k]);
 			} else {
-				sa[i] = fallback_albedo(i, p);
-				sn[i] = n;
-				sr[i] = FALLBACK_ROUGH[i];
+				sa[k] = fallback_albedo(li[k], p);
+				sn[k] = n;
+				sr[k] = FALLBACK_ROUGH[li[k]];
 			}
-			best = max(best, w[i] + sa[i].a);
+			best = max(best, lw[k] + sa[k].a);
 		}
 	}
 	float wsum = 0.0;
-	for (int i = 0; i < LAYERS; i++) {
-		if (w[i] > 0.015) {
-			float hw = max(w[i] + sa[i].a - best + 0.25, 0.0) * w[i];
-			albedo += sa[i].rgb * hw;
-			nrm += sn[i] * hw;
-			rough += sr[i] * hw;
+	float porous = 0.0;
+	int dom = li[0];
+	float dom_w = 0.0;
+	for (int k = 0; k < 4; k++) {
+		if (lw[k] > 0.0) {
+			float hw = max(lw[k] + sa[k].a - best + 0.25, 0.0) * lw[k];
+			albedo += sa[k].rgb * hw;
+			nrm += sn[k] * hw;
+			rough += sr[k] * hw;
+			porous += porosity[li[k]] * hw;
 			wsum += hw;
+			if (hw > dom_w) { dom_w = hw; dom = li[k]; }
 		}
 	}
 	albedo /= max(wsum, 1e-4);
-	// Large-scale brightness and hue drift so tiles never repeat visibly.
-	albedo *= mix(0.86, 1.12, fbm3(p * 0.045)) * mix(0.9, 1.08, fbm2o(p * 0.008 + 17.0))
-		* mix(vec3(1.0), vec3(1.04, 1.0, 0.95), fbm2o(p * 0.02 + 3.0));
 	nrm = normalize(nrm / max(wsum, 1e-4));
 	rough /= max(wsum, 1e-4);
+	porous /= max(wsum, 1e-4);
+
+	// Detail up close (high and ultra): the dominant layer again at five times its density, for crisp
+	// grain, blades and grit under the camera, fading out by detail_end.
+	float detail_end = quality >= 3 ? 40.0 : 22.0;
+	if (quality >= 2 && use_textures && view_d < detail_end) {
+		float dk = 1.0 - smoothstep(detail_end * 0.45, detail_end, view_d);
+		vec4 da = vec4(0.0);
+		vec3 dn = vec3(0.0);
+		float dr = 0.0;
+		float L = float(layer_slot(dom));
+		float ds = DETAIL_MULT / tile_m[dom];
+		if (is_cliff_layer(dom)) side_proj(dom, L, ds, S0, p, up, dpdx, dpdy, 1.0, da, dn, dr);
+		else flat_proj(dom, L, ds, ax0, p, dpdx, dpdy, 1.0, da, dn, dr);
+		nrm = normalize(nrm + dn * 0.5 * dk);
+		albedo *= mix(1.0, 0.86 + 0.28 * da.a, dk * 0.7);
+	}
+
+	// Macro variation: large-scale brightness and hue drift so tiles never repeat visibly, stronger far
+	// away where the repetition would show.
+	float drift = mix(0.7, 1.0, far_k);
+	albedo *= mix(1.0 - 0.14 * drift, 1.0 + 0.12 * drift, fbm2o(p * 0.045)) * mix(0.9, 1.08, fbm2o(p * 0.008 + 17.0))
+		* mix(vec3(1.0), vec3(1.04, 1.0, 0.95), macro);
 	albedo *= 1.0 - under * 0.35;
 	float cav_extra = 1.0;
 	vec3 dbg = vec3(0.0);
+	vec2 dbg_wet = vec2(0.0);
 
 	// Cliffs: beds of different rock cut level through the hills. Hard beds stand out as ledges with a
 	// lit top and a shadowed undercut, joints split each bed, stains and ash streak down the face, and
@@ -621,11 +726,6 @@ void fragment() {
 		}
 	}
 
-	// Wet band in damp, living soil.
-	float wet = moist * life * 0.25;
-	albedo *= 1.0 - 0.35 * wet;
-	rough = mix(rough, 0.25, wet * 0.8);
-
 	// Life tints the ground subtly even where the grass layer is thin.
 	albedo = mix(albedo, albedo * vec3(0.85, 1.05, 0.8), life * 0.3);
 
@@ -652,7 +752,6 @@ void fragment() {
 		rough = mix(rough, 0.85, canopy_k);
 	}
 
-	v_cloud = cloud_shadow(p);
 	if (live) {
 		vec2 lava = texture(lava_map, d).rg;
 		// Fresh basalt: dark volcanic rock where lava set, weathering back as life returns.
@@ -662,7 +761,7 @@ void fragment() {
 			vec3 bnm;
 			float br;
 			if (use_textures) {
-				layer_sample(8, p, up, n, dpdx, dpdy, tw, kd, ba, bnm, br);
+				layer_sample(8, p, up, n, dpdx, dpdy, pax, S0, S1, pk, kd, ba, bnm, br);
 			} else {
 				ba = fallback_albedo(8, p);
 				bnm = n;
@@ -672,9 +771,6 @@ void fragment() {
 			nrm = normalize(mix(nrm, bnm, basalt));
 			rough = mix(rough, br, basalt);
 		}
-		// Wet ground darkens and turns glossy.
-		albedo *= 1.0 - 0.38 * s2.g;
-		rough = mix(rough, 0.3, s2.g * 0.7);
 		// Lava: a glowing flow that crusts over and cracks as it cools.
 		float cover = smoothstep(0.003, 0.05, lava.x);
 		float heat = cover > 0.0 ? lava.y : s2.b * 0.6;
@@ -694,11 +790,62 @@ void fragment() {
 			lava_glow = hot * glow * (0.6 + 1.6 * heat * heat);
 		}
 	}
+	// ---- Wet ground (M7) ------------------------------------------------------------------------------
+	// Soaked ground darkens (porous soil, sand and ash most), turns glossy and mirrors the sky; hollows hold
+	// puddles. Sources: water that ran or stood here recently (the sim's wetness and its water film), the
+	// rain falling now, and damp soil.
+	float rain = rain_at(up);
+	float film = has_water ? texture(water_map, d).r : 0.0;   // the water shader draws more than 4 mm
+	float soak = max(s2.g, smoothstep(0.0005, 0.004, film));
+	float damp_soil = smoothstep(0.6, 1.0, moist) * (1.0 - ash_w * 0.5) * life * 0.3;
+	// Ash is bone dry unless water reached it, so any moisture on it reads as rain-darkened ash.
+	float wet_ash = smoothstep(0.12, 0.5, moist) * ash_w * flat_ground * (1.0 - life);
+	float wetness = clamp(max(max(soak, rain * 0.8), max(damp_soil, wet_ash * 0.75)), 0.0, 1.0) * (1.0 - under);
+	vec3 wet_n = nrm;
+	if (wetness > 0.01) {
+		albedo *= 1.0 - wetness * mix(0.25, 0.55, porous);
+		albedo = mix(albedo, albedo * albedo * 4.0, wetness * 0.12);   // a little richer, more saturated
+		rough = mix(rough, 0.14, wetness * mix(0.75, 0.55, porous));
+		// Water fills the fine relief: the bumps soften under a film.
+		nrm = normalize(mix(nrm, n, wetness * 0.35));
+		// Puddles: soaked hollows on gentle ground hold a still film that mirrors the sky.
+		float hollow = clamp(lap1 * 9.0 + lap3 * 2.0 + (bn2 - 0.5) * 0.7 + (fbm2o(p * 0.6) - 0.5) * 0.5, -1.0, 1.0);
+		float puddle = smoothstep(0.45, 0.85, soak + hollow * 0.6) * (1.0 - smoothstep(0.05, 0.12, slope))
+			* (1.0 - rock) * (1.0 - beach) * (1.0 - smoothstep(0.004, 0.008, film));
+		vec3 pn = up;
+		if (rain > 0.02 && view_d < 45.0) {
+			vec2 ruv = ax0 == 0 ? p.zy : (ax0 == 1 ? p.xz : p.xy);
+			vec3 A0;
+			vec3 B0;
+			vec2 qd;
+			vec2 qd2;
+			vec2 qd3;
+			axis_plane(ax0, p, vec3(0.0), vec3(0.0), qd, qd2, qd3, A0, B0);
+			vec2 rs = rain_ripples(ruv, TIME, rain) * (1.0 - smoothstep(25.0, 45.0, view_d));
+			pn = normalize(up - (A0 * rs.x + B0 * rs.y) * 0.6);
+			// Drops pock the wet ground around the puddles too.
+			nrm = normalize(nrm - (A0 * rs.x + B0 * rs.y) * 0.15 * wetness);
+		}
+		if (puddle > 0.01) {
+			albedo = mix(albedo, albedo * vec3(0.5, 0.52, 0.5), puddle);
+			rough = mix(rough, 0.02, puddle);
+			nrm = normalize(mix(nrm, pn, puddle));
+		}
+		wet_n = nrm;
+		float fres = 0.02 + 0.98 * pow(1.0 - max(dot(wet_n, V), 0.0), 5.0);
+		// Glossy wet ground reflects a blurred sky; puddles a sharp one.
+		float mirror = mix(wetness * 0.35, 1.0, puddle);
+		wet_sheen += sky_estimate(reflect(-V, wet_n), up, sun_direction) * fres * mirror;
+		dbg_wet = vec2(wetness, puddle);
+	}
+
 	apply_cover(d, albedo, rough, nrm);  // M7 cover (dynamics): marsh, roots
 	if (debug_view == 1) albedo = surf.rgb;
 	if (debug_view == 2) albedo = vec3(w[0] + w[7] + w[16], w[1] + w[9] + w[12], w[4] + w[10] + w[11]);
 	if (debug_view == 3) albedo = textureLod(albedo_array, vec3(UV, 0.0), 6.0).rgb; // raw ash sample
 	if (debug_view == 4) albedo = dbg * 0.6 + albedo * 0.2;
+	if (debug_view == 5) albedo = mix(albedo * 0.3, vec3(0.1, 0.3, 1.0), dbg_wet.x) + vec3(0.0, 0.6, 0.6) * dbg_wet.y;
+	if (debug_view == 6) albedo = vec3(lw[1] > 0.0 ? 1.0 : 0.6, lw[2] > 0.0 ? 1.0 : 0.0, lw[3] > 0.0 ? 1.0 : 0.0) * 0.5;
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	SPECULAR = 0.4;
@@ -718,15 +865,21 @@ void fragment() {
 	EMISSION += lava_glow;
 	EMISSION += blight_glow * (1.0 - daylight(p)) * (0.7 + 0.3 * sin(TIME * 0.8 + fbm3(p * 0.1) * 6.0));
 
-	// Caustics: sunlight focused by the waves dances on the shallow seabed.
-	if (h < 0.0 && h > -9.0) {
-		float depth_k = smoothstep(0.0, -0.6, h) * (1.0 - smoothstep(-2.0, -9.0, h));
+	// Caustics: sunlight focused by the waves dances on the shallow seabed, and (M7) on the beds of rivers,
+	// lakes and deep puddles. Two drifting webs on high and ultra, one on medium, none on low.
+	float sea_k = h < 0.0 ? smoothstep(0.0, -0.6, h) * (1.0 - smoothstep(-2.0, -9.0, h)) : 0.0;
+	float pool_k = smoothstep(0.04, 0.3, film) * (1.0 - smoothstep(2.0, 6.0, film));
+	float depth_k = max(sea_k, pool_k);
+	if (depth_k > 0.01 && quality > 0 && view_d < 260.0) {
 		vec3 cq = p * 0.42;
 		float c1 = caustic(cq + vec3(TIME * 0.11, 0.0, TIME * 0.07));
-		float c2 = caustic(cq * 1.37 + vec3(-TIME * 0.08, 3.1, TIME * 0.05));
-		float c = pow(min(c1, c2), 3.0) * 6.0;
+		float c = c1 * c1 * c1 * 2.5;
+		if (quality >= 2) {
+			float c2 = caustic(cq * 1.37 + vec3(-TIME * 0.08, 3.1, TIME * 0.05));
+			c = pow(min(c1, c2), 3.0) * 6.0;
+		}
 		float lit = max(dot(up, sun_direction), 0.0) * v_cloud;
-		EMISSION += vec3(0.55, 0.9, 1.0) * c * depth_k * lit * 0.6;
+		EMISSION += vec3(0.55, 0.9, 1.0) * c * depth_k * lit * 0.6 * (1.0 - smoothstep(160.0, 260.0, view_d));
 	}
 }
 
