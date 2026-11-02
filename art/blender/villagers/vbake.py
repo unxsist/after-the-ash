@@ -14,7 +14,9 @@ from vrig import IDX, NAMES, PROPS, aim, norm, solve
 FPS = 15
 # frames per clip, the same for every variant whatever its tempo (the shader interpolates between frames)
 CLIP_FRAMES = {"idle": 32, "walk": 16, "carry": 16, "chop": 22, "farm": 28, "pray": 44, "dance": 64, "sit": 40,
-               "talk": 40, "stretch": 48}
+               "talk": 40, "stretch": 48,
+               # Milestone 6 (villagers v3): slow clips get fewer frames per second to keep the VAT small
+               "build": 24, "carry_pole": 16, "cheer": 20, "run": 12, "look_up": 24, "weary": 24, "lie": 28}
 
 
 class Baked:
@@ -208,6 +210,15 @@ def normals(pos, tris, canon):
     return out
 
 
+def clip_times(frames, once, warm):
+    """(frame, phase t, kept) per simulated step. Looping clips run `warm` loops first so the braid settles
+    into the loop. Once-clips (vanims.ONCE) hold their first pose as long, then play once with frame f at
+    t = f / (frames - 1), so the last frame is the final pose (the shader holds it)."""
+    if once:
+        return [(0, 0.0, False)] * (frames * warm) + [(f, f / (frames - 1), True) for f in range(frames)]
+    return [(f % frames, (f % frames) / frames, f >= frames * warm) for f in range(frames * (warm + 1))]
+
+
 def bake(builder, clips=None, fps=FPS, loops_warm=2):
     m = builder.m
     sk = builder.sk
@@ -224,16 +235,17 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
                 prop_of[i] = b
     out = Baked()
     start = 0
-    for clip in clips or vanims.CLIPS:
+    for clip in clips or vanims.clips_for(builder.variant):
         fn = vanims.FUNCS[clip]
         dur = ctx.duration(clip)
         frames = CLIP_FRAMES.get(clip) or max(2, int(round(dur * fps)))
         dt = dur / frames
         sim = BraidSim(sk) if has_braid else None
-        total = frames * (loops_warm + 1)
+        once = clip in vanims.ONCE
+        if once:
+            dt = dur / (frames - 1)
         prev_yaw = None
-        for f in range(total):
-            t = (f % frames) / frames
+        for f, t, kept in clip_times(frames, once, loops_warm):
             pose = fn(ctx, t)
             S = solve(sk, pose)
             if sim:
@@ -244,7 +256,7 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
             yaw = pose.root_yaw
             yaw_rate = 0.0 if prev_yaw is None else abs((yaw - prev_yaw + 180) % 360 - 180) / dt
             prev_yaw = yaw
-            if f < frames * loops_warm:
+            if not kept:
                 continue
             pos = skin(S, sk, rest_co, idx, w)
             flare = min(yaw_rate / 500.0, 1.0) * 0.35
@@ -259,7 +271,7 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
             out.nrm.append(nrm)
             out.vis.append(vis)
         out.clips.append(dict(name=clip, start=start, frames=frames, duration=dur, speed=ctx.speed(clip),
-                              side=ctx.side_speed(clip)))
+                              side=ctx.side_speed(clip), once=once))
         start += frames
     return out
 
