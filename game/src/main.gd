@@ -139,6 +139,10 @@ func _build_environment() -> void:
 	atmosphere.cloud_coverage = float(Shot.arg("coverage", str(atmosphere.cloud_coverage)))
 	_base_coverage = atmosphere.cloud_coverage
 	atmosphere.planet_radius = data.radius
+	# M6 engine: point the cloud globals at this atmosphere at once (they were set once the world was
+	# generated, so after a reload for the title the first frames sampled the old, freed textures).
+	RenderingServer.global_shader_parameter_set("weather_map", atmosphere.weather_texture)
+	RenderingServer.global_shader_parameter_set("cloud_shape", atmosphere.shape_texture)
 
 
 func _on_generated() -> void:
@@ -146,8 +150,6 @@ func _on_generated() -> void:
 	if SaveGame.continuing:
 		SaveGame.restore_world(data)  # M6 engine: the saved planet, before anything is built on it
 	await get_tree().process_frame
-	RenderingServer.global_shader_parameter_set("weather_map", atmosphere.weather_texture)
-	RenderingServer.global_shader_parameter_set("cloud_shape", atmosphere.shape_texture)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("debug_view", int(Shot.arg("debug", "0")))
