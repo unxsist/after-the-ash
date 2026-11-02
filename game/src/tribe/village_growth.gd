@@ -939,6 +939,7 @@ func _show_field(site: Dictionary, st: int, rng: RandomNumberGenerator) -> void:
 				mm.set_instance_transform(i, xf)
 				mm.set_instance_custom_data(i, Color(fposmod(i * 0.618034, 1.0) * 0.999, 0.0, 0.0, 0.0))
 			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Site%d_sprouts" % site.id
 			mmi.multimesh = mm
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_end = 160.0
@@ -1055,6 +1056,7 @@ func _cord(site: Dictionary, pts: Array[Vector3]) -> void:
 	var m := st.commit()
 	m.surface_set_material(0, v.kit.materials.rope)
 	var mi := MeshInstance3D.new()
+	mi.name = "Site%d_cord" % site.id
 	mi.mesh = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	v.add_child(mi)
