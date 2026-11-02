@@ -295,6 +295,7 @@ func _apply(op: Dictionary) -> void:
 	v._rng = saved
 	v._cluster = 0
 	v._flush_batches()
+	v._flush_veg()
 	v._apply_new_exclusions()
 	if _lights_dirty:
 		v.life.finish()
@@ -746,6 +747,7 @@ func _site_done(op: Dictionary) -> void:
 		var first := v._hut_pois(rec, asset, false)
 		v._compound(rec, false)
 		v._clutter_home(rec)
+		_plant_home(rec)
 		_homes.append({id = site.id, asset = asset, building = bi, cluster = site.cluster, poi = first})
 		v.site_changed.emit(_public(site))
 		v.home_built.emit(first)
@@ -1020,6 +1022,29 @@ func _cord(site: Dictionary, pts: Array[Vector3]) -> void:
 	site.nodes.append(mi)
 
 
+## The household's planting: shrubs at the foot of its platform away from the door, flowers round the
+## rim, coming up over a minute or so (none on a lane, a yard or another building).
+func _plant_home(rec: Dictionary) -> void:
+	var wt: Variant = RenderingServer.global_shader_parameter_get(&"world_time")
+	var birth := float(wt) if (wt is float and not _loading) else 0.0
+	var pc: Vector2 = rec.plat_c
+	var pr: float = rec.plat_r
+	var door := v._flat((rec.basis as Basis) * Vector3(0, 0, -1))
+	for k in v._rng.randi_range(2, 4):
+		var a := door.angle() + PI + v._rng.randf_range(-1.7, 1.7)
+		var q := pc + Vector2(cos(a), sin(a)) * (pr + v._rng.randf_range(0.6, 1.3))
+		if v._free(q, 0.7, 0.0) and not v._near_lane(q, 0.7) and v._dry(q):
+			v._veg_batch("bloom_bush_wide" if v._rng.randf() < 0.6 else "bloom_bush_round", v._veg_xf(q, 0.55, 0.85),
+				birth, 60.0)
+	for k in v._rng.randi_range(5, 9):
+		var a := v._rng.randf() * TAU
+		if absf(angle_difference(a, door.angle())) < 0.7:
+			continue
+		var q := pc + Vector2(cos(a), sin(a)) * (pr + v._rng.randf_range(0.35, 1.0))
+		if v._free(q, 0.3, 0.0) and not v._near_lane(q, 0.5) and v._dry(q):
+			v._veg_batch("bloom_flowers" if v._rng.randf() < 0.5 else "bloom_grass", v._veg_xf(q, 0.55, 0.9), birth, 30.0)
+
+
 # --- Totems ------------------------------------------------------------------------------------
 
 ## The nearest free, dry, gentle spot to `at` for a totem (off platforms and lanes). INF if none within 8 m.
@@ -1103,6 +1128,20 @@ func _hamlet(op: Dictionary) -> void:
 	v._path_job(at + toward * 3.2, Vector2.ZERO, 1.6, Vector2.ZERO)
 	for pi in v._route_jobs(v._path_jobs):
 		v._grow_lane(pi)
+		# lantern posts along the way, every twenty-odd metres
+		var pts: Array = v._path_local[pi]
+		var run := 0.0
+		for i in range(1, pts.size() - 1):
+			run += (pts[i] as Vector2).distance_to(pts[i - 1])
+			if run < 22.0:
+				continue
+			run = 0.0
+			var tangent: Vector2 = (pts[i + 1] - pts[i - 1]).normalized()
+			for sgn: float in [1.0, -1.0]:
+				var q: Vector2 = pts[i] + tangent.orthogonal() * sgn * 1.4
+				if v._free(q, 0.4, 0.2) and v.ground_h(q) - v.height(q) < 0.05 and v._dry(q):
+					v._place("lantern_post", q, -tangent.orthogonal() * sgn, 0.4)
+					break
 	v._path_jobs.clear()
 	_hamlets.append({id = int(op.id), at = op.at, building = v.buildings.size() - 1, cluster = idx})
 

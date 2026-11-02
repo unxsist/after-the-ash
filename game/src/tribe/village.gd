@@ -122,6 +122,10 @@ var _lane_grid := {}  # Vector2i -> Array of Vector3 (x, y, half width) lane poi
 var _cluster := 0
 var _batch_nodes := {}  # batch key -> MultiMeshInstance3D
 var _dirty_batches := {}
+## Planting round grown homes (Bloom vegetation models), batched like the props: key -> [[xf, custom]].
+var _veg_batches := {}
+var _veg_nodes := {}
+var _veg_dirty := {}
 var _excl_applied := 0  # _excl entries already given to Scatter
 ## Garden instances by 4 m cell, so a new building can clear the plants under it: [mmi, index, reach].
 var _garden_grid := {}
@@ -2123,6 +2127,53 @@ func _multimesh(id: String, xforms: Array, view_range: float, shadows := true) -
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(mmi)
 	mmi.global_position = origin
+
+
+## Milestone 6: a plant of the village's own planting round a grown home (a Bloom vegetation model),
+## growing in from `birth` (world_time; 0 = grown) over `grow` seconds.
+func _veg_batch(id: String, xf: Transform3D, birth := 0.0, grow := 40.0) -> void:
+	var key := id if _cluster == 0 else "%s@%d" % [id, _cluster]
+	if not _veg_batches.has(key):
+		_veg_batches[key] = []
+	var s := _rng.randf() * 0.999
+	_veg_batches[key].append([xf, Color((floorf(grow) + s) if birth > 0.0 else s, 0.0, birth, 0.0)])
+	_veg_dirty[key] = true
+
+
+func _flush_veg() -> void:
+	for key: String in _veg_dirty:
+		var id := key.get_slice("@", 0)
+		var veg := kit.veg(id)
+		if veg.is_empty():
+			continue
+		var local: Transform3D = veg[1]
+		var list: Array = _veg_batches[key]
+		var mmi: MultiMeshInstance3D = _veg_nodes.get(key)
+		if mmi == null:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = veg[0]
+			mmi = MultiMeshInstance3D.new()
+			mmi.name = "Grown_" + key.replace("@", "_h")
+			mmi.multimesh = mm
+			var trees := id.begins_with("bloom_bush")
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if trees else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = 320.0 if trees else 160.0
+			mmi.visibility_range_end_margin = mmi.visibility_range_end * 0.15
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			add_child(mmi)
+			mmi.global_position = (list[0][0] as Transform3D).origin
+			_veg_nodes[key] = mmi
+		var origin := mmi.global_position
+		var mm2 := mmi.multimesh
+		mm2.instance_count = list.size()
+		for i in list.size():
+			var xf: Transform3D = list[i][0]
+			xf.origin -= origin
+			mm2.set_instance_transform(i, xf * local)
+			mm2.set_instance_custom_data(i, list[i][1])
+	_veg_dirty.clear()
 
 
 ## Refills a batch's MultiMesh with all its transforms (world), keeping its node where it is. The
