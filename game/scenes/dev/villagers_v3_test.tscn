@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/dev/villagers_v3_test.gd" id="1"]
+
+[node name="VillagersV3Test" type="Node3D"]
+script = ExtResource("1")

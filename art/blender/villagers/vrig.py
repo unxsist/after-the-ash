@@ -111,11 +111,13 @@ for _s in "LR":
 BONES += [
     # props: free bones whose world transform the clip sets directly
     ("axe", None), ("hoe", None), ("load", None), ("staff", None),
+    # Milestone 6: the builder's mallet and the stake it drives (build), a pole or thatch bundle (carry_pole)
+    ("mallet", None), ("stake", None), ("pole", None),
 ]
 NAMES = [b[0] for b in BONES]
 IDX = {n: i for i, n in enumerate(NAMES)}
 PARENT = [IDX[p] if p else -1 for _, p in BONES]
-PROPS = ("axe", "hoe", "load", "staff")
+PROPS = ("axe", "hoe", "load", "staff", "mallet", "stake", "pole")
 
 LIMBS = {
     "arm_L": ("arm_L", "fore_L", "hand_L"),
@@ -195,6 +197,9 @@ class Skeleton:
         rest["hoe"] = rest["hand_R"]
         rest["load"] = (0, 0, sh_z + P["neck"] + P["head"] + 0.03)
         rest["staff"] = rest["hand_R"]
+        rest["mallet"] = rest["hand_R"]
+        rest["stake"] = (0.0, -0.5, 0.0)
+        rest["pole"] = tuple(np.array(rest["arm_R"]) + np.array([0.03, 0.0, 0.06]))
         self.rest = np.array([rest[n] for n in NAMES], float)
         self.len = {}
         for limb, (a, b, c) in LIMBS.items():

@@ -1452,6 +1452,60 @@ def build_loads(b):
         loft(m, rings, 6, "wicker", MAT_NATURAL, lambda i, th, p: [("load", 1.0)], load=LOAD_WOOD)
 
 
+def build_mallet(b):
+    """Builder's mallet (build). Frame: right-hand grip at the origin, handle along +Z, a stout wooden head
+    across its end with its axis along Y (the -Y face strikes)."""
+    m = b.m
+    o = b.j("mallet")
+    L = 0.28
+    pts = [np.array([0, 0, z]) for z in (-0.07, 0.12, L - 0.02)]
+    prop_tube(m, "mallet", o, pts, [0.017, 0.015, 0.018], "wood", MAT_NATURAL, segs=6)
+    hc = np.array([0, 0.0, L + 0.035])  # vanims.MALLET_FACE = (0, -0.105, 0.315)
+    pts = [hc + np.array([0, y, 0]) for y in (-0.105, -0.092, 0.092, 0.105)]
+    prop_tube(m, "mallet", o, pts, [0.046, 0.054, 0.054, 0.046], "bark", MAT_NATURAL, segs=8, ref=(0, 0, 1))
+    # a binding ring where the handle meets the head
+    prop_tube(m, "mallet", o, [np.array([0, 0, L - 0.05]), np.array([0, 0, L - 0.015])], [0.022, 0.022], "raffia",
+              MAT_NATURAL, segs=6, cap=False)
+
+
+def build_stake(b):
+    """The stake a builder drives (build). Frame: where it enters the ground at the origin, shaft along +Z,
+    its top at 0.9 m (scaled with the villager like the other props)."""
+    m = b.m
+    o = b.j("stake")
+    H = 0.9
+    pts = [np.array([0, 0, z]) for z in (-0.08, 0.25, H - 0.05, H)]
+    prop_tube(m, "stake", o, pts, [0.034, 0.036, 0.036, 0.031], "bark", MAT_NATURAL, segs=6, ref=(0, 1, 0))
+    # loose earth heaped round its foot
+    rings = [tube_ring(o + np.array([0, 0, z]), (0, 0, 1), r) for z, r in ((0.0, 0.13), (0.025, 0.08), (0.04, 0.04))]
+    loft(m, rings, 7, "clay", MAT_NATURAL, lambda i, th, p: [("stake", 1.0)])
+
+
+def build_pole(b, thatch=False):
+    """carry_pole: a long frame pole, or a bundle of thatch tied twice. Frame: where it rests on the
+    shoulder at the origin, running along +Z toward its front end."""
+    m = b.m
+    o = b.j("pole")
+    if not thatch:
+        pts = [np.array([0.0, 0.0, z]) for z in (-1.35, -0.6, 0.2, 0.75, 1.15)]
+        pts[2][0] += 0.012  # not quite straight
+        prop_tube(m, "pole", o, pts, [0.03, 0.029, 0.027, 0.025, 0.021], "bark", MAT_NATURAL, segs=6, ref=(0, 1, 0))
+        return
+    prof = [(-0.78, 0.05), (-0.72, 0.105), (-0.5, 0.098), (-0.36, 0.074), (-0.1, 0.09), (0.24, 0.072),
+            (0.42, 0.092), (0.62, 0.11), (0.68, 0.06)]
+    rings = [tube_ring(o + np.array([0, 0, z]), (0, 0, 1), r, ref=(1, 0, 0), squash=0.85) for z, r in prof]
+    loft(m, rings, 9, "raffia", MAT_NATURAL, lambda i, th, p: [("pole", 1.0)],
+         vs=[0.02 + 0.96 * k / (len(prof) - 1) for k in range(len(prof))])
+    for z in (-0.36, 0.24):
+        rings = [tube_ring(o + np.array([0, 0, z + dz]), (0, 0, 1), 0.082, ref=(1, 0, 0), squash=0.85)
+                 for dz in (-0.022, 0.022)]
+        loft(m, rings, 8, "wicker", MAT_NATURAL, lambda i, th, p: [("pole", 1.0)])
+
+
+# Who carries a pole and who a bundle of thatch (carry_pole).
+THATCH = {"woman", "elder_woman", "girl", "keeper", "mother"}
+
+
 # ------------------------------------------------------------------------------------- outfits
 # Optional parts per variant (Crowd shows each with a probability; some are exclusive): see PARTS.
 PARTS = {
@@ -1725,7 +1779,8 @@ def build(variant):
     if variant != "toddler":
         k = prop_scale(P)
         with b.part("props"):
-            for fn in (build_axe, build_hoe, build_loads):
+            pole = lambda b_: build_pole(b_, thatch=variant in THATCH)  # noqa: E731
+            for fn in (build_axe, build_hoe, build_loads, build_mallet, build_stake, pole):
                 start = len(m.co)
                 fn(b)
                 if k < 1.0:

@@ -2,10 +2,10 @@
  "fps": 15,
  "variants": {
   "woman": {
-   "vertices": 2270,
-   "triangles": 3284,
-   "columns": 2031,
-   "frames": 350,
+   "vertices": 2525,
+   "triangles": 3648,
+   "columns": 2257,
+   "frames": 498,
    "height": 2.023,
    "parts": [
     {
@@ -28,8 +28,13 @@
     "arms, hands, legs": 738,
     "jewellery": 256,
     "hair": 516,
-    "props": 556
+    "props": 920
    },
+   "stake": [
+    0.058,
+    0.773,
+    0.445
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -100,15 +105,65 @@
      "duration": 7.2,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 2.4,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.8148,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.66,
+     "speed": 2.8788,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.0,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "man": {
-   "vertices": 2026,
-   "triangles": 2946,
-   "columns": 1815,
-   "frames": 350,
-   "height": 2.097,
+   "vertices": 2192,
+   "triangles": 3194,
+   "columns": 1960,
+   "frames": 498,
+   "height": 2.57,
    "parts": [
     {
      "name": "vest",
@@ -130,8 +185,13 @@
     "arms, hands, legs": 850,
     "jewellery": 148,
     "hair": 290,
-    "props": 556
+    "props": 804
    },
+   "stake": [
+    0.06,
+    0.8,
+    0.46
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -202,15 +262,65 @@
      "duration": 7.2,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 2.4,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.88,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.66,
+     "speed": 3.1091,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.0,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "elder_woman": {
-   "vertices": 2101,
-   "triangles": 3124,
-   "columns": 1871,
-   "frames": 350,
-   "height": 1.926,
+   "vertices": 2356,
+   "triangles": 3488,
+   "columns": 2097,
+   "frames": 498,
+   "height": 1.927,
    "parts": [
     {
      "name": "bun",
@@ -237,8 +347,13 @@
     "arms, hands, legs": 710,
     "jewellery": 232,
     "hair": 412,
-    "props": 628
+    "props": 992
    },
+   "stake": [
+    0.055,
+    0.682,
+    0.406
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -309,15 +424,65 @@
      "duration": 9.216,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 3.072,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.3824,
+     "speed": 0.4456,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 2.048,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.8448,
+     "speed": 1.3258,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 7.68,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 9.216,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.84,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "elder_man": {
-   "vertices": 1994,
-   "triangles": 2954,
-   "columns": 1790,
-   "frames": 350,
-   "height": 2.04,
+   "vertices": 2160,
+   "triangles": 3202,
+   "columns": 1935,
+   "frames": 498,
+   "height": 2.504,
    "parts": [
     {
      "name": "mantle",
@@ -335,8 +500,13 @@
     "arms, hands, legs": 710,
     "jewellery": 148,
     "hair": 338,
-    "props": 556
+    "props": 804
    },
+   "stake": [
+    0.059,
+    0.724,
+    0.43
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -407,14 +577,64 @@
      "duration": 9.216,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 3.072,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.3824,
+     "speed": 0.4838,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 2.048,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.8448,
+     "speed": 1.4394,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 7.68,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 9.216,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.84,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "girl": {
-   "vertices": 2056,
-   "triangles": 2922,
-   "columns": 1848,
-   "frames": 350,
+   "vertices": 2311,
+   "triangles": 3286,
+   "columns": 2074,
+   "frames": 498,
    "height": 1.42,
    "parts": [
     {
@@ -437,8 +657,13 @@
     "arms, hands, legs": 766,
     "jewellery": 120,
     "hair": 484,
-    "props": 556
+    "props": 920
    },
+   "stake": [
+    0.037,
+    0.489,
+    0.281
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -509,15 +734,65 @@
      "duration": 5.904,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 1.968,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 0.8856,
+     "speed": 0.7353,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.312,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.5412,
+     "speed": 2.5979,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 4.92,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 5.904,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 2.46,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "boy": {
-   "vertices": 1900,
-   "triangles": 2670,
-   "columns": 1673,
-   "frames": 350,
-   "height": 1.487,
+   "vertices": 2066,
+   "triangles": 2918,
+   "columns": 1818,
+   "frames": 498,
+   "height": 1.793,
    "parts": [
     {
      "name": "headband",
@@ -535,8 +810,13 @@
     "arms, hands, legs": 850,
     "jewellery": 136,
     "hair": 314,
-    "props": 556
+    "props": 804
    },
+   "stake": [
+    0.039,
+    0.524,
+    0.302
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -607,14 +887,64 @@
      "duration": 5.904,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 1.968,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 0.8856,
+     "speed": 0.7949,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.312,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.5412,
+     "speed": 2.8086,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 4.92,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 5.904,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 2.46,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "keeper": {
-   "vertices": 2432,
-   "triangles": 3382,
-   "columns": 2187,
-   "frames": 350,
+   "vertices": 2687,
+   "triangles": 3746,
+   "columns": 2413,
+   "frames": 498,
    "height": 2.128,
    "parts": [
     {
@@ -629,8 +959,13 @@
     "arms, hands, legs": 682,
     "jewellery": 332,
     "hair": 470,
-    "props": 616
+    "props": 980
    },
+   "stake": [
+    0.057,
+    0.707,
+    0.42
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -701,15 +1036,65 @@
      "duration": 8.28,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 2.76,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.242,
+     "speed": 0.5527,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.84,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.759,
+     "speed": 1.6443,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 6.9,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 8.28,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.45,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "gatherer": {
-   "vertices": 1826,
-   "triangles": 2618,
-   "columns": 1611,
-   "frames": 350,
-   "height": 2.116,
+   "vertices": 1992,
+   "triangles": 2866,
+   "columns": 1756,
+   "frames": 498,
+   "height": 2.59,
    "parts": [
     {
      "name": "satchel",
@@ -731,8 +1116,13 @@
     "arms, hands, legs": 822,
     "jewellery": 196,
     "hair": 234,
-    "props": 556
+    "props": 804
    },
+   "stake": [
+    0.062,
+    0.827,
+    0.475
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -803,14 +1193,64 @@
      "duration": 7.2,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 2.4,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.9126,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.66,
+     "speed": 3.2242,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.0,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
   "mother": {
-   "vertices": 2092,
-   "triangles": 3066,
-   "columns": 1857,
-   "frames": 350,
+   "vertices": 2347,
+   "triangles": 3430,
+   "columns": 2083,
+   "frames": 498,
    "height": 2.006,
    "parts": [
     {
@@ -839,8 +1279,13 @@
     "arms, hands, legs": 766,
     "jewellery": 156,
     "hair": 412,
-    "props": 556
+    "props": 920
    },
+   "stake": [
+    0.057,
+    0.764,
+    0.44
+   ],
    "clips": {
     "idle": {
      "start": 0,
@@ -911,6 +1356,56 @@
      "duration": 7.2,
      "speed": 0.0,
      "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 2.4,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.7659,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.66,
+     "speed": 2.7061,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.0,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   },
@@ -918,7 +1413,7 @@
    "vertices": 1099,
    "triangles": 1626,
    "columns": 966,
-   "frames": 350,
+   "frames": 458,
    "height": 0.817,
    "parts": [
     {
@@ -1004,6 +1499,42 @@
      "duration": 5.04,
      "speed": 0.0,
      "side": 0.0
+    },
+    "cheer": {
+     "start": 350,
+     "frames": 20,
+     "duration": 1.12,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 370,
+     "frames": 12,
+     "duration": 0.462,
+     "speed": 1.2511,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 382,
+     "frames": 24,
+     "duration": 4.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 406,
+     "frames": 24,
+     "duration": 5.04,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 430,
+     "frames": 28,
+     "duration": 2.1,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
     }
    }
   }
@@ -1018,7 +1549,14 @@
   "dance",
   "sit",
   "talk",
-  "stretch"
+  "stretch",
+  "build",
+  "carry_pole",
+  "cheer",
+  "run",
+  "look_up",
+  "weary",
+  "lie"
  ],
  "order": [
   "woman",
