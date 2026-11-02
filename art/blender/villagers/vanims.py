@@ -1520,10 +1520,10 @@ def look_up(ctx, t):
     for s in sides:
         sx = 1 if s == "L" else -1
         lift = 0.025 * math.sin(TAU * 2 * t + sx)
-        pos = np.array([sx * 0.42, -0.2, -0.22 + hi + lift]) * np.array([sc, sc, sc])
+        pos = np.array([sx * 0.5, -0.2, -0.05 + hi + lift]) * sc
 
         def d_fn(S, sx=sx):
-            return S.W[IDX["chest"]] @ norm(np.array([sx * 0.75, -0.6, 0.25]))
+            return S.W[IDX["chest"]] @ norm(np.array([sx * 0.8, -0.5, 0.35]))
 
         def n_fn(S, sx=sx):
             return S.W[IDX["chest"]] @ norm(np.array([-sx * 0.15, 0.05, 1.0]))
