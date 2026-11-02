@@ -5,9 +5,9 @@ extends Control
 
 const Kit := preload("res://src/ui/hud/hud_kit.gd")
 const DialogueBox := preload("res://src/ui/hud/dialogue_box.gd")
-const GLYPH := 54.0
-const MEDAL := 92.0
-const EDGE := 84.0
+const GLYPH := 64.0
+const MEDAL := 108.0
+const EDGE := 136.0
 const EDGE_BOTTOM := 300.0
 const CORNER := Vector2(580, 300)
 const GLYPH_NEAR := 18.0   # m: closer than this she is easy to see, no glyph
@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 	_glyph.position = g - _glyph.size * 0.5
 	_halo.position = g - _halo.size * 0.5
 	_glyph.modulate.a = _on * far
-	_halo.modulate.a = 0.4 * _on * far * (0.8 + 0.2 * sin(_t * 2.0))
+	_halo.modulate.a = 0.55 * _on * far * (0.8 + 0.2 * sin(_t * 2.0))
 	_name.visible = true
 	_name.reset_size()
 	_name.position = g + Vector2(-_name.size.x * 0.5, GLYPH * 0.4)
