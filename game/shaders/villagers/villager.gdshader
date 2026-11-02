@@ -202,9 +202,9 @@ float hash(vec2 p) {
 }
 
 float hash3(vec3 p) {
-	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-	p += dot(p, p.yxz + 33.33);
-	return fract((p.x + p.y) * p.z);
+	vec3 q = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yxz + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
 float vnoise3(vec3 p) {
