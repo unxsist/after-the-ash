@@ -81,7 +81,7 @@ const RAIN_DENSITY := 0.45
 const REACH_SLACK := 1.5
 const STAND_INSIDE := 3.0
 const ORDER_STALL := 1.2
-const ORDER_TIMEOUT := 120.0
+const ORDER_TIMEOUT := 240.0
 ## M7: a spirit glide needs at least this distance (a double click on Liora herself follows her instead).
 const GLIDE_MIN := 4.0
 ## M7: ground Liora can stand on (height above sea level, m), and water a root bridge can cross: surface2.g is
@@ -135,7 +135,7 @@ var _bar: Control
 var _marker: Node3D
 ## M7: a dimmer copy of the aim pinned where a pending order will land.
 var _pending_marker: Node3D
-## M7: the pending walk-into-range order: {id, pos, stand (dir), since (msec), still (s not moving)}.
+## M7: the pending walk-into-range order: {id, pos, stand (dir), age (game s), still (game s not moving)}.
 var _order := {}
 var _press_double := false
 var _motes: WorshipMotes
@@ -462,7 +462,7 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 		if stand.is_empty():
 			_deny(id)  # nowhere to stand within reach (across open water)
 			return false
-		_order = {id = id, pos = pos, stand = stand.dir, since = Time.get_ticks_msec(), still = 0.0}
+		_order = {id = id, pos = pos, stand = stand.dir, age = 0.0, still = 0.0}
 		hero.call("walk_to", stand.dir, true)
 		last_order_msec = Time.get_ticks_msec()
 		if _pending_marker:
@@ -668,9 +668,10 @@ func _update_order(delta: float) -> void:
 	if not moving and in_reach(_order.id, _order.pos):
 		_execute_order()
 		return
+	# In game seconds, not wall time: slow frames (a busy machine, fixed-fps captures) mustn't expire it.
 	_order.still = 0.0 if moving else float(_order.still) + delta
-	var age := (Time.get_ticks_msec() - int(_order.since)) / 1000.0
-	if (_order.still > ORDER_STALL and age > 1.0) or age > ORDER_TIMEOUT:
+	_order.age = float(_order.age) + delta
+	if (_order.still > ORDER_STALL and _order.age > 1.0) or _order.age > ORDER_TIMEOUT:
 		var id: StringName = _order.id
 		cancel_order(false)
 		_deny(id)

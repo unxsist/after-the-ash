@@ -236,6 +236,8 @@ func _run_reach() -> void:
 	await _frames(1)
 	frames.append(await _grab())
 	caster.mana = SpellDefs.MANA_MAX
+	caster.order_cancelled.connect(func(id: StringName) -> void: print("magic_test: order cancelled: ", id, " at ", _clock))
+	caster.cast.connect(func(id: StringName, _p: Vector3) -> void: print("magic_test: cast ", id, " at ", _clock))
 	caster.try_cast(&"rain", target)
 	m.clear_walk()
 	m.visible = false
