@@ -26,6 +26,9 @@ var _step_t := {}
 var _durations: Array = []
 var _think := 5.0
 var _shots := 0
+## The mission emitted mission_completed (the director's `finished` comes earlier, when the complete
+## screen opens).
+var _done := false
 
 
 func _ready() -> void:
@@ -200,6 +203,7 @@ func _start_mission() -> void:
 
 
 func _on_mission_completed() -> void:
+	_done = true
 	print("[test] t=%6.1f (wall %4ds) MISSION COMPLETE" % [t, _wall()])
 	var total := 0.0
 	for dd in _durations:
@@ -219,7 +223,7 @@ func _watchdog() -> void:
 	var start := t
 	var last_step: MissionStep = null
 	var since := t
-	while director and not director.finished:
+	while director and not _done:
 		await _wait(5.0)
 		if director.current != last_step:
 			last_step = director.current
@@ -233,15 +237,21 @@ func _watchdog() -> void:
 
 
 func _autoplay() -> void:
-	while not director.finished:
+	while not _done:
 		var s := director.current
 		if s == null or not director.active:
-			# Mission complete screen: press Continue after a moment.
-			if director.complete_screen and director.complete_screen.has_signal("continue_pressed"):
+			# Mission complete screen: press Continue after a moment (as its button does).
+			var scr: Object = director.complete_screen
+			if scr and scr.has_signal("continue_pressed"):
+				await _wait(3.0)
 				await _capture("complete")
-				await _wait(4.0)
-				if director.complete_screen:
-					director.complete_screen.emit_signal("continue_pressed")
+				await _wait(3.0)
+				print("[test] t=%6.1f press Continue" % t)
+				if scr.has_method("_on_chosen"):
+					scr.call("_on_chosen", &"continue")
+				else:
+					scr.emit_signal("continue_pressed")
+				await _wait(2.0)
 			await _wait(0.5)
 			continue
 		match s.id:
