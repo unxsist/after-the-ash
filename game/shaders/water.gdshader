@@ -97,10 +97,11 @@ vec3 surface_normal(vec3 d) {
 	vec3 dr = normalize(d + t * e);
 	vec3 dd = normalize(d - b * e);
 	vec3 du = normalize(d + b * e);
-	float hl = ground(dl) + textureLod(water_map, dl, 0.0).r;
-	float hr = ground(dr) + textureLod(water_map, dr, 0.0).r;
-	float hd = ground(dd) + textureLod(water_map, dd, 0.0).r;
-	float hu = ground(du) + textureLod(water_map, du, 0.0).r;
+	// (no lava taps: water on lava quenches it within seconds; M7 saves four lookups per pixel)
+	float hl = textureLod(height_map, dl, 0.0).r + textureLod(water_map, dl, 0.0).r;
+	float hr = textureLod(height_map, dr, 0.0).r + textureLod(water_map, dr, 0.0).r;
+	float hd = textureLod(height_map, dd, 0.0).r + textureLod(water_map, dd, 0.0).r;
+	float hu = textureLod(height_map, du, 0.0).r + textureLod(water_map, du, 0.0).r;
 	vec3 n = normalize(cross(dr * (planet_radius + hr) - dl * (planet_radius + hl), du * (planet_radius + hu) - dd * (planet_radius + hd)));
 	return dot(n, d) < 0.0 ? -n : n;
 }
