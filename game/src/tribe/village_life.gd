@@ -56,6 +56,8 @@ var _halo_list: Array[Dictionary] = []
 var _halos: MultiMeshInstance3D
 var _halo_mat: ShaderMaterial
 var _fire_pools: Array[Decal] = []
+## Milestone 6: hamlets' hearth fires (flames and smoke following the main fire's level).
+var _small_fires: Array[Dictionary] = []  # {flames, smoke, mat}
 var _hour := 12.0
 var _rng := RandomNumberGenerator.new()
 var _manual := false
@@ -153,8 +155,68 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 	_fire_light.global_position = pos + up * light_height
 
 
+## Milestone 6: a hamlet's hearth at `pos`: a few tongues of flame and smoke that follow the main fire
+## through the day, a pool of firelight and a glow seen from afar (no real light).
+func add_small_fire(pos: Vector3, up: Vector3) -> void:
+	var basis := _frame(up)
+	var box := AABB(Vector3(-5, -1, -5), Vector3(10, 14, 10))
+	var fp := _pm(16.0, 0.4, 0.85)
+	_disc(fp, 0.26)
+	fp.gravity = up * 0.6
+	fp.angle_min = -12.0
+	fp.angle_max = 12.0
+	fp.scale_min = 0.38
+	fp.scale_max = 0.7
+	fp.scale_curve = _curve([[0.0, 0.35], [0.25, 1.0], [1.0, 0.25]])
+	fp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 1)], [0.6, Color(1, 0.85, 0.7, 0.85)],
+		[1.0, Color(1, 0.5, 0.3, 0)]])
+	var mat := _mat(GLOW, {tex = load(FLAMES), orient = 3, lift = 0.42, tex_color = 1.0, energy = 2.4,
+		soft_distance = 0.12, min_pixels = 1.0})
+	var flames := _particles("HearthFlames", 14, 0.7, fp, mat, box, basis, pos + up * 0.05)
+	var mp := _pm(10.0, 0.5, 0.9)
+	_ball(mp, 0.18)
+	mp.damping_min = 0.1
+	mp.damping_max = 0.25
+	mp.angular_velocity_min = -12.0
+	mp.angular_velocity_max = 12.0
+	mp.scale_min = 0.7
+	mp.scale_max = 1.1
+	mp.scale_curve = _curve([[0.0, 0.3], [0.4, 0.75], [1.0, 1.0]])
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.12, Color(1, 1, 1, 0.5)], [1.0, Color(1, 1, 1, 0)]])
+	var smoke := _particles("HearthSmoke", 24, 7.0, mp, _mat(PUFF, {puff_tex = load(FX + "smoke.png"),
+		albedo = Color(0.62, 0.62, 0.62), albedo_base = Color(0.36, 0.34, 0.32), base_height = 2.4, origin = pos,
+		axis = up, erode = 0.6, ambient = 1.0, soft_distance = 0.6, density_gamma = 1.4, opacity = 0.4}),
+		box, basis, pos + up * 1.0, true)
+	var d := add_pool(pos + up * 0.3, up, basis.z, "fire", 7.0, 0.32, -1, 4.0)
+	_pools[_pools.size() - 1].fire = true
+	add_halo(pos + up * 0.8, 1.6, -1, 0.3)
+	_small_fires.append({flames = flames, smoke = smoke, mat = mat, pool = d})
+
+
+## Milestone 6: a building site's cooking fire: a wisp of smoke and a small pool of firelight (its embers
+## glow through the kit's ember material). Returns the nodes, for remove_nodes() when the site is done.
+func add_site_fire(pos: Vector3, up: Vector3) -> Array:
+	var wisp := add_chimney(pos + up * 0.5, up)
+	var d := add_pool(pos + up * 0.2, up, _frame(up).z, "fire", 3.6, 0.3, -1, 3.0)
+	_pools[_pools.size() - 1].fire = true
+	return [wisp, d]
+
+
+## Takes nodes made by add_site_fire() / add_chimney() / add_pool() out of the village's light and frees them.
+func remove_nodes(nodes: Array) -> void:
+	for n in nodes:
+		if n is GPUParticles3D:
+			_chimneys.erase(n)
+		elif n is Decal:
+			for i in range(_pools.size() - 1, -1, -1):
+				if _pools[i].decal == n:
+					_pools.remove_at(i)
+		if is_instance_valid(n):
+			(n as Node).queue_free()
+
+
 ## Hearth smoke rising from a chimney at `pos`.
-func add_chimney(pos: Vector3, up: Vector3) -> void:
+func add_chimney(pos: Vector3, up: Vector3) -> GPUParticles3D:
 	var mp := _pm(8.0, 0.35, 0.6)
 	_ball(mp, 0.08)
 	mp.damping_min = 0.05
@@ -170,6 +232,7 @@ func add_chimney(pos: Vector3, up: Vector3) -> void:
 		ambient = 1.05, soft_distance = 0.4, density_gamma = 1.3, opacity = 0.55})
 	var p := _particles("Chimney", 16, 8.0, mp, mat, AABB(Vector3(-7, -1, -7), Vector3(14, 16, 14)), _frame(up), pos, true)
 	_chimneys.append(p)
+	return p
 
 
 ## A building whose lights follow a bedtime (local hour, 18..30; past 24 = after midnight) and wake
@@ -242,11 +305,15 @@ func add_light(pos: Vector3, energy: float, light_range: float, owner := -1) -> 
 	_lights.append({light = l, energy = energy, seed = randf() * 100.0, owner = owner})
 
 
-## Builds the halo MultiMesh (call once everything is added).
+## Builds the halo MultiMesh (call once everything is added; again after the village grows: it rebuilds).
 func finish() -> void:
-	print("village light: %d real lights (%d with shadows), %d ground pools, %d halos, %d households" % [
-		_lights.size() + (1 if _fire_light else 0), 1 if _fire_light else 0, _pools.size(), _halo_list.size(),
-		_owners.size()])
+	if _halos == null:
+		print("village light: %d real lights (%d with shadows), %d ground pools, %d halos, %d households" % [
+			_lights.size() + (1 if _fire_light else 0), 1 if _fire_light else 0, _pools.size(), _halo_list.size(),
+			_owners.size()])
+	else:
+		_halos.free()
+		_halos = null
 	if _halo_list.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -282,6 +349,12 @@ func finish() -> void:
 		var ow: int = _halo_list[i].owner
 		if ow >= 0:
 			_owners[ow].halos.append(i)
+			# (a rebuild as the village grows: keep each household's lights where they are)
+			var lit := float(_owners[ow].lit)
+			if lit >= 0.0:
+				var c := mm.get_instance_custom_data(i)
+				c.r = lit
+				mm.set_instance_custom_data(i, c)
 
 
 ## Local hour (0..24) at the village: sets where the fire, smoke and lights are heading.
@@ -344,6 +417,10 @@ func _process(delta: float) -> void:
 	for c in _chimneys:
 		# A thin wisp from every hearth all day (the sign of a home from above), thicker at dusk.
 		c.amount_ratio = clampf(0.45 + 0.55 * smoke, 0.05, 1.0)
+	for f in _small_fires:
+		(f.flames as GPUParticles3D).amount_ratio = clampf(0.15 + flame * 0.85, 0.0, 1.0)
+		(f.mat as ShaderMaterial).set_shader_parameter("energy", 0.6 + 2.0 * flame)
+		(f.smoke as GPUParticles3D).amount_ratio = clampf(0.3 + smoke * 0.7, 0.0, 1.0)
 	# Households going to bed (and waking).
 	for o in _owners:
 		var lit := lerpf(maxf(float(o.lit), 0.0), float(o.goal), k_owner)
@@ -401,6 +478,8 @@ func _all_particles() -> Array[GPUParticles3D]:
 	if _flames:
 		out.append_array([_flames, _sparks, _fire_smoke])
 	out.append_array(_chimneys)
+	for f in _small_fires:
+		out.append_array([f.flames, f.smoke])
 	return out
 
 

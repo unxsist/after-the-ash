@@ -106,16 +106,27 @@ def window(g, kit, fp, th, zc, w, h, rng):
                 0.012, 0.012, 4, kit.m("wood"), col=C((0.7, 0.62, 0.52), 0.7), cap1=False, frame=n)
 
 
+STAGES = ("staked", "frame", "walls", "roof")
+
+
 def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cells=(0,),
                ribs=(), lanterns_per_door=2, roof_seg=None, windows=(), roof="living", wall="daub",
-               painted=True, herbs=3, porch=False, trim_row=0):
+               painted=True, herbs=3, porch=False, trim_row=0, stage=None):
     """roof: "living" (the moss dome) or "thatch" (golden straw); wall: "daub" (cream daub under a
     wattle band) or "wattle" (woven all the way down); painted: the daub carries the Bloom frieze;
     herbs: drying bundles hanging from the eave by the door; porch: a cloth canopy on carved posts
-    over the doorstep; trim_row: the carved trim strip on the door posts."""
+    over the doorstep; trim_row: the carved trim strip on the door posts.
+    stage: None for the finished house, or a construction stage (Milestone 6, the village grows), an
+    index into STAGES: 0 a staked plot (pegs and a cord on the wall line, the base stones laid out),
+    1 the pole frame (posts, ring beam, door frame, bent rafters and hoops; wattle begun at the foot),
+    2 the walls (woven and partly daubed; the roof still a bare frame), 3 the roof (the straw roll and
+    the thatch on, turf going onto the lower dome). The parts that exist share the finished house's
+    geometry, so the stages grow into it."""
     rng = random.Random(seed)
     kit = vk.Kit(asset_id)
     g = kit.geo
+    S = 9 if stage is None else stage  # every `S >= k` holds for the finished house
+    crng = random.Random(seed * 31 + 7 + (stage or 0))  # construction-only randomness (keeps `rng` as before)
     fp = Footprint(a, b)
     runs, gaps = runs_between_doors(fp, doors)
     perim = fp.arc(0, 2 * math.pi, 256)
@@ -123,6 +134,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     daub_tint = (1.0, rng.uniform(0.95, 1.0), rng.uniform(0.9, 1.0))
     meta = {"radius": round(max(a, b) + overhang, 3), "a": a + overhang, "b": b + overhang,
             "wall": [a, b], "height": round(wall_h + roof_h, 3), "doors": [], "lights": [], "lanterns": []}
+    if stage is not None:
+        meta["stage"] = STAGES[stage]
 
     # ---- walls: daub below, a recessed wattle band under the eaves, dark interior inside
     daub_rows = [-0.4, 0.05, 0.45, 0.85, 1.2, DAUB_TOP]
@@ -139,38 +152,59 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         return C(tint, ao)
 
     for t0, t1 in runs:
-        L = fp.arc(t0, t1)
-        segs = max(3, int(L / 0.32))
-        ths = [lerp(t0, t1, j / segs) for j in range(segs + 1)]
-        us = [fp.arc(t0, th, 8) for th in ths]
-        # daub (outer): the painted daub maps one 2.7 m x 1.85 m image (its frieze at hip height) over
-        # the wall; plain daub and woven walls tile in metres
-        if wall == "wattle":
-            vk.grid(g, len(daub_rows) - 1, segs, lambda i, j: (
-                fp.p(ths[j], -0.01 + 0.008 * math.sin(ths[j] * 40), daub_rows[i]), fp.n(ths[j]),
-                (us[j], daub_rows[i]), C((1, 1, 1), lerp(0.6, 0.95, smoothstep(-0.4, 0.6, daub_rows[i])))),
-                kit.m("wattle"))
-        elif painted:
-            vk.grid(g, len(daub_rows) - 1, segs, lambda i, j: (
-                fp.p(ths[j], daub_d(ths[j], daub_rows[i]), daub_rows[i]), fp.n(ths[j]),
-                (us[j] / 2.7 + sseed, (daub_rows[i] + 0.4) / 1.85), daub_col(ths[j], daub_rows[i])),
-                kit.m("daub_painted"))
-        else:
-            vk.grid(g, len(daub_rows) - 1, segs, lambda i, j: (
-                fp.p(ths[j], daub_d(ths[j], daub_rows[i]), daub_rows[i]), fp.n(ths[j]), (us[j], daub_rows[i]),
-                daub_col(ths[j], daub_rows[i])), kit.m("daub"))
-        # daub ledge (top of the daub, up to the recessed wattle)
-        vk.grid(g, 1, segs, lambda i, j: (
-            fp.p(ths[j], daub_d(ths[j], DAUB_TOP) if i == 0 else -0.03, DAUB_TOP + 0.03 * i), Vector((0, 0, 1)),
-            (us[j], 0.1 * i), C(daub_tint, 0.85)), kit.m("daub"))
-        # wattle band
-        vk.grid(g, len(wat_rows) - 1, segs, lambda i, j: (
-            fp.p(ths[j], -0.03 + 0.008 * math.sin(ths[j] * 40), wat_rows[i] + (0.03 if i == 0 else 0)), fp.n(ths[j]),
-            (us[j], wat_rows[i]), C((1, 1, 1), lerp(0.9, 0.7, i / 2))), kit.m("wattle"))
-        # interior (inside of the wall), facing inward
-        vk.grid(g, 1, segs, lambda i, j: (
-            fp.p(ths[segs - j], -0.2, -0.05 + i * (wall_h + 0.1)), -fp.n(ths[segs - j]),
-            (us[segs - j], i * wall_h), C((1, 1, 1), lerp(0.6, 1.0, i))), kit.m("interior"))
+        if S == 1:
+            # the frame stage: wattle weaving begun at the foot of the wall, most of the way round
+            tm = lerp(t0, t1, 0.7)
+            L = fp.arc(t0, tm)
+            segs = max(3, int(L / 0.32))
+            ths = [lerp(t0, tm, j / segs) for j in range(segs + 1)]
+            us = [fp.arc(t0, th, 8) for th in ths]
+            tops = [0.45 + 0.4 * smoothstep(0.0, 0.4, j / segs) * smoothstep(1.0, 0.7, j / segs) for j in range(segs + 1)]
+            vk.grid(g, 2, segs, lambda i, j: (
+                fp.p(ths[j], -0.01 + 0.008 * math.sin(ths[j] * 40), lerp(-0.4, tops[j], i / 2)), fp.n(ths[j]),
+                (us[j], lerp(-0.4, tops[j], i / 2)), C((1, 1, 1), lerp(0.6, 0.9, i / 2))), kit.m("wattle"))
+            vk.grid(g, 1, segs, lambda i, j: (
+                fp.p(ths[segs - j], -0.12, lerp(-0.4, tops[segs - j], i)), -fp.n(ths[segs - j]),
+                (us[segs - j], i), C((0.8, 0.8, 0.8), 0.5)), kit.m("wattle"))
+        if S < 2:
+            continue
+        # the walls stage: woven all round, the daub on most of it (the last stretch still bare wattle)
+        subs = [(t0, t1, wall, painted)] if S > 2 else [(t0, lerp(t0, t1, 0.62), wall, painted),
+                                                        (lerp(t0, t1, 0.62), t1, "bare", False)]
+        for s0, s1, wkind, wpaint in subs:
+            L = fp.arc(s0, s1)
+            segs = max(3, int(L / 0.32))
+            ths = [lerp(s0, s1, j / segs) for j in range(segs + 1)]
+            us = [fp.arc(t0, th, 8) for th in ths]
+            # daub (outer): the painted daub maps one 2.7 m x 1.85 m image (its frieze at hip height) over
+            # the wall; plain daub and woven walls tile in metres
+            if wkind in ("wattle", "bare"):
+                vk.grid(g, len(daub_rows) - 1, segs, lambda i, j: (
+                    fp.p(ths[j], -0.01 + 0.008 * math.sin(ths[j] * 40), daub_rows[i]), fp.n(ths[j]),
+                    (us[j], daub_rows[i]), C((1, 1, 1), lerp(0.6, 0.95, smoothstep(-0.4, 0.6, daub_rows[i])))),
+                    kit.m("wattle"))
+            elif wpaint:
+                vk.grid(g, len(daub_rows) - 1, segs, lambda i, j: (
+                    fp.p(ths[j], daub_d(ths[j], daub_rows[i]), daub_rows[i]), fp.n(ths[j]),
+                    (us[j] / 2.7 + sseed, (daub_rows[i] + 0.4) / 1.85), daub_col(ths[j], daub_rows[i])),
+                    kit.m("daub_painted"))
+            else:
+                vk.grid(g, len(daub_rows) - 1, segs, lambda i, j: (
+                    fp.p(ths[j], daub_d(ths[j], daub_rows[i]), daub_rows[i]), fp.n(ths[j]), (us[j], daub_rows[i]),
+                    daub_col(ths[j], daub_rows[i])), kit.m("daub"))
+            # daub ledge (top of the daub, up to the recessed wattle)
+            if wkind != "bare":
+                vk.grid(g, 1, segs, lambda i, j: (
+                    fp.p(ths[j], daub_d(ths[j], DAUB_TOP) if i == 0 else -0.03, DAUB_TOP + 0.03 * i), Vector((0, 0, 1)),
+                    (us[j], 0.1 * i), C(daub_tint, 0.85)), kit.m("daub"))
+            # wattle band
+            vk.grid(g, len(wat_rows) - 1, segs, lambda i, j: (
+                fp.p(ths[j], -0.03 + 0.008 * math.sin(ths[j] * 40), wat_rows[i] + (0.03 if i == 0 else 0)), fp.n(ths[j]),
+                (us[j], wat_rows[i]), C((1, 1, 1), lerp(0.9, 0.7, i / 2))), kit.m("wattle"))
+            # interior (inside of the wall), facing inward
+            vk.grid(g, 1, segs, lambda i, j: (
+                fp.p(ths[segs - j], -0.2, -0.05 + i * (wall_h + 0.1)), -fp.n(ths[segs - j]),
+                (us[segs - j], i * wall_h), C((1, 1, 1), lerp(0.6, 1.0, i))), kit.m("interior"))
         # jambs at the run ends: close the wall thickness
         for th, sgn in ((t0, -1), (t1, 1)):
             tn = fp.t(th) * sgn
@@ -181,9 +215,10 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
     # ---- floor inside (dark, catches the hearth glow at night)
     floor_r = [(0.0, 0.03), (1.0, 0.03)]
-    vk.grid(g, 1, 24, lambda i, j: (
-        fp.p(2 * math.pi * j / 24, -0.2, 0.0) * (i * 1.0) + Vector((0, 0, 0.03)) if i else Vector((0, 0, 0.03)),
-        Vector((0, 0, 1)), (j / 24, i), C((0.6, 0.5, 0.4), 0.5)), kit.m("interior"))
+    if S >= 2:
+        vk.grid(g, 1, 24, lambda i, j: (
+            fp.p(2 * math.pi * j / 24, -0.2, 0.0) * (i * 1.0) + Vector((0, 0, 0.03)) if i else Vector((0, 0, 0.03)),
+            Vector((0, 0, 1)), (j / 24, i), C((0.6, 0.5, 0.4), 0.5)), kit.m("interior"))
 
     # ---- doors: carved posts, a lintel, wattle over the door, a tied-back cloth, a threshold
     for k, (th, w) in enumerate(doors):
@@ -191,8 +226,21 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         c_out = fp.n(th)
         tn = fp.t(th)
         center = fp.e(th)
+        door_pos = center + c_out * 0.9
+        if S == 0:
+            # the staked plot: two tall pegs with ribbon tags mark the doorway
+            for sgn in (-1, 1):
+                base = fp.p(th + sgn * half, 0.04, -0.3)
+                vk.cylinder(g, base, base + Vector((0, 0, 1.25)), 0.035, 0.028, 5, kit.m("wood"),
+                            col=C((0.95, 0.86, 0.72), 0.85), cap1=True, cap_mat=kit.m("logend"))
+                vk.ribbon(g, base + Vector((0, 0, 0.9)), Vector((0.1 * sgn, 0, -1)), crng.uniform(0.35, 0.5), 0.07,
+                          kit.m("ribbon"), crng, tint=vk.PALETTE[("ochre", "leaf")[sgn > 0]])
+            meta["doors"].append({"pos": vk.to_godot(door_pos), "out": vk.to_godot(c_out)})
+            continue
         # wattle above the lintel, outside and inside
         for d, flip in ((-0.03, False), (-0.2, True)):
+            if S < 2:
+                break
             pts = [fp.p(th - half, d, DOOR_H + 0.08), fp.p(th + half, d, DOOR_H + 0.08),
                    fp.p(th + half, d, wall_h + 0.1), fp.p(th - half, d, wall_h + 0.1)]
             nn = -c_out if flip else c_out
@@ -217,6 +265,12 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         for vi in range(v_l, len(g.co)):
             q = lin_rot.transposed() @ (g.co[vi] - lin_c)
             g.uv[vi] = ((q.x + L_lin / 2) / 1.1, 1.0 - (row_l + 1) * 0.25 + 0.01 + 0.23 * (q.z / 0.2 + 0.5))
+        if S < 9:
+            if S >= 2:
+                vk.box(g, center + c_out * 0.42 + Vector((0, 0, -0.04)), (w + 0.2, 0.62, 0.14), kit.m("stone"),
+                       col=C((0.95, 0.92, 0.86), 0.9), rot=vk.Matrix.Rotation(th - math.pi / 2, 3, "Z"))
+            meta["doors"].append({"pos": vk.to_godot(door_pos), "out": vk.to_godot(c_out)})
+            continue
         # cloth: hangs from the lintel, tied back to one side
         cell = banner_cells[k % len(banner_cells)]
         side = 1 if rng.random() < 0.5 else -1
@@ -242,6 +296,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
     # ---- drying bundles hanging under the eave beside the doors (lavender, sage, garlic, chili)
     for th, w in doors:
+        if S < 9:
+            break
         for k in range(herbs):
             off = (w * 0.5 + 0.75 + k * rng.uniform(0.32, 0.45)) / fp.speed(th)
             ta = th + off * (1 if k % 2 == 0 else -1)
@@ -249,7 +305,7 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             vk.hang_bundle(g, kit, hp, rng, length=rng.uniform(0.36, 0.5))
 
     # ---- a porch: a cloth canopy on two carved posts over the doorstep, a woven mat under it
-    if porch and doors:
+    if porch and doors and S >= 1:
         th, w = doors[0]
         c_out = fp.n(th)
         tn = fp.t(th)
@@ -265,6 +321,14 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         beam0 = posts[0] - tn * 0.25 - Vector((0, 0, 0.08))
         beam1 = posts[1] + tn * 0.25 - Vector((0, 0, 0.08))
         vk.log_piece(g, beam0, beam1, 0.07, kit, rng, tint=(0.9, 0.84, 0.76))
+        meta["porch"] = [vk.to_godot(p) for p in posts]
+    if porch and doors and S >= 9:
+        th, w = doors[0]
+        c_out = fp.n(th)
+        tn = fp.t(th)
+        center = fp.e(th)
+        reach = overhang + 1.55
+        half_w = w * 0.5 + 0.95
         # the canopy: from under the thatch lip down to the beam, sagging a little
         back_l = center + c_out * (overhang * 0.7) - tn * half_w + Vector((0, 0, wall_h + 0.02))
         back_r = center + c_out * (overhang * 0.7) + tn * half_w + Vector((0, 0, wall_h + 0.02))
@@ -325,11 +389,15 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         if best is None:
             continue
         th = best[1]
+        if S < 2:
+            continue
         window(g, kit, fp, th, WIN_Z, 0.46, 0.36, rng)
         meta["windows"].append({"pos": vk.to_godot(fp.p(th, 0.05, WIN_Z)), "out": vk.to_godot(fp.n(th))})
 
     # ---- posts around the wall
     for t0, t1 in runs:
+        if S < 1:
+            break
         L = fp.arc(t0, t1)
         n = max(1, int(round(L / 1.35)))
         for k in range(n):
@@ -350,8 +418,9 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     for k in range(N + 1):
         th = 2 * math.pi * k / N
         pts.append(fp.p(th, 0.03, wall_h + 0.12))
-    vk.vc.tube(g, pts, [0.09] * len(pts), 6, kit.m("wood"), lambda i, t: C((0.85, 0.8, 0.75), 0.55),
-               uv_scale_v=1.0, u_tiles=1)
+    if S >= 1:
+        vk.vc.tube(g, pts, [0.09] * len(pts), 6, kit.m("wood"), lambda i, t: C((0.85, 0.8, 0.75), 0.55),
+                   uv_scale_v=1.0, u_tiles=1)
 
     # ---- base stones
     for t0, t1 in runs:
@@ -365,8 +434,41 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             vk.stone(g, fp.p(th, 0.14 + s * 0.4, 0.0), (s * 1.3, s, s * 0.9), rng, kit.m("stone"), subdiv=1,
                      sink=s * 0.2, half=True, flat=0.6, tint=(1.0, 0.95, 0.86))
 
+    if S == 0:
+        # the staked plot: pegs on the wall line joined by a cord, a centre peg with the cord that drew
+        # the circle, a few base stones still lying where they were dropped
+        for t0, t1 in runs:
+            L = fp.arc(t0, t1)
+            n = max(2, int(round(L / 1.05)))
+            tops = []
+            for k in range(n + 1):
+                th = lerp(t0, t1, k / n)
+                base = fp.p(th, 0.02, -0.25)
+                h = crng.uniform(0.5, 0.62)
+                lean = fp.n(th) * crng.uniform(-0.03, 0.04)
+                vk.cylinder(g, base, base + Vector((0, 0, h)) + lean, 0.03, 0.022, 5, kit.m("wood"),
+                            col=C((0.95, 0.86, 0.72), 0.85), cap1=True, cap_mat=kit.m("logend"))
+                tops.append(base + Vector((0, 0, h - 0.08)) + lean)
+            for k in range(len(tops) - 1):
+                vk.rope(g, tops[k], tops[k + 1], 0.008, kit.m("rope"), sag=0.04, segs=3, sides=3,
+                        col=C((0.95, 0.85, 0.6), 0.95))
+        cpeg = Vector((0, 0, -0.25))
+        vk.cylinder(g, cpeg, cpeg + Vector((0, 0, 0.55)), 0.035, 0.03, 5, kit.m("wood"),
+                    col=C((0.9, 0.82, 0.7), 0.85), cap1=True, cap_mat=kit.m("logend"))
+        th0 = runs[0][0] + 0.6
+        vk.rope(g, Vector((0, 0, 0.22)), fp.p(th0, 0.02, 0.24), 0.007, kit.m("rope"), sag=0.12, segs=5, sides=3,
+                col=C((0.95, 0.85, 0.6), 0.9))
+        for k in range(5):
+            a = crng.uniform(0, 2 * math.pi)
+            r = crng.uniform(0.6, 1.4)
+            sz = crng.uniform(0.14, 0.24)
+            vk.stone(g, Vector((math.cos(a) * r, math.sin(a) * r, 0.0)), (sz * 1.3, sz, sz * 0.8), crng,
+                     kit.m("stone"), subdiv=1, sink=sz * 0.25, half=True, flat=0.6, tint=(1.0, 0.95, 0.86))
+
     # ---- flowers, grass and ferns at the foot of the wall (the village keeps its own garden)
     for t0, t1 in runs:
+        if S < 9:
+            break
         L = fp.arc(t0, t1)
         for k in range(int(L / 0.55)):
             th = lerp(t0, t1, rng.random())
@@ -400,6 +502,49 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         p = dome_xy(th, s)
         cush = vk.fbm((p.x, p.y, 0), 0.45, rseed, 3)
         return (0.2 * cush + 0.06 * vk.n3((p.x, p.y, 0), 1.8, rseed + 1)) * lump_k
+
+    if S < 3:
+        # the roof is still a frame: bent rafters from the ring beam up to a small crown hoop, two
+        # hoops lashed across them (the dome's own curve, a hand under where the thatch will lie)
+        if S >= 1:
+            nr = max(10, int(perim / 0.95))
+            crown_s = 0.11
+            for k in range(nr):
+                th = 2 * math.pi * (k + 0.5) / nr
+                pts = [fp.p(th, 0.0, wall_h + 0.1)]
+                for q in range(1, 9):
+                    s_ = lerp(0.97, crown_s, q / 8)
+                    p_ = dome_xy(th, s_)
+                    p_.z = roof_z(s_) - 0.12
+                    pts.append(p_)
+                vk.vc.tube(g, pts, [0.05] * len(pts), 5, kit.m("wood"), lambda i, t: C((0.88, 0.8, 0.7), 0.85),
+                           uv_scale_v=1.0, u_tiles=1)
+            for s_, r_ in ((crown_s, 0.06), (0.42, 0.04), (0.72, 0.04)):
+                hp = []
+                nh = max(16, int(perim * s_ / 0.5))
+                for k in range(nh + 1):
+                    th = 2 * math.pi * k / nh
+                    p_ = dome_xy(th, s_)
+                    p_.z = roof_z(s_) - 0.1
+                    hp.append(p_)
+                vk.vc.tube(g, hp, [r_] * len(hp), 5, kit.m("wood"), lambda i, t: C((0.85, 0.78, 0.68), 0.8),
+                           uv_scale_v=1.0, u_tiles=1)
+            # ribs (bent poles over the hall)
+            for x in ribs:
+                pts = []
+                for k in range(17):
+                    y = lerp(-RB * 0.98, RB * 0.98, k / 16)
+                    s_ = math.sqrt((x / RA) ** 2 + (y / RB) ** 2)
+                    if s_ >= 1.0:
+                        continue
+                    pts.append(Vector((x, y, roof_z(s_) + 0.1)))
+                vk.vc.tube(g, pts, [0.07] * len(pts), 6, kit.m("wood"), lambda i, t: C((0.8, 0.75, 0.7), 0.85),
+                           uv_scale_v=1.0, u_tiles=1)
+        meta["footprint"] = round(max(a, b) + 0.35, 3)
+        meta["eave"] = round(z_e, 3)
+        kit.meta = meta
+        kit.shape = {"a": a, "b": b, "A": A, "B": B, "z_e": z_e}
+        return kit
 
     # thatch: soffit (underside, from the wall top out to the lip) and the outer lip
     def jag(j):
@@ -438,6 +583,9 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
     def s_of(i):
         return lerp(1.0, 0.0, (i / rows) ** 0.85)
 
+    turf_rows = 6
+    thatch_from = turf_rows if (S == 3 and roof == "living") else rows + 1
+
     def roof_fn(i, j):
         th = 2 * math.pi * j / seg
         s = s_of(i)
@@ -456,12 +604,17 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         tint = tuple(lerp(moss[c], meadow[c], k) for c in range(3))
         sun = smoothstep(0.6, 0.0, s) * 0.12  # the crown is a little sun-bleached
         tint = (tint[0] + sun, tint[1] + sun * 0.8, tint[2] + sun * 0.2)
-        if roof != "living":
+        if roof != "living" or i >= thatch_from:
             # straw: stalks run from the crown down to the eave (u round the roof, v down its slope)
             tint = (1.0 + sun, 0.96 + sun * 0.8, 0.88)
             return p, Vector((0, 0, 1)), (th * (A + B) * 0.5, (1.0 - s) * (roof_h + A) * 0.7), C(tint, ao)
         return p, Vector((0, 0, 1)), (p.x, p.y), C(tint, ao)
-    idx = vk.grid(g, rows, seg, roof_fn, kit.m("roof" if roof == "living" else "thatch"))
+    if thatch_from <= rows:
+        # the roof stage: turf sods laid on the lower dome, bare thatch above
+        idx = vk.grid(g, turf_rows, seg, roof_fn, kit.m("roof"))
+        idx += vk.grid(g, rows - turf_rows, seg, lambda i, j: roof_fn(i + turf_rows, j), kit.m("thatch"))
+    else:
+        idx = vk.grid(g, rows, seg, roof_fn, kit.m("roof" if roof == "living" else "thatch"))
     vk.smooth_normals(g, v0, f0)
     for row in idx:
         nn = (g.no[row[0]] + g.no[row[-1]]).normalized()
@@ -485,6 +638,8 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
     # ribs (bent poles over the hall)
     for x in ribs:
+        if S < 9:
+            break
         pts = []
         for k in range(17):
             y = lerp(-RB * 0.98, RB * 0.98, k / 16)
@@ -501,6 +656,31 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
              10, kit.m("clay"), lambda i, t, an: C((0.95, 0.85, 0.75), lerp(0.7, 1.0, t)), center=apex)
     meta["chimney"] = vk.to_godot(apex + Vector((0, 0, 0.4)))
     meta["lights"].append({"pos": vk.to_godot(Vector((0, 0, 1.1))), "kind": "inside"})
+
+    if S == 3 and roof == "living":
+        # the edge of the turf: grass standing up from the freshly laid sods, a few loose sods above
+        s_t = s_of(turf_rows)
+        for k in range(int(perim * 1.6)):
+            th = 2 * math.pi * (k + crng.random()) / int(perim * 1.6)
+            p, n = roof_point(th, s_t + crng.uniform(-0.02, 0.05))
+            vk.tuft(g, p - n * 0.03, (n * 0.6 + Vector((0, 0, 0.4))).normalized(), kit.m("roof_grass"), crng,
+                    crng.uniform(0.22, 0.32), 0.42, cards=2, bend=0.2, ao0=0.6)
+        for k in range(int(perim / 2.5)):
+            th = crng.uniform(0, 2 * math.pi)
+            p, n = roof_point(th, s_t * crng.uniform(0.7, 0.9))
+            vk.box(g, p + n * 0.05, (0.42, 0.3, 0.1), kit.m("roof"), col=C((0.8, 0.9, 0.62), 0.9),
+                   rot=vk.Matrix.Rotation(th + crng.uniform(-0.3, 0.3), 3, "Z"))
+        for k in range(int(perim / 1.4)):
+            th = crng.uniform(0, 2 * math.pi)
+            s_ = crng.uniform(0.5, s_t)
+            p, n = roof_point(th, s_)
+            vk.tuft(g, p - n * 0.04, n, kit.m("roof_grass"), crng, 0.28, 0.42, cards=2, bend=0.2, ao0=0.6)
+    if S < 9:
+        meta["footprint"] = round(max(a, b) + 0.35, 3)
+        meta["eave"] = round(z_e, 3)
+        kit.meta = meta
+        kit.shape = {"a": a, "b": b, "A": A, "B": B, "z_e": z_e}
+        return kit
 
     if roof != "living":
         # a straw roof: a grassy knot round the smoke pot and a few tufts that took root on the crown
@@ -653,7 +833,10 @@ def compose(asset_id, parts):
         if "porch" in km:
             meta["porch"] = [moved(p) for p in km["porch"]]
     first = parts[0][0].meta
-    meta["chimney"] = meta["chimneys"][0]
+    if meta["chimneys"]:
+        meta["chimney"] = meta["chimneys"][0]
+    if any("stage" in k.meta for k, _, _ in parts):
+        meta["stage"] = parts[0][0].meta.get("stage")
     meta["wall"] = first["wall"]
     meta["eave"] = first["eave"]
     meta["height"] = max(k.meta["height"] for k, _, _ in parts)
@@ -680,55 +863,61 @@ def compose(asset_id, parts):
     return out
 
 
-def hut_small():
-    return roundhouse("hut_small", 2.35, 2.35, 2.05, 1.85, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
-                      banner_cells=(0,), windows=(-0.25, -math.pi / 2 - 0.4), trim_row=0, herbs=2)
+def _sid(asset_id, stage):
+    return asset_id if stage is None else "%s_s%d" % (asset_id, stage)
 
 
-def hut_medium():
-    return roundhouse("hut_medium", 2.95, 2.95, 2.15, 2.2, 0.62, [(math.pi / 2, DOOR_W)], seed=7,
-                      banner_cells=(1,), windows=(-0.2, math.pi + 0.2, -math.pi / 2), trim_row=1)
+def hut_small(stage=None):
+    return roundhouse(_sid("hut_small", stage), 2.35, 2.35, 2.05, 1.85, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
+                      banner_cells=(0,), windows=(-0.25, -math.pi / 2 - 0.4), trim_row=0, herbs=2, stage=stage)
 
 
-def hut_large():
-    return roundhouse("hut_large", 3.6, 3.6, 2.25, 2.55, 0.7, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
-                      banner_cells=(2,), windows=(-0.15, math.pi + 0.15, -math.pi / 2), trim_row=3, painted=False)
+def hut_medium(stage=None):
+    return roundhouse(_sid("hut_medium", stage), 2.95, 2.95, 2.15, 2.2, 0.62, [(math.pi / 2, DOOR_W)], seed=7,
+                      banner_cells=(1,), windows=(-0.2, math.pi + 0.2, -math.pi / 2), trim_row=1, stage=stage)
 
 
-def hall():
+def hut_large(stage=None):
+    return roundhouse(_sid("hut_large", stage), 3.6, 3.6, 2.25, 2.55, 0.7, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
+                      banner_cells=(2,), windows=(-0.15, math.pi + 0.15, -math.pi / 2), trim_row=3, painted=False,
+                      stage=stage)
+
+
+def hall(stage=None):
     a, b = 6.4, 3.6
     doors = []
     for x in (-2.5, 2.5):
         th = math.acos(x / a)
         doors.append((th, DOOR_W + 0.2))
-    return roundhouse("hall", a, b, 2.4, 2.7, 0.8, doors, seed=21, banner_cells=(0, 3), ribs=(-3.6, -1.2, 1.2, 3.6),
-                      windows=(0.0, math.pi, math.pi / 2, -0.6, -math.pi + 0.6), trim_row=0, herbs=2)
+    return roundhouse(_sid("hall", stage), a, b, 2.4, 2.7, 0.8, doors, seed=21, banner_cells=(0, 3),
+                      ribs=(-3.6, -1.2, 1.2, 3.6), windows=(0.0, math.pi, math.pi / 2, -0.6, -math.pi + 0.6),
+                      trim_row=0, herbs=2, stage=stage)
 
 
-def hut_double():
+def hut_double(stage=None):
     """Two living domes grown together, a door in each."""
     a = roundhouse("hut_double", 2.95, 2.95, 2.15, 2.2, 0.62, [(math.pi / 2, DOOR_W)], seed=17,
-                   banner_cells=(1,), windows=(math.pi + 0.35, -math.pi / 2 - 0.3), trim_row=1)
+                   banner_cells=(1,), windows=(math.pi + 0.35, -math.pi / 2 - 0.3), trim_row=1, stage=stage)
     b = roundhouse("hut_double_b", 2.2, 2.2, 2.0, 1.75, 0.52, [(math.pi / 2, DOOR_W)], seed=19,
                    banner_cells=(3,), windows=(-0.3, -math.pi / 2 + 0.2), trim_row=2, lanterns_per_door=1,
-                   herbs=2, painted=False)
-    return compose("hut_double", [(a, Vector((0, 0, 0)), 0.0), (b, Vector((4.0, -0.7, 0)), 0.12)])
+                   herbs=2, painted=False, stage=stage)
+    return compose(_sid("hut_double", stage), [(a, Vector((0, 0, 0)), 0.0), (b, Vector((4.0, -0.7, 0)), 0.12)])
 
 
-def hut_annex():
+def hut_annex(stage=None):
     """A large hut with a small windowed annex dome behind one shoulder (a store room)."""
     a = roundhouse("hut_annex", 3.4, 3.4, 2.2, 2.45, 0.66, [(math.pi / 2, DOOR_W + 0.05)], seed=23,
-                   banner_cells=(2,), windows=(-0.1, math.pi + 0.5), trim_row=3)
+                   banner_cells=(2,), windows=(-0.1, math.pi + 0.5), trim_row=3, stage=stage)
     b = roundhouse("hut_annex_b", 1.8, 1.8, 1.85, 1.35, 0.45, [], seed=29, windows=(math.pi + 0.2,),
-                   painted=False, herbs=0)
-    return compose("hut_annex", [(a, Vector((0, 0, 0)), 0.0), (b, Vector((-3.25, -2.4, 0)), 0.0)])
+                   painted=False, herbs=0, stage=stage)
+    return compose(_sid("hut_annex", stage), [(a, Vector((0, 0, 0)), 0.0), (b, Vector((-3.25, -2.4, 0)), 0.0)])
 
 
-def hut_porch():
+def hut_porch(stage=None):
     """A round hut with a cloth canopy on carved posts over the doorstep."""
-    kit = roundhouse("hut_porch", 3.15, 3.15, 2.2, 2.3, 0.64, [(math.pi / 2, DOOR_W)], seed=37,
+    kit = roundhouse(_sid("hut_porch", stage), 3.15, 3.15, 2.2, 2.3, 0.64, [(math.pi / 2, DOOR_W)], seed=37,
                      banner_cells=(0,), windows=(-0.25, math.pi + 0.25, -math.pi / 2), trim_row=2, porch=True,
-                     herbs=2)
+                     herbs=2, stage=stage)
     # the platform reaches out under the porch (Godot local: -z is the front)
     kit.meta["plat"] = {"x": 0.0, "z": -0.95, "a": 4.15, "b": 5.1}
     return kit
@@ -753,13 +942,23 @@ def storehouse():
 
 BUILDERS = {"hut_small": hut_small, "hut_medium": hut_medium, "hut_large": hut_large, "hall": hall,
             "hut_double": hut_double, "hut_annex": hut_annex, "hut_porch": hut_porch, "storehouse": storehouse}
+## Homes built in stages as the village grows (Milestone 6): <id>_s0..s3 (STAGES), see roundhouse().
+STAGED = ["hut_small", "hut_medium", "hut_large", "hut_porch", "hut_double", "hut_annex", "hall"]
 
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    ids = argv or list(BUILDERS)
+    jobs = []  # (export id, builder, stage)
+    for i in argv or list(BUILDERS) + ["stages"]:
+        if i == "stages":
+            jobs += [("%s_s%d" % (h, k), BUILDERS[h], k) for h in STAGED for k in range(len(STAGES))]
+        elif "_s" in i and i.rsplit("_s", 1)[0] in STAGED:
+            h, k = i.rsplit("_s", 1)
+            jobs.append((i, BUILDERS[h], int(k)))
+        else:
+            jobs.append((i, BUILDERS[i], None))
     vk.vc.reset()
     meta = {}
-    for i in ids:
-        kit = BUILDERS[i]()
+    for i, fn, k in jobs:
+        kit = fn() if k is None else fn(k)
         meta[i] = kit.export()
     vk.write_meta(meta)
