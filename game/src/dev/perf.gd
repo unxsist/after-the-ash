@@ -14,6 +14,7 @@ extends Node
 ## machine (the log starts with the GPU, window size and settings).
 
 const SPIKE_MS := 25.0
+const MAX_LINES := 6000
 const HISTORY := 300
 const LOG_PATH := "user://perf.log"
 ## Probes are named with this prefix (and skipped when attributing costs).
@@ -243,6 +244,12 @@ func _label(n: Node) -> String:
 func _log_spike(rec: Dictionary) -> void:
 	spikes += 1
 	if _log == null:
+		return
+	# A machine that is slow all the time would log every frame: keep the first MAX_LINES per session.
+	if spikes > MAX_LINES:
+		if spikes == MAX_LINES + 1:
+			_log.store_line("... more than %d spikes this session; the rest are not logged" % MAX_LINES)
+			_log.flush()
 		return
 	_log.store_line("%7.1f  %6.1f | %5.1f %5.1f %5.1f %5.1f | %s | %s | %s" % [rec.t, rec.frame, rec.process, rec.physics,
 		rec.render_cpu, rec.gpu, _top(rec.sys, 6), _top(rec.scopes, 8), ", ".join(rec.events)])
