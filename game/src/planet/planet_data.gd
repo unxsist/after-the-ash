@@ -40,6 +40,18 @@ var _surface2: Array[PackedByteArray] = []
 var life_fraction := 0.0
 
 
+## Frees the world's cubemaps when the last reference goes (a reload for the title builds a new world).
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE or not _height_rd.is_valid():
+		return
+	var rids: Array[RID] = [_height_rd, _surface_rd]
+	RenderingServer.call_on_render_thread(func() -> void:
+		var rd := RenderingServer.get_rendering_device()
+		for r in rids:
+			if r.is_valid():
+				rd.free_rid(r))
+
+
 func generate() -> void:
 	RenderingServer.call_on_render_thread(_generate_rt)
 

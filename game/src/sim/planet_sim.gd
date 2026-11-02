@@ -94,6 +94,11 @@ func read_flow(face: int) -> PackedFloat32Array:
 
 
 func free_all() -> void:
+	# Uniform sets go by themselves when a texture they use is freed: free only the ones still there.
+	for s in _sets:
+		if _rd.uniform_set_is_valid(s):
+			_rd.free_rid(s)
+	_sets.clear()
 	for rid in [_pipeline, _shader, _sampler, water, flux, velocity, flow, _neighbors] + _sediment:
 		if rid.is_valid():
 			_rd.free_rid(rid)

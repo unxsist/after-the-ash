@@ -153,6 +153,30 @@ func _process(delta: float) -> void:
 		RenderingServer.call_on_render_thread(_step_rt.bind(steps, brushes, do_readback))
 
 
+## Frees the GPU state when the world goes (quitting to the title reloads the scene; without this every
+## reload left ~250 MB of cubemaps behind). Only plain values are captured: the node is being deleted.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE or _rd == null:
+		return
+	var rd := _rd
+	var water := _water
+	var sets: Array[RID] = []
+	var rids: Array[RID] = []
+	for p in _pipes.values():
+		sets.append(p.set)
+		rids.append_array([p.pipeline, p.shader])
+	rids.append_array([_lava, _lava_tmp, _lava_flux, _eco, _eco_tmp, _surface2, _snapshot, _brush_buf, _flags_buf])
+	RenderingServer.call_on_render_thread(func() -> void:
+		for s in sets:
+			if rd.uniform_set_is_valid(s):
+				rd.free_rid(s)
+		for r in rids:
+			if r.is_valid():
+				rd.free_rid(r)
+		if water:
+			water.free_all())
+
+
 # --- Render thread ---------------------------------------------------------------------------------
 
 func _setup_rt() -> void:

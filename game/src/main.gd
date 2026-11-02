@@ -241,7 +241,7 @@ func _on_generated() -> void:
 ## M6 engine: behind the loading screen, draws once what would otherwise compile on first sight in play
 ## (PerfWarmup: sounds, spell effects, vegetation, the village and the site). Not in screenshots.
 func _warm_up() -> void:
-	if Shot.active() or Shot.args.has("no-warmup"):
+	if Shot.active() or Shot.args.has("no-warmup") or Shot.args.has("sim-test") or Shot.args.has("demo"):
 		return
 	LoadingScreen.set_progress(0.95, "Lighting the hearths")
 	_warming = true
