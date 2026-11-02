@@ -204,6 +204,8 @@ func _run_step(s: MissionStep) -> void:
 		last.progress = 1.0 if s.progress.is_valid() else -1.0
 		GameUI.update_objective(s.id, last.progress, true)
 	note(s.id, "done")
+	if _tooltip_for != &"":
+		clear_highlight(_tooltip_for)  # a step's spell highlight ends with it
 	step_completed.emit(s.id)
 	if s.toast != "":
 		celebrate(s.toast)
