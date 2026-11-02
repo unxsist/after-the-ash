@@ -250,6 +250,13 @@ func _build_settlement() -> void:
 				spot = (shrines[0].pos as Vector3).normalized()
 			if not fires.is_empty():
 				facing = (fires[0].pos as Vector3) - spot * data.radius
+		# The first mission begins with a short walk to the shrine: start Liora a little way off.
+		var ms := _maybe("res://src/mission/mission_director.gd")
+		if ms and village and not Shot.args.has("no-mission"):
+			var arrival: Vector3 = ms.arrival_spot(village, data)
+			if arrival != Vector3.ZERO:
+				facing = spot * data.radius - arrival * data.radius  # face the shrine
+				spot = arrival
 		heroine.call("place", spot, facing)
 		heroine.call("set_idle_spot", spot)
 	var ss := _maybe("res://src/sites/sacred_site.gd")
@@ -367,6 +374,8 @@ func _find_site_spot(center: Vector3) -> Vector3:
 func _heroine_wander(delta: float) -> void:
 	if heroine == null or village == null or not village.has_method("pois_of") or title_mode:
 		return
+	if is_instance_valid(mission) and mission.get("hold_heroine"):
+		return  # the mission is walking her somewhere
 	_wander_timer -= delta
 	if _wander_timer > 0.0:
 		return
@@ -775,7 +784,9 @@ func _process(_delta: float) -> void:
 			life = data.life_fraction,
 			mana = caster.mana if caster else 0.0, mana_max = SpellDefs.MANA_MAX,
 		})
-	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant":
+	# The mission frames the camera first and wakes the site itself while it owns it.
+	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant" \
+			and not (is_instance_valid(mission) and mission.get("owns_site")):
 		# The site wakes when the land around it lives again.
 		var life := 0.0
 		var t := site_dir.cross(Vector3.UP if absf(site_dir.y) < 0.95 else Vector3.RIGHT).normalized()

@@ -84,8 +84,17 @@ static func _script(path: String) -> Script:
 	return load(path) if ResourceLoader.exists(path) else null
 
 
+## Spells the player can't use yet (id -> true), set by the mission.
+var locked_spells := {}
+
+
 func select(id: StringName) -> void:
 	if id != &"" and not SpellDefs.SPELLS.has(id):
+		return
+	if id != &"" and locked_spells.has(id):
+		if _bar:
+			_bar.flash_denied(id)
+		_sfx(&"spell_denied")
 		return
 	selected = id
 	if _bar:
@@ -135,7 +144,7 @@ func _process(delta: float) -> void:
 	if _bar:
 		_bar.set_mana(mana, SpellDefs.MANA_MAX)
 		for id in SpellDefs.ORDER:
-			_bar.set_affordable(id, mana >= SpellDefs.SPELLS[id].cost)
+			_bar.set_affordable(id, mana >= SpellDefs.SPELLS[id].cost and not locked_spells.has(id))
 	if enabled and selected != &"":
 		var hit := _ground_under_mouse()
 		_target_ok = not hit.is_empty() and _valid_target(selected, hit.pos)
@@ -163,7 +172,7 @@ func add_mana(amount: float, source: StringName) -> void:
 
 func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 	var def: Dictionary = SpellDefs.SPELLS[id]
-	if not free and (mana < def.cost or not _valid_target(id, pos)):
+	if not free and (mana < def.cost or locked_spells.has(id) or not _valid_target(id, pos)):
 		if _bar:
 			_bar.flash_denied(id)
 		_sfx(&"spell_denied")
