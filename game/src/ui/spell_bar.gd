@@ -64,6 +64,7 @@ var _tip_slot: Control
 var _tip_timer := 0.0
 var _hover_sfx: AudioStreamPlayer
 var _rates := {}
+var _tip_seconds := -1
 
 
 func _init() -> void:
@@ -122,7 +123,9 @@ func set_mana_sources(rates: Dictionary) -> void:
 func set_cooldown(id: StringName, fraction: float, seconds: float) -> void:
 	if _slots.has(id):
 		(_slots[id] as _Slot).set_cooldown(fraction, seconds)
-		if _tooltip.visible and _tip_slot == _slots[id]:
+		# The open tooltip counts down too (rebuilt once a second, not every frame).
+		if _tooltip.visible and _tip_slot == _slots[id] and int(seconds) != _tip_seconds:
+			_tip_seconds = int(seconds)
 			_tooltip.show_spell(id, seconds)
 
 

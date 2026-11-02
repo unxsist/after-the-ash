@@ -492,6 +492,7 @@ func _place_totem(id: StringName, pos: Vector3) -> void:
 	_fx("totem_rise", [fx_parent, pos, up, color])
 	_sfx(&"totem_place" if _has_sfx(&"totem_place") else &"cast_bloom", pos)
 	_shake(float(SpellDefs.feel(id).shake))
+	_react(&"miracle", pos, 20.0)
 	totem_placed.emit(def.kind, up, idx)
 
 

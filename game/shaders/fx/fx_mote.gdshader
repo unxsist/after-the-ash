@@ -13,15 +13,15 @@ uniform vec3 target = vec3(0.0, 401.8, 0.0);
 uniform float now = 0.0;
 // Head radius in metres at strength 1, and the shortest it may get on screen (pixels), so the stream still
 // reads as dotted arcs of light from high above.
-uniform float size = 0.09;
-uniform float min_pixels = 2.2;
+uniform float size = 0.12;
+uniform float min_pixels = 4.0;
 // Seconds of path the trail covers.
-uniform float trail = 0.22;
-uniform float energy = 4.0;
-uniform vec4 color_a : source_color = vec4(1.0, 0.84, 0.5, 1.0);
-uniform vec4 color_b : source_color = vec4(0.72, 1.0, 0.5, 1.0);
+uniform float trail = 0.14;
+uniform float energy = 3.8;
+uniform vec4 color_a : source_color = vec4(1.0, 0.76, 0.36, 1.0);
+uniform vec4 color_b : source_color = vec4(0.66, 0.95, 0.42, 1.0);
 // Share of motes tinted color_b (leaf green), the rest color_a (gold).
-uniform float green_share = 0.3;
+uniform float green_share = 0.25;
 uniform float intensity = 1.0;
 
 varying vec2 v_q;        // x across the quad (-1..1, in head radii), y along it in head radii from the head
@@ -57,7 +57,7 @@ vec3 mote_path(vec3 s, float a, float dur, float seed) {
 	vec3 r = normalize(cross(fwd, up_s) + side * 1e-3);
 	vec3 q = cross(r, fwd);
 	float ph = seed * 40.0 + a * dur * (1.6 + fract(seed * 7.1) * 1.4);
-	float amp = sin(3.14159 * a) * (0.25 + 0.5 * fract(seed * 3.3)) * clamp(dist * 0.02, 0.3, 1.6);
+	float amp = sin(3.14159 * a) * (0.4 + 0.6 * fract(seed * 3.3)) * clamp(dist * 0.03, 0.4, 2.0);
 	return p + (r * sin(ph) + q * cos(ph)) * amp;
 }
 
@@ -80,8 +80,9 @@ void vertex() {
 		float dist = length(CAMERA_POSITION_WORLD - head);
 		float px = dist * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y) * min_pixels;
 		float w = max(sz, px);
-		// Widened far away: dimmed, but less than by area, so the stream stays readable.
-		float dim = sqrt(sz / w);
+		// Widened far away: dimmed, but much less than by area, so the stream stays readable from high up
+		// and in daylight.
+		float dim = pow(sz / w, 0.35);
 		vec3 axis = head - tail;
 		float len = length(axis);
 		vec3 to_cam = normalize(CAMERA_POSITION_WORLD - head);

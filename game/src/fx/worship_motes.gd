@@ -213,7 +213,8 @@ func _spawn(from: Vector3, amount: float, s: float) -> void:
 	# From the chest or the raised hands of the worshipper.
 	var start := from + up * _rng.randf_range(1.1, 1.7) + (t * cos(ang) + b * sin(ang)) * _rng.randf_range(0.0, 0.35)
 	var dist := start.distance_to(_target)
-	var dur := clampf(2.2 + dist / 20.0, 2.4, 11.0) * _rng.randf_range(0.85, 1.2)
+	# Unhurried: they drift up and glide in, rather than shoot.
+	var dur := clampf(3.0 + dist / 14.0, 3.2, 12.0) * _rng.randf_range(0.85, 1.2)
 	_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, start))
 	_mm.set_instance_custom_data(i, Color(now, dur, _rng.randf(), s))
 	_arrive[i] = now + dur
