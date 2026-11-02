@@ -144,6 +144,8 @@ func _process(delta: float) -> void:
 			(t.fn as Callable).call()
 	_readback_timer += delta
 	_poll_apply()
+	if not _readback_more.is_empty():
+		RenderingServer.call_on_render_thread(_request_more)
 	var do_readback := _readback_timer >= READBACK_INTERVAL and _readback_pending == 0 and _apply_task < 0
 	if do_readback:
 		_readback_timer = 0.0
@@ -257,11 +259,25 @@ func _start_readback() -> void:
 	for k in ["height", "surface", "surface2"]:
 		_readback[k].resize(6)
 	_readback_pending = 19
-	var tex := {height = data.height_rid(), surface = data.surface_rid(), surface2 = _surface2}
-	for k in tex:
-		for f in 6:
-			_rd.texture_get_data_async(tex[k], f, _on_layer.bind(k, f))
+	# Height and the change flags now; surface and surface2 on the next two frames (_request_more), so the
+	# copies (6 MB per cubemap) land in three frames rather than one.
+	for f in 6:
+		_rd.texture_get_data_async(data.height_rid(), f, _on_layer.bind("height", f))
 	_rd.buffer_get_data_async(_flags_buf, _on_flags)
+	_readback_more = ["surface", "surface2"]
+
+
+## The rest of a readback, one cubemap per frame (render thread).
+func _request_more() -> void:
+	if _readback_more.is_empty():
+		return
+	var k: String = _readback_more.pop_front()
+	var rid := data.surface_rid() if k == "surface" else _surface2
+	for f in 6:
+		_rd.texture_get_data_async(rid, f, _on_layer.bind(k, f))
+
+
+var _readback_more: Array = []
 
 
 func _on_layer(bytes: PackedByteArray, key: String, face: int) -> void:

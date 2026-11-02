@@ -414,6 +414,39 @@ func process_queue(ms: float) -> bool:
 	return _queue.is_empty()
 
 
+## Warm-up (PerfWarmup): one instance of every kind, near and far mesh, opaque and mid-fade (the
+## visibility-range cross-fade draws in the transparent pass), in a spiral around `origin`. The caller
+## frees the returned nodes.
+func warm_meshes(parent: Node, origin: Vector3, up: Vector3) -> Array:
+	var out: Array = []
+	var t := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := up.cross(t)
+	var basis := Basis(t, up, t.cross(up))
+	var i := 0
+	for k in _kinds:
+		for mesh: Mesh in [k.mesh, k.far_mesh]:
+			if mesh == null:
+				continue
+			for fade: float in [0.0, 0.5]:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_custom_data = true
+				mm.mesh = mesh
+				mm.instance_count = 1
+				var a := i * 2.399963
+				var pos := origin + (t * cos(a) + b * sin(a)) * (4.0 + i * 0.3)
+				mm.set_instance_transform(0, Transform3D(basis, pos) * k.local)
+				mm.set_instance_custom_data(0, Color(10.5, 0.0, 0.0, 0.0))  # fully grown, no ash, alive
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.cast_shadow = k.shadow
+				mmi.transparency = fade
+				parent.add_child(mmi)
+				out.append(mmi)
+				i += 1
+	return out
+
+
 func is_idle() -> bool:
 	return _queue.is_empty()
 

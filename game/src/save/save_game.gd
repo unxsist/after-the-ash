@@ -126,12 +126,17 @@ func save(slot := "slot0") -> bool:
 	var t0 := Time.get_ticks_usec()
 	var textures := {}
 	var rids := _texture_rids()
-	var rd := RenderingServer.get_rendering_device()
-	for key in rids:
-		var faces: Array = []
-		for f in 6:
-			faces.append(rd.texture_get_data(rids[key], f))
-		textures[key] = faces
+	# The project renders on the main thread (thread model "safe"), so this runs right here, synchronously.
+	RenderingServer.call_on_render_thread(func() -> void:
+		var rd := RenderingServer.get_rendering_device()
+		for key in rids:
+			var faces: Array = []
+			for f in 6:
+				faces.append(rd.texture_get_data(rids[key], f))
+			textures[key] = faces)
+	if textures.size() != rids.size():
+		push_warning("SaveGame: the GPU world could not be read synchronously; not saved")
+		return false
 	var err := _write(_dir(slot), _meta(), _gather(), textures)
 	if err == OK:
 		err = _swap_in(slot)
@@ -181,9 +186,10 @@ func _step_job() -> void:
 			job.next += 1
 			job.textures[key] = [null, null, null, null, null, null]
 			var rid: RID = job.rids[key]
-			var rd := RenderingServer.get_rendering_device()
-			for f in 6:
-				rd.texture_get_data_async(rid, f, _on_captured.bind(job, key, f))
+			RenderingServer.call_on_render_thread(func() -> void:
+				var rd := RenderingServer.get_rendering_device()
+				for f in 6:
+					rd.texture_get_data_async(rid, f, _on_captured.bind(job, key, f)))
 		elif job.left <= 0:
 			(_main.world as WorldSim).paused = job.was_paused
 			job.stage = &"write"
@@ -504,15 +510,13 @@ func start_new_journey() -> void:
 	get_tree().reload_current_scene()
 
 
-## True once after start_new_journey(): Main then begins the descent without waiting on the title.
+## True once after start_new_journey(): Main then begins the descent without waiting on the title (and
+## from then on, the new journey's own saves load as usual).
 func consume_new_journey() -> bool:
-	if new_journey and not _new_journey_used:
-		_new_journey_used = true
+	if new_journey:
+		new_journey = false
 		return true
 	return false
-
-
-var _new_journey_used := false
 
 
 # --- The saving glyph -----------------------------------------------------------------------------

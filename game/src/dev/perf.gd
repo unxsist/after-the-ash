@@ -179,7 +179,11 @@ func _process(_delta: float) -> void:
 func _close_frame(now: int) -> void:
 	frames += 1
 	var sys := {}
-	for parent in _probes:
+	for parent in _probes.keys():
+		if not is_instance_valid(parent):
+			_probes.erase(parent)
+			_parents.erase(parent)
+			continue
 		var probes: Array = _probes[parent]
 		var prev := -1
 		for p in probes:

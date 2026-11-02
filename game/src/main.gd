@@ -202,6 +202,7 @@ func _on_generated() -> void:
 	if view == "" or Shot.args.has("title"):
 		_start_title()
 		SaveGame.load_into(self)  # M6 engine: a continued journey's people, village and Liora
+		await _warm_up()
 		if SaveGame.consume_new_journey() and _title:
 			_title.begin_now.call_deferred()  # New Journey was chosen: straight into the descent
 		LoadingScreen.finish()
@@ -231,9 +232,26 @@ func _on_generated() -> void:
 		camera.snap()
 	_populate_tribe()
 	SaveGame.load_into(self)  # M6 engine: with --continue, the saved journey
+	await _warm_up()
 	LoadingScreen.finish()
 	PauseMenu.enabled = true
 	Shot.release()
+
+
+## M6 engine: behind the loading screen, draws once what would otherwise compile on first sight in play
+## (PerfWarmup: sounds, spell effects, vegetation, the village and the site). Not in screenshots.
+func _warm_up() -> void:
+	if Shot.active() or Shot.args.has("no-warmup"):
+		return
+	LoadingScreen.set_progress(0.95, "Lighting the hearths")
+	_warming = true
+	await PerfWarmup.run(self)
+	_warming = false
+	if title_mode:
+		_title_pose(true)
+
+
+var _warming := false
 
 
 ## The village, its people, the heroine and the sacred site around the first oasis. Each part is
@@ -776,7 +794,7 @@ func _process(_delta: float) -> void:
 		_fit_render_scale()
 	if camera and data.is_ready() and Engine.get_process_frames() % 6 == 0:
 		_feed_soundscape()
-	if title_mode and camera:
+	if title_mode and camera and not _warming:
 		_title_pose(false)
 	atmosphere.cloud_steps = GameSettings.cloud_steps()
 	if camera:
