@@ -68,6 +68,7 @@ func _ready() -> void:
 	camera.data = data
 	add_child(camera)
 	camera.make_current()
+	soundscape.process_mode = Node.PROCESS_MODE_ALWAYS  # muffled ambience keeps playing under the pause menu
 	add_child(soundscape)
 	data.generated.connect(_on_generated)
 	LoadingScreen.set_progress(0.05, "Shaping the world")
@@ -612,6 +613,9 @@ func _start_mission() -> void:
 
 func _start_title() -> void:
 	title_mode = true
+	# WorldSim's deferred `started` may have enabled the caster during the await before this.
+	if caster:
+		caster.enabled = false
 	if Shot.arg("ui", "1") != "0" and (not Shot.active() or Shot.args.has("ui")):
 		var title := TitleScreen.new()
 		title.sun_screen_deg = TITLE_SUN_SCREEN
@@ -669,7 +673,7 @@ func begin_descent() -> void:
 	if not title_mode:
 		return
 	title_mode = false
-	sky.speed = 1.0
+	sky.speed = GameSettings.time_speed
 	# Arrive in the golden morning light.
 	sky.set_local_hour(oasis_dir, 8.4)
 	camera.ease_rate = 0.9
@@ -735,15 +739,9 @@ static func _noise_normal(size: int, freq: float, s: int) -> NoiseTexture2D:
 	return t
 
 
-## Keep the 3D render near 1440p on big (Retina) windows; the UI stays sharp at full resolution.
+## The 3D render scale follows the player's setting (and stays near 1440p on big Retina windows).
 func _fit_render_scale() -> void:
-	var vp := get_viewport()
-	var w := float(vp.get_visible_rect().size.x) * float(vp.get_final_transform().get_scale().x)
-	var target := 2560.0
-	var scale := clampf(target / maxf(w, 1.0), 0.5, 1.0)
-	if absf(vp.scaling_3d_scale - scale) > 0.02:
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
-		vp.scaling_3d_scale = scale
+	GameSettings.fit_render_scale(get_viewport())
 
 
 func _process(_delta: float) -> void:

@@ -124,6 +124,7 @@ func _build() -> void:
 func _layer(index: int, parent: Node) -> CanvasLayer:
 	var l := CanvasLayer.new()
 	l.layer = index
+	l.add_to_group(&"persistent_ui")  # outlives scene reloads (the pause menu's quit to title)
 	parent.add_child.call_deferred(l)
 	return l
 

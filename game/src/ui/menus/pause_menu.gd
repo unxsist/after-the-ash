@@ -114,6 +114,8 @@ func quit_to_title() -> void:
 			continue
 		if c.name == &"SfxPool" or c is AudioStreamPlayer:
 			continue  # sounds may still be finishing
+		if c.is_in_group(&"persistent_ui"):
+			continue  # autoload UI (GameUI's layers) lives on the root on purpose
 		c.queue_free()
 	_leaving = false
 	tree.reload_current_scene()
