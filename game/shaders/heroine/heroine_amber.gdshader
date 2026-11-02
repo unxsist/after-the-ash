@@ -29,6 +29,7 @@ void fragment() {
 	float flick = 0.85 + 0.15 * sin(TIME * 2.3 + v_world.x * 31.0 + v_world.z * 17.0);
 	EMISSION = hero_ambient(ALBEDO, NORMAL, VIEW, INV_VIEW_MATRIX, 1.0)
 			+ base * pow(ndv, 2.0) * glimmer * (0.08 + 0.6 * night) * flick;
+	HERO_DISSOLVE
 }
 
 void light() {

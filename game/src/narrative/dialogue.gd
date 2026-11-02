@@ -269,11 +269,13 @@ func _speak(speaker: StringName, text: String, at: Vector3, ticket: int) -> void
 	if not at.is_finite() and not echo:
 		at = position_of(speaker)
 	var voice: StringName = info.get("voice", &"")
-	var clip := _bank.pick(voice, emotion, shown, false, line_time(shown) + 1.0) if voice != &"" else {}
+	# Milestone 7: the echo speaks each script line with its own clip (VoiceBank finds it by the line's key).
+	var key := _lines.key_of(text) if echo else ""
+	var clip := _bank.pick(voice, emotion, shown, false, line_time(shown) + 1.0, key) if voice != &"" else {}
 	var length := _bank.play_line(clip, Vector3.INF if echo else at, echo)
 	var duration := line_time(shown, length)
 	_owner = ticket
-	current = {"speaker": speaker, "text": shown, "emotion": emotion, "clip": clip.get("file", ""), "duration": duration}
+	current = {"speaker": speaker, "text": shown, "emotion": emotion, "clip": clip.get("file", ""), "duration": duration, "key": key}
 	line_started.emit(speaker, shown)
 	var state := {"done": false}
 	var on_done := func() -> void: state.done = true

@@ -25,10 +25,14 @@ MANTLE_PHI = (105.0, 130.0, 155.0, 180.0, -155.0, -130.0, -105.0)
 MANTLE_Z = (1.28, 1.00, 0.68, 0.33)
 BRAID_S = (0.0, 0.16, 0.34, 0.52, 0.72, 1.0)
 
-# Clip lengths (seconds) and the walk's speed (m/s): Godot moves her at WALK_SPEED.
-CLIPS = {"idle": 4.0, "look": 6.0, "walk": 1.1, "cast": 1.6, "channel": 2.0}
-WALK_STEP = 0.40
+# Clip lengths (seconds) and the gaits' speeds (m/s): Godot moves her at WALK_SPEED and RUN_SPEED
+# (src/heroine/heroine.gd). Milestone 7: a brisk walk (two 0.70 m steps in 28 frames, 1.5 m/s, twice
+# M6's 0.73 m/s) and a run (two 1.25 m steps in 18 frames, 4.17 m/s, with a flight phase).
+CLIPS = {"idle": 4.0, "look": 6.0, "walk": 28 / 30, "run": 18 / 30, "cast": 1.6, "channel": 2.0}
+WALK_STEP = 0.70
 WALK_SPEED = 2 * WALK_STEP / CLIPS["walk"]
+RUN_STEP = 1.25
+RUN_SPEED = 2 * RUN_STEP / CLIPS["run"]
 CAST_RELEASE = 0.86
 
 
@@ -624,35 +628,34 @@ def _right_hand_hold(pose, lift=0.0, sway=0.0, fwd=0.0):
     arm_ik(pose, 1, wrist, hand_w, pole)
 
 
-def pose_walk(t):
-    T = CLIPS["walk"]
-    ph = (t / T) % 1.0
-    pose = Pose()
-    v = WALK_SPEED
-    # Feet: each foot is planted for 62% of the cycle (sliding back under the moving body), swings
-    # forward for 38%. Right foot strikes at ph=0, left at 0.5.
+def _gait_feet(ph, T, v, g):
+    """Foot targets for a gait at phase ph (0..1; right foot strikes at 0, left at 0.5). Each foot is
+    planted for g["stance"] of the cycle and slides back under the moving body at the ground speed v
+    (so it stays put on the ground), then swings forward. g: stance, center (the middle of the planted
+    stretch, m ahead of the rest pose), lift (swing height), kick (how long the swing foot lingers behind:
+    1 = an even swing, >1 = the run's heel kick), stance_pitch / swing_pitch (foot pitch keys, degrees:
+    + = toes up, - = heel up). Returns {side: (ankle position, foot rotation, planted)}."""
     feet = {}
+    S = g["stance"]
+    travel = v * S * T
+    front = g["center"] + travel * 0.5
+    back = g["center"] - travel * 0.5
     for s, P, off in ((1, "Right", 0.0), (-1, "Left", 0.5)):
         q = (ph - off) % 1.0
-        stance = 0.62
         rest = SKEL.head[P + "Foot"].copy()
-        if q < stance:
-            k = q / stance
-            y = WALK_STEP * (0.5 - k) * 1.0 * (2 * WALK_STEP / (WALK_STEP * 2))
-            y = WALK_STEP * 0.5 - k * (v * stance * T)
+        if q < S:
+            k = q / S
+            y = front - k * travel
             lift = 0.0
-            # Heel strike: toes up, flat by 15%; heel rises toward toe-off.
-            pitch = np.interp(k, (0.0, 0.15, 0.7, 1.0), (14.0, 0.0, 0.0, -32.0))
+            pitch = float(np.interp(k, *g["stance_pitch"]))
         else:
-            k = (q - stance) / (1 - stance)
-            y0 = WALK_STEP * 0.5 - v * stance * T
-            y1 = WALK_STEP * 0.5
-            e = 0.5 - 0.5 * math.cos(math.pi * k)
-            y = y0 + (y1 - y0) * e
-            lift = 0.075 * math.sin(math.pi * k) ** 1.2
-            pitch = np.interp(k, (0.0, 0.3, 0.75, 1.0), (-32.0, -10.0, 8.0, 14.0))
+            k = (q - S) / (1 - S)
+            e = 0.5 - 0.5 * math.cos(math.pi * k ** g["kick"])
+            y = back + (front - back) * e
+            lift = g["lift"] * math.sin(math.pi * k ** g.get("lift_skew", 1.0)) ** 1.2
+            pitch = float(np.interp(k, *g["swing_pitch"]))
         pos = rest + np.array([0.0, y, lift])
-        pos[0] = rest[0] * 0.82
+        pos[0] = rest[0] * g.get("narrow", 0.82)
         if pitch < 0:  # heel off: rotate the foot about the ball of the foot
             ball = pos + (SKEL.head[P + "Toes"] - SKEL.head[P + "Foot"])
             R = D.rot(X, pitch)
@@ -661,34 +664,114 @@ def pose_walk(t):
             heel = pos + np.array([0, -0.045, -0.06])
             R = D.rot(X, pitch)
             pos = heel + R @ (pos - heel)
-        feet[s] = (pos, D.rot(X, pitch), q < stance)
-    # Body: bob (lowest at double support), sway over the stance foot, hips turn with the legs.
-    bob = 0.010 * math.cos(TAU * 2 * ph) - 0.014
-    sway = 0.016 * math.sin(TAU * ph + 0.35)
-    pose.hips = np.array([sway, 0.012, bob])
-    pose.rot("Hips", Z, 5.5 * math.sin(TAU * ph + math.pi / 2))
+        feet[s] = (pos, D.rot(X, pitch), q < S)
+    return feet
+
+
+WALK_GAIT = {
+    "stance": 0.60, "center": -0.045, "lift": 0.095, "kick": 1.0,
+    "stance_pitch": ((0.0, 0.14, 0.62, 1.0), (16.0, 0.0, 0.0, -38.0)),
+    "swing_pitch": ((0.0, 0.3, 0.75, 1.0), (-38.0, -12.0, 8.0, 16.0)),
+}
+RUN_GAIT = {
+    "stance": 0.29, "center": -0.085, "lift": 0.36, "kick": 1.35, "lift_skew": 0.75, "narrow": 0.7,
+    "stance_pitch": ((0.0, 0.2, 0.45, 1.0), (6.0, 0.0, -6.0, -48.0)),
+    "swing_pitch": ((0.0, 0.25, 0.6, 0.85, 1.0), (-48.0, -55.0, -10.0, 8.0, 6.0)),
+}
+
+
+def pose_walk(t):
+    """Milestone 7's brisk walk: a longer stride and a quicker cadence than M6's stroll (1.5 m/s), the
+    body a little lower and more forward, the arms swinging wider, the staff carried clear of the ground."""
+    T = CLIPS["walk"]
+    ph = (t / T) % 1.0
+    pose = Pose()
+    feet = _gait_feet(ph, T, WALK_SPEED, WALK_GAIT)
+    # Body: lowest at double support (a longer stride needs the hips lower to reach), highest over the
+    # planted foot; sway over the stance foot, hips turn with the legs.
+    bob = -0.030 - 0.016 * math.cos(TAU * 2 * (ph - 0.03))
+    sway = 0.014 * math.sin(TAU * ph + 0.35)
+    pose.hips = np.array([sway, 0.018, bob])
+    pose.rot("Hips", Z, 6.5 * math.sin(TAU * ph + math.pi / 2))
     pose.rot("Hips", Y, -2.5 * math.sin(TAU * ph))
-    pose.rot("Hips", X, -2.0)
-    pose.rot("Spine", Z, -3.5 * math.sin(TAU * ph + math.pi / 2))
-    pose.rot("Chest", Z, -2.5 * math.sin(TAU * ph + math.pi / 2))
-    pose.rot("Spine", X, -1.5)
+    pose.rot("Hips", X, -3.0)
+    pose.rot("Spine", Z, -4.0 * math.sin(TAU * ph + math.pi / 2))
+    pose.rot("Chest", Z, -3.0 * math.sin(TAU * ph + math.pi / 2))
+    pose.rot("Spine", X, -2.5)
     pose.rot("Spine", Y, 1.5 * math.sin(TAU * ph))
     _breath(pose, t, T, 0.4)
     pose.rot("Neck", Z, 0.8 * math.sin(TAU * ph + math.pi / 2))
     pose.rot("Head", Z, 0.6 * math.sin(TAU * ph + math.pi / 2))
-    pose.rot("Head", X, 1.0 - 1.2 * math.cos(TAU * 2 * ph))
+    pose.rot("Head", X, 2.5 - 1.4 * math.cos(TAU * 2 * ph))
     # Left arm swings against the left leg.
     sw = math.sin(TAU * ph)
-    pose.rot("LeftUpperArm", X, -12.0 * sw)
-    pose.rot("LeftUpperArm", Y, 2.0)
-    pose.rot("LeftLowerArm", X, -6.0 - 6.0 * max(-sw, 0.0))
+    pose.rot("LeftUpperArm", X, -19.0 * sw + 2.0)
+    pose.rot("LeftUpperArm", Y, 3.0)
+    pose.rot("LeftLowerArm", X, 4.0 + 10.0 * max(-sw, 0.0))
     fk(pose)
     for s in (1, -1):
         pos, R, _ = feet[s]
         leg_ik(pose, s, pos, R)
     # The staff swings forward with the right arm, lifted clear of the ground.
-    _right_hand_hold(pose, lift=0.055, sway=0.0, fwd=0.05 * -sw)
-    pose.rot("Staff", X, 0.0)
+    _right_hand_hold(pose, lift=0.065, sway=0.0, fwd=0.075 * -sw)
+    return pose
+
+
+def _right_hand_carry(pose, lift=0.0, fwd=0.0, tilt=0.0, out=0.0):
+    """The run: the staff carried in the fist like a spear, its crown tilted forward by `tilt` degrees,
+    the grip moved by (out, fwd, lift) from its rest place (following half the shoulder's motion)."""
+    fk(pose)
+    sh0 = SKEL.head["RightUpperArm"]
+    sh = pose.pos["RightUpperArm"]
+    grip = D.GRIP + (sh - sh0) * 0.5 + np.array([out, fwd, lift])
+    hand_w = D.rot(Y, -4.0) @ D.rot(X, -tilt)
+    wrist = grip - hand_w @ (D.GRIP - D.WRIST[1])
+    arm_ik(pose, 1, wrist, hand_w, np.array([0.6, -0.5, -0.6]))
+
+
+def pose_run(t):
+    """Milestone 7's run (4.17 m/s): a flight phase between the steps, the heel kicked up behind, the knee
+    driven forward, the body leaning into it, the left arm pumping at a right angle and the staff carried
+    tilted forward. Her mantle and braids stream back in the run's headwind (simulate)."""
+    T = CLIPS["run"]
+    ph = (t / T) % 1.0
+    pose = Pose()
+    feet = _gait_feet(ph, T, RUN_SPEED, RUN_GAIT)
+    S = RUN_GAIT["stance"]
+    # Body: lowest at mid-stance (the knee gives), highest in mid-flight; a little sway, the pelvis turns
+    # with the legs, the shoulders against it.
+    bob = -0.042 - 0.022 * math.cos(TAU * 2 * (ph - S * 0.5))
+    sway = 0.010 * math.sin(TAU * (ph - S * 0.5))
+    pose.hips = np.array([sway, 0.03, bob])
+    c = math.cos(TAU * ph)
+    sw = math.sin(TAU * ph)
+    pose.rot("Hips", Z, 7.0 * c)
+    pose.rot("Hips", Y, -3.0 * math.sin(TAU * (ph - S * 0.5)))
+    pose.rot("Hips", X, -7.0)
+    pose.rot("Spine", X, -4.0)
+    pose.rot("Chest", X, -2.0)
+    pose.rot("Spine", Z, -5.0 * c)
+    pose.rot("Chest", Z, -5.0 * c)
+    pose.rot("UpperChest", Z, -3.0 * c)
+    _breath(pose, t, T, 0.6)
+    pose.rot("Neck", X, 4.0)
+    pose.rot("Head", X, 4.5 - 2.0 * math.cos(TAU * 2 * ph))
+    pose.rot("Neck", Z, 3.0 * c)
+    pose.rot("Head", Z, 3.5 * c)
+    # Left arm: bent near a right angle, pumping against the left leg.
+    pose.rot("LeftShoulder", X, -3.0 * sw)
+    pose.rot("LeftUpperArm", X, -34.0 * sw + 8.0)
+    pose.rot("LeftUpperArm", Y, 6.0)
+    pose.rot("LeftLowerArm", X, 72.0 - 10.0 * sw)
+    pose.rot("LeftHand", X, 8.0)
+    pose.rot("LeftFingers1", D.HAND[-1]["t"], -18.0)
+    pose.rot("LeftFingers2", D.HAND[-1]["t"], -22.0)
+    fk(pose)
+    for s in (1, -1):
+        pos, R, _ = feet[s]
+        leg_ik(pose, s, pos, R)
+    # The staff swings with the right arm (forward when the left arm goes back).
+    _right_hand_carry(pose, lift=0.07 + 0.02 * math.cos(TAU * 2 * ph), fwd=-0.05 + 0.11 * sw, tilt=28.0 + 5.0 * sw, out=0.035)
     return pose
 
 
@@ -1015,7 +1098,8 @@ def animate(rig):
     specs = {
         "idle": (lambda t: pose_idle(t), 3, gusts(CLIPS["idle"], 2)),
         "look": (lambda t: pose_idle(t, look=True), 3, gusts(CLIPS["look"], 3)),
-        "walk": (pose_walk, 5, np.array([0.0, -1.0, 0.0]) * 0.9),
+        "walk": (pose_walk, 5, np.array([0.0, -1.0, 0.0]) * 1.3),
+        "run": (pose_run, 7, np.array([0.0, -1.0, 0.05]) * 2.6),
         "cast": (pose_cast, 1, None),
         "channel": (pose_channel, 4, np.array([0.0, -0.3, 0.2])),
     }

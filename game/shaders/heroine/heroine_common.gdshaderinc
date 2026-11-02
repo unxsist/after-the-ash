@@ -24,6 +24,38 @@ uniform vec4 ember_color : source_color = vec4(1.0, 0.55, 0.2, 1.0);
 varying vec3 v_world;
 varying vec3 v_world_normal;
 varying float v_cloud;
+varying vec3 v_local;
+
+// Milestone 7, the spirit glide: `dissolve` (0 = whole, 1 = gone; the heroine sets it through
+// HeroineLooks.set_all) takes her apart into light from the feet up, glowing where she breaks up, and
+// puts her back together the same way. Every material calls HERO_DISSOLVE last in fragment().
+uniform float dissolve : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 dissolve_color : source_color = vec4(1.0, 0.8, 0.48, 1.0);
+
+float hero_hash(vec3 p) {
+	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+float hero_vnoise(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = mix(hero_hash(i), hero_hash(i + vec3(1, 0, 0)), f.x);
+	float b = mix(hero_hash(i + vec3(0, 1, 0)), hero_hash(i + vec3(1, 1, 0)), f.x);
+	float c = mix(hero_hash(i + vec3(0, 0, 1)), hero_hash(i + vec3(1, 0, 1)), f.x);
+	float d = mix(hero_hash(i + vec3(0, 1, 1)), hero_hash(i + vec3(1, 1, 1)), f.x);
+	return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+}
+
+// 0 at her feet, 1 at the crown, broken up by noise on the body (model space, so it moves with her).
+float hero_dissolve_value(vec3 world, vec3 origin) {
+	vec3 up = normalize(origin);
+	float h = clamp(dot(world - origin, up) / 1.8, 0.0, 1.0);
+	float n = hero_vnoise(v_local * 11.0) * 0.6 + hero_vnoise(v_local * 29.0) * 0.4;
+	return h * 0.6 + n * 0.4;
+}
+
+#define HERO_DISSOLVE if (dissolve > 0.0) { float hd_v = hero_dissolve_value(v_world, NODE_POSITION_WORLD) - (dissolve * 1.12 - 0.06); if (hd_v < 0.0) { discard; } EMISSION += dissolve_color.rgb * 9.0 * (1.0 - smoothstep(0.0, 0.07, hd_v)) * min(dissolve * 8.0, 1.0); }
 
 // Wind flutter (metres), weighted by the vertex colour's sway channel. `wind` is world space.
 vec3 hero_flutter(vec3 vertex, vec4 col, mat4 model, float time) {
@@ -37,7 +69,7 @@ vec3 hero_flutter(vec3 vertex, vec4 col, mat4 model, float time) {
 }
 
 // Call in vertex() after any displacement (varyings can only be written there, not in functions).
-#define HERO_VERTEX_COMMON v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); v_cloud = cloud_shadow(v_world);
+#define HERO_VERTEX_COMMON v_local = VERTEX; v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); v_cloud = cloud_shadow(v_world);
 
 // Sky light, the ember's glow, a warm bounce at dusk, moonlight at night and the rim, all as emission
 // (space is black).

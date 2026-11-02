@@ -119,6 +119,16 @@ func _validate() -> void:
 			total += c.duration
 		var need: Array = [&"short", &"medium", &"stir", &"question", &"urgent", &"warm", &"sorrow"] if voice == &"echo" \
 			else [&"greet", &"happy", &"worried", &"question", &"thanks", &"awe", &"calm"]
+		if voice == &"echo_voice":
+			# M7 liora: the echo's spoken voice has a clip for every echo line, plus generic phrases.
+			need = [&"calm", &"warm", &"worried", &"question", &"sorrow", &"urgent"]
+			var keyed := {}
+			for c: Dictionary in pools[voice]:
+				if c.key != "":
+					keyed[c.key] = true
+			for key: String in Dialogue._lines.keys():
+				if Dialogue.entry(key).speaker == &"echo":
+					_check(keyed.has(key), "echo line %s has its own voice clip" % key)
 		for e: StringName in need:
 			_check(emotions.has(e), "%s has %s clips" % [voice, e])
 		print("  voice %-11s %3d clips, %5.1f s: %s" % [voice, pools[voice].size(), total, emotions])
@@ -130,7 +140,8 @@ func _validate() -> void:
 		for e: Dictionary in Dialogue.sequence(group):
 			var parts: Array = Lines.split_tag(e.text)
 			var voice: StringName = Dialogue.speaker_info(e.speaker).voice
-			var clip: Dictionary = bank.call(&"pick", voice, parts[1] if parts[1] != &"" else &"calm", parts[0], false, Dialogue.line_time(parts[0]) + 1.0)
+			var clip: Dictionary = bank.call(&"pick", voice, parts[1] if parts[1] != &"" else &"calm", parts[0], false, Dialogue.line_time(parts[0]) + 1.0,
+				e.key if e.speaker == &"echo" else "")
 			print("  %-16s %-7s {%s} -> %s (%.1f s)" % [e.key, e.speaker, parts[1], clip.get("file", "-"), clip.get("duration", 0.0)])
 	# GameSettings' static vars are readable the way Dialogue reads them.
 	var gs: Script = load("res://src/ui/game_settings.gd")
@@ -146,7 +157,10 @@ func _exchange() -> void:
 	# 1. The echo stirs: flat, a stir gesture.
 	await Dialogue.say_line("arrival.1")
 	var l: Dictionary = _said.back()
-	_check(l.speaker == &"echo" and String(l.clip).begins_with("echo/stir"), "the echo stirs with a stir gesture (%s)" % l.clip)
+	# M7 liora: the echo speaks the line with its own clip (the Old Tongue), the chimes only as a fallback.
+	_check(l.speaker == &"echo" and String(l.clip) == "echo_voice/arrival_1.ogg", "the echo speaks arrival.1 with its own voice (%s)" % l.clip)
+	_check(Dialogue.speakers.has(&"echo") and Dialogue._bank.pick(&"echo", &"calm", "A line nobody wrote a voice for.", false, 6.0, "").get("file", "").begins_with("echo_voice/any_"),
+		"an echo line without its own clip gets a generic spoken phrase")
 	_check(muted or l.playing, "the echo is heard")
 	if _fake:
 		var s: Dictionary = _fake.says.back()
