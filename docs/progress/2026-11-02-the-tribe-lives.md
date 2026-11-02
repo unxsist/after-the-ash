@@ -91,6 +91,10 @@ macOS calls it damaged: `xattr -cr "After the Ash.app"` in Terminal). The First 
   - **Call to Prayer:** everyone drops their work and gathers to pray, for a big surge of mana. No work
     gets done meanwhile, and it has a cooldown.
 
+![Dusk worship in the game](2026-11-02-the-tribe-lives/dusk_worship.jpg)
+*Dusk in the game: the tribe dances round the fire, and their devotion streams across the plaza as motes
+of light into Liora's staff (right).*
+
 ![Motes](2026-11-02-the-tribe-lives/motes.jpg)
 ![The Totems group on the bar](2026-11-02-the-tribe-lives/totems_bar.jpg)
 
