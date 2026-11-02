@@ -60,6 +60,9 @@ const CIVIC := [[8, "drying_rack"], [11, "weaver_shed"], [14, "drying_shelter"],
 ## The long hall (a big household) comes as a home once the village has this many.
 const HALL_AT := 12
 const VERSION := 1
+## Wetness (surface2 .g) that counts as water for growth: running water and soaked ground, not the damp
+## soil a shower leaves (the village's lawn draws the same line).
+const WET_MAX := 0.8
 
 var v: Village
 var _sites := {}  # id -> site (see _site_begin)
@@ -404,7 +407,7 @@ func _eval_home(asset: String, p: Vector2, face: Vector2, hub: Vector2, cluster:
 	if pc.distance_to(hub) < pr + (8.0 if cluster == 0 else 4.6):
 		return -INF  # not on the plaza or the hearth's ground
 	# (cheapest checks first: this runs for a hundred candidates per new site)
-	if not v._free(pc, pr, 0.6) or not v._dry(pc, pr):
+	if not v._free(pc, pr, 0.6) or not v._dry(pc, pr, WET_MAX):
 		return -INF
 	var life := _life(pc, pr)
 	if life < HEAL_MIN:
@@ -420,10 +423,18 @@ func _eval_home(asset: String, p: Vector2, face: Vector2, hub: Vector2, cluster:
 	return life * 2.0 - span.x * 0.6 + (1.0 - clampf(water / 45.0, 0.0, 1.0)) * 1.2
 
 
+## Village._site_ok with growth's notion of dry ground.
+func _site_ok(p: Vector2, r: float, gap := 1.2) -> bool:
+	if not v._free(p, r, gap) or not v._dry(p, r, WET_MAX):
+		return false
+	var span := v._ground_span(p, r)
+	return span.y > 0.7 and span.x <= Village._max_span(r)
+
+
 ## Village._site_ok for grown plots: free, dry, and no steeper than a retaining wall a metre taller than
 ## the starting village's allows (the gentle ground near the plaza is taken by then).
 func _plot_ok(p: Vector2, r: float, gap: float) -> bool:
-	if not v._free(p, r, gap) or not v._dry(p, r):
+	if not v._free(p, r, gap) or not v._dry(p, r, WET_MAX):
 		return false
 	var span := v._ground_span(p, r)
 	return span.y > 0.7 and span.x <= Village._max_span(r) + 1.0
@@ -568,7 +579,7 @@ func _plan_field(near: Vector3) -> Dictionary:
 			continue
 		var size := Vector2(rng.randf_range(5.6, 7.6), rng.randf_range(3.6, 4.8))
 		var rad := size.length() * 0.5 + 0.7
-		if not v._free(p, rad, 1.0) or not v._dry(p, rad) or v._near_lane(p, rad - 0.6):
+		if not v._free(p, rad, 1.0) or not v._dry(p, rad, WET_MAX) or v._near_lane(p, rad - 0.6):
 			continue
 		var span := v._ground_span(p, rad)
 		if span.x > 3.0 or span.y < 0.9:
@@ -991,7 +1002,7 @@ func _prop_spot(site: Dictionary, a: float, dist: float, r: float) -> Vector2:
 			var q := c + Vector2(cos(aa), sin(aa)) * d
 			if r <= 0.0:
 				return q
-			if _free_but(q, r, 0.1, int(site.get("occ", -1))) and not v._near_lane(q, r * 0.6) and v._dry(q):
+			if _free_but(q, r, 0.1, int(site.get("occ", -1))) and not v._near_lane(q, r * 0.6) and v._dry(q, 0.0, WET_MAX):
 				return q
 	return Vector2.INF
 
@@ -1074,7 +1085,7 @@ func _plant_home(rec: Dictionary) -> void:
 	for k in v._rng.randi_range(2, 4):
 		var a := door.angle() + PI + v._rng.randf_range(-1.7, 1.7)
 		var q := pc + Vector2(cos(a), sin(a)) * (pr + v._rng.randf_range(0.6, 1.3))
-		if v._free(q, 0.7, 0.0) and not v._near_lane(q, 0.7) and v._dry(q):
+		if v._free(q, 0.7, 0.0) and not v._near_lane(q, 0.7) and v._dry(q, 0.0, WET_MAX):
 			v._veg_batch("bloom_bush_wide" if v._rng.randf() < 0.6 else "bloom_bush_round", v._veg_xf(q, 0.55, 0.85),
 				birth, 60.0)
 	for k in v._rng.randi_range(5, 9):
@@ -1082,7 +1093,7 @@ func _plant_home(rec: Dictionary) -> void:
 		if absf(angle_difference(a, door.angle())) < 0.7:
 			continue
 		var q := pc + Vector2(cos(a), sin(a)) * (pr + v._rng.randf_range(0.35, 1.0))
-		if v._free(q, 0.3, 0.0) and not v._near_lane(q, 0.5) and v._dry(q):
+		if v._free(q, 0.3, 0.0) and not v._near_lane(q, 0.5) and v._dry(q, 0.0, WET_MAX):
 			v._veg_batch("bloom_flowers" if v._rng.randf() < 0.5 else "bloom_grass", v._veg_xf(q, 0.55, 0.9), birth, 30.0)
 
 
@@ -1094,7 +1105,7 @@ func _totem_spot(at: Vector2) -> Vector2:
 		var n := 1 if ring == 0 else ring * 6
 		for k in n:
 			var q := at + Vector2(cos(TAU * k / n), sin(TAU * k / n)) * ring * 0.9
-			if not v._free(q, 1.0, 0.4) or not v._dry(q, 0.8) or v._near_lane(q, 1.2):
+			if not v._free(q, 1.0, 0.4) or not v._dry(q, 0.8, WET_MAX) or v._near_lane(q, 1.2):
 				continue
 			if v._ground_span(q, 1.0).x > 1.0 or v.ground_h(q) - v.height(q) > 0.05:
 				continue
@@ -1181,7 +1192,8 @@ func _hamlet(op: Dictionary) -> void:
 			var tangent: Vector2 = (pts[i + 1] - pts[i - 1]).normalized()
 			for sgn: float in [1.0, -1.0]:
 				var q: Vector2 = pts[i] + tangent.orthogonal() * sgn * 1.4
-				if v._free(q, 0.4, 0.2) and v.ground_h(q) - v.height(q) < 0.05 and v._dry(q):
+				# (height only: this runs when a save replays, and the live wetness will have changed)
+				if v._free(q, 0.4, 0.2) and v.ground_h(q) - v.height(q) < 0.05 and v.height(q) > 0.9:
 					v._place("lantern_post", q, -tangent.orthogonal() * sgn, 0.4)
 					break
 	v._path_jobs.clear()
@@ -1227,7 +1239,7 @@ func _hearth_spot(c: Vector2, rng: RandomNumberGenerator) -> Vector2:
 	for k in 30:
 		var a := rng.randf() * TAU
 		var q := c + Vector2(cos(a), sin(a)) * (0.0 if k == 0 else rng.randf_range(2.0, 10.0))
-		if not v._site_ok(q, 4.4, 1.5) or v._near_lane(q, 4.6):
+		if not _site_ok(q, 4.4, 1.5) or v._near_lane(q, 4.6):
 			continue
 		var score := v._ground_span(q, 4.4).x + q.distance_to(c) * 0.05
 		if score < best_score:
@@ -1247,7 +1259,7 @@ func _hamlet_sites(rng: RandomNumberGenerator, count: int) -> Array:
 		for h in _hamlets:
 			if q.distance_to(_v2(h.at)) < HAMLET_DIST:
 				far = false
-		if not far or not v._site_ok(q, 4.4, 1.5) or v._near_lane(q, 4.6):
+		if not far or not _site_ok(q, 4.4, 1.5) or v._near_lane(q, 4.6):
 			continue
 		var life := _life(q, 10.0)
 		if life < HEAL_MIN + 0.05:
@@ -1407,7 +1419,7 @@ func dev_totems() -> void:
 	for k in 72:
 		var a := TAU * k / 72.0
 		var q := Vector2(cos(a), sin(a)) * (76.0 + 10.0 * (k % 3))
-		if not v._site_ok(q, 4.4, 1.0) or _totem_spot(q) == Vector2.INF:
+		if not _site_ok(q, 4.4, 1.0) or _totem_spot(q) == Vector2.INF:
 			continue
 		var score := _life(q, 12.0) * 2.0 - v._ground_span(q, 10.0).x * 0.3
 		if score > best_score:

@@ -342,10 +342,11 @@ func _ground_span(p: Vector2, r: float) -> Vector3:
 	return Vector3(hi - lo, lo, hi)
 
 
-## Dry land: well above the sea and not under running water.
-func _dry(p: Vector2, r := 0.0) -> bool:
+## Dry land: well above the sea and not under running water. (`wet_max`: the wetness (surface2 .g) that
+## counts as water; growth passes a higher one: the live sim leaves healed soil damp after every shower.)
+func _dry(p: Vector2, r := 0.0, wet_max := 0.35) -> bool:
 	for q: Vector2 in [p, p + Vector2(r, 0), p - Vector2(r, 0), p + Vector2(0, r), p - Vector2(0, r)]:
-		if height(q) < 0.9 or data.surface2_at(dir_at(q)).g > 0.35:
+		if height(q) < 0.9 or data.surface2_at(dir_at(q)).g > wet_max:
 			return false
 	return true
 
