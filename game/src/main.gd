@@ -511,6 +511,10 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 		add_child(weather)
 	if heroine and heroine.has_method("play_cast") and heroine.has_signal("cast_arrived"):
 		caster.hero = heroine
+	# Milestone 6 (mana and magic): worship motes from the tribe, totems into the village, call to prayer and
+	# crowd reactions. Village first: the motes rise over it when Liora is away.
+	caster.village = village
+	caster.tribe = tribe
 	if Shot.args.has("select"):
 		caster.select.call_deferred(StringName(Shot.arg("select")))
 	if Shot.args.has("tribe-debug"):

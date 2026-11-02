@@ -16,7 +16,15 @@ const IDS: Array[StringName] = [
 	&"cast_tide", &"cast_stone", &"cast_ember", &"cast_bloom",
 	&"thunder", &"uplift_rumble", &"volcano_erupt", &"lava_hiss", &"steam_hiss", &"sprout", &"spring_open",
 	&"spell_select", &"spell_denied",
+	# Milestone 6 spell feel: wind-up, whoosh and impact per element, the spells' signatures, worship.
+	&"spell_windup_tide", &"spell_windup_stone", &"spell_windup_ember", &"spell_windup_bloom",
+	&"spell_whoosh_tide", &"spell_whoosh_stone", &"spell_whoosh_ember", &"spell_whoosh_bloom",
+	&"spell_impact_tide", &"spell_impact_stone", &"spell_impact_ember", &"spell_impact_bloom",
+	&"rain_gather", &"spring_burst", &"seed_burst", &"uplift_crack", &"volcano_rumble",
+	&"call_prayer", &"totem_place", &"mote_absorb",
 ]
+## Interface sounds: they keep their pitch (almost).
+const UI_IDS: Array[StringName] = [&"spell_select", &"spell_denied", &"ui_hover", &"ui_select"]
 
 ## Positional sounds sit at full level up to UNIT_SIZE metres and fall off by 6 dB per doubling after that:
 ## about -10 dB at the 200 m of a high camera and -12 dB at 250 m, still audible across a 400 m planet.
@@ -29,6 +37,7 @@ const PITCH_SPREAD_UI := 0.02
 
 static var _pool: _Pool
 static var _variants := {}  # id -> Array[AudioStream]
+static var _warned := {}
 static var _muted := -1  # -1 unknown, 0 sound on, 1 silent
 
 
@@ -42,7 +51,7 @@ static func play(id: StringName, pos := Vector3.INF, volume_db := 0.0) -> void:
 	if pool == null:
 		return
 	var stream: AudioStream = streams[randi() % streams.size()]
-	var spread := PITCH_SPREAD_UI if String(id).begins_with("spell_") else PITCH_SPREAD
+	var spread := PITCH_SPREAD_UI if UI_IDS.has(id) else PITCH_SPREAD
 	var pitch := randf_range(1.0 - spread, 1.0 + spread)
 	pool.start(stream, pos, volume_db, pitch)
 
@@ -59,6 +68,19 @@ static func is_muted() -> bool:
 	return _muted == 1
 
 
+## True if `id` has at least one sound file (callers fall back to an older sound otherwise).
+static func has(id: StringName) -> bool:
+	return not _streams_of_quiet(id).is_empty()
+
+
+## Loads every sound and creates the players now (behind the loading screen), so the first cast doesn't
+## hitch on file loading.
+static func prewarm() -> void:
+	for id in IDS:
+		_streams_of_quiet(id)
+	_get_pool()
+
+
 ## Length in seconds of the longest variation of `id` (0 if it has no sound); for tests and timing.
 static func length_of(id: StringName) -> float:
 	var longest := 0.0
@@ -68,6 +90,14 @@ static func length_of(id: StringName) -> float:
 
 
 static func _streams_of(id: StringName) -> Array:
+	var found := _streams_of_quiet(id)
+	if found.is_empty() and not _warned.has(id):
+		_warned[id] = true
+		push_warning("Sfx: no sound for '%s'" % id)
+	return found
+
+
+static func _streams_of_quiet(id: StringName) -> Array:
 	if _variants.has(id):
 		return _variants[id]
 	var found := []
@@ -80,8 +110,6 @@ static func _streams_of(id: StringName) -> Array:
 			var s := load(path) as AudioStream
 			if s != null:
 				found.append(s)
-	if found.is_empty():
-		push_warning("Sfx: no sound for '%s'" % base)
 	_variants[id] = found
 	return found
 
