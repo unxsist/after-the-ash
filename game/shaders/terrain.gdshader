@@ -29,12 +29,16 @@ uniform float texel_angle = 0.003068;
 // 5 = M7 wetness (blue: wet, cyan: puddles), 6 = M7 layers blended per pixel (1 red .. 4 white)
 uniform int debug_view = 0;
 
-// M7: GameSettings.quality (Terrain.gd sets it): 0 low, 1 medium, 2 high, 3 ultra. Texture samples per
-// pixel (typical / worst, with textures; the height and sim lookups are another 15-17):
-//   low:    2 layers, 1 projection, no 3-texel normal, half-size textures (mip +1)   ~ 4-8 / 16
-//   medium: 3 layers, 1-2 projections, one caustic layer                             ~ 6-12 / 28
-//   high:   3 layers, triplanar cliffs, detail normal within 22 m                    ~ 8-16 / 32
-//   ultra:  4 layers, detail within 40 m, wider near-tile range                       ~ 10-20 / 44
+// M7: GameSettings.quality (Terrain.gd sets it): 0 low, 1 medium, 2 high, 3 ultra. Texture lookups per
+// pixel away from lava (M6: 23 fixed + ~14 typical / 72 worst for the layers, every tier):
+//   fixed: centre height, surface, surface2, lava, water (5) + 1-texel normal (4); medium and up add the
+//          3-texel normal (4): low 9, medium/high/ultra 13 (+4 / +8 next to lava; the cover include adds its own)
+//   layers (2 per projection per tile scale; typical = 2 layers, one projection, one scale / worst):
+//     low:    at most 2 layers, a narrow axis blend, half-size textures (mip +1)       4-8 / 16
+//     medium: at most 3 layers                                                        4-8 / 24
+//     high:   at most 3 layers, triplanar cliffs, detail (+2) within 22 m             6-10 / 38
+//     ultra:  at most 4 layers, near tiles to 46 m, detail within 40 m                 6-12 / 50
+//   caustics under water are noise (no lookups): none on low, one web on medium, two on high and ultra.
 uniform int quality = 2;
 
 // Ground material layers (see game/assets/textures/terrain/materials.json for the order):
@@ -112,9 +116,16 @@ void vertex() {
 	v_cloud = cloud_shadow(VERTEX);
 }
 
+// Height in the fragment shader: lava only where there is some nearby (M7: saves a lookup per tap).
+float ground_hf(vec3 d, bool lava) {
+	float h = textureLod(height_map, d, 0.0).r;
+	if (lava) h += textureLod(lava_map, d, 0.0).r;
+	return h;
+}
+
 // Ground normal from the height map, `texels` apart, and the Laplacian there (mean of the four
 // neighbours minus the centre: > 0 in hollows and gullies, < 0 on ridges and crests).
-vec3 ground_normal(vec3 d, float texels, float hc, out float lap) {
+vec3 ground_normal(vec3 d, float texels, float hc, bool lava, out float lap) {
 	vec3 t = normalize(cross(d, abs(d.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
 	vec3 b = cross(d, t);
 	float e = texel_angle * texels;
@@ -122,10 +133,10 @@ vec3 ground_normal(vec3 d, float texels, float hc, out float lap) {
 	vec3 dr = normalize(d + t * e);
 	vec3 dd = normalize(d - b * e);
 	vec3 du = normalize(d + b * e);
-	float hl = ground_h(dl);
-	float hr = ground_h(dr);
-	float hd = ground_h(dd);
-	float hu = ground_h(du);
+	float hl = ground_hf(dl, lava);
+	float hr = ground_hf(dr, lava);
+	float hd = ground_hf(dd, lava);
+	float hu = ground_hf(du, lava);
 	lap = (hl + hr + hd + hu) * 0.25 - hc;
 	vec3 n = normalize(cross(dr * (planet_radius + hr) - dl * (planet_radius + hl), du * (planet_radius + hu) - dd * (planet_radius + hd)));
 	return dot(n, d) < 0.0 ? -n : n;
@@ -290,7 +301,12 @@ void fragment() {
 	vec3 d = normalize(v_dir);
 	vec3 up = d;
 	vec3 p = v_world;
-	float h = ground_h(d);
+	vec4 s2 = live ? texture(surface2_map, d) : vec4(0.0);   // basalt, wet, heat, lava cover
+	vec2 lava_c = live ? textureLod(lava_map, d, 0.0).rg : vec2(0.0);   // lava depth, temperature
+	// Lava or its heat here (bilinear, so the texel next to a flow counts too): only then do the height
+	// taps below read the lava map as well.
+	bool lava_near = live && (s2.a > 0.0 || s2.b > 0.002 || lava_c.x > 0.0);
+	float h = textureLod(height_map, d, 0.0).r + lava_c.x;
 	vec4 surf = texture(surface_map, d);
 	float ash = surf.r;
 	float life = surf.g;
@@ -306,11 +322,11 @@ void fragment() {
 	vec3 wet_sheen = vec3(0.0);   // sky reflected in the swash and tide pools (added to emission)
 	float lap1;
 	float lap3;
-	vec3 n = ground_normal(d, 1.0, h, lap1);
+	vec3 n = ground_normal(d, 1.0, h, lava_near, lap1);
 	// Materials follow the broader shape of the land, not every 1 m erosion rill (low: the 1-texel normal).
 	vec3 n3 = n;
 	lap3 = lap1 * 2.0;
-	if (quality > 0) n3 = ground_normal(d, 3.0, h, lap3);
+	if (quality > 0) n3 = ground_normal(d, 3.0, h, lava_near, lap3);
 	float slope = 1.0 - dot(n3, up);
 	// Distance inland from the waterline, estimated from height and slope (exact on a plane): the shore's
 	// bands (wet sand, swash, foam) keep their width on steep and flat coasts alike.
@@ -318,7 +334,6 @@ void fragment() {
 	float grad3 = sqrt(max(1.0 - cos3 * cos3, 0.0)) / cos3;
 	float xs = h / max(grad3, 0.04);
 	float xs_px = min(fwidth(xs), 2.0);
-	vec4 s2 = live ? texture(surface2_map, d) : vec4(0.0);   // basalt, wet, heat, lava cover
 	// Blurrier mips with distance: fine strata and ripples alias into moire far away. Low reads the textures
 	// one mip down (half size: less bandwidth, the Mac and small cards).
 	float mip_bias = (quality == 0 ? 2.0 : 1.0) * (1.0 + 1.2 * smoothstep(60.0, 300.0, view_d));
@@ -767,7 +782,7 @@ void fragment() {
 	}
 
 	if (live) {
-		vec2 lava = texture(lava_map, d).rg;
+		vec2 lava = lava_c;
 		// Fresh basalt: dark volcanic rock where lava set, weathering back as life returns.
 		float basalt = s2.r * (1.0 - lush * 0.8);
 		if (basalt > 0.01) {
