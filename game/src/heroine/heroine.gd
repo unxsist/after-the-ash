@@ -553,6 +553,8 @@ func _update_glow(delta: float) -> void:
 		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(_cast_color, minf(pulse, 1.0) * 0.7)
 	elif _absorb > 0.0:
 		_ember_light.light_color = Color(1.0, 0.62, 0.3).lerp(Color(1.0, 0.85, 0.5), minf(_absorb, 1.0))
+	else:
+		_ember_light.light_color = Color(1.0, 0.62, 0.3)
 	_halo.global_position = tip
 	_embers.global_position = tip
 	_embers_mat.set_shader_parameter("energy", lerpf(4.0, 1.6, day) * (1.0 + pulse * 2.0))
