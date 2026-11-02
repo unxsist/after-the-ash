@@ -52,8 +52,11 @@ var _clock := 0.0
 var _still := 0.0
 var _walk_on := false
 var _walk_a := 0.0
+var _walk_ends := PackedVector3Array()
 var _band_on := false
 var _band_a := 0.0
+var _band_ends := PackedVector3Array()
+var _band_width := 5.0
 var _planet_radius := 400.0
 
 
@@ -71,6 +74,12 @@ func _ready() -> void:
 	_band.visible = false
 	set_radius(_radius)
 	visible = _id != &""
+	# Whatever was asked before the marker entered the tree.
+	_area_mat.set_shader_parameter("center_dir", global_basis.y.normalized())
+	if _walk_on:
+		set_walk(_walk_ends[0], _walk_ends[1])
+	if _band_on:
+		set_bridge(_band_ends[0], _band_ends[1], _band_width)
 
 
 func _material(mode: int) -> ShaderMaterial:
@@ -166,10 +175,10 @@ func place(pos: Vector3, up: Vector3) -> void:
 
 ## The cue that Liora walks there first: a faint dotted path along the ground from her to her stand point.
 func set_walk(from: Vector3, to: Vector3) -> void:
-	if _path == null:
-		return
 	_walk_on = true
-	_lay(_path, _path_mat, from, to, 2.0)
+	_walk_ends = PackedVector3Array([from, to])
+	if _path:
+		_lay(_path, _path_mat, from, to, 2.0)
 
 
 func clear_walk() -> void:
@@ -178,11 +187,12 @@ func clear_walk() -> void:
 
 ## Rootbind over water: the band of the root bridge from the shore to the target.
 func set_bridge(from: Vector3, to: Vector3, width_m: float) -> void:
-	if _band == null:
-		return
 	_band_on = true
-	_band_mat.set_shader_parameter("path_width", width_m)
-	_lay(_band, _band_mat, from, to, width_m + 2.0)
+	_band_ends = PackedVector3Array([from, to])
+	_band_width = width_m
+	if _band:
+		_band_mat.set_shader_parameter("path_width", width_m)
+		_lay(_band, _band_mat, from, to, width_m + 2.0)
 
 
 func clear_bridge() -> void:

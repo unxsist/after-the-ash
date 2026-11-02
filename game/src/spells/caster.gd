@@ -84,9 +84,10 @@ const ORDER_STALL := 1.2
 const ORDER_TIMEOUT := 120.0
 ## M7: a spirit glide needs at least this distance (a double click on Liora herself follows her instead).
 const GLIDE_MIN := 4.0
-## M7: ground Liora can stand on (height above sea level, m), and water a root bridge can cross (surface2.g).
+## M7: ground Liora can stand on (height above sea level, m), and water a root bridge can cross: surface2.g is
+## the water depth over 5 cm, so a rained-on field (a thin film) stays ground and only rivers and lakes count.
 const LAND := 0.4
-const WATER_WET := 0.35
+const WATER_WET := 0.9
 ## Seconds the ground smoulders before the volcano erupts.
 const VOLCANO_WAKE := 4.0
 

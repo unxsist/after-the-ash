@@ -2,7 +2,8 @@ extends Node3D
 ## Spell effect test bench: one SpellFx effect on a patch of a 400 m planet, centred on (0, 400, 0)
 ## so "up" is +Y and the planet lighting works, with a few trees and rocks for scale.
 ## User args (after `--`):
-##   --fx=rain|volcano|steam|sprout|cast|uplift|spring|all   (default volcano)
+##   --fx=rain|volcano|steam|sprout|cast|uplift|spring|wetland|rootbind|all   (default volcano; M7: rain is the
+##        gentle soaking, Caster.RAIN_DENSITY)
 ##   --time=day|dusk|night
 ##   --age=SECONDS   run the effect this long before the screenshot, then freeze it
 ##   --cam=X,Y,Z --look=X,Y,Z   camera and target in metres east, up, south of the site
@@ -23,6 +24,8 @@ const SETUPS := {
 	"cast": {"at": Vector2(0, 0), "cam": Vector3(0, 14, 34), "look": Vector3(0, 2, 0), "age": 0.4},
 	"uplift": {"at": Vector2(0, 0), "cam": Vector3(0, 24, 78), "look": Vector3(0, 4, 0), "age": 5.0},
 	"spring": {"at": Vector2(0, 0), "cam": Vector3(0, 4, 13), "look": Vector3(0, 1.0, 0), "age": 6.0},
+	"wetland": {"at": Vector2(0, 0), "cam": Vector3(0, 13, 36), "look": Vector3(0, 0.5, 0), "age": 4.0},
+	"rootbind": {"at": Vector2(0, 0), "cam": Vector3(0, 15, 32), "look": Vector3(0, 0.0, 0), "age": 1.8},
 	"all": {"cam": Vector3(0, 70, 190), "look": Vector3(0, 20, 0), "age": 6.0},
 }
 ## Where each effect stands in --fx=all.
@@ -103,7 +106,8 @@ func _spawn(k: String, at: Vector2) -> void:
 	var fx: FxEffect
 	match k:
 		"rain":
-			fx = SpellFx.rain(self, pos, up, SpellDefs.SPELLS[&"rain"].radius_m, SpellDefs.SPELLS[&"rain"].duration_s)
+			fx = SpellFx.rain(self, pos, up, SpellDefs.SPELLS[&"rain"].radius_m, SpellDefs.SPELLS[&"rain"].duration_s,
+					Caster.RAIN_DENSITY)
 		"volcano":
 			fx = SpellFx.volcano(self, pos, up, SpellDefs.SPELLS[&"volcano"].duration_s)
 			fx.shake.connect(func(s: float) -> void: _shake = s)
@@ -117,6 +121,10 @@ func _spawn(k: String, at: Vector2) -> void:
 			fx = SpellFx.uplift(self, pos, up, SpellDefs.SPELLS[&"uplift"].radius_m, SpellDefs.SPELLS[&"uplift"].duration_s)
 		"spring":
 			fx = SpellFx.spring(self, pos, up)
+		"wetland":
+			fx = SpellFx.wetland(self, pos, up, SpellDefs.SPELLS[&"wetland"].radius_m, SpellDefs.SPELLS[&"wetland"].duration_s)
+		"rootbind":
+			fx = SpellFx.rootbind(self, pos, up, SpellDefs.SPELLS[&"rootbind"].radius_m, SpellDefs.SPELLS[&"rootbind"].duration_s)
 	if fx:
 		effects.append(fx)
 

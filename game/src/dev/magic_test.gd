@@ -10,6 +10,8 @@ extends Node3D
 ##   --mode=motes   a praying crowd streams motes to Liora, seen from --dists=16,45,95 m: <shot>_motes_<d>.jpg
 ##   --mode=totems  a prayer totem is placed, then a call to prayer: <shot>_totems.jpg (a sheet)
 ##   --mode=bar     the spell bar: the Totems group, a cooldown sweep, inflow glints, tooltips: <shot>_bar_*.jpg
+##   --mode=reach   (M7) out of reach: the aim with its dotted path, Liora walking into range (the pending
+##                  order's ghost), the cast from her stand point and the gentle rain: <shot>_reach.jpg
 ##   --mode=logic   checks without pictures (run it --headless): compile, mana and motes, totems and refunds,
 ##                  cooldown, reactions, save/load, prewarm. Prints PASS/FAIL and exits with the failure count.
 ## Common: --time=day|dusk|night, --step=0.1 (seconds per frame; pass --fixed-fps 4 before --).
@@ -32,6 +34,8 @@ const SPELL_SETUPS := {
 	&"seed": {"dist": 11.0, "cam": 15.0, "look": 1.5, "side": 0.9},
 	&"uplift": {"dist": 22.0, "cam": 62.0, "look": 5.0, "side": 0.8},
 	&"volcano": {"dist": 26.0, "cam": 52.0, "look": 9.0, "side": 0.8},
+	&"wetland": {"dist": 16.0, "cam": 34.0, "look": 2.0, "side": 0.85},
+	&"rootbind": {"dist": 14.0, "cam": 28.0, "look": 2.0, "side": 0.85},
 }
 
 var mode := "spells"
@@ -91,6 +95,8 @@ func _ready() -> void:
 			await _run_totems()
 		"bar":
 			await _run_bar()
+		"reach":
+			await _run_reach()
 		_:
 			await _run_spells()
 	print("magic_test: done")
@@ -144,7 +150,7 @@ func _surface(east: float, south: float) -> Vector3:
 # --- Spells ------------------------------------------------------------------------------------------
 
 func _run_spells() -> void:
-	var ids := String(Shot.arg("spells", "rain,spring,seed,uplift,volcano")).split(",", false)
+	var ids := String(Shot.arg("spells", "rain,spring,wetland,seed,rootbind,uplift,volcano")).split(",", false)
 	for sid in ids:
 		var id := StringName(sid)
 		if not SPELL_SETUPS.has(id):
@@ -176,6 +182,12 @@ func _run_spells() -> void:
 			&"volcano":
 				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.25],
 					["the ground wakes", t_hit + 2.0], ["molten cracks", t_hit + 3.7], ["eruption", t_hit + 6.5]]
+			&"wetland":
+				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.22],
+					["water wells up", t_hit + 1.2], ["pools and reeds", t_hit + 3.5], ["the marsh", t_hit + 8.0]]
+			&"rootbind":
+				times = [["gathering", w * 0.7], ["the light flies", w + travel * 0.45], ["impact", t_hit + 0.22],
+					["roots spread", t_hit + 0.9], ["the soil binds", t_hit + 1.7], ["bound", t_hit + 5.0]]
 		caster.mana = SpellDefs.MANA_MAX
 		_clock = 0.0
 		caster.try_cast(id, target)
@@ -195,6 +207,52 @@ func _run_spells() -> void:
 			frames.append(await _grab())
 		_save_sheet(frames, 3, "%s_%s.jpg" % [_base, sid])
 		print("magic_test: %s reactions so far %s" % [sid, tribe.reaction_kinds()])
+
+
+## M7: a rain beyond Liora's reach. The aim keeps the area and adds a faint dotted path to where she will
+## stand; the click sends her (the pending order's dimmer area stays on the target), she casts from inside
+## her reach, and the soft rain falls.
+func _run_reach() -> void:
+	await _clear_fx()
+	var target := _surface(8.0, -64.0)
+	hero.place(Vector3.UP, (target - Vector3.UP * R).normalized())
+	caster._bar_script = null  # no spell bar in these pictures
+	caster.enabled = true
+	await _frames(1)
+	var m: TargetMarker = caster._marker
+	caster.select(&"rain")  # (no camera here: the caster leaves the aim where this puts it)
+	m.visible = true
+	m.place(target, target.normalized())
+	m.set_valid(true)
+	var stand := caster._plan_stand(&"rain", target)
+	m.set_walk(hero.global_position, stand.pos)
+	var mid := (Vector3.UP * R).lerp(target, 0.55)
+	cam.fov = 55.0
+	_frame_arc(mid, 58.0, 4.0, 0.9)
+	_clock = 0.0
+	var frames: Array[Image] = []
+	await _wait_until(0.8)
+	_caption.text = "Rain, out of reach  ·  the aim and her path"
+	await _frames(1)
+	frames.append(await _grab())
+	caster.mana = SpellDefs.MANA_MAX
+	caster.try_cast(&"rain", target)
+	m.clear_walk()
+	m.visible = false
+	await _wait_until(4.0)
+	_caption.text = "Rain  ·  she goes in reach  ·  %.0f s" % _clock
+	await _frames(1)
+	frames.append(await _grab())
+	while caster.has_order() and _clock < 90.0:
+		await _frames(1)
+	var t_cast := _clock
+	_frame_arc(target.lerp(hero.global_position, 0.5), 52.0, 6.0, 0.85)
+	for e in [["she casts", 0.5], ["the clouds gather", 3.2], ["a gentle rain", 8.0], ["soaking in", 14.0]]:
+		await _wait_until(t_cast + float(e[1]))
+		_caption.text = "Rain  ·  %s  ·  %.0f s" % [e[0], _clock]
+		await _frames(1)
+		frames.append(await _grab())
+	_save_sheet(frames, 3, "%s_reach.jpg" % _base)
 
 
 ## Close on Liora from the front and a little to the side, looking down at the glyph under her.

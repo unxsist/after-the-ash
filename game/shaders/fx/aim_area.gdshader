@@ -150,7 +150,7 @@ void fragment() {
 				discard;
 			}
 			float d = lum(texture(dot_tex, uv));
-			float ends = smoothstep(0.8, 3.0, s) * smoothstep(len, len - 2.0, s);
+			float ends = smoothstep(0.8, 3.0, s) * (1.0 - smoothstep(len - 2.0, len, s));
 			col = tint.rgb * energy * d * ends * 1.2;
 			cover = d * ends * 0.25;
 		} else {
@@ -164,7 +164,7 @@ void fragment() {
 			float core = exp(-pow(lat / (w * 0.35), 2.0));
 			float flow = 0.5 + 0.5 * sin((s - clock * 3.0) * 0.9);
 			float edge = exp(-pow((abs(lat) - w) / max(w * 0.12, 0.08), 2.0));
-			float ends = smoothstep(0.0, 1.5, s) * smoothstep(len, len - 1.0, s);
+			float ends = smoothstep(0.0, 1.5, s) * (1.0 - smoothstep(len - 1.0, len, s));
 			col = tint.rgb * energy * ends * (band * 0.18 + core * 0.35 * (0.7 + 0.3 * flow * life) + edge * 0.6);
 			cover = ends * (band * 0.16 + edge * 0.3);
 		}
