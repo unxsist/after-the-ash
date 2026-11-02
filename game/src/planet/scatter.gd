@@ -256,6 +256,7 @@ func flush_exclusions() -> void:
 	_exclusion_flush_queued = false
 	if _pending_exclusion.is_empty():
 		return
+	var t0 := Time.get_ticks_usec()
 	var regions := _pending_exclusion.keys()
 	_pending_exclusion.clear()
 	# A tile whose ground didn't change takes a quick path that never looks at the mask: make it look.
@@ -264,6 +265,7 @@ func flush_exclusions() -> void:
 		if tile:
 			tile.seen = false
 	refresh_regions(regions, true)
+	Perf.since(&"~scatter.exclusions", t0)
 
 
 var _pending_exclusion := {}
@@ -372,7 +374,9 @@ func update(ms: float) -> void:
 			_hot.erase(tile)
 			_enqueue(tile)
 	if not _queue.is_empty():
+		var t0 := Time.get_ticks_usec()
 		process_queue(ms)
+		Perf.since(&"scatter.queue", t0)
 
 
 func _enqueue(tile: Tile) -> void:
@@ -886,7 +890,9 @@ func _begin_pass(tile: Tile) -> void:
 	if tile.seen and tile.version == _version:
 		tile.quick = true
 		return
+	var t0 := Time.get_ticks_usec()
 	var blocks := _tile_blocks(tile)
+	Perf.since(&"scatter.blocks", t0)
 	var block: PackedByteArray = blocks[0]
 	var hblock: PackedByteArray = blocks[1]
 	var bblock: PackedByteArray = blocks[2]
@@ -1270,6 +1276,12 @@ static func _ring(hgt: PackedFloat32Array, x: int, y: int, r: int) -> Vector3:
 
 
 func _flush(tile: Tile, slot: Slot, index: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	_flush_chunk(tile, slot, index)
+	Perf.since(&"scatter.flush", t0)
+
+
+func _flush_chunk(tile: Tile, slot: Slot, index: int) -> void:
 	var ch: Chunk = slot.chunks[index]
 	ch.dirty = false
 	var count := ch.cand.size()

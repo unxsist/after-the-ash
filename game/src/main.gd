@@ -57,6 +57,12 @@ const TITLE_SUN_SCREEN := 38.0
 
 func _ready() -> void:
 	Shot.hold()
+	# M6 engine: frame timing (F9 overlay, user://perf.log) and the scripted --perf-run.
+	Perf.install(self)
+	if Shot.args.has("perf-run"):
+		var run: Node = load("res://src/dev/perf_run.gd").new()
+		run.set("main", self)
+		add_child(run)
 	data.seed = float(Shot.arg("seed", "7"))
 	_build_environment()
 	sky = TimeOfDay.new()

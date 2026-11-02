@@ -70,6 +70,8 @@ func _update(force: bool) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _chunks.is_empty():
 		return
+	var t0 := Time.get_ticks_usec()
+	var switched := 0
 	var cam_pos := cam.global_position
 	var cam_dist := cam_pos.length()
 	var cam_dir := cam_pos / cam_dist
@@ -99,6 +101,7 @@ func _update(force: bool) -> void:
 			lod += 1
 			limit *= 2.0
 		if lod != c.lod or force:
+			switched += 1
 			c.lod = lod
 			node.mesh = _meshes[lod]
 			var skirt := 1.5 * pow(2.0, lod)
@@ -113,6 +116,9 @@ func _update(force: bool) -> void:
 				wnode.mesh = _meshes[lod]
 				wnode.set_instance_shader_parameter("face_rect", Vector4(c.s0, c.t0, 1.0 / CHUNKS_PER_FACE, skirt))
 				wnode.set_instance_shader_parameter("lod_info", lod_info)
+	Perf.since(&"terrain.lod", t0)
+	if switched > 0:
+		Perf.event("lod %d" % switched)
 
 
 ## Bounding box, center direction, angular radius and peak height of a chunk.

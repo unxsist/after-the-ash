@@ -177,6 +177,7 @@ func _finish_setup() -> void:
 
 
 func _step_rt(steps: int, brushes: PackedFloat32Array, do_readback: bool) -> void:
+	var t0 := Time.get_ticks_usec()
 	var count := brushes.size() / 8
 	if count > 0:
 		var bytes := brushes.to_byte_array()
@@ -198,6 +199,7 @@ func _step_rt(steps: int, brushes: PackedFloat32Array, do_readback: bool) -> voi
 	_rd.compute_list_end()
 	if do_readback:
 		_start_readback()
+	Perf.since(&"sim.record", t0)
 
 
 func _start_readback() -> void:
@@ -213,8 +215,10 @@ func _start_readback() -> void:
 
 
 func _on_layer(bytes: PackedByteArray, key: String, face: int) -> void:
+	var t0 := Time.get_ticks_usec()
 	_readback[key][face] = bytes
 	_readback_part_done()
+	Perf.since(&"~readback.copy", t0)
 
 
 func _on_flags(bytes: PackedByteArray) -> void:
@@ -231,17 +235,23 @@ func _readback_part_done() -> void:
 
 
 func _apply_readback(rb: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	Perf.event("readback")
 	var heights: Array = []
 	for b in rb.height:
 		heights.append((b as PackedByteArray).to_float32_array())
+	t0 = Perf.since(&"~readback.convert", t0)
 	data.apply_readback(heights, rb.surface, rb.surface2)
+	t0 = Perf.since(&"~readback.lifescan", t0)
 	var flags: PackedInt32Array = (rb.flags as PackedByteArray).to_int32_array()
 	var regions: Array = []
 	var r := PlanetData.REGIONS
 	for i in flags.size():
 		if flags[i] != 0:
 			regions.append(Vector3i(i / (r * r), i % r, (i / r) % r))
+	Perf.event("refresh %d tiles" % regions.size())
 	data.refreshed.emit(regions)
+	Perf.since(&"~refreshed.emit", t0)
 
 
 ## Dev: water depth per face, read synchronously (render thread). Slow; tests only.
