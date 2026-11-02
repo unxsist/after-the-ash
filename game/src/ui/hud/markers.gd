@@ -149,7 +149,9 @@ class _Marker extends Control:
 		var behind := p.z < 0.0
 		var tp := Kit.to_canvas(cam, beacon.top(), canvas)
 		var top := Vector2(tp.x, tp.y) if tp.z > 0.0 else sp - Vector2(0, 200)
-		top.y = clampf(top.y, GLYPH + 20.0, sp.y - 40.0)
+		# Below the toasts at the top, and below the info cluster and goals in the corners.
+		var ceiling := CORNER.y + 20.0 if top.x < CORNER.x or top.x > view.x - CORNER.x else 170.0
+		top.y = clampf(top.y, minf(ceiling, sp.y - 40.0), sp.y - 40.0)
 		var inner := Rect2(Vector2(EDGE, EDGE), view - Vector2(EDGE * 2.0, EDGE + EDGE_BOTTOM))
 		var on := not behind and Rect2(Vector2.ZERO, view).grow(-20.0).has_point(sp)
 		var k := 1.0 - exp(-delta * 6.0)

@@ -76,7 +76,7 @@ func place(pos: Vector3) -> void:
 func top() -> Vector3:
 	var cam := Kit.camera()
 	var axis := cam.global_basis.y if cam else up
-	return position + axis * HEIGHT * 0.8 * scale.y
+	return position + axis * HEIGHT * 0.62 * scale.y
 
 
 func appear() -> void:
@@ -103,7 +103,7 @@ func _process(delta: float) -> void:
 		var dist := cam.global_position.distance_to(global_position)
 		# Gone up close; full from a village view on; a little larger from far away.
 		near = smoothstep(18.0, 60.0, dist)
-		grow = clampf(dist / 200.0, 1.0, 2.4)
+		grow = clampf(dist / 260.0, 1.0, 1.8)
 	scale = Vector3(grow, grow, grow)
 	var breath := 0.85 + 0.15 * sin(_t * 1.6)
 	_mat.set_shader_parameter("alpha", _fade * near * breath)
