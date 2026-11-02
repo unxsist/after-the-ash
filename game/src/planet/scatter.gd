@@ -105,6 +105,8 @@ var _placed_h := 0.0
 var _site_failed := false  # set by _place: the spot failed only its Site rule
 var _quality := 2  # GameSettings.quality when set up (density); ranges follow it live
 var _grass: Node3D  # GrassField (M7 nature)
+## Probe the cover state for marsh during setup too (a restored save, tests); live refreshes always do.
+var _marsh_at_setup := false
 static var _time_global_added := false
 
 
@@ -399,6 +401,37 @@ func _scale_ranges(k: Kind) -> void:
 		k.far_begin = k.base_far * QUALITY_FAR[_quality]
 	else:
 		k.view_range = k.base_range * QUALITY_RANGE[_quality]
+
+
+## Highest ground (m) marsh kinds grow on when the marsh (not water close by) carries them.
+const MARSH_H_MAX := 70.0
+
+
+## Marsh (cover.r, 0..1) at a cell's centre: the cover bytes when PlanetData has them, else cover_at().
+func _cell_marsh(tile: Tile, cell: int) -> float:
+	if _instant and not _marsh_at_setup:
+		return 0.0  # the world as generated has no marsh: don't probe every living cell at setup
+	var n := PlanetData.FACE_SIZE
+	var s := tile.s0 + ((cell % CELLS) + 0.5) * tile.cell_st
+	var t := tile.t0 + ((cell / CELLS) + 0.5) * tile.cell_st
+	var bytes := _cover_bytes(tile.face)
+	if not bytes.is_empty():
+		var lo := 0
+		# the cell's strongest marsh on a coarse 3 x 3 probe (a small marsh shouldn't be missed)
+		for dy in [-0.33, 0.0, 0.33]:
+			for dx in [-0.33, 0.0, 0.33]:
+				var x := clampi(int((s + dx * tile.cell_st) * n), 0, n - 1)
+				var y := clampi(int((t + dy * tile.cell_st) * n), 0, n - 1)
+				lo = maxi(lo, bytes[(y * n + x) * 4])
+		return lo / 255.0
+	if data.has_method(&"cover_at"):
+		var m := 0.0
+		for dy in [-0.33, 0.0, 0.33]:
+			for dx in [-0.33, 0.0, 0.33]:
+				var d := PlanetData.cube_dir(tile.face, s + dx * tile.cell_st, t + dy * tile.cell_st).normalized()
+				m = maxf(m, (data.call(&"cover_at", d) as Color).r)
+		return m
+	return 0.0
 
 
 ## The cover state's raw bytes of a face (RGBA8: marsh, roots, fertile, spare) when PlanetData has them.
@@ -1150,6 +1183,9 @@ func _run_tile(tile: Tile, deadline: int) -> bool:
 			# Cells far outside the kind's height range (by their average) never qualify.
 			var fits := may & (1 << k.role) != 0 and h > k.h_min - 4.0 and h < k.h_max + 4.0 \
 					and k.may_ash[ash] != 0 and k.may_life[life] != 0 and k.may_moist[avg[o + 2]] != 0
+			if not fits and k.marsh and may & (1 << k.role) != 0 and h > LAND and k.may_ash[ash] != 0:
+				# Marsh kinds also take cells with marsh in them, however dry or high (Wetland).
+				fits = _cell_marsh(tile, cell) > 0.15
 			if slot == null:
 				if not fits:
 					continue
@@ -1398,7 +1434,8 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 	var orders := slot.order
 	var ordered := not k.forest.is_empty()
 	var marsh_bytes := _cover_bytes(tile.face) if k.marsh else PackedByteArray()
-	var marsh_probe := k.marsh and marsh_bytes.is_empty() and data.has_method(&"cover_at")
+	var marsh_probe := k.marsh and marsh_bytes.is_empty() and data.has_method(&"cover_at") \
+			and (not _instant or _marsh_at_setup)
 	for c in range(c0, c0 + slot.cell_count[cell]):
 		var ti := texel[c]
 		var b := ti * 4
@@ -1420,7 +1457,7 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 			if marsh > 0.2:
 				chance = maxf(chance, smoothstep(0.2, 0.55, marsh) * f_ash[ash] * maxf(f_life[life], 0.6))
 		var ht := hgt[ti]
-		if ht < h_min or ht > h_max:
+		if (ht < h_min or ht > h_max) and not (marsh > 0.2 and ht > LAND and ht < MARSH_H_MAX):
 			chance = 0.0
 		var g := gates[c]
 		var i := slot.inst[c]
@@ -1551,7 +1588,7 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array, 
 	var vseed := _rng.randf()
 	var roll := _rng.randf()
 	var h := data._bilinear(hgt, s, t)
-	if h < k.h_min or h > k.h_max:
+	if (h < k.h_min or h > k.h_max) and not (on_marsh and h > LAND and h < MARSH_H_MAX):
 		return PackedFloat32Array()
 	var v := PlanetData.cube_dir(tile.face, s, t)
 	var vlen := v.length()
