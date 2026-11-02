@@ -55,7 +55,7 @@ void fragment() {
 	// A thin white-hot core inside a wide soft glow (the ribbon is the glow's full width).
 	float across = 1.0 - abs(UV.y - 0.5) * 2.0;
 	float core = pow(across, 10.0);
-	float glow = pow(across, 1.8) * 0.5;
+	float glow = pow(across, 1.6) * 0.8;
 	float k = clamp(d / max(tail_length, 1e-3), 0.0, 1.0);
 	float tail = pow(1.0 - k, 2.0);
 	float flick = 0.8 + 0.2 * sin(v_t * 120.0 - TIME * 40.0);

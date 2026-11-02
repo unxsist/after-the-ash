@@ -28,8 +28,8 @@ const TIMES := {
 ## after the cast starts as [label, seconds] with W = the gather, T = the impact.
 const SPELL_SETUPS := {
 	&"rain": {"dist": 20.0, "cam": 64.0, "look": 16.0, "side": 0.75},
-	&"spring": {"dist": 12.0, "cam": 24.0, "look": 2.5, "side": 0.9},
-	&"seed": {"dist": 12.0, "cam": 24.0, "look": 2.0, "side": 0.9},
+	&"spring": {"dist": 11.0, "cam": 15.0, "look": 2.5, "side": 0.9},
+	&"seed": {"dist": 11.0, "cam": 15.0, "look": 1.5, "side": 0.9},
 	&"uplift": {"dist": 22.0, "cam": 62.0, "look": 5.0, "side": 0.8},
 	&"volcano": {"dist": 26.0, "cam": 78.0, "look": 10.0, "side": 0.8},
 }
@@ -55,6 +55,8 @@ func _ready() -> void:
 		_logic.call_deferred()
 		return
 	Shot.hold()
+	# The boot splash covers everything until someone says the world is ready.
+	LoadingScreen.finish()
 	_base = String(Shot.arg("shot", "the working notes")).get_basename()
 	var fps := float(Shot.arg("fps", "4"))
 	Engine.time_scale = float(Shot.arg("step", "0.1")) * fps

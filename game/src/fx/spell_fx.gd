@@ -856,25 +856,25 @@ static func impact(parent: Node, pos: Vector3, up: Vector3, color: Color, radius
 
 	var ring := _decal(fx, "shockwave.png", radius * 0.4, color)
 	var ripple := _decal(fx, "ripple.png", radius * 0.4, color)
-	var glow := _decal(fx, "soft_glow.png", radius * 1.8, color)
+	var glow := _decal(fx, "soft_glow.png", radius * 1.2, color)
 	fx.on_tick(func(t: float, _env: float, _dt: float) -> void:
 		light.light_energy = 10.0 * p * exp(-t * 3.5) * smoothstep(0.0, 0.03, t) + 1.2 * p * exp(-t * 0.6)
 		var k := clampf(t / 1.2, 0.0, 1.0)
 		var e := 1.0 - pow(1.0 - k, 3.0)
-		var rs := radius * lerpf(0.3, 2.5, e)
+		var rs := radius * lerpf(0.3, 1.3 + 0.7 * p, e)
 		ring.size = Vector3(rs, ring.size.y, rs)
-		ring.modulate.a = (1.0 - k) * smoothstep(0.0, 0.04, t)
-		ring.emission_energy = 4.0 * p * (1.0 - k * 0.6)
-		var k2 := clampf((t - 0.12) / 1.9, 0.0, 1.0)
+		ring.modulate.a = (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.04, t)
+		ring.emission_energy = 2.6 * p * (1.0 - k * 0.6)
+		var k2 := clampf((t - 0.12) / 1.6, 0.0, 1.0)
 		var e2 := 1.0 - pow(1.0 - k2, 2.5)
-		var r2 := radius * lerpf(0.3, 3.0, e2)
+		var r2 := radius * lerpf(0.3, 1.6 + 0.8 * p, e2)
 		ripple.size = Vector3(r2, ripple.size.y, r2)
-		ripple.modulate.a = (1.0 - k2) * smoothstep(0.12, 0.22, t) * 0.7
-		ripple.emission_energy = 2.4 * p
+		ripple.modulate.a = (1.0 - k2) * (1.0 - k2) * smoothstep(0.12, 0.22, t) * 0.5
+		ripple.emission_energy = 1.4 * p
 		# The lingering glow: bright at once, fading over about 5 s.
 		var g := smoothstep(0.0, 0.1, t) * exp(-t * 0.55)
 		glow.modulate.a = g
-		glow.emission_energy = 1.6 * p * g
+		glow.emission_energy = 1.2 * p * g
 	)
 	fx.linger = maxf(fx.linger, 6.0)
 	return fx
@@ -1119,11 +1119,11 @@ static func seed_burst(parent: Node, pos: Vector3, up: Vector3, radius := 14.0) 
 	fx.on_tick(func(t: float, _env: float, _dt: float) -> void:
 		var k := clampf(t / 1.3, 0.0, 1.0)
 		var e := 1.0 - pow(1.0 - k, 2.5)
-		var rs := radius * lerpf(0.3, 2.4, e)
+		var rs := radius * lerpf(0.3, 1.5, e)
 		wave.size = Vector3(rs, wave.size.y, rs)
-		wave.modulate.a = (1.0 - k) * smoothstep(0.0, 0.06, t)
-		wave.emission_energy = 2.6 * (1.0 - k * 0.5)
-		var ws := radius * lerpf(0.5, 2.2, e)
+		wave.modulate.a = (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.06, t) * 0.7
+		wave.emission_energy = 1.5 * (1.0 - k * 0.5)
+		var ws := radius * lerpf(0.5, 1.6, e)
 		wash.size = Vector3(ws, wash.size.y, ws)
 		var g := smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.6, 2.6, t))
 		wash.modulate.a = g
