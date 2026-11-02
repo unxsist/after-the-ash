@@ -36,30 +36,34 @@ static var ground_collision := true
 
 ## A falling-rain volume from the cloud base (about 85 m above sea level) down to the ground over
 ## `radius`: streaks that splash where they land, soft grey veils, scud under the cloud and a low
-## mist. Fades in over 3 s and out over the last 4 s of `duration`.
-static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duration: float) -> FxEffect:
+## mist. Fades in over 3 s and out over the last 4 s of `duration`. M7: `density` (0..1) makes it a
+## gentle soaking below 1: fewer, fainter, slower streaks, small splashes, thin veils and a pale cloud.
+## Particle counts scale with GameSettings.quality.
+static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duration: float, density := 1.0) -> FxEffect:
 	var fx := _effect(parent, "Rain", pos, up, duration, 3.0, 4.0)
+	var dn := clampf(density, 0.1, 1.0)
+	var soft := 1.0 - dn  # 0 for M6's downpour
 	var drift := _wind(up)
 	var top := clampf(SEA_LEVEL + CLOUD_BASE - pos.length(), 25.0, 140.0)
 	var box := AABB(Vector3(-radius - 20.0, -30.0, -radius - 20.0), Vector3(radius * 2.0 + 40.0, top + 40.0, radius * 2.0 + 40.0))
 	_ground(fx, radius + 6.0, top + 6.0, 30.0)
 
 	# Streaks, from the cloud base down to wherever they hit the ground.
-	var fall := 17.0
+	var fall := lerpf(17.0, 12.5, soft)
 	var pm := _pm(Vector3.DOWN, 2.0, fall * 0.9, fall * 1.1)
 	_disc(pm, radius, 3.0)
-	pm.gravity = -up * 4.0 + drift * 1.2
+	pm.gravity = -up * 4.0 + drift * lerpf(1.2, 1.6, soft)
 	pm.particle_flag_align_y = true
 	pm.angle_max = 0.0
 	pm.angle_min = 0.0
-	pm.scale_min = 0.07
-	pm.scale_max = 0.11
-	pm.color = Color(0.8, 0.86, 0.95, 0.7)
+	pm.scale_min = 0.07 * lerpf(1.0, 0.75, soft)
+	pm.scale_max = 0.11 * lerpf(1.0, 0.75, soft)
+	pm.color = Color(0.8, 0.86, 0.95, lerpf(0.7, 0.42, soft))
 	pm.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
-	var count := int(clampf(radius * radius * 4.0, 800.0, 6000.0))
+	var count := int(clampf(radius * radius * 4.0 * dn, 300.0, 6000.0) * quality_scale())
 	var streaks := _particles(fx, "Streaks", count, top / fall + 1.5, pm, _mat(GLOW, {
-		tex = _tex("rain_streaks.png"), frames = Vector2(4, 1), orient = 1, size_scale = Vector2(1.0, 24.0),
-		emissive = 0.0, lit_sun = 0.6, lit_sky = 1.4, energy = 2.2, min_pixels = 1.2, soft_distance = 0.2,
+		tex = _tex("rain_streaks.png"), frames = Vector2(4, 1), orient = 1, size_scale = Vector2(1.0, lerpf(24.0, 17.0, soft)),
+		emissive = 0.0, lit_sun = 0.6, lit_sky = 1.4, energy = lerpf(2.2, 1.6, soft), min_pixels = 1.2, soft_distance = 0.2,
 		near_fade = 5.0,
 	}), box)
 	_lift(streaks, top)
@@ -77,7 +81,7 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 0)], [0.25, Color(1, 1, 1, 0.9)], [0.6, Color(1, 1, 1, 0.45)], [1.0, Color(1, 1, 1, 0)]])
 	var splashes := _particles(fx, "Splashes", count / 3, 0.55, sp, _mat(GLOW, {
 		tex = _tex("splash.png"), frames = Vector2(2, 2), cell_range = Vector2(0, 2), orient = 3, lift = 0.42,
-		base_size = 0.45, emissive = 0.0, lit_sun = 0.9, lit_sky = 1.4, energy = 1.4, min_pixels = 1.0,
+		base_size = lerpf(0.45, 0.3, soft), emissive = 0.0, lit_sun = 0.9, lit_sky = 1.4, energy = lerpf(1.4, 1.0, soft), min_pixels = 1.0,
 		soft_distance = 0.05,
 	}), box)
 	var ripple := QuadMesh.new()
@@ -101,10 +105,10 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 	vp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.3, Color(1, 1, 1, 1)], [0.7, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0)]])
 	var veil_mat := _mat(VEIL, {
 		mask_tex = _tex("smoke.png"), streak_tex = _tex("rain_streaks.png"), height = top + 6.0,
-		streak_tiles = Vector2(3.0, 3.5), fall_speed = 1.2, opacity = 0.2, albedo = Color(0.6, 0.64, 0.7),
-		soft_distance = 6.0,
+		streak_tiles = Vector2(3.0, 3.5), fall_speed = lerpf(1.2, 0.9, soft), opacity = 0.2 * lerpf(1.0, 0.45, soft),
+		albedo = Color(0.6, 0.64, 0.7).lerp(Color(0.72, 0.76, 0.8), soft), soft_distance = 6.0,
 	})
-	var veils := _particles(fx, "Veils", 16, 8.0, vp, veil_mat, box, true)
+	var veils := _particles(fx, "Veils", int(lerpf(16.0, 8.0, soft)), 8.0, vp, veil_mat, box, true)
 	_lift(veils, -3.0)
 	fx.add_emitter(veils)
 	fx.add_fading(veil_mat)
@@ -118,9 +122,10 @@ static func rain(parent: Node, pos: Vector3, up: Vector3, radius: float, duratio
 	cp.scale_min = 22.0
 	cp.scale_max = 36.0
 	cp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.25, Color(1, 1, 1, 1)], [0.75, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0)]])
-	var scud := _particles(fx, "Scud", 44, 10.0, cp, _mat(PUFF, {
-		puff_tex = _tex("smoke.png"), albedo = Color(0.42, 0.45, 0.5), albedo_base = Color(0.42, 0.45, 0.5),
-		opacity = 0.75, erode = 0.5, forward_scatter = 0.1, ambient = 1.0, sun_strength = 0.8, soft_distance = 8.0,
+	var cloud := Color(0.42, 0.45, 0.5).lerp(Color(0.6, 0.63, 0.67), soft)
+	var scud := _particles(fx, "Scud", int(lerpf(44.0, 26.0, soft)), 10.0, cp, _mat(PUFF, {
+		puff_tex = _tex("smoke.png"), albedo = cloud, albedo_base = cloud,
+		opacity = lerpf(0.75, 0.55, soft), erode = 0.5, forward_scatter = 0.1, ambient = 1.0, sun_strength = 0.8, soft_distance = 8.0,
 	}), box, true)
 	_lift(scud, top - 1.0)
 	fx.add_emitter(scud)
@@ -882,9 +887,11 @@ static func impact(parent: Node, pos: Vector3, up: Vector3, color: Color, radius
 
 ## Storm clouds gather before the rain: dark scud rolls in from all sides and thickens under the cloud base
 ## over the target, a gust stirs dust and leaves on the ground in a wide swirl. Runs `duration` seconds (the
-## rain starts as it ends) and then fades into the rain.
-static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, duration: float) -> FxEffect:
+## rain starts as it ends) and then fades into the rain. M7: `strength` below 1 gathers a paler, thinner
+## cloud and only a breath of wind (the gentle rain).
+static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, duration: float, strength := 1.0) -> FxEffect:
 	var fx := _effect(parent, "Gather", pos, up, duration + 1.5, 0.8, 2.0)
+	var soft := 1.0 - clampf(strength, 0.0, 1.0)
 	var drift := _wind(up)
 	var top := clampf(SEA_LEVEL + CLOUD_BASE - pos.length(), 25.0, 140.0)
 	var reach := radius * 2.2 + 30.0
@@ -904,9 +911,10 @@ static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	sp.scale_max = 44.0
 	sp.scale_curve = _curve([[0.0, 0.6], [1.0, 1.0]])
 	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.25, Color(1, 1, 1, 0.9)], [0.8, Color(0.75, 0.75, 0.75, 1)], [1.0, Color(0.65, 0.65, 0.65, 0)]])
-	var scud := _particles(fx, "Scud", 96, duration + 2.0, sp, _mat(PUFF, {
-		puff_tex = _tex("smoke.png"), albedo = Color(0.34, 0.37, 0.42), albedo_base = Color(0.34, 0.37, 0.42),
-		opacity = 0.85, erode = 0.35, forward_scatter = 0.15, ambient = 0.95, sun_strength = 0.75, soft_distance = 8.0,
+	var grey := Color(0.34, 0.37, 0.42).lerp(Color(0.56, 0.59, 0.63), soft)
+	var scud := _particles(fx, "Scud", int(lerpf(96.0, 44.0, soft)), duration + 2.0, sp, _mat(PUFF, {
+		puff_tex = _tex("smoke.png"), albedo = grey, albedo_base = grey,
+		opacity = lerpf(0.85, 0.65, soft), erode = 0.35, forward_scatter = 0.15, ambient = 0.95, sun_strength = 0.75, soft_distance = 8.0,
 	}), box, true)
 	scud.preprocess = 0.0
 	_lift(scud, top - 2.0)
@@ -921,9 +929,10 @@ static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	bp.scale_max = 36.0
 	bp.scale_curve = _curve([[0.0, 0.4], [1.0, 1.0]])
 	bp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.35, Color(1, 1, 1, 0.9)], [1.0, Color(1, 1, 1, 0.9)]])
-	var belly := _particles(fx, "Belly", 40, duration + 3.0, bp, _mat(PUFF, {
-		puff_tex = _tex("smoke.png"), albedo = Color(0.28, 0.3, 0.35), albedo_base = Color(0.28, 0.3, 0.35),
-		opacity = 0.85, erode = 0.3, forward_scatter = 0.1, ambient = 0.9, sun_strength = 0.6, soft_distance = 8.0,
+	var belly_c := Color(0.28, 0.3, 0.35).lerp(Color(0.5, 0.53, 0.57), soft)
+	var belly := _particles(fx, "Belly", int(lerpf(40.0, 22.0, soft)), duration + 3.0, bp, _mat(PUFF, {
+		puff_tex = _tex("smoke.png"), albedo = belly_c, albedo_base = belly_c,
+		opacity = lerpf(0.85, 0.65, soft), erode = 0.3, forward_scatter = 0.1, ambient = 0.9, sun_strength = 0.6, soft_distance = 8.0,
 	}), box, true)
 	_lift(belly, top - 6.0)
 	fx.add_emitter(belly)
@@ -945,7 +954,7 @@ static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	gp.scale_curve = _curve([[0.0, 0.4], [1.0, 1.0]])
 	gp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 0.7)], [0.7, Color(1, 1, 1, 0.4)], [1.0, Color(1, 1, 1, 0)]])
 	var dusty := Color(0.7, 0.67, 0.62)
-	var gust := _particles(fx, "Gust", int(clampf(radius * 1.2, 20.0, 60.0)), 3.0, gp, _mat(PUFF, {
+	var gust := _particles(fx, "Gust", int(clampf(radius * 1.2, 20.0, 60.0) * lerpf(1.0, 0.45, soft)), 3.0, gp, _mat(PUFF, {
 		puff_tex = _tex("dust.png"), albedo = dusty, albedo_base = dusty * 0.85, base_height = 4.0, origin = pos,
 		axis = up, erode = 0.6, density_gamma = 0.55, opacity = 0.6, forward_scatter = 0.3, soft_distance = 1.0, bump = 2.0,
 	}), box, true)
@@ -962,7 +971,7 @@ static func gather(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	lp.scale_max = 0.35
 	lp.scale_curve = null
 	lp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.1, Color(1, 1, 1, 1)], [0.8, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0)]])
-	var leaves := _particles(fx, "Leaves", int(clampf(radius * 1.5, 20.0, 70.0)), 2.6, lp, _mat(SPRITE, {
+	var leaves := _particles(fx, "Leaves", int(clampf(radius * 1.5, 20.0, 70.0) * lerpf(1.0, 0.4, soft)), 2.6, lp, _mat(SPRITE, {
 		tex = _tex("leaves.png"), lit_sun = 1.2, lit_sky = 1.0, min_pixels = 1.0,
 	}), box)
 	_lift(leaves, 0.5)
@@ -1420,6 +1429,322 @@ static func call_ring(parent: Node, pos: Vector3, up: Vector3, color: Color, rad
 	return fx
 
 
+## M7 Wetland (Tide + Bloom): water wells up through the ground into still pools and a marsh rises. Rings
+## spread on new water all over the area (landing on the real ground), glints wink on it, a low mist gathers
+## and lies on it, reed-green motes and leaves rise, and a wave of teal light runs out over the ground. Runs
+## `duration` seconds and fades over the last 3.
+static func wetland(parent: Node, pos: Vector3, up: Vector3, radius: float, duration: float) -> FxEffect:
+	var fx := _effect(parent, "Wetland", pos, up, duration, 0.6, 3.0)
+	var drift := _wind(up)
+	var reach := radius * 1.4 + 12.0
+	var box := AABB(Vector3(-reach, -20.0, -reach), Vector3(reach * 2.0, 44.0, reach * 2.0))
+	var q := quality_scale()
+	var teal := SpellDefs.color_of(&"wetland")
+	_ground(fx, radius + 4.0, 20.0, 20.0)
+
+	# Rings on the new water: shot down onto the ground heightfield (hidden until they land), then they widen
+	# and fade like drops on a pond.
+	var rp := _pm(Vector3.DOWN, 0.0, 300.0, 350.0)
+	_disc(rp, radius * 0.9, 0.0)
+	rp.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	rp.collision_bounce = 0.0
+	rp.collision_friction = 1.0
+	rp.scale_min = 1.4
+	rp.scale_max = 3.0
+	rp.scale_curve = _curve([[0.0, 0.2], [0.15, 0.25], [1.0, 1.0]])
+	rp.color = Color(0.78, 0.93, 1.0)
+	rp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.12, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 0.85)], [1.0, Color(1, 1, 1, 0)]])
+	var ripples := _particles(fx, "Ripples", int(clampf(radius * 4.0, 30.0, 120.0) * q), 2.4, rp, _mat(GLOW, {
+		tex = _tex("ripple.png"), frames = Vector2(1, 1), orient = 2, lift = 0.0, emissive = 0.3, lit_sun = 0.8,
+		lit_sky = 1.3, energy = 1.1, min_pixels = 0.0, soft_distance = 0.0,
+	}), box)
+	ripples.collision_base_size = 0.02
+	_lift(ripples, 18.0)
+	fx.add_emitter(ripples)
+
+	# Glints on the water: tiny sparkles winking where the light catches it.
+	var gp := _pm(Vector3.DOWN, 0.0, 300.0, 350.0)
+	_disc(gp, radius * 0.85, 0.0)
+	gp.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	gp.collision_bounce = 0.0
+	gp.collision_friction = 1.0
+	gp.scale_min = 0.18
+	gp.scale_max = 0.4
+	gp.scale_curve = _curve([[0.0, 0.0], [0.25, 0.0], [0.45, 1.0], [1.0, 0.0]])
+	gp.color = Color(0.85, 0.97, 1.0)
+	var glints := _particles(fx, "Glints", int(clampf(radius * 3.0, 24.0, 90.0) * q), 1.2, gp, _mat(GLOW, {
+		tex = _tex("sparkle.png"), lift = 0.5, energy = 3.5, min_pixels = 1.5, soft_distance = 0.1,
+	}), box)
+	glints.collision_base_size = 0.02
+	_lift(glints, 18.0)
+	fx.add_emitter(glints)
+
+	# A low mist gathering on the marsh.
+	var mp := _pm(Vector3.UP, 30.0, 0.05, 0.25)
+	_disc(mp, radius * 0.8, 1.0)
+	mp.gravity = drift * 0.15
+	mp.angular_velocity_min = -5.0
+	mp.angular_velocity_max = 5.0
+	mp.scale_min = radius * 0.35
+	mp.scale_max = radius * 0.6
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.3, Color(1, 1, 1, 1)], [0.7, Color(1, 1, 1, 0.9)], [1.0, Color(1, 1, 1, 0)]])
+	var mist_c := Color(0.82, 0.88, 0.88)
+	var mist := _particles(fx, "Mist", int(clampf(radius * 1.2, 10.0, 30.0) * q), 7.0, mp, _mat(PUFF, {
+		puff_tex = _tex("smoke.png"), albedo = mist_c, albedo_base = mist_c, opacity = 0.22, erode = 0.3,
+		forward_scatter = 0.5, sun_wrap = 0.8, ambient = 1.2, soft_distance = 2.0, density_gamma = 0.7, bump = 1.0,
+	}), box, true)
+	_lift(mist, 1.2)
+	fx.add_emitter(mist)
+
+	# Reed-green motes and leaves rising slowly out of the marsh.
+	var lp := _pm(Vector3.UP, 20.0, 0.6, 1.8)
+	_disc(lp, radius * 0.8, 0.4)
+	lp.gravity = up * 0.1 + drift * 0.25
+	lp.damping_min = 0.3
+	lp.damping_max = 0.7
+	lp.scale_min = 0.25
+	lp.scale_max = 0.6
+	lp.scale_curve = _curve([[0.0, 0.0], [0.15, 1.0], [1.0, 0.4]])
+	lp.color_initial_ramp = _ramp([[0.0, Color(0.4, 0.95, 0.5)], [0.5, Color(0.5, 0.95, 0.85)], [1.0, Color(0.9, 1.0, 0.6)]])
+	lp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 1)], [0.8, Color(1, 1, 1, 0.7)], [1.0, Color(1, 1, 1, 0)]])
+	var motes := _particles(fx, "Motes", int(clampf(radius * 3.0, 24.0, 80.0) * q), 3.5, lp, _mat(GLOW, {
+		tex = _tex("sparkle.png"), energy = 4.0, min_pixels = 1.8, soft_distance = 0.3,
+	}), box)
+	_lift(motes, 0.4)
+	fx.add_emitter(motes)
+	var leaf := lp.duplicate() as ParticleProcessMaterial
+	leaf.color_initial_ramp = null
+	leaf.gravity = -up * 0.3 + drift * 0.3
+	leaf.angular_velocity_min = -120.0
+	leaf.angular_velocity_max = 120.0
+	leaf.scale_min = 0.3
+	leaf.scale_max = 0.55
+	leaf.scale_curve = null
+	var leaves := _particles(fx, "Leaves", int(clampf(radius * 1.2, 10.0, 36.0) * q), 3.5, leaf, _mat(SPRITE, {
+		tex = _tex("leaves.png"), lit_sun = 1.2, lit_sky = 1.0, min_pixels = 1.0,
+	}), box)
+	_lift(leaves, 0.5)
+	fx.add_emitter(leaves)
+
+	# A wave of teal light runs out over the ground, and a soft glow stays while the marsh fills.
+	var wave := _decal(fx, "ripple.png", radius * 0.3, teal)
+	var glow := _decal(fx, "soft_glow.png", radius * 2.4, teal.lerp(Color(0.6, 1.0, 0.8), 0.3))
+	fx.on_tick(func(t: float, env: float, _dt: float) -> void:
+		var k := clampf(t / 1.8, 0.0, 1.0)
+		var rs := radius * lerpf(0.3, 2.3, 1.0 - pow(1.0 - k, 2.5))
+		wave.size = Vector3(rs, wave.size.y, rs)
+		wave.modulate.a = (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.08, t) * 0.75
+		wave.emission_energy = 1.4 * wave.modulate.a
+		var g := smoothstep(0.0, 1.0, t) * env * 0.5
+		glow.modulate.a = g
+		glow.emission_energy = 0.6 * g
+		fx.set_rate(ripples, lerpf(1.0, 0.5, clampf(t / maxf(duration, 0.1), 0.0, 1.0)))
+	)
+	fx.linger = maxf(fx.linger, 7.0)
+	return fx
+
+
+## M7 Rootbind on land (Stone + Bloom): living roots spread through the soil under the area as golden-green
+## veins of light, a ring of light draws inward as the ground is pulled tight, leaves and sparkles rise along
+## the roots and loose soil settles. Runs `duration` seconds; the veins fade over the last 3.
+static func rootbind(parent: Node, pos: Vector3, up: Vector3, radius: float, duration: float) -> FxEffect:
+	var fx := _effect(parent, "Rootbind", pos, up, duration, 0.2, 3.0)
+	var drift := _wind(up)
+	var reach := radius * 1.6 + 10.0
+	var box := AABB(Vector3(-reach, -6.0, -reach), Vector3(reach * 2.0, 26.0, reach * 2.0))
+	var q := quality_scale()
+	var gold := Color(0.78, 0.95, 0.42)
+	var roots_file := "magic/ground_roots.png" if ResourceLoader.exists(FX + "magic/ground_roots.png") \
+			else _magic("ground_cracks.png", "shockwave.png")
+	var veins := _decal(fx, roots_file, radius, gold)
+	veins.size.y = clampf(radius, 14.0, 40.0)
+	veins.rotation.y = randf() * TAU
+	var veins2 := _decal(fx, roots_file, radius, gold.lerp(Color(1.0, 0.85, 0.5), 0.4))
+	veins2.size.y = veins.size.y
+	veins2.rotation.y = veins.rotation.y + 1.9
+	var bind := _decal(fx, "ripple.png", radius * 2.2, gold.lerp(Color.WHITE, 0.2))
+
+	var sp := _pm(Vector3.UP, 30.0, 0.8, 2.6)
+	_ring(sp, radius * 0.85, radius * 0.1, 0.4)
+	sp.gravity = up * 0.05 + drift * 0.2
+	sp.damping_min = 0.6
+	sp.damping_max = 1.2
+	sp.angle_max = 0.0
+	sp.angle_min = 0.0
+	sp.scale_min = 0.18
+	sp.scale_max = 0.42
+	sp.scale_curve = _curve([[0.0, 0.0], [0.1, 1.0], [1.0, 0.2]])
+	sp.color_initial_ramp = _ramp([[0.0, Color(0.6, 1.0, 0.35)], [0.6, Color(0.9, 0.95, 0.4)], [1.0, Color(1.0, 0.8, 0.35)]])
+	sp.color_ramp = _ramp([[0.0, Color(1.5, 1.5, 1.5, 1)], [0.3, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0)]])
+	var sparks := _particles(fx, "Sparkles", int(clampf(radius * 5.0, 40.0, 120.0) * q), 2.2, sp, _mat(GLOW, {
+		tex = _tex("sparkle.png"), energy = 4.5, min_pixels = 1.8, soft_distance = 0.2,
+	}), box)
+	_lift(sparks, 0.3)
+	fx.add_emitter(sparks)
+
+	var lp := _pm(Vector3.UP, 60.0, 1.5, 4.0)
+	_ring(lp, radius * 0.7, radius * 0.1, 0.3)
+	lp.gravity = -up * 1.2 + drift * 0.3
+	lp.damping_min = 0.8
+	lp.damping_max = 1.6
+	lp.angular_velocity_min = -220.0
+	lp.angular_velocity_max = 220.0
+	lp.scale_min = 0.22
+	lp.scale_max = 0.42
+	lp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.05, Color(1, 1, 1, 1)], [0.8, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0)]])
+	var leaves := _burst(fx, "Leaves", int(clampf(radius * 3.0, 24.0, 70.0) * q), 2.8, lp, _mat(SPRITE, {
+		tex = _tex("leaves.png"), lit_sun = 1.3, lit_sky = 1.1, min_pixels = 1.0,
+	}), box)
+	leaves.explosiveness = 0.7
+	_lift(leaves, 0.3)
+
+	# Loose soil settling: low dust puffs drawn in toward the centre.
+	var dp := _pm(Vector3.UP, 20.0, 0.2, 0.8)
+	_ring(dp, radius * 0.95, radius * 0.6, 0.6)
+	dp.radial_accel_min = -1.6
+	dp.radial_accel_max = -0.8
+	dp.gravity = -up * 0.15 + drift * 0.2
+	dp.damping_min = 0.4
+	dp.damping_max = 0.8
+	dp.angular_velocity_min = -10.0
+	dp.angular_velocity_max = 10.0
+	dp.scale_min = 2.0
+	dp.scale_max = 4.0
+	dp.scale_curve = _curve([[0.0, 0.5], [1.0, 1.0]])
+	dp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 0.6)], [1.0, Color(1, 1, 1, 0)]])
+	var dusty := Color(0.64, 0.58, 0.48)
+	var dust := _burst(fx, "Soil", int(clampf(radius * 1.2, 12.0, 36.0) * q), 3.0, dp, _mat(PUFF, {
+		puff_tex = _tex("dust.png"), albedo = dusty, albedo_base = dusty * 0.8, base_height = 3.0, origin = pos,
+		axis = up, erode = 0.6, density_gamma = 0.6, opacity = 0.7, soft_distance = 1.0, bump = 2.0,
+	}), box)
+	dust.explosiveness = 0.6
+	_lift(dust, 0.6)
+
+	fx.on_tick(func(t: float, env: float, _dt: float) -> void:
+		# The roots spread out from the centre over 2 s, breathe while they bind, and fade at the end.
+		var grow := 1.0 - pow(1.0 - clampf(t / 2.0, 0.0, 1.0), 2.0)
+		var rs := radius * lerpf(0.35, 2.15, grow)
+		veins.size = Vector3(rs, veins.size.y, rs)
+		veins2.size = Vector3(rs * 0.82, veins2.size.y, rs * 0.82)
+		var close := 1.0 - smoothstep(duration - 3.0, duration, t)
+		var a := smoothstep(0.0, 0.2, t) * close * fx.intensity
+		var pulse := 0.8 + 0.2 * sin(t * 3.2)
+		veins.modulate.a = a
+		veins.emission_energy = 1.6 * a * pulse
+		veins2.modulate.a = a * 0.7
+		veins2.emission_energy = 1.1 * a * pulse
+		# The binding ring draws inward over the first 1.6 s.
+		var k := clampf(t / 1.6, 0.0, 1.0)
+		var bs := radius * lerpf(2.3, 0.3, k * k)
+		bind.size = Vector3(bs, bind.size.y, bs)
+		bind.modulate.a = sin(k * PI) * 0.8
+		bind.emission_energy = 1.6 * bind.modulate.a
+		fx.set_rate(sparks, (1.0 - smoothstep(2.5, 6.0, t)) * (1.0 if env > 0.0 else 0.0))
+	)
+	fx.linger = maxf(fx.linger, 4.0)
+	return fx
+
+
+## M7 Rootbind across water: a root bridge grows from the shore point `from` to `to` over `duration`
+## seconds (the world's bridge itself comes from WorldSim.add_bridge). A bright growth front of golden-green
+## light runs across the water shedding leaves and spray, and leaves a line of glowing motes along the way.
+static func root_bridge(parent: Node, from: Vector3, to: Vector3, width: float, duration: float) -> FxEffect:
+	# (Prewarm builds it at the planet's centre: any up will do there.)
+	var up := from.normalized() if from.length_squared() > 1.0 else Vector3.UP
+	var fx := _effect(parent, "RootBridge", from, up, duration + 2.0, 0.3, 2.5)
+	var drift := _wind(up)
+	var q := quality_scale()
+	var gold := Color(0.78, 0.95, 0.42)
+	var local_to := fx.global_transform.affine_inverse() * to if fx.is_inside_tree() else to - from
+	# The emitters travel along the bridge: their box must hold the whole of it from either end.
+	var ext := local_to.abs() + Vector3(12.0, 14.0, 12.0)
+	var box := AABB(-ext, ext * 2.0)
+	var length := from.distance_to(to)
+
+	# The growth front: sparkles, leaves and spray where the roots dip into the water.
+	var sp := _pm(Vector3.UP, 70.0, 0.8, 2.5)
+	_ball(sp, width * 0.4)
+	sp.gravity = up * 0.1 + drift * 0.2
+	sp.damping_min = 0.8
+	sp.damping_max = 1.4
+	sp.angle_max = 0.0
+	sp.angle_min = 0.0
+	sp.scale_min = 0.2
+	sp.scale_max = 0.5
+	sp.scale_curve = _curve([[0.0, 0.0], [0.1, 1.0], [1.0, 0.1]])
+	sp.color_initial_ramp = _ramp([[0.0, Color(0.6, 1.0, 0.35)], [1.0, Color(1.0, 0.85, 0.4)]])
+	sp.color_ramp = _ramp([[0.0, Color(1.6, 1.6, 1.6, 1)], [0.4, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0)]])
+	var front := _particles(fx, "Front", int(90 * q), 1.4, sp, _mat(GLOW, {
+		tex = _tex("sparkle.png"), energy = 5.0, min_pixels = 2.0, soft_distance = 0.2,
+	}), box)
+	fx.add_emitter(front)
+	var lp := _pm(Vector3.UP, 55.0, 1.5, 3.5)
+	_ball(lp, width * 0.35)
+	lp.gravity = -up * 1.5 + drift * 0.3
+	lp.damping_min = 0.6
+	lp.damping_max = 1.2
+	lp.angular_velocity_min = -220.0
+	lp.angular_velocity_max = 220.0
+	lp.scale_min = 0.25
+	lp.scale_max = 0.45
+	lp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.05, Color(1, 1, 1, 1)], [0.8, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0)]])
+	var leaves := _particles(fx, "Leaves", int(36 * q), 2.4, lp, _mat(SPRITE, {
+		tex = _tex("leaves.png"), lit_sun = 1.3, lit_sky = 1.1, min_pixels = 1.0,
+	}), box)
+	fx.add_emitter(leaves)
+	var wp := _pm(Vector3.UP, 30.0, 1.0, 2.6)
+	_ball(wp, width * 0.5)
+	wp.gravity = -up * 6.0
+	wp.angle_max = 0.0
+	wp.scale_min = 0.5
+	wp.scale_max = 1.0
+	wp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0.8)], [1.0, Color(1, 1, 1, 0)]])
+	var spray := _particles(fx, "Spray", int(30 * q), 0.7, wp, _mat(GLOW, {
+		tex = _tex("splash.png"), frames = Vector2(2, 2), cell_range = Vector2(0, 2), orient = 3, lift = 0.42,
+		emissive = 0.0, lit_sun = 0.9, lit_sky = 1.4, energy = 1.3, min_pixels = 1.0, soft_distance = 0.05,
+	}), box)
+	fx.add_emitter(spray)
+	# The glowing line it leaves: motes that hang over the new roots and fade slowly.
+	var tp := _pm(Vector3.UP, 10.0, 0.0, 0.15)
+	_ball(tp, width * 0.3)
+	tp.gravity = up * 0.04
+	tp.angle_max = 0.0
+	tp.scale_min = 0.3
+	tp.scale_max = 0.6
+	tp.color = gold
+	tp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.1, Color(1, 1, 1, 0.9)], [0.7, Color(1, 1, 1, 0.5)], [1.0, Color(1, 1, 1, 0)]])
+	var trail := _particles(fx, "Trail", int(clampf(length * 4.0, 30.0, 300.0) * q), duration * 0.6 + 2.0, tp, _mat(GLOW, {
+		tex = _tex("soft_glow.png"), frames = Vector2(1, 1), energy = 2.2, min_pixels = 1.5, soft_distance = 0.3,
+	}), box)
+	fx.add_emitter(trail)
+	var emitters: Array[GPUParticles3D] = [front, leaves, spray, trail]
+	var a := from.normalized()
+	var b := to.normalized()
+	var ra := from.length()
+	var rb := to.length()
+	var on_planet := ra > 1.0 and rb > 1.0
+	fx.on_tick(func(t: float, _env: float, _dt: float) -> void:
+		var k := clampf(t / maxf(duration, 0.1), 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - k, 1.6)
+		var p := a.slerp(b, e) * (lerpf(ra, rb, e) + 0.4) if on_planet else from.lerp(to, e)
+		for em in emitters:
+			if is_instance_valid(em):
+				em.global_position = p
+		var on := 1.0 if t < duration else 0.0
+		fx.set_rate(front, on)
+		fx.set_rate(leaves, on)
+		fx.set_rate(spray, on)
+		fx.set_rate(trail, on)
+	)
+	fx.linger = maxf(fx.linger, duration * 0.6 + 3.0)
+	return fx
+
+
+## Particle budgets scale with the quality preset (GameSettings.quality 0..3: low, medium, high, ultra).
+static func quality_scale() -> float:
+	return [0.5, 0.75, 1.0, 1.3][clampi(GameSettings.quality, 0, 3)]
+
+
 ## Builds every spell effect once at `at` so their shaders, particle programs, pipelines and decal textures
 ## are compiled and loaded behind the loading screen instead of on the first cast. The default is the
 ## planet's centre: inside the view whenever the camera looks at the planet, but hidden behind the ground.
@@ -1433,6 +1758,9 @@ static func prewarm(parent: Node, at := Vector3.ZERO, up := Vector3.UP) -> void:
 		spring_burst(parent, at, up), seed_burst(parent, at, up), cracks(parent, at, up, 10.0, 1.0, c),
 		smolder(parent, at, up, 10.0, 1.0), totem_rise(parent, at, up, c), call_ring(parent, at, up, c),
 		anticipation(parent, at, up, c, 0.8),
+		# M7 spells
+		wetland(parent, at, up, 12.0, 1.0), rootbind(parent, at, up, 10.0, 1.0),
+		root_bridge(parent, at, at + Vector3(6.0, 0.0, 0.0), 4.0, 1.0),
 	]
 	for fx in list:
 		fx.duration = minf(fx.duration, 1.0) if fx.duration >= 0.0 else 1.0

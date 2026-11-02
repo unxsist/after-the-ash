@@ -22,6 +22,21 @@ extends Node
 ## - The crowd reacts: Tribe.react(&"watch") when she starts a cast, &"miracle" at the impact, &"flee"
 ##   around lava and &"rain" under a storm.
 ## - Save: save_state()/load_state() for mana, cooldowns, storms, springs and eruptions (SaveGame "caster").
+##
+## Milestone 7 (the plan of milestone 7, "Spells and targeting"):
+## - Reach: every spell and totem lands within SpellDefs.reach_of(id) of Liora, measured along the surface.
+##   A click beyond it is an order, like Populous: she hurries (walk_to(stand, true)) to a stand point just
+##   inside reach on the line from her toward the target, faces it and casts when she gets there (`arrived`).
+##   The mana is checked at the click and spent at the cast. A new click, a right click, Esc or choosing
+##   another spell cancels the order. The aim (TargetMarker) shows exactly the area, plus a faint dotted path
+##   when she has to walk there first.
+## - The world side of every spell comes from SpellPhysics (owned by the dynamics part); this class keeps
+##   the timing, the visuals and the sound.
+## - Rain is a gentle soaking: a smaller, lighter storm (RAIN_STORM), lighter streaks, a softer gather and no
+##   thunder. Wetland (Tide + Bloom) and Rootbind (Stone + Bloom) are new; Rootbind on water grows a root
+##   bridge from the shore near Liora (WorldSim.add_bridge), or binds the shore where no bridge can grow.
+## - Spirit glide: a double click on the land with no spell chosen spends Heroine.GLIDE_COST and calls
+##   glide_to() when she can glide; otherwise it is a normal walk.
 
 signal cast(id: StringName, pos: Vector3)
 ## Milestone 6: mana arrived (source: &"worship" | &"life" | &"wellspring"); the HUD and motes listen.
@@ -30,6 +45,12 @@ signal mana_gained(amount: float, source: StringName)
 signal totem_placed(kind: StringName, dir: Vector3, index: int)
 ## Milestone 6: Liora called the village to prayer.
 signal prayer_called(pos: Vector3, duration: float)
+## M7: a cast beyond Liora's reach became an order (she is on her way to `stand`), and the order ended
+## without a cast (a new click, a right click, Esc, another spell, or she couldn't get there).
+signal order_given(id: StringName, pos: Vector3, stand: Vector3)
+signal order_cancelled(id: StringName)
+## M7: Liora took off on a spirit glide.
+signal glided(dir: Vector3)
 
 const CLICK_SLOP := 6.0
 const MAX_SPRINGS := 3
@@ -48,7 +69,24 @@ const WATCH_RADIUS := 25.0
 const MIRACLE_RADIUS := 35.0
 const RAIN_REACT_EVERY := 3.0
 ## Seconds the clouds gather before the rain falls.
-const RAIN_GATHER := 2.6
+const RAIN_GATHER := 2.2
+## M7: the gentle rain's storm overhead: its radius as a multiple of the rain's, and how dark and heavy it
+## gets (0..1; the M6 storm was 1, which also brought lightning above 0.6).
+const RAIN_STORM_SCALE := 1.35
+const RAIN_STORM := 0.5
+## M7: how dense the rain streaks fall (1 = M6's downpour).
+const RAIN_DENSITY := 0.45
+## M7 reach: metres of slack when checking reach at the cast (she stops a little short of exact points),
+## where she stands to cast (this many metres inside the reach, at most), and how long an order may run.
+const REACH_SLACK := 1.5
+const STAND_INSIDE := 3.0
+const ORDER_STALL := 1.2
+const ORDER_TIMEOUT := 120.0
+## M7: a spirit glide needs at least this distance (a double click on Liora herself follows her instead).
+const GLIDE_MIN := 4.0
+## M7: ground Liora can stand on (height above sea level, m), and water a root bridge can cross (surface2.g).
+const LAND := 0.4
+const WATER_WET := 0.35
 ## Seconds the ground smoulders before the volcano erupts.
 const VOLCANO_WAKE := 4.0
 
@@ -60,9 +98,13 @@ var fx_parent: Node3D
 ## The heroine (optional): casts are animated through her.
 var hero: Node3D:
 	set(v):
+		if hero and is_instance_valid(hero) and hero.has_signal("arrived") and hero.is_connected("arrived", _on_hero_arrived):
+			hero.disconnect("arrived", _on_hero_arrived)
 		hero = v
 		if _motes:
 			_motes.hero = v
+		if v and v.has_signal("arrived") and not v.is_connected("arrived", _on_hero_arrived):
+			v.connect("arrived", _on_hero_arrived)
 ## Milestone 6: the tribe (worship motes, crowd reactions, call to prayer) and the village (totems).
 ## Optional; Main sets them when the settlement exists.
 var tribe: Node:
@@ -90,12 +132,17 @@ var cooldowns := {}
 
 var _bar: Control
 var _marker: Node3D
+## M7: a dimmer copy of the aim pinned where a pending order will land.
+var _pending_marker: Node3D
+## M7: the pending walk-into-range order: {id, pos, stand (dir), since (msec), still (s not moving)}.
+var _order := {}
+var _press_double := false
 var _motes: WorshipMotes
 var _press_pos := Vector2.ZERO
 var _press_button := 0
 var _target := Vector3.ZERO
 var _target_ok := false
-var _storms: Array[Dictionary] = []   # {dir, radius, intensity, hold, fade, flash, next_flash}
+var _storms: Array[Dictionary] = []   # {dir, radius, intensity, strength, hold, fade, flash, next_flash}
 var _springs: Array[Dictionary] = []  # {effect, node, dir}
 var _volcanoes: Array[Dictionary] = []  # {up, until (msec), erupt_left (s)}
 var _fx_script: Script
@@ -124,6 +171,14 @@ func _ready() -> void:
 		_marker = marker_script.new()
 		_marker.visible = false
 		add_child(_marker)
+		_pending_marker = marker_script.new()
+		_pending_marker.visible = false
+		add_child(_pending_marker)
+		for m: Node in [_marker, _pending_marker]:
+			if m.has_method("set_planet"):
+				m.call("set_planet", data, world)
+			if m.has_method("set_pending"):
+				m.call("set_pending", m == _pending_marker)
 	for s in SpellDefs.SOURCES:
 		_rates[s] = 0.0
 		_gained[s] = 0.0
@@ -181,6 +236,9 @@ func select(id: StringName) -> void:
 			_bar.flash_denied(id)
 		_sfx(&"spell_denied")
 		return
+	# M7: choosing another spell (or putting it away) cancels a walk-into-range order.
+	if not _order.is_empty() and id != _order.id:
+		cancel_order()
 	selected = id
 	if _bar:
 		_bar.set_selected(id)
@@ -195,7 +253,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).physical_keycode
-		if k == KEY_ESCAPE and selected != &"":
+		if k == KEY_ESCAPE and (selected != &"" or has_order()):
+			cancel_order()
 			select(&"")
 			get_viewport().set_input_as_handled()
 		elif _bar == null:
@@ -209,19 +268,67 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mb.pressed:
 				_press_pos = mb.position
 				_press_button = mb.button_index
+				_press_double = mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT
 			elif mb.button_index == _press_button and mb.position.distance_to(_press_pos) < CLICK_SLOP:
 				if mb.button_index == MOUSE_BUTTON_LEFT and selected != &"":
-					try_cast(selected, _target)
-				elif mb.button_index == MOUSE_BUTTON_LEFT and hero and is_instance_valid(hero):
-					# No spell chosen: the heroine walks there (onto land only).
+					# Aim where the click is (pointing at space casts nothing).
 					var hit := _ground_under_mouse()
-					if not hit.is_empty() and data.height_at(hit.pos.normalized()) > 0.4:
-						hero.call("walk_to", hit.pos.normalized())
-						GameUI.walk_marker(hit.pos)
-						last_order_msec = Time.get_ticks_msec()
-						_fx("cast", [fx_parent, hit.pos, hit.pos.normalized(), Color(1.0, 0.86, 0.55), 2.5])
-				elif mb.button_index == MOUSE_BUTTON_RIGHT and selected != &"":
-					select(&"")
+					if not hit.is_empty():
+						try_cast(selected, hit.pos)
+				elif mb.button_index == MOUSE_BUTTON_LEFT and _hero_ok():
+					# No spell chosen: Liora walks there (onto land only); a double click glides.
+					var hit := _ground_under_mouse()
+					if not hit.is_empty() and data.height_at(hit.pos.normalized()) > LAND:
+						_walk_click(hit.pos, _press_double)
+				elif mb.button_index == MOUSE_BUTTON_RIGHT:
+					# A right click cancels her walk to a cast and puts the spell away.
+					cancel_order()
+					if selected != &"":
+						select(&"")
+
+
+## M7: a click on the land with no spell chosen. She walks (the heroine runs on long trips); the second
+## click of a double click turns it into a spirit glide when she can glide and the mana is there.
+func _walk_click(pos: Vector3, double: bool) -> void:
+	var d := pos.normalized()
+	cancel_order(false)
+	last_order_msec = Time.get_ticks_msec()
+	if double and glide_to(d):
+		return
+	hero.call("walk_to", d)
+	# She stays where she is sent (instead of drifting back to where she started the day).
+	if hero.has_method("set_idle_spot"):
+		hero.call("set_idle_spot", d)
+	GameUI.walk_marker(pos)
+	_fx("cast", [fx_parent, pos, d, Color(1.0, 0.86, 0.55), 2.5])
+
+
+## M7: a spirit glide to `dir` (a double click): spends the heroine's GLIDE_COST when she takes off.
+## False (nothing spent) without the mana, while she can't glide, or for a hop shorter than GLIDE_MIN.
+func glide_to(dir: Vector3) -> bool:
+	if not _hero_ok() or not hero.has_method("glide_to") or not hero.has_method("can_glide"):
+		return false
+	var cost := glide_cost()
+	if mana < cost or _hero_dist(dir) < GLIDE_MIN or data.height_at(dir.normalized()) <= LAND:
+		return false
+	if not bool(hero.call("can_glide")) or not bool(hero.call("glide_to", dir.normalized())):
+		return false
+	mana -= cost
+	last_order_msec = Time.get_ticks_msec()
+	if hero.has_method("set_idle_spot"):
+		hero.call("set_idle_spot", dir.normalized())
+	GameUI.walk_marker(dir.normalized() * (data.radius + maxf(data.height_at(dir.normalized()), 0.0)))
+	glided.emit(dir.normalized())
+	return true
+
+
+## The mana a spirit glide costs (the heroine's GLIDE_COST; 6 if she doesn't say).
+func glide_cost() -> float:
+	if _hero_ok() and hero.get_script():
+		var consts: Dictionary = (hero.get_script() as Script).get_script_constant_map()
+		if consts.has("GLIDE_COST"):
+			return float(consts["GLIDE_COST"])
+	return 6.0
 
 
 func _process(delta: float) -> void:
@@ -240,22 +347,48 @@ func _process(delta: float) -> void:
 				var cd := float(SpellDefs.def_of(id).get("cooldown_s", 0.0))
 				if cd > 0.0:
 					_bar.call("set_cooldown", id, cooldown_left(id) / cd, cooldown_left(id))
-	if enabled and selected != &"" and camera:
-		var hit := _ground_under_mouse()
-		_target_ok = not hit.is_empty() and _valid_target(selected, hit.pos)
-		if not hit.is_empty():
-			_target = hit.pos
-			if _marker:
-				_marker.place(hit.pos, hit.pos.normalized())
-				_marker.set_valid(_target_ok)
-		if _marker:
-			# No ring while pointing at space or at the spell bar.
-			var over_bar := false
-			var hov := get_viewport().gui_get_hovered_control()
-			if _bar and hov and (hov == _bar or _bar.is_ancestor_of(hov)):
-				over_bar = true
-			_marker.visible = not hit.is_empty() and not over_bar
+	_update_order(delta)
+	_update_aim()
 	_update_storms(delta)
+
+
+## The aim follows the cursor while a spell is chosen: the area where it would land, a faint path when Liora
+## has to walk there first, the root bridge for Rootbind over water.
+func _update_aim() -> void:
+	if not enabled or selected == &"" or camera == null:
+		if _marker and _marker.visible and selected == &"":
+			_marker.visible = false
+		return
+	var hit := _ground_under_mouse()
+	if not hit.is_empty():
+		_target = hit.pos
+	var walk := {}
+	_target_ok = not hit.is_empty() and _valid_target(selected, hit.pos)
+	if _target_ok and _hero_ok() and not in_reach(selected, hit.pos):
+		walk = _plan_stand(selected, hit.pos)
+		_target_ok = not walk.is_empty()
+	if _marker == null:
+		return
+	if not hit.is_empty():
+		_marker.place(hit.pos, hit.pos.normalized())
+		_marker.set_valid(_target_ok)
+	if _marker.has_method("set_walk"):
+		if walk.is_empty():
+			_marker.call("clear_walk")
+		else:
+			_marker.call("set_walk", hero.global_position, walk.pos)
+	if _marker.has_method("set_bridge"):
+		var bridge := _plan_bridge(hit.pos, walk.get("dir", Vector3.ZERO)) if selected == &"rootbind" and _target_ok else {}
+		if bridge.is_empty():
+			_marker.call("clear_bridge")
+		else:
+			_marker.call("set_bridge", bridge.from, bridge.to, float(SpellPhysics.BRIDGE.get("width_m", 5.0)))
+	# No area while pointing at space or at the spell bar.
+	var over_bar := false
+	var hov := get_viewport().gui_get_hovered_control()
+	if _bar and hov and (hov == _bar or _bar.is_ancestor_of(hov)):
+		over_bar = true
+	_marker.visible = not hit.is_empty() and not over_bar
 
 
 # --- Mana ------------------------------------------------------------------------------------------
@@ -302,7 +435,9 @@ func _update_mana(delta: float) -> void:
 # --- Casting ---------------------------------------------------------------------------------------
 
 ## Casts a spell or places a totem at a world position (also used by demos and tests). Actions go to
-## trigger(). Returns false if refused. `free` skips the mana, the target check and Liora.
+## trigger(). Returns false if refused. `free` skips the mana, the target check, the reach and Liora.
+## M7: beyond Liora's reach the cast becomes an order (true: she is on her way; `cast` is emitted when she
+## actually casts). The mana is checked now and spent at the cast.
 func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 	var def := SpellDefs.def_of(id)
 	if def.is_empty():
@@ -311,16 +446,41 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 		return false
 	if SpellDefs.is_action(id):
 		return trigger(id, free)
-	if not free and (mana < float(def.cost) or not _valid_target(id, pos)):
-		if _bar:
-			_bar.flash_denied(id)
-		_sfx(&"spell_denied")
+	if free:
+		_apply(id, pos)
+		cast.emit(id, pos)
+		return true
+	if mana < float(def.cost) or not _valid_target(id, pos):
+		_deny(id)
 		return false
-	if not free:
-		mana -= float(def.cost)
-	# With the heroine on the land, she gathers the spell (the anticipation), the light leaves her staff
-	# and the spell lands when it arrives.
-	if not free and hero and is_instance_valid(hero) and not bool(hero.get("busy")):
+	cancel_order(false)
+	if _hero_ok() and not in_reach(id, pos):
+		var stand := _plan_stand(id, pos)
+		if stand.is_empty():
+			_deny(id)  # nowhere to stand within reach (across open water)
+			return false
+		_order = {id = id, pos = pos, stand = stand.dir, since = Time.get_ticks_msec(), still = 0.0}
+		hero.call("walk_to", stand.dir, true)
+		last_order_msec = Time.get_ticks_msec()
+		if _pending_marker:
+			_pending_marker.call("set_spell", id)
+			_pending_marker.call("place", pos, pos.normalized())
+			_pending_marker.visible = true
+		_sfx(&"spell_order" if _has_sfx(&"spell_order") else &"spell_select")
+		order_given.emit(id, pos, stand.dir)
+		return true
+	return _cast_now(id, pos)
+
+
+## The cast itself (Liora in reach): spends the mana, and with her on the land she gathers the spell (the
+## anticipation), the light leaves her staff and the spell lands when it arrives.
+func _cast_now(id: StringName, pos: Vector3) -> bool:
+	var def := SpellDefs.def_of(id)
+	if mana < float(def.cost):
+		_deny(id)
+		return false
+	mana -= float(def.cost)
+	if _hero_ok() and not bool(hero.get("busy")):
 		var feel := SpellDefs.feel(id)
 		var el := SpellDefs.element_of(id)
 		hero.call("play_cast", pos, SpellDefs.color_of(id),
@@ -329,12 +489,204 @@ func try_cast(id: StringName, pos: Vector3, free := false) -> bool:
 		_react(&"watch", hero.global_position, WATCH_RADIUS)
 		if hero.has_signal("cast_released"):
 			hero.connect("cast_released", func(_t: Vector3) -> void: _sfx(_element_sfx("spell_whoosh", id)), CONNECT_ONE_SHOT)
-		hero.connect("cast_arrived", func(_t: Vector3) -> void: _apply(id, pos), CONNECT_ONE_SHOT)
+		var from: Vector3 = hero.global_position
+		hero.connect("cast_arrived", func(_t: Vector3) -> void: _apply(id, pos, from), CONNECT_ONE_SHOT)
 		cast.emit(id, pos)
 		return true
 	_apply(id, pos)
 	cast.emit(id, pos)
 	return true
+
+
+func _deny(id: StringName) -> void:
+	if _bar:
+		_bar.flash_denied(id)
+	_sfx(&"spell_denied")
+
+
+# --- Reach and walk-into-range orders (M7) -------------------------------------------------------
+
+## Whether Liora can cast `id` at `pos` from where she stands (always without her, or for actions).
+func in_reach(id: StringName, pos: Vector3) -> bool:
+	var reach := SpellDefs.reach_of(id)
+	if reach <= 0.0 or not _hero_ok():
+		return true
+	return _hero_dist(pos) <= reach + REACH_SLACK
+
+
+## Surface distance from Liora to a point (m).
+func _hero_dist(pos: Vector3) -> float:
+	return _hero_dir().angle_to(pos.normalized()) * data.radius
+
+
+func _hero_dir() -> Vector3:
+	var d: Variant = hero.get("dir")
+	return (d as Vector3).normalized() if d is Vector3 else hero.global_position.normalized()
+
+
+func _hero_ok() -> bool:
+	return hero != null and is_instance_valid(hero) and hero.is_inside_tree()
+
+
+func has_order() -> bool:
+	return not _order.is_empty()
+
+
+## The spell Liora is on her way to cast (&"" when none).
+func order_id() -> StringName:
+	return _order.get("id", &"")
+
+
+## Ends a walk-into-range order without casting. `stop`: she halts where she is (a right click or Esc);
+## otherwise a new order or walk takes over.
+func cancel_order(stop := true) -> void:
+	if _order.is_empty():
+		return
+	var id: StringName = _order.id
+	_order = {}
+	if _pending_marker:
+		_pending_marker.visible = false
+	if stop and _hero_ok() and _hero_moving():
+		hero.call("walk_to", _hero_dir())
+	order_cancelled.emit(id)
+
+
+func _hero_moving() -> bool:
+	if hero.has_method("is_moving"):
+		return bool(hero.call("is_moving"))
+	return hero.get("_state") == &"walk"
+
+
+## Where Liora stands to cast `id` at `pos`: on the line from her toward the target, STAND_INSIDE metres
+## inside the reach, on land. Over water it slides toward the target, then around it. {dir, pos} or {} when
+## there is no ground within reach.
+func _plan_stand(id: StringName, pos: Vector3) -> Dictionary:
+	var reach := SpellDefs.reach_of(id)
+	var r0 := data.radius
+	var td := pos.normalized()
+	var hd := _hero_dir()
+	var inside := maxf(reach - STAND_INSIDE, reach * 0.7)
+	var total := hd.angle_to(td) * r0
+	var axis := hd.cross(td)
+	if axis.length_squared() < 1e-12:
+		return _stand(hd)
+	axis = axis.normalized()
+	# The point `inside` metres short of the target, then closer to it while that is water.
+	for k in 8:
+		var short := inside * (1.0 - k * 0.11)
+		var d := hd.rotated(axis, maxf(total - short, 0.0) / r0)
+		if _walkable(d):
+			return _stand(d)
+	# Around the target, starting from her side.
+	var toward := (hd - td * hd.dot(td)).normalized()
+	for k in [1, -1, 2, -2, 3, -3, 4, -4, 6]:
+		for frac in [0.9, 0.6, 0.35]:
+			var dir_t := toward.rotated(td, k * 0.4)
+			var d := td.rotated(td.cross(dir_t).normalized(), inside * frac / r0)
+			if _walkable(d):
+				return _stand(d)
+	return {}
+
+
+func _stand(d: Vector3) -> Dictionary:
+	return {dir = d, pos = d * (data.radius + maxf(data.height_at(d), 0.0))}
+
+
+func _walkable(d: Vector3) -> bool:
+	return data.height_at(d) > LAND and data.surface2_at(d).g < WATER_WET
+
+
+func _is_water(d: Vector3) -> bool:
+	return data.height_at(d) < 0.0 or data.surface2_at(d).g >= WATER_WET
+
+
+## Rootbind over water: the bridge from the shore near Liora (or near `from_dir`, where she will stand) to the
+## target. {from (shore point), to (target point), shore (dir)} or {} on land (or with no shore in sight).
+func _plan_bridge(pos: Vector3, from_dir := Vector3.ZERO) -> Dictionary:
+	var td := pos.normalized()
+	if not _is_water(td):
+		return {}
+	var origin := from_dir if from_dir != Vector3.ZERO else (_hero_dir() if _hero_ok() else Vector3.ZERO)
+	if origin == Vector3.ZERO or _is_water(origin):
+		origin = _nearest_land(td, 80.0)
+		if origin == Vector3.ZERO:
+			return {}
+	# March from the origin toward the target: the shore is the last land before the first water.
+	var r0 := data.radius
+	var total := origin.angle_to(td) * r0
+	var axis := origin.cross(td)
+	if axis.length_squared() < 1e-12:
+		return {}
+	axis = axis.normalized()
+	var shore := origin
+	var s := 0.0
+	while s < total:
+		var d := origin.rotated(axis, s / r0)
+		if _is_water(d):
+			break
+		shore = d
+		s += 1.0
+	var from := shore * (r0 + maxf(data.height_at(shore), 0.0))
+	return {from = from, to = td * r0, shore = shore}
+
+
+## The nearest land to a point within `max_m` (a coarse ring search), or ZERO.
+func _nearest_land(d: Vector3, max_m: float) -> Vector3:
+	var r0 := data.radius
+	var t := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
+	var dist := 4.0
+	while dist <= max_m:
+		for k in 16:
+			var dir := t.rotated(d, k * TAU / 16.0)
+			var p := d.rotated(d.cross(dir).normalized(), dist / r0)
+			if _walkable(p):
+				return p
+		dist += 4.0
+	return Vector3.ZERO
+
+
+## Liora reached her stand point (or any walk ended): cast the pending order if she is in reach.
+func _on_hero_arrived() -> void:
+	if not _order.is_empty() and in_reach(_order.id, _order.pos) and not bool(hero.get("busy")):
+		_execute_order()
+
+
+## Watches a pending order: cast once she is in reach and stopped, cancel when she stalls short of it (a
+## walk taken over by something else) or it runs too long.
+func _update_order(delta: float) -> void:
+	if _order.is_empty():
+		return
+	if not _hero_ok() or not enabled:
+		cancel_order(false)
+		return
+	if bool(hero.get("busy")):
+		return  # finishing an earlier cast; the walk starts after it
+	var moving := _hero_moving()
+	if not moving and in_reach(_order.id, _order.pos):
+		_execute_order()
+		return
+	_order.still = 0.0 if moving else float(_order.still) + delta
+	var age := (Time.get_ticks_msec() - int(_order.since)) / 1000.0
+	if (_order.still > ORDER_STALL and age > 1.0) or age > ORDER_TIMEOUT:
+		var id: StringName = _order.id
+		cancel_order(false)
+		_deny(id)
+
+
+func _execute_order() -> void:
+	var o := _order
+	_order = {}
+	if _pending_marker:
+		_pending_marker.visible = false
+	# She stays where she cast (instead of drifting back to where she started the day).
+	if hero.has_method("set_idle_spot"):
+		hero.call("set_idle_spot", _hero_dir())
+	if locked_spells.has(o.id) or not _valid_target(o.id, o.pos):
+		_deny(o.id)
+		order_cancelled.emit(o.id)
+		return
+	if not _cast_now(o.id, o.pos):
+		order_cancelled.emit(o.id)
 
 
 ## Milestone 6: an action from the bar (Call to Prayer): it happens at once, then cools down. Returns false
@@ -394,8 +746,9 @@ func _call_to_prayer(def: Dictionary) -> void:
 	prayer_called.emit(pos, dur)
 
 
-## The spell's effects at a point: simulation brushes, storm, visuals and sounds.
-func _apply(id: StringName, pos: Vector3) -> void:
+## The spell's effects at a point: simulation brushes (SpellPhysics), storm, visuals and sounds. `from`:
+## where Liora stood when she cast it (Rootbind's bridge grows from the shore near her).
+func _apply(id: StringName, pos: Vector3, from := Vector3.ZERO) -> void:
 	if SpellDefs.is_totem(id):
 		_place_totem(id, pos)
 		return
@@ -411,35 +764,45 @@ func _apply(id: StringName, pos: Vector3) -> void:
 		_fx("cast", [fx_parent, pos, up, color, minf(r, 24.0)])
 	var impact := _element_sfx("spell_impact", id)
 	if _has_sfx(impact):
-		_sfx(impact, pos)
+		_sfx(impact, pos, -5.0 if id == &"rain" else 0.0)
 	else:
 		_sfx(StringName("cast_" + String(SpellDefs.ELEMENT_NAMES[SpellDefs.element_of(id)]).to_lower()), pos)
 	_shake(float(feel.shake))
 	_react(&"miracle", pos, MIRACLE_RADIUS)
 	match id:
 		&"rain":
-			# The clouds gather first (the storm thickens overhead, scud rolls in, a gust), then it pours.
-			var dur: float = def.duration_s
-			_add_storm(up, r * 1.6, dur + RAIN_GATHER)
-			_fx("gather", [fx_parent, pos, up, r, RAIN_GATHER])
-			_sfx(&"rain_gather", pos)
+			# A gentle soaking (M7): a small grey cloud gathers with a breath of wind, then a soft rain falls
+			# for a while. No thunder.
+			var dur := _duration(SpellPhysics.RAIN, def.duration_s)
+			_add_storm(up, r * RAIN_STORM_SCALE, dur + RAIN_GATHER, RAIN_STORM)
+			_fx("gather", [fx_parent, pos, up, r, RAIN_GATHER, RAIN_STORM])
+			_sfx(&"rain_gather_soft" if _has_sfx(&"rain_gather_soft") else &"rain_gather", pos, 0.0 if _has_sfx(&"rain_gather_soft") else -6.0)
 			_after(RAIN_GATHER, func() -> void:
-				world.add_effect(SpellPhysics.RAIN.brush, up, r, SpellPhysics.RAIN.amount, dur)
-				_fx("rain", [fx_parent, pos, up, r, dur])
-				_react(&"rain", pos, r * 1.6))
-			_later(RAIN_GATHER + 1.5, func() -> void: _sfx(&"thunder", pos + up * 60.0))
+				_phys(SpellPhysics.RAIN, up, r, def.duration_s)
+				_fx("rain", [fx_parent, pos, up, r, dur, RAIN_DENSITY])
+				_react(&"rain", pos, r * RAIN_STORM_SCALE))
 		&"spring":
 			_fx("spring_burst", [fx_parent, pos, up])
 			_sfx(&"spring_burst" if _has_sfx(&"spring_burst") else &"spring_open", pos)
 			_add_spring(up, pos)
 		&"seed":
-			world.add_effect(SpellPhysics.SEED.brush, up, r, SpellPhysics.SEED.amount, SpellPhysics.SEED.duration)
+			_phys(SpellPhysics.SEED, up, r, def.duration_s)
 			_fx("sprout", [fx_parent, pos, up, r * 0.5])
 			_fx("seed_burst", [fx_parent, pos, up, r])
 			_sfx(&"seed_burst" if _has_sfx(&"seed_burst") else &"sprout", pos)
+		&"wetland":
+			# Water wells up through the ground into still pools, reeds and green rise, a low mist lies on it.
+			var dur := _duration(SpellPhysics.WETLAND, def.duration_s)
+			_phys(SpellPhysics.WETLAND, up, r, def.duration_s)
+			_fx("wetland", [fx_parent, pos, up, r, dur])
+			_fx("sprout", [fx_parent, pos, up, r * 0.6])
+			_sfx(&"wetland_rise" if _has_sfx(&"wetland_rise") else &"spring_open", pos)
+			_react(&"rain", pos, r * 1.5)
+		&"rootbind":
+			_rootbind(def, pos, up, r, from)
 		&"uplift":
-			var dur: float = def.duration_s
-			world.add_effect(SpellPhysics.UPLIFT.brush, up, r, SpellPhysics.UPLIFT.amount, dur)
+			var dur: float = _duration(SpellPhysics.UPLIFT, def.duration_s)
+			_phys(SpellPhysics.UPLIFT, up, r, def.duration_s)
 			var u: Node = _fx("uplift", [fx_parent, pos, up, r, dur])
 			if u and u.has_signal("shake"):
 				u.connect("shake", _on_shake)
@@ -449,7 +812,7 @@ func _apply(id: StringName, pos: Vector3) -> void:
 		&"volcano":
 			# The ground wakes first: a deep rumble, molten cracks, a glow and a growing shake.
 			var dur: float = def.duration_s
-			world.add_effect(SpellPhysics.VOLCANO_CONE.brush, up, r, SpellPhysics.VOLCANO_CONE.amount, SpellPhysics.VOLCANO_CONE.duration)
+			_phys(SpellPhysics.VOLCANO_CONE, up, r, 5.0)
 			_fx("uplift", [fx_parent, pos, up, r, 5.0])
 			var w: Node = _fx("smolder", [fx_parent, pos, up, r * 0.5, VOLCANO_WAKE])
 			if w and w.has_signal("shake"):
@@ -458,9 +821,54 @@ func _apply(id: StringName, pos: Vector3) -> void:
 			_after(VOLCANO_WAKE, func() -> void: _erupt(up, dur))
 
 
+## Rootbind: on land the roots knit the soil (glowing veins spread through the ground); on water a root
+## bridge grows from the shore near Liora to the target (WorldSim.add_bridge). Where no bridge can grow (-1,
+## or before the dynamics part fills it in) it binds the ground at the target instead.
+func _rootbind(def: Dictionary, pos: Vector3, up: Vector3, r: float, from: Vector3) -> void:
+	var dur := _duration(SpellPhysics.ROOTBIND, def.duration_s)
+	var bridge := _plan_bridge(pos, from.normalized() if from != Vector3.ZERO else Vector3.ZERO)
+	if not bridge.is_empty() and world and world.has_method("add_bridge"):
+		var width := float(SpellPhysics.BRIDGE.get("width_m", 5.0))
+		var grow := float(SpellPhysics.BRIDGE.get("duration", 12.0))
+		var eid := int(world.call("add_bridge", bridge.shore, up, width, grow))
+		if eid >= 0:
+			var shore_pos: Vector3 = bridge.from
+			_fx("root_bridge", [fx_parent, shore_pos, bridge.to, width, grow])
+			_sfx(&"rootbind_bridge" if _has_sfx(&"rootbind_bridge") else &"uplift_rumble", shore_pos.lerp(bridge.to, 0.5))
+			_react(&"miracle", shore_pos.lerp(bridge.to, 0.5), MIRACLE_RADIUS + shore_pos.distance_to(bridge.to) * 0.5)
+			return
+	_phys(SpellPhysics.ROOTBIND, up, r, def.duration_s)
+	_fx("rootbind", [fx_parent, pos, up, r, dur])
+	_sfx(&"rootbind_grow" if _has_sfx(&"rootbind_grow") else &"uplift_crack", pos)
+
+
+## Starts the simulation side of a spell from its SpellPhysics entry ({brush, amount, duration?, radius_m?};
+## or an Array of them): `radius` and `default_duration` fill what the entry leaves out (duration 0).
+## `force_duration` >= 0 replaces the duration (a restored rain's time left). Returns the first effect id
+## (-1 without a world).
+func _phys(entry: Variant, up: Vector3, radius: float, default_duration: float, force_duration := -1.0) -> int:
+	if world == null:
+		return -1
+	if entry is Array:
+		var first := -1
+		for e in entry:
+			var eid := _phys(e, up, radius, default_duration, force_duration)
+			first = eid if first < 0 else first
+		return first
+	var e: Dictionary = entry
+	return world.add_effect(e.brush, up, float(e.get("radius_m", radius)), float(e.amount),
+			force_duration if force_duration >= 0.0 else _duration(e, default_duration))
+
+
+static func _duration(entry: Variant, default_duration: float) -> float:
+	var e: Dictionary = entry[0] if entry is Array else entry
+	var d := float(e.get("duration", 0.0))
+	return default_duration if d == 0.0 else d
+
+
 func _erupt(up: Vector3, dur: float) -> void:
 	var vent := up * (data.radius + maxf(data.height_at(up), 0.0) + 1.0)
-	world.add_effect(SpellPhysics.VOLCANO_LAVA.brush, up, SpellPhysics.VOLCANO_LAVA.radius_m, SpellPhysics.VOLCANO_LAVA.amount, dur)
+	_phys(SpellPhysics.VOLCANO_LAVA, up, 7.0, dur)
 	_volcanoes.append({up = up, until = Time.get_ticks_msec() + int((dur + 90.0) * 1000.0), erupt_left = dur})
 	var v: Node = _fx("volcano", [fx_parent, vent, up, dur])
 	if v and v.has_signal("shake"):
@@ -597,9 +1005,11 @@ func _ground_under_mouse() -> Dictionary:
 
 # --- Storms ----------------------------------------------------------------------------------------
 
-func _add_storm(up: Vector3, radius_m: float, duration: float) -> void:
-	_storms.append({dir = up, radius = radius_m / data.radius, intensity = 0.0, hold = duration, fade = 0.0,
-		flash = 0.0, next_flash = randf_range(2.0, 5.0)})
+## A storm overhead for `duration` seconds; `strength` caps how dark and heavy it gets (and how loud its
+## rain sounds: rain_at). Lightning only flickers in strong storms (over 0.6).
+func _add_storm(up: Vector3, radius_m: float, duration: float, strength := 1.0) -> void:
+	_storms.append({dir = up, radius = radius_m / data.radius, intensity = 0.0, strength = strength, hold = duration,
+		fade = 0.0, flash = 0.0, next_flash = randf_range(2.0, 5.0)})
 	if _storms.size() > 4:
 		_storms.pop_front()
 
@@ -619,7 +1029,8 @@ func _update_storms(delta: float) -> void:
 	for s in _storms:
 		if s.hold > 0.0:
 			s.hold -= delta
-			s.intensity = minf(s.intensity + delta / 3.0, 1.0)
+			var top := float(s.get("strength", 1.0))
+			s.intensity = minf(s.intensity + delta * top / 3.0, top)
 		else:
 			s.intensity -= delta / 6.0
 		# Lightning: a bright double flicker now and then, thunder a moment later.
@@ -644,7 +1055,8 @@ func save_state() -> Dictionary:
 	var storms := []
 	for s in _storms:
 		var d: Vector3 = s.dir
-		storms.append({dir = [d.x, d.y, d.z], radius = s.radius, intensity = s.intensity, hold = s.hold})
+		storms.append({dir = [d.x, d.y, d.z], radius = s.radius, intensity = s.intensity, hold = s.hold,
+			strength = float(s.get("strength", 1.0))})
 	var springs := []
 	for sp in _springs:
 		var d: Vector3 = sp.dir
@@ -672,13 +1084,14 @@ func load_state(d: Dictionary) -> void:
 	for s: Dictionary in d.get("storms", []):
 		var dir := _vec3(s.get("dir", [0, 1, 0]))
 		var hold := float(s.get("hold", 0.0))
+		var strength := float(s.get("strength", RAIN_STORM))
 		_storms.append({dir = dir, radius = float(s.get("radius", 0.1)), intensity = float(s.get("intensity", 0.0)),
-			hold = hold, fade = 0.0, flash = 0.0, next_flash = randf_range(2.0, 5.0)})
+			strength = strength, hold = hold, fade = 0.0, flash = 0.0, next_flash = randf_range(2.0, 5.0)})
 		if hold > 1.0 and world:
 			var r := float(SpellDefs.SPELLS[&"rain"].radius_m)
 			var pos := dir * (data.radius + maxf(data.height_at(dir), 0.0))
-			world.add_effect(SpellPhysics.RAIN.brush, dir, r, SpellPhysics.RAIN.amount, hold)
-			_fx("rain", [fx_parent, pos, dir, r, hold])
+			_phys(SpellPhysics.RAIN, dir, r, hold, hold)
+			_fx("rain", [fx_parent, pos, dir, r, hold, RAIN_DENSITY])
 	# Springs.
 	for sp in _springs:
 		if sp.node is Node and is_instance_valid(sp.node):
@@ -703,7 +1116,7 @@ func load_state(d: Dictionary) -> void:
 		_volcanoes.append({up = up, until = now + int(float(v.get("left", 0.0)) * 1000.0), erupt_left = erupt})
 		if erupt > 3.0 and world:
 			var vent := up * (data.radius + maxf(data.height_at(up), 0.0) + 1.0)
-			world.add_effect(SpellPhysics.VOLCANO_LAVA.brush, up, SpellPhysics.VOLCANO_LAVA.radius_m, SpellPhysics.VOLCANO_LAVA.amount, erupt)
+			_phys(SpellPhysics.VOLCANO_LAVA, up, 7.0, erupt)
 			var fx: Node = _fx("volcano", [fx_parent, vent, up, erupt])
 			if fx and fx.has_signal("shake"):
 				fx.connect("shake", _on_shake)
@@ -759,9 +1172,9 @@ func _fx(method: String, args: Array) -> Variant:
 	return null
 
 
-func _sfx(id: StringName, pos := Vector3.INF) -> void:
+func _sfx(id: StringName, pos := Vector3.INF, volume_db := 0.0) -> void:
 	if _sfx_script:
-		_sfx_script.call("play", id, pos)
+		_sfx_script.call("play", id, pos, volume_db)
 
 
 func _has_sfx(id: StringName) -> bool:
