@@ -2069,6 +2069,9 @@ func _connect_village() -> void:
 			village.connect(s, _on_village_built.bind(&"field" if s == &"field_built" else &"home"))
 	if village.has_signal(&"site_changed"):
 		village.connect(&"site_changed", func(_s: Dictionary) -> void: _sites_timer = 0.0)
+	# New places outside a finished home or field (a totem, a hamlet's fire): re-read them once per frame.
+	if village.has_signal(&"pois_changed"):
+		village.connect(&"pois_changed", _sync_village, CONNECT_DEFERRED)
 
 
 func _on_village_built(_poi: int, kind: StringName) -> void:
