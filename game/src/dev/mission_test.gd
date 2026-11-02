@@ -172,8 +172,12 @@ func _start_mission() -> void:
 	print("[test] pre-roll: %.0f game seconds of world before the mission (the title screen)" % pre)
 	await _wait(pre)
 	_think = float(Shot.arg("think", "5"))
-	# The descent arrives in the morning light (Main.begin_descent).
+	# The descent arrives in the morning light (Main.begin_descent), and Liora is where Main put her
+	# (on the title screen she doesn't wander): at the shrine.
 	main.sky.set_local_hour(main.oasis_dir, 8.4)
+	var shrines: Array = main.village.call("pois_of", TribeDefs.Poi.SHRINE) if main.village else []
+	if main.heroine and not shrines.is_empty():
+		main.heroine.call("place", (shrines[0].pos as Vector3).normalized(), main.heroine.get("facing"))
 	director = MissionDirector.new()
 	main.set("mission", director)
 	main.add_child(director)

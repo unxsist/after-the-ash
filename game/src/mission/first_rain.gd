@@ -433,6 +433,9 @@ func _arrival() -> MissionStep:
 			if spot != Vector3.ZERO:
 				d.note(&"arrival", "heroine moved to the arrival spot (%.0f m from the shrine)" % _dist(spot, shrine_dir))
 				heroine.call("place", spot, shrine_dir * data.radius - spot * data.radius)
+		elif heroine and heroine.get("_state") == &"walk":
+			# Mid-stroll on her own: she stops and waits for the player.
+			heroine.call("place", heroine.get("dir"), heroine.get("facing"))
 		if heroine:
 			heroine.call("set_idle_spot", heroine.get("dir"))
 	# A breath after the descent to take in the village before the voice comes.
