@@ -10,8 +10,9 @@ const M := preload("res://src/ui/menus/menu_style.gd")
 const LEFT := [
 	["mouse_left", "Walk Liora", "click the land"],
 	["keys:1 2 3 4 5", "Choose a spell", "then click to cast"],
-	["mouse_right", "Turn and tilt", "right-drag; a right click puts the spell away"],
-	["keys:F Home", "Follow Liora", "F or double-click her; Home finds her"],
+	["mouse_right", "Put a spell away", "right click"],
+	["mouse_right", "Turn and tilt", "right-drag"],
+	["keys:F Home", "Find Liora", "F follows, Home jumps"],
 	["keys:Esc", "Pause", "menu, settings, controls"],
 	["keys:V", "Cinematic tour", "any key returns"],
 	["keys:F12", "Keep a picture", "saved in Pictures"],
