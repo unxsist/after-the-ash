@@ -198,7 +198,7 @@ class Tile:
 	var sig := PackedByteArray()  # per cell: averaged ash, life, crystal, basalt (bytes)
 	var msig := PackedByteArray()  # per cell: averaged moisture / 8 when last acted on
 	var hsig := PackedFloat32Array()  # per cell: averaged height when last acted on
-	var hot := PackedInt32Array()  # per cell: kinds (bit 1 << index) with pending births or withering plants
+	var hot := PackedInt64Array()  # per cell: kinds (bit 1 << index) with pending births or withering plants
 	var seen := false
 	var cursor := 0
 	var again := false
@@ -210,6 +210,16 @@ class Tile:
 	var bblock := PackedByteArray()
 	var quick := false
 	var flushing := false
+	# Cell averages worked out ahead on a worker thread (see _precompute_blocks), for data version pre_version.
+	var pre: Array = []
+	var pre_version := -1
+	var pre_usec := 0
+	# The cells whose averages differ from what the tile last acted on (worked out with `pre`), and the
+	# cells the current pass visits: those, plus cells with something due (all 256 without `pre`).
+	var pre_cells := PackedInt32Array()
+	var pre_mask := PackedByteArray()
+	var visit := PackedInt32Array()
+	var queued := false  # in Scatter._queue (a flag: the queue holds up to all 96 tiles)
 
 
 ## Areas kept free of vegetation (villages, sacred sites): one byte per texel per face, 1 = keep clear.
@@ -235,35 +245,57 @@ func add_exclusion(dir: Vector3, radius_m: float) -> void:
 	var t := center.cross(Vector3.UP if absf(center.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b2 := center.cross(t)
 	var cos_ang := cos(ang)
+	var span := n / REGIONS
+	var cell_px := span / CELLS
 	for j in range(-steps, steps + 1):
 		for i in range(-steps, steps + 1):
 			var d := (center + (t * i + b2 * j) * texel).normalized()
 			if d.dot(center) < cos_ang:
 				continue
 			var f := PlanetData.face_st(d)
-			_exclusion[int(f.x)][clampi(int(f.z * n), 0, n - 1) * n + clampi(int(f.y * n), 0, n - 1)] = 1
-	_pending_exclusion[PlanetData.region_of(center)] = true
-	for k in 4:
-		var edge := (center + (t * cos(k * PI * 0.5) + b2 * sin(k * PI * 0.5)) * ang).normalized()
-		_pending_exclusion[PlanetData.region_of(edge)] = true
+			var x := clampi(int(f.y * n), 0, n - 1)
+			var y := clampi(int(f.z * n), 0, n - 1)
+			_exclusion[int(f.x)][y * n + x] = 1
+			# The cells to look at again: this one and its neighbours (wide crowns keep clear of the mask
+			# within a few texels, see _eval_cell).
+			for dy in [-cell_px, 0, cell_px]:
+				for dx in [-cell_px, 0, cell_px]:
+					var xx := clampi(x + dx, 0, n - 1)
+					var yy := clampi(y + dy, 0, n - 1)
+					var key := Vector3i(int(f.x), xx / span, yy / span)
+					var cells: Dictionary = _pending_exclusion.get(key, {})
+					cells[((yy % span) / cell_px) * CELLS + (xx % span) / cell_px] = true
+					_pending_exclusion[key] = cells
 	if not _exclusion_flush_queued:
 		_exclusion_flush_queued = true
 		flush_exclusions.call_deferred()
 
 
-## Refreshes the tiles touched by add_exclusion() since the last flush.
+## Clears the plants inside the discs given to add_exclusion() since the last flush, at once: only the
+## cells the discs touch are looked at again (not whole tiles, and not the rest of the queue).
 func flush_exclusions() -> void:
 	_exclusion_flush_queued = false
 	if _pending_exclusion.is_empty():
 		return
-	var regions := _pending_exclusion.keys()
-	_pending_exclusion.clear()
-	# A tile whose ground didn't change takes a quick path that never looks at the mask: make it look.
-	for key in regions:
-		var tile = _tiles.get(key)
-		if tile:
-			tile.seen = false
-	refresh_regions(regions, true)
+	var t0 := Time.get_ticks_usec()
+	_wait_blocks()
+	var all := (1 << _kinds.size()) - 1
+	var pending := _pending_exclusion
+	_pending_exclusion = {}
+	for key in pending:
+		var tile: Tile = _tiles.get(key)
+		if tile == null:
+			continue
+		if tile.queued:
+			_queue.erase(tile)
+			tile.queued = false
+		tile.again = false
+		if tile.cursor > 0 or tile.flushing:
+			_run_tile(tile, 0)  # finish the pass in progress first, so the next one starts at cell 0
+		for cell in pending[key]:
+			tile.hot[cell] = all
+		_run_tile(tile, 0)
+	Perf.since(&"~scatter.exclusions", t0)
 
 
 var _pending_exclusion := {}
@@ -312,6 +344,7 @@ static func ensure_time_global() -> void:
 ## Re-evaluates these tiles (Vector3i(face, rx, ry)) against PlanetData's current CPU copy. The work is
 ## queued and done over the next frames (budget_ms per frame); `immediate` does it all now.
 func refresh_regions(regions: Array, immediate := false) -> void:
+	_wait_blocks()
 	_version += 1
 	for r in regions:
 		var tile: Tile = _tiles.get(r)
@@ -319,22 +352,145 @@ func refresh_regions(regions: Array, immediate := false) -> void:
 			_enqueue(tile)
 	if immediate:
 		process_queue(INF)
+	else:
+		_precompute_blocks()
+
+
+# --- Cell averages on worker threads -----------------------------------------------------------------
+# Every refresh changes the data, so each tile about to be visited (queued, or hot and due soon) needs
+# its averages again (_tile_blocks: slices, an Image region and three shrinks, about a millisecond each).
+# They are worked out on the WorkerThreadPool from a snapshot of the arrays (packed arrays are shared
+# copy-on-write, so the snapshot is free and stays valid); the queue waits for them (a frame or two).
+
+var _blocks_task := -1
+
+
+func _precompute_blocks() -> void:
+	var tiles: Array = []
+	for tile in _queue:
+		if tile.pre_version != _version and tile.cursor == 0:
+			tiles.append(tile)
+	for tile in _hot:
+		if tile.pre_version != _version and not tile.queued:
+			tiles.append(tile)
+	if tiles.is_empty():
+		return
+	var job := {tiles = tiles, version = _version, heights = data._heights.duplicate(),
+		surface = data._surface.duplicate(), surface2 = data._surface2.duplicate()}
+	_blocks_task = WorkerThreadPool.add_group_task(_blocks_worker.bind(job), tiles.size(), -1, false, "scatter blocks")
+
+
+func _blocks_worker(i: int, job: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	var tile: Tile = job.tiles[i]
+	var s2: PackedByteArray = job.surface2[tile.face] if job.surface2.size() == 6 else PackedByteArray()
+	tile.pre = _blocks_of(tile, job.heights[tile.face], job.surface[tile.face], s2)
+	_changed_cells(tile, tile.pre)
+	tile.pre_version = job.version
+	tile.pre_usec = Time.get_ticks_usec() - t0
+
+
+## Worker thread: which cells _run_tile would find changed with these averages (its exact test, against
+## the signatures the tile last acted on; nothing touches them while the worker runs).
+static func _changed_cells(tile: Tile, blocks: Array) -> void:
+	var avg: PackedByteArray = blocks[0]
+	var avg_h: PackedFloat32Array = (blocks[1] as PackedByteArray).to_float32_array()
+	var avg_b: PackedByteArray = blocks[2]
+	var cells := PackedInt32Array()
+	var mask := PackedByteArray()
+	mask.resize(CELL_COUNT)
+	var seen := tile.seen
+	for cell in CELL_COUNT:
+		var o := cell * 4
+		var basalt := avg_b[o] if not avg_b.is_empty() else 0
+		var changed := not seen or absf(avg_h[cell] - tile.hsig[cell]) > HEIGHT_EPSILON or avg[o] != tile.sig[o] \
+				or avg[o + 1] != tile.sig[o + 1] or avg[o + 3] != tile.sig[o + 2] or basalt != tile.sig[o + 3] \
+				or (avg[o + 2] >> 3) != tile.msig[cell]
+		if changed:
+			cells.append(cell)
+			mask[cell] = 1
+	tile.pre_cells = cells
+	tile.pre_mask = mask
+
+
+static var _all_cells := PackedInt32Array(range(CELL_COUNT))
+
+
+## The cells with something due (pending births, withering plants), optionally merged with `mask`.
+static func _due_cells(tile: Tile, mask := PackedByteArray()) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for cell in CELL_COUNT:
+		if tile.hot[cell] != 0 or (not mask.is_empty() and mask[cell] != 0):
+			out.append(cell)
+	return out
+
+
+## Whether the worker task is still running (the queue then waits).
+func _blocks_busy() -> bool:
+	if _blocks_task < 0:
+		return false
+	if not WorkerThreadPool.is_group_task_completed(_blocks_task):
+		return true
+	_wait_blocks()
+	return false
+
+
+func _wait_blocks() -> void:
+	if _blocks_task >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_blocks_task)
+		_blocks_task = -1
 
 
 ## Works through queued tiles for up to `ms` milliseconds. Returns true when the queue is empty.
 func process_queue(ms: float) -> bool:
+	_wait_blocks()
 	var deadline := Time.get_ticks_usec() + (int(ms * 1000.0) if ms < 1e9 else 1 << 60)
 	while not _queue.is_empty():
 		var tile: Tile = _queue[0]
 		if not _run_tile(tile, deadline):
 			return false
 		_queue.pop_front()
+		tile.queued = false
 		if tile.again:
 			tile.again = false
 			_queue.append(tile)
+			tile.queued = true
 		if Time.get_ticks_usec() > deadline:
 			break
 	return _queue.is_empty()
+
+
+## Warm-up (PerfWarmup): one instance of every kind, near and far mesh, opaque and mid-fade (the
+## visibility-range cross-fade draws in the transparent pass), in a spiral around `origin`. The caller
+## frees the returned nodes.
+func warm_meshes(parent: Node, origin: Vector3, up: Vector3) -> Array:
+	var out: Array = []
+	var t := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := up.cross(t)
+	var basis := Basis(t, up, t.cross(up))
+	var i := 0
+	for k in _kinds:
+		for mesh: Mesh in [k.mesh, k.far_mesh]:
+			if mesh == null:
+				continue
+			for fade: float in [0.0, 0.5]:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_custom_data = true
+				mm.mesh = mesh
+				mm.instance_count = 1
+				var a := i * 2.399963
+				var pos := origin + (t * cos(a) + b * sin(a)) * (4.0 + i * 0.3)
+				mm.set_instance_transform(0, Transform3D(basis, pos) * k.local)
+				mm.set_instance_custom_data(0, Color(10.5, 0.0, 0.0, 0.0))  # fully grown, no ash, alive
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.cast_shadow = k.shadow
+				mmi.transparency = fade
+				parent.add_child(mmi)
+				out.append(mmi)
+				i += 1
+	return out
 
 
 func is_idle() -> bool:
@@ -371,16 +527,19 @@ func update(ms: float) -> void:
 		if _hot[tile] <= time:
 			_hot.erase(tile)
 			_enqueue(tile)
-	if not _queue.is_empty():
+	if not _queue.is_empty() and not _blocks_busy():
+		var t0 := Time.get_ticks_usec()
 		process_queue(ms)
+		Perf.since(&"scatter.queue", t0)
 
 
 func _enqueue(tile: Tile) -> void:
-	if tile in _queue:
+	if tile.queued:
 		# Already queued: if it is part-way through, go over it once more afterwards.
 		tile.again = tile.again or (tile.cursor > 0 and _queue[0] == tile)
 		return
 	_queue.append(tile)
+	tile.queued = true
 
 
 # --- Ecology -------------------------------------------------------------------------------------
@@ -774,15 +933,18 @@ static func _chunk(slot: Slot, cell: int) -> Chunk:
 ## The tile's cell averages: [surface (RGBA8), heights (float32 bytes), surface2 (RGBA8) or empty],
 ## CELLS x CELLS each, box-filtered natively (one slice of the face rows, Image.get_region, shrink_x2).
 func _tile_blocks(tile: Tile) -> Array:
+	return _blocks_of(tile, data._heights[tile.face], data._surface[tile.face], _surface2(tile.face))
+
+
+## The same from given face arrays (thread-safe: touches nothing else).
+static func _blocks_of(tile: Tile, hgt: PackedFloat32Array, surface: PackedByteArray, s2: PackedByteArray) -> Array:
 	var n := PlanetData.FACE_SIZE
 	var span := n / REGIONS
 	var rect := Rect2i(tile.rx * span, 0, span, span)
 	var r0 := tile.ry * span * n
 	var r1 := r0 + span * n
-	var hgt: PackedFloat32Array = data._heights[tile.face]
-	var surf := _average(data._surface[tile.face].slice(r0 * 4, r1 * 4), rect, Image.FORMAT_RGBA8)
+	var surf := _average(surface.slice(r0 * 4, r1 * 4), rect, Image.FORMAT_RGBA8)
 	var heights := _average(hgt.slice(r0, r1).to_byte_array(), rect, Image.FORMAT_RF)
-	var s2 := _surface2(tile.face)
 	var basalt := _average(s2.slice(r0 * 4, r1 * 4), rect, Image.FORMAT_RGBA8) if not s2.is_empty() else PackedByteArray()
 	return [surf, heights, basalt]
 
@@ -823,8 +985,9 @@ func _run_tile(tile: Tile, deadline: int) -> bool:
 	var surf: PackedByteArray = data._surface[face]
 	var hgt: PackedFloat32Array = data._heights[face]
 	var s2 := _surface2(face)
-	while tile.cursor < CELL_COUNT:
-		var cell := tile.cursor
+	var visit := tile.visit
+	while tile.cursor < visit.size():
+		var cell := visit[tile.cursor]
 		tile.cursor += 1
 		var hot_kinds := tile.hot[cell]
 		if tile.quick and hot_kinds == 0:
@@ -885,12 +1048,33 @@ func _run_tile(tile: Tile, deadline: int) -> bool:
 func _begin_pass(tile: Tile) -> void:
 	if tile.seen and tile.version == _version:
 		tile.quick = true
+		tile.visit = _due_cells(tile)
 		return
-	var blocks := _tile_blocks(tile)
+	var blocks: Array
+	var from_pre := false
+	if tile.version == _version:
+		# Looked at since the data last changed (only some cells need a visit, e.g. exclusions).
+		blocks = [tile.block, tile.hblock, tile.bblock]
+	elif tile.pre_version == _version:
+		blocks = tile.pre
+		from_pre = true
+		Perf.add(&"scatter.blocks(bg)", tile.pre_usec)
+	else:
+		var t0 := Time.get_ticks_usec()
+		blocks = _tile_blocks(tile)
+		Perf.since(&"scatter.blocks", t0)
+	tile.pre = []
 	var block: PackedByteArray = blocks[0]
 	var hblock: PackedByteArray = blocks[1]
 	var bblock: PackedByteArray = blocks[2]
 	tile.quick = tile.seen and block == tile.block and hblock == tile.hblock and bblock == tile.bblock
+	# Only the cells the loop in _run_tile would act on (it would skip the rest).
+	if tile.quick:
+		tile.visit = _due_cells(tile)
+	elif from_pre:
+		tile.visit = tile.pre_cells if tile.hot.count(0) == CELL_COUNT else _due_cells(tile, tile.pre_mask)
+	else:
+		tile.visit = _all_cells
 	tile.block = block
 	tile.hblock = hblock
 	tile.bblock = bblock
@@ -1270,6 +1454,12 @@ static func _ring(hgt: PackedFloat32Array, x: int, y: int, r: int) -> Vector3:
 
 
 func _flush(tile: Tile, slot: Slot, index: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	_flush_chunk(tile, slot, index)
+	Perf.since(&"scatter.flush", t0)
+
+
+func _flush_chunk(tile: Tile, slot: Slot, index: int) -> void:
 	var ch: Chunk = slot.chunks[index]
 	ch.dirty = false
 	var count := ch.cand.size()

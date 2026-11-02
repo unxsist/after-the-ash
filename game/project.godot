@@ -31,6 +31,11 @@ lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 textures/default_filters/anisotropic_filtering_level=4
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 textures/vram_compression/import_etc2_astc=true
+shader_compiler/shader_cache/enabled=true
+shader_compiler/shader_cache/compress=true
+shader_compiler/shader_cache/use_zstd_compression=true
+shader_compiler/shader_cache/strip_debug=true
+rendering_device/pipeline_cache/enable=true
 
 [shader_globals]
 

@@ -2,6 +2,10 @@ extends Control
 ## The info cluster at the top left (art/mockups/hud5_a.png): a small round dial (a painted sky
 ## wheel that turns with the hour inside a gold ring, the ember bud on top marking now, the sun or
 ## the moon in the middle), the season beside it, and two quiet counts: people and life in the world.
+## Milestone 6 (people): a third row with the tribe's needs at a glance, water (the wells' fill), food (the
+## granary, 100% = five days of food) and homes (free places), each turning ember when it runs short; a
+## small +1 / -1 rises by the people count when a child is born or someone returns to the earth; the
+## tooltips tell the rest (mood, births and losses, the fields' yield, who sleeps by the fire).
 ## Fed by GameUI.set_world_info about once a second; the dial turns smoothly in between.
 
 const Kit := preload("res://src/ui/hud/hud_kit.gd")
@@ -30,6 +34,16 @@ var _life_target := 0.0
 var _people_n := -1
 var _season_i := -1
 var _shown := false
+var _needs_row: Control
+var _water: Label
+var _food: Label
+var _homes: Label
+var _water_icon: TextureRect
+var _food_icon: TextureRect
+var _homes_icon: TextureRect
+var _info := {}
+var _births := -1
+var _losses := -1
 var _tip: PanelContainer
 var _tip_label: Label
 var _tip_key := &""
@@ -50,8 +64,8 @@ func _init() -> void:
 	_haze.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_haze.stretch_mode = TextureRect.STRETCH_SCALE
 	_haze.modulate = Color(0.01, 0.015, 0.035, 0.5)
-	_haze.size = Vector2(640, 300)
-	_haze.position = Vector2(DIAL * 0.5 + 110, DIAL * 0.5) - _haze.size * 0.5
+	_haze.size = Vector2(680, 330)
+	_haze.position = Vector2(DIAL * 0.5 + 125, DIAL * 0.5 + 8) - _haze.size * 0.5
 	_haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_haze)
 
@@ -89,11 +103,35 @@ func _init() -> void:
 	_life.position = Vector2(x + 132, 82)
 	_root.add_child(_life)
 
+	# Milestone 6: the tribe's needs (hidden until the tribe reports them).
+	_needs_row = Control.new()
+	_needs_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_needs_row.visible = false
+	_root.add_child(_needs_row)
+	_water_icon = Kit.sprite(Kit.DIR + "need_water.png", Vector2(x + 16, 142), Vector2(28, 28))
+	_needs_row.add_child(_water_icon)
+	_water = Kit.soft_label("", Kit.numbers(), 26, Kit.STONE)
+	_water.position = Vector2(x + 34, 125)
+	_needs_row.add_child(_water)
+	_food_icon = Kit.sprite(Kit.DIR + "need_food.png", Vector2(x + 112, 142), Vector2(30, 30))
+	_needs_row.add_child(_food_icon)
+	_food = Kit.soft_label("", Kit.numbers(), 26, Kit.STONE)
+	_food.position = Vector2(x + 130, 125)
+	_needs_row.add_child(_food)
+	_homes_icon = Kit.sprite(Kit.DIR + "need_home.png", Vector2(x + 210, 141), Vector2(32, 32))
+	_needs_row.add_child(_homes_icon)
+	_homes = Kit.soft_label("", Kit.numbers(), 26, Kit.STONE)
+	_homes.position = Vector2(x + 230, 125)
+	_needs_row.add_child(_homes)
+
 	# Hovering a piece explains it in a small painted glass tooltip (the spell bar's).
 	_hover_zone(&"time", Rect2(Vector2.ZERO, Vector2(DIAL, DIAL)))
 	_hover_zone(&"season", Rect2(x, 28, 150, 44))
 	_hover_zone(&"people", Rect2(x, 80, 90, 40))
 	_hover_zone(&"life", Rect2(x + 94, 80, 100, 40))
+	_hover_zone(&"water", Rect2(x, 122, 90, 40))
+	_hover_zone(&"food", Rect2(x + 94, 122, 96, 40))
+	_hover_zone(&"homes", Rect2(x + 192, 122, 80, 40))
 	_tip = PanelContainer.new()
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t := Kit.tex(Kit.SPELLS + "tooltip.png")
@@ -141,8 +179,60 @@ func _update_tip() -> void:
 			_tip_label.text = "%s on this little world" % (SEASONS[_season_i] if _season_i >= 0 else "Spring")
 		&"people":
 			_tip_label.text = "%d of the Bloom live here" % maxi(_people_n, 0)
+			if _info.has("mood"):
+				_tip_label.text += ", %s" % _mood_word(float(_info.mood))
+				var b := int(_info.get("births", 0))
+				var l := int(_info.get("losses", 0))
+				if b > 0 or l > 0:
+					_tip_label.text += "\n%d born, %d returned to the earth" % [b, l]
+		&"water":
+			if _info.get("open_water", false):
+				_tip_label.text = "Fresh water flows close by"
+			elif float(_info.get("water", 0.0)) < 0.04:
+				_tip_label.text = "The wells are dry"
+			else:
+				_tip_label.text = "The wells are %d%% full" % roundi(float(_info.get("water", 0.0)) * 100.0)
+			if int(_info.get("thirsty", 0)) > 0:
+				_tip_label.text += "\n%d %s thirsty" % [int(_info.thirsty), "is" if int(_info.thirsty) == 1 else "are"]
+		&"food":
+			var days := float(_info.get("food_days", 0.0))
+			_tip_label.text = "The granary is empty" if days < 0.25 else ("Food for %s in the granary" % _days(days))
+			_tip_label.text += "\nThe fields give %d a day, the tribe eats %d" % [roundi(float(_info.get("yield", 0.0))),
+				roundi(float(_info.get("eats", 0.0)))]
+			if int(_info.get("hungry", 0)) > 0:
+				_tip_label.text += "\n%d %s hungry" % [int(_info.hungry), "is" if int(_info.hungry) == 1 else "are"]
+		&"homes":
+			var free := int(_info.get("homes_free", 0))
+			var out := int(_info.get("homeless", 0))
+			if out > 0:
+				_tip_label.text = "The homes are full: %d %s by the fire" % [out, "sleeps" if out == 1 else "sleep"]
+			elif free == 0:
+				_tip_label.text = "The homes are full"
+			else:
+				_tip_label.text = "Room for %d more in the homes" % free
+			if int(_info.get("building", 0)) > 0:
+				_tip_label.text += "\nThe people are building"
 		&"life":
 			_tip_label.text = "%d%% of the land lives again" % roundi(maxf(_life_shown, 0.0) * 100.0)
+
+
+static func _mood_word(m: float) -> String:
+	if m > 0.8:
+		return "joyful"
+	if m > 0.6:
+		return "content"
+	if m > 0.4:
+		return "uneasy"
+	if m > 0.2:
+		return "suffering"
+	return "in despair"
+
+
+static func _days(d: float) -> String:
+	if d < 1.0:
+		return "less than a day"
+	var n := floori(d)
+	return "%d %s" % [n, "day" if n == 1 else "days"]
 
 
 static func _part_of_day(h: float) -> String:
@@ -176,6 +266,7 @@ func set_info(info: Dictionary) -> void:
 		_people_n = n
 		_people.text = str(n)
 	_life_target = clampf(float(info.get("life", 0.0)), 0.0, 1.0)
+	_set_needs(info)
 	if _life_shown < 0.0 or Kit.quick():
 		_life_shown = _life_target
 	if not _shown:
@@ -195,6 +286,56 @@ func reset() -> void:
 	_root.modulate.a = 0.0
 	_people_n = -1
 	_life_shown = -1.0
+	_needs_row.visible = false
+	_info = {}
+	_births = -1
+	_losses = -1
+
+
+## The tribe's needs (Milestone 6 keys from Tribe.summary(); the row stays hidden without them).
+func _set_needs(info: Dictionary) -> void:
+	if not info.has("water"):
+		return
+	_info = info
+	_needs_row.visible = true
+	var w := float(info.water)
+	var open: bool = info.get("open_water", false)
+	_water.text = "%d%%" % roundi(w * 100.0)
+	_food.text = "%d%%" % roundi(float(info.get("food", 0.0)) * 100.0)
+	var free := int(info.get("homes_free", 0))
+	var out := int(info.get("homeless", 0))
+	_homes.text = str(free) if out == 0 else "-%d" % out
+	_warn(_water, not open and (w < 0.25 or int(info.get("thirsty", 0)) > 0))
+	_warn(_food, float(info.get("food_days", 9.0)) < 1.0 or int(info.get("hungry", 0)) > 0)
+	_warn(_homes, out > 0)
+	# a child born / someone returned to the earth: a small +n / -n rises by the people count
+	var b := int(info.get("births", 0))
+	var l := int(info.get("losses", 0))
+	if _births >= 0 and b > _births:
+		_rise("+%d" % (b - _births), Kit.LEAF)
+	if _losses >= 0 and l > _losses:
+		_rise("-%d" % (l - _losses), Kit.ASH)
+	_births = b
+	_losses = l
+
+
+## Values running short turn ember (and breathe, in _process).
+func _warn(l: Label, on: bool) -> void:
+	l.set_meta(&"warn", on)
+	if not on:
+		l.add_theme_color_override("font_color", Kit.STONE)
+
+
+func _rise(text: String, color: Color) -> void:
+	if Kit.quick() or not is_inside_tree():
+		return
+	var l := Kit.soft_label(text, Kit.numbers(), 24, color)
+	l.position = _people.position + Vector2(_people.size.x + 6.0, 2.0)
+	_root.add_child(l)
+	var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+	t.tween_property(l, "position:y", l.position.y - 26.0, 2.6)
+	t.tween_property(l, "modulate:a", 0.0, 2.6).set_delay(0.6)
+	t.chain().tween_callback(l.queue_free)
 
 
 func _pop(c: Control) -> void:
@@ -215,6 +356,11 @@ func _process(delta: float) -> void:
 	if _life_shown != old or _life.text == "":
 		_life.text = "%d%%" % roundi(_life_shown * 100.0)
 	_update_dial()
+	if _needs_row.visible:
+		var breathe := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)
+		for l: Label in [_water, _food, _homes]:
+			if l.get_meta(&"warn", false):
+				l.add_theme_color_override("font_color", Kit.EMBER.lerp(Kit.GOLD_PALE, 0.35 * breathe))
 	if _tip.visible:
 		_update_tip()
 

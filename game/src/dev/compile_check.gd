@@ -4,7 +4,10 @@ extends Node
 func _ready() -> void:
 	var bad := 0
 	for p in ["res://src/tribe/village.gd", "res://src/tribe/tribe.gd", "res://src/tribe/crowd.gd",
-			"res://src/spells/caster.gd", "res://src/save/save_game.gd", "res://src/tribe/tribe_defs.gd", "res://src/main.gd"]:
+			"res://src/spells/caster.gd", "res://src/save/save_game.gd", "res://src/tribe/tribe_defs.gd", "res://src/main.gd",
+			"res://src/mission/mission_director.gd", "res://src/mission/first_rain.gd", "res://src/narrative/dialogue.gd",
+			"res://src/ui/game_ui.gd", "res://src/ui/spell_bar.gd", "res://src/fx/spell_fx.gd",
+			"res://src/camera/planet_camera.gd", "res://src/sim/world_sim.gd", "res://src/planet/scatter.gd"]:
 		var s: Script = load(p)
 		if s == null or not s.can_instantiate():
 			print("compile_check: FAIL ", p)

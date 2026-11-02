@@ -40,6 +40,24 @@ var _surface2: Array[PackedByteArray] = []
 var life_fraction := 0.0
 
 
+## Frees the world's cubemaps when the last reference goes (a reload for the title builds a new world).
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE or not _height_rd.is_valid():
+		return
+	# A frame later, once the materials sampling them are gone (see WorldSim).
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree:
+		tree.process_frame.connect(_free_later.bind([_height_rd, _surface_rd]), CONNECT_ONE_SHOT)
+
+
+static func _free_later(rids: Array) -> void:
+	RenderingServer.call_on_render_thread(func() -> void:
+		var rd := RenderingServer.get_rendering_device()
+		for r: RID in rids:
+			if r.is_valid():
+				rd.free_rid(r))
+
+
 func generate() -> void:
 	RenderingServer.call_on_render_thread(_generate_rt)
 
@@ -163,26 +181,51 @@ func surface_rid() -> RID:
 
 ## Replaces the CPU copy with a fresh readback from the live simulation (main thread).
 func apply_readback(heights: Array, surface: Array, surface2: Array) -> void:
+	commit_readback(heights, surface, surface2, life_of(heights, surface))
+
+
+## Swaps in a readback whose life fraction is already known (WorldSim works it out on a worker thread):
+## only references change hands here, nothing is copied.
+func commit_readback(heights: Array, surface: Array, surface2: Array, life: float) -> void:
 	for f in 6:
 		_heights[f] = heights[f]
 		_surface[f] = surface[f]
 	_surface2.clear()
-	for f in 6:
-		_surface2.append(surface2[f])
-	# Life over land, on a coarse grid.
-	var alive := 0.0
+	if surface2.size() == 6:
+		for f in 6:
+			_surface2.append(surface2[f])
+	life_fraction = life
+
+
+## Share of the land that is alive, on a coarse grid (pure: safe on any thread).
+static func life_of(heights: Array, surface: Array) -> float:
+	var alive := 0
 	var land := 0
 	var n := FACE_SIZE
 	for f in 6:
-		var hs := _heights[f]
-		var su := _surface[f]
+		var hs: PackedFloat32Array = heights[f]
+		var su: PackedByteArray = surface[f]
 		for y in range(4, n, 16):
 			for x in range(4, n, 16):
 				var i := y * n + x
 				if hs[i] > 0.5:
 					land += 1
-					alive += su[i * 4 + 1] / 255.0
-	life_fraction = alive / maxf(land, 1)
+					alive += su[i * 4 + 1]
+	return alive / 255.0 / maxf(land, 1)
+
+
+## A saved world (SaveGame): the CPU copy and the GPU textures from saved bytes (height as float32 bytes,
+## surface and surface2 as RGBA8), before the simulation starts.
+func restore(height_bytes: Array, surface: Array, surface2: Array) -> void:
+	var heights: Array = []
+	for b in height_bytes:
+		heights.append((b as PackedByteArray).to_float32_array())
+	commit_readback(heights, surface, surface2, life_of(heights, surface))
+	RenderingServer.call_on_render_thread(func() -> void:
+		var rd := RenderingServer.get_rendering_device()
+		for face in 6:
+			rd.texture_update(_height_rd, face, height_bytes[face])
+			rd.texture_update(_surface_rd, face, surface[face]))
 
 
 # --- GPU side (render thread) -------------------------------------------------------------------

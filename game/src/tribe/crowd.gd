@@ -8,8 +8,16 @@ extends Node3D
 ##
 ## Usage: setup(), then per villager spawn(variant) -> handle, set_xform(), play(clip, rate), set_look().
 ## Clips cross-fade over BLEND seconds. Playing "idle" picks one of the idle variants (IDLE_VARIANTS) per
-## villager. Buffers are rebuilt and uploaded once per frame (hidden villagers are left out, so they
-## cost nothing). See villager.gdshader for the per-instance packing.
+## villager. Once-clips ("lie") play once from the start and hold their last pose. Buffers are rebuilt and
+## uploaded once per frame (hidden villagers are left out, so they cost nothing). See villager.gdshader
+## for the per-instance packing.
+##
+## Milestone 6 effects: fade_away(h) (lie down, glow, dissolve into petals and light, then hidden and
+## faded_away(h)), set_weary(h, amount) (a tired, greyed tint), appear_glow(h) (a short shimmer for a birth
+## or an arrival). Effects run on the crowd clock, so they pause with it.
+
+## A villager finished passing away (fade_away): it is hidden now, and its handle can be shown again with appear().
+signal faded_away(h: int)
 
 const META := "res://assets/models/villagers/villagers.json"
 const DIR := "res://assets/models/villagers/"
@@ -17,6 +25,14 @@ const ATLAS := "res://assets/textures/villagers/villager_atlas.png"
 const SHADER := preload("res://shaders/villagers/villager.gdshader")
 const STRIDE := 20  # floats per instance: 12 transform + 4 colour + 4 custom
 const BLEND := 0.25
+const MAX_CLIPS := 32  # villager.gdshader clips[]
+## fade_away: glow rising (after lying down), then the dissolve into petals and light (seconds).
+const FADE_GLOW := 1.4
+const FADE_HOLD := 0.3
+const FADE_DISSOLVE := 3.0
+## appear_glow: rise, hold and decay of the shimmer (seconds) and its peak.
+const SHIMMER := Vector3(0.35, 0.25, 1.4)
+const SHIMMER_PEAK := 0.75
 
 ## Cloth dyes (palette indices in COLOR.r). The first eight are TribeDefs.BLOOM_PALETTE.
 const DYES: Array[Color] = [
@@ -69,6 +85,8 @@ var _variants: Array[Look] = []
 var _by_name := {}
 var _insts: Array[Inst] = []
 var _meta := {}
+var _fx_running: Array[Inst] = []  # instances with a fade or a shimmer under way
+var _fx: FadeFx
 
 
 class Look:
@@ -100,6 +118,14 @@ class Inst:
 	var shown := true
 	var slot := -1  # index in the variant's buffer while shown
 	var dirty := true
+	var handle := -1
+	# Milestone 6 effects (packed into COLOR at upload, see villager.gdshader)
+	var weary := 0.0
+	var fade := 0.0
+	var glow := 0.0
+	var fading := false  # fade_away under way: play() is ignored
+	var fade_t0 := 0.0  # crowd time the glow starts (after lying down)
+	var shimmer_t0 := -100.0
 
 
 func setup(capacity := 256) -> void:
@@ -126,13 +152,18 @@ func setup(capacity := 256) -> void:
 		v.parts = info.get("parts", [])
 		v.exclusive = info.get("exclusive", [])
 		var clip_table := PackedVector4Array()
-		for i in clip_names.size():
+		for i in mini(clip_names.size(), MAX_CLIPS):
 			var cname: String = clip_names[i]
+			if not info.clips.has(cname):
+				clip_table.append(Vector4(0, 1, 1, 0))  # this variant goes without (play() falls back)
+				continue
 			var c: Dictionary = info.clips[cname]
+			var once := bool(c.get("once", false))
 			v.clips[StringName(cname)] = {"index": i, "start": int(c.start), "frames": int(c.frames),
-				"duration": float(c.duration), "speed": float(c.speed), "side": float(c.get("side", 0.0))}
-			clip_table.append(Vector4(float(c.start), float(c.frames), float(c.duration), 0.0))
-		while clip_table.size() < 16:
+				"duration": float(c.duration), "speed": float(c.speed), "side": float(c.get("side", 0.0)),
+				"once": once}
+			clip_table.append(Vector4(float(c.start), float(c.frames), float(c.duration), 1.0 if once else 0.0))
+		while clip_table.size() < MAX_CLIPS:
 			clip_table.append(Vector4(0, 1, 1, 0))
 		var mesh := _load_mesh(DIR + "villager_%s.glb" % vname)
 		mesh.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))
@@ -187,9 +218,11 @@ func spawn(variant: StringName) -> int:
 	inst.variant = _by_name[variant]
 	inst.t0 = time - randf() * 4.0
 	inst.blend_start = -100.0
+	inst.handle = _insts.size()
 	inst.variant.members.append(inst)
+	inst.variant.layout_dirty = true  # spawned after the first frame (a birth, a wanderer): re-pack
 	_insts.append(inst)
-	return _insts.size() - 1
+	return inst.handle
 
 
 func count() -> int:
@@ -247,7 +280,9 @@ func vanish(h: int, clip := &"idle") -> void:
 
 
 ## Shows a villager and dissolves it in over 0.6 s while it starts `clip`; clear flag 4 afterwards.
+## Also brings back a villager that has faded away.
 func appear(h: int, clip: StringName, rate := 1.0) -> void:
+	_end_fade(_insts[h])
 	set_flag(h, 2, false)
 	set_flag(h, 4, true)
 	set_shown(h, true)
@@ -278,11 +313,17 @@ func _pick_idle(inst: Inst) -> StringName:
 	return &"idle"
 
 
-## Phase 0..1 of the playing clip.
+## Phase 0..1 of the playing clip (once-clips stay at 1 when done).
 func clip_phase(h: int) -> float:
 	var inst := _insts[h]
 	var c: Dictionary = inst.variant.clips[StringName(clip_names[inst.clip_a])]
-	return fposmod((time - inst.t0) * inst.rate / c.duration, 1.0)
+	var ph: float = (time - inst.t0) * inst.rate / c.duration
+	return clampf(ph, 0.0, 1.0) if c.once else fposmod(ph, 1.0)
+
+
+## True for clips that play once and hold their last pose ("lie").
+func clip_once(variant: StringName, clip: StringName) -> bool:
+	return _by_name.has(variant) and _by_name[variant].clips.has(clip) and _by_name[variant].clips[clip].once
 
 
 ## Ground speed (m/s) the clip's feet match at playback rate 1 (0 for clips in place).
@@ -296,17 +337,32 @@ func clip_side(variant: StringName, clip: StringName) -> float:
 	return float(_by_name[variant].clips[clip].get("side", 0.0))
 
 
+## Where the build clip's stake stands in the villager's own frame (its top; the villager faces +Z): put a
+## builder so this lands on the post being driven. Zero for variants without the clip.
+func stake_offset(variant: StringName) -> Vector3:
+	var s: Array = _meta.get("variants", {}).get(String(variant), {}).get("stake", [])
+	return Vector3(s[0], s[1], s[2]) if s.size() == 3 else Vector3.ZERO
+
+
 func clip_duration(variant: StringName, clip: StringName) -> float:
 	return _by_name[variant].clips[clip].duration
 
 
 ## Plays a clip, cross-fading from the current one. Re-playing the current clip only changes the rate
-## (the phase stays continuous). phase < 0 keeps a random-looking phase.
+## (the phase stays continuous). phase < 0 keeps a random-looking phase (once-clips start at 0). Ignored
+## while the villager fades away.
 func play(h: int, clip: StringName, rate := 1.0, phase := -1.0) -> void:
 	var inst := _insts[h]
+	if inst.fading:
+		return
+	_play(inst, clip, rate, phase)
+
+
+func _play(inst: Inst, clip: StringName, rate: float, phase: float) -> void:
+	var h := inst.handle
 	var v := inst.variant
 	if not v.clips.has(clip):
-		clip = TribeDefs.CLIP_FALLBACK.get(clip, &"idle")  # a Milestone 6 clip that is not baked yet
+		clip = TribeDefs.CLIP_FALLBACK.get(clip, &"idle")  # a clip this variant goes without
 	if clip == &"idle":
 		if _is_idle_variant(StringName(clip_names[inst.clip_a])) and phase < 0.0:
 			set_rate(h, rate)
@@ -316,13 +372,14 @@ func play(h: int, clip: StringName, rate := 1.0, phase := -1.0) -> void:
 	if ci == inst.clip_a and phase < 0.0:
 		set_rate(h, rate)
 		return
-	var old_dur: float = v.clips[StringName(clip_names[inst.clip_a])].duration
-	inst.phase_b = fposmod((time - inst.t0) * inst.rate / old_dur, 1.0)
+	var old: Dictionary = v.clips[StringName(clip_names[inst.clip_a])]
+	var old_ph: float = (time - inst.t0) * inst.rate / old.duration
+	inst.phase_b = clampf(old_ph, 0.0, 0.998) if old.once else fposmod(old_ph, 1.0)
 	inst.clip_b = inst.clip_a
 	inst.clip_a = ci
 	inst.rate = maxf(rate, 0.01)
 	var dur: float = v.clips[clip].duration
-	var ph := phase if phase >= 0.0 else randf()
+	var ph := phase if phase >= 0.0 else (0.0 if v.clips[clip].once else randf())
 	inst.t0 = time - ph * dur / inst.rate
 	inst.blend_start = time
 	_touch(inst)
@@ -395,6 +452,8 @@ static func _variant_meta(variant: StringName) -> Dictionary:
 func _process(delta: float) -> void:
 	if clock_running:
 		time += delta
+	if not _fx_running.is_empty():
+		_update_fx()
 	if follow_camera:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
@@ -446,10 +505,10 @@ func flush() -> void:
 				buf[o + 11] = p.z
 				var c := inst.look
 				buf[o + 12] = c.r
-				buf[o + 13] = c.g
-				buf[o + 14] = c.b
-				buf[o + 15] = c.a
-				buf[o + 16] = inst.clip_a + 16 * inst.clip_b + 256 * floorf(inst.phase_b * 512.0)
+				buf[o + 13] = c.g + 64.0 * roundf(clampf(inst.weary, 0.0, 1.0) * 15.0)
+				buf[o + 14] = c.b + 4096.0 * roundf(clampf(inst.fade, 0.0, 1.0) * 255.0)
+				buf[o + 15] = clampf(c.a, 0.0, 0.999) + roundf(clampf(inst.glow, 0.0, 1.0) * 63.0)
+				buf[o + 16] = inst.clip_a + 32 * inst.clip_b + 1024 * floorf(inst.phase_b * 512.0)
 				buf[o + 17] = inst.t0
 				buf[o + 18] = inst.rate
 				buf[o + 19] = inst.blend_start
@@ -465,3 +524,123 @@ func set_view_range(fade_start: float, fade_end: float, far_boost := 0.6) -> voi
 		v.mat.set_shader_parameter("fade_start", fade_start)
 		v.mat.set_shader_parameter("fade_end", fade_end)
 		v.mat.set_shader_parameter("far_boost", far_boost)
+
+
+# --- Milestone 6: passing away, weariness, arrivals --------------------------------------------------
+
+## A villager passes away, bloodless and gentle: it lies down on its side (if it isn't lying already and has
+## the clip), its body brightens to a soft warm glow, then breaks into petals and motes of light that rise
+## and drift away. Afterwards it is hidden and faded_away(h) is emitted. Returns the time it takes (crowd
+## seconds). play() is ignored meanwhile; appear() brings the handle back (e.g. for a newborn).
+func fade_away(h: int, lie_first := true) -> float:
+	var inst := _insts[h]
+	if inst.fading:
+		return maxf(inst.fade_t0 + FADE_GLOW + FADE_HOLD + FADE_DISSOLVE - time, 0.0)
+	if not inst.shown:
+		_finish_fade.call_deferred(inst)
+		return 0.0
+	var lie := 0.0
+	var v := inst.variant
+	if lie_first and v.clips.has(&"lie") and current_clip(h) != &"lie":
+		_play(inst, &"lie", 1.0, 0.0)
+		lie = float(v.clips[&"lie"].duration) * 0.92
+	inst.fading = true
+	inst.fade_t0 = time + lie
+	inst.fade = 0.0
+	if not _fx_running.has(inst):
+		_fx_running.append(inst)
+	return lie + FADE_GLOW + FADE_HOLD + FADE_DISSOLVE
+
+
+func is_fading(h: int) -> bool:
+	return _insts[h].fading
+
+
+## How tired a villager looks (thirst, hunger): 0 = well, 1 = exhausted (greyed, dimmer, less rim light).
+func set_weary(h: int, amount: float) -> void:
+	var inst := _insts[h]
+	amount = clampf(amount, 0.0, 1.0)
+	if absf(amount - inst.weary) < 0.5 / 15.0 and amount != 0.0:
+		return  # below the packing's resolution
+	inst.weary = amount
+	_touch(inst)
+
+
+## A short soft glow and a few motes of light: a child is born, a wanderer arrives.
+func appear_glow(h: int) -> void:
+	var inst := _insts[h]
+	inst.shimmer_t0 = time
+	if not _fx_running.has(inst):
+		_fx_running.append(inst)
+	_burst(FadeFx.Kind.SHIMMER, inst, Vector3(0.0, inst.variant.height * 0.42, 0.0))
+
+
+func _update_fx() -> void:
+	var done: Array[Inst] = []
+	for inst in _fx_running:
+		var glow := 0.0
+		var busy := false
+		var since := time - inst.shimmer_t0
+		var total := SHIMMER.x + SHIMMER.y + SHIMMER.z
+		if since >= 0.0 and since < total:
+			busy = true
+			if since < SHIMMER.x:
+				glow = SHIMMER_PEAK * smoothstep(0.0, SHIMMER.x, since)
+			elif since < SHIMMER.x + SHIMMER.y:
+				glow = SHIMMER_PEAK
+			else:
+				glow = SHIMMER_PEAK * (1.0 - smoothstep(0.0, SHIMMER.z, since - SHIMMER.x - SHIMMER.y))
+		var fade := 0.0
+		if inst.fading:
+			busy = true
+			var t := time - inst.fade_t0
+			glow = maxf(glow, smoothstep(0.0, FADE_GLOW, t))
+			var d := t - FADE_GLOW - FADE_HOLD
+			if d >= 0.0 and inst.fade == 0.0:
+				# the body starts to break up: petals and light rise from where it lies
+				var lying := current_clip(inst.handle) == &"lie"
+				var h := inst.variant.height
+				_burst(FadeFx.Kind.PASSING, inst, Vector3(0.3 * h, 0.18, 0.0) if lying else Vector3(0.0, 0.45 * h, 0.0))
+			fade = clampf(d / FADE_DISSOLVE, 0.0, 1.0) if d >= 0.0 else 0.0
+			if d >= 0.0:
+				fade = maxf(fade, 1.0 / 255.0)
+			if d >= FADE_DISSOLVE:
+				done.append(inst)
+		if not busy:
+			glow = 0.0
+		if glow != inst.glow or fade != inst.fade:
+			inst.glow = glow
+			inst.fade = fade
+			_touch(inst)
+		if not busy and not inst.fading:
+			done.append(inst)
+	for inst in done:
+		if inst.fading:
+			_finish_fade(inst)
+		else:
+			_fx_running.erase(inst)
+
+
+func _finish_fade(inst: Inst) -> void:
+	_end_fade(inst)
+	set_shown(inst.handle, false)
+	faded_away.emit(inst.handle)
+
+
+func _end_fade(inst: Inst) -> void:
+	inst.fading = false
+	inst.fade = 0.0
+	inst.glow = 0.0
+	inst.shimmer_t0 = -100.0
+	_fx_running.erase(inst)
+	_touch(inst)
+
+
+func _burst(kind: FadeFx.Kind, inst: Inst, offset: Vector3) -> void:
+	if not inst.shown or not is_inside_tree():
+		return
+	if _fx == null:
+		_fx = FadeFx.new()
+		_fx.name = "FadeFx"
+		add_child(_fx)
+	_fx.burst(kind, inst.xform, offset)

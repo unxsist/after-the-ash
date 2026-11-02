@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../../.."
 if [[ "${1:-}" != "--no-textures" ]]; then
 	uv run -q art/tools/village_textures.py
 fi
-for s in huts props; do
+for s in huts props growth; do
 	blender -b --python "art/blender/village/$s.py" 2>&1 | grep -E "^[a-z_]+: [0-9]+ tris" || true
 done
 (cd game && godot --headless --import >/dev/null 2>&1)

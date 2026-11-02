@@ -62,6 +62,9 @@ func _init() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	var cam := Kit.camera()
+	if cam and cam.has_method("jump_to_hero"):
+		return  # the camera handles Home itself
 	var k := event as InputEventKey
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_HOME and hero and is_visible_in_tree():
 		find_her()
@@ -72,6 +75,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func find_her() -> void:
 	var cam := Kit.camera() as PlanetCamera
 	if cam == null or hero == null or not is_instance_valid(hero) or cam.locked:
+		return
+	if cam.has_method("jump_to_hero") and cam.get("hero") != null:
+		cam.call("jump_to_hero")
 		return
 	cam.look_from(hero.global_position.normalized(), clampf(cam.altitude, 30.0, 60.0), cam.heading, cam.tilt)
 

@@ -101,7 +101,7 @@ const LINES := {
 	"hint.hill.slope": ["echo", "Plant a seed by the light. Each living patch reaches for the next."],  # mission
 	"hint.hill.bare": ["echo", "Life must circle the stones. This side is still bare."],  # mission
 	"hint.mana.1": ["echo", "Not enough mana yet. The orb at the end of the vine fills again while you wait."],
-	"hint.mana.2": ["echo", "Your mana grows with the life in the world. The greener it is, the faster it returns."],
+	"hint.mana.2": ["echo", "Your people's prayers become your mana. Stay near them while they pray, and the light finds you faster."],
 	"mission.complete.text": ["", "The hill is green and the stones sing again. The first echo of the fallen god is awake."],
 }
 

@@ -18,16 +18,45 @@ blender -b --python art/blender/villagers/build_villagers.py -- --preview=idle:0
 
 Game lineups (no world generation): `art/tools/villager_lineup.sh NAME:--clip=idle,--copies=1,...`.
 
+Quick clay contact sheets without Blender (numpy + PIL, a second or two; for iterating on clips):
+
+```sh
+.venv/bin/python art/blender/villagers/vpreview.py build [--variants=man,woman] \
+    [--phases=8 | --at=0.3,0.5] [--yaw=-35 | --side] [--elev=12] [--cell=170x250] [--out=art/work/villagers6/x.png]
+```
+
+Game contact sheets of the Milestone 6 clips and the fade, weary and arrival effects, all in one run:
+`godot --rendering-driver vulkan --fixed-fps 10 res://scenes/dev/villagers_v3_test.tscn -- --out=DIR`.
+
 ## Files
 
 | File | What |
 |---|---|
-| `vrig.py` | Skeleton (47 bones: body, braid chain, two-segment fingers and thumbs, prop bones), FK, two-bone IK, `HAND_POSES` |
+| `vrig.py` | Skeleton (50 bones: body, braid chain, two-segment fingers and thumbs, prop bones), FK, two-bone IK, `HAND_POSES` |
 | `vbody.py` | Meshes from lofted rings: heads, hair styles, garments, jewellery, props, the ten outfits (`build`), optional parts (`PARTS`, `EXCLUSIVE`) |
-| `vanims.py` | Clips: idle, walk, carry, chop, farm, pray, dance, sit (`TribeDefs.ANIMS`) plus the idle variants talk and stretch |
+| `vanims.py` | Clips: idle, walk, carry, chop, farm, pray, dance, sit (`TribeDefs.ANIMS`), the idle variants talk and stretch, and Milestone 6's build, carry_pole, cheer, run, look_up, weary, lie (`TribeDefs.ANIMS_M6`) |
+| `vpreview.py` | Clay contact sheets of a clip without Blender (numpy + PIL) |
 | `vbake.py` | Per frame: solve, braid/tail simulation, skinning, cloth pushed out of legs and arms, normals; shared VAT columns |
 | `build_villagers.py` | Exports `villager_<v>.glb`, `_vat.exr` (positions), `_nrm.png` (normals), `villagers.json`; bakes vertex AO |
 | `atlas_layout.json` | 2048 px atlas rects (shared with `art/tools/villager_atlas.py`) |
+
+## Milestone 6 clips (villagers v3)
+
+| Clip | What | Frames |
+|---|---|---|
+| build | drives a stake at waist height: the left hand steadies it, a mallet comes down three times, then a shake to test it | 24 |
+| carry_pole | walking with a frame pole (men, boys, the gatherer) or a bundle of thatch (women, girls, elders' wives, the keeper) on the right shoulder; speed like carry | 16 |
+| cheer | arms flung up, a hop, a happy bounce (elders rise on their toes, the mother waves one arm) | 20 |
+| run | a light, slightly panicked run with a flight phase (elders hurry without one, the mother clutches the baby) | 12 |
+| look_up | face to the rain, palms up and out | 24 |
+| weary | sitting slumped, knees up, forearms on the knees, slow breaths, once a tired look up | 24 |
+| lie | **once**: kneel, lean on the left hand, down on the hip, then on the side with the cheek on the hand; holds | 28 |
+
+Toddlers skip build and carry_pole (`vanims.SKIP`; Crowd falls back through `TribeDefs.CLIP_FALLBACK`).
+`lie` is a once-clip (`vanims.ONCE`, `"once": true` in villagers.json): it plays from its first frame and the
+shader holds its last. It's built from key poses blended as local rotations (`KeyPose`, `blend_keys`) and lifted
+so nothing sinks into the ground. Props: `mallet` and `stake` (build; the stake is stretched to the strike
+height), `pole` (a pole or, for `vbody.THATCH`, a thatch bundle).
 
 ## Variants
 
@@ -46,7 +75,9 @@ farming, point and reach instead of talking and stretching, and bounce in place 
 ## Rules of thumb
 
 - Keep 2.5-4k triangles per villager including props (`villagers.json` lists them per part).
-- Every clip has a fixed frame count (`vbake.CLIP_FRAMES`); the shader interpolates.
+- Every clip has a fixed frame count (`vbake.CLIP_FRAMES`); the shader interpolates. Slow clips get fewer
+  frames per second: the VAT holds every frame of every clip in two textures per variant (positions RGBA16F,
+  normals RGBA8: 12 bytes per column per frame, about 115 MB for all ten variants with the Milestone 6 clips).
 - The dance travels sideways at `vanims.SIDE_SPEED`; Tribe plays it at `ring speed / side speed` so the
   planted feet never slide. Change both together.
 - New garments that hang below the hips go into `m.cloth` (kind "skirt", optional `pad`) so the baker

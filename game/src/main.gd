@@ -57,7 +57,19 @@ const TITLE_SUN_SCREEN := 38.0
 
 func _ready() -> void:
 	Shot.hold()
+	# M6 engine: frame timing (F9 overlay, user://perf.log) and the scripted --perf-run.
+	Perf.install(self)
+	if Shot.args.has("perf-run"):
+		var run: Node = load("res://src/dev/perf_run.gd").new()
+		run.set("main", self)
+		add_child(run)
 	data.seed = float(Shot.arg("seed", "7"))
+	# M6 engine: Continue starts from the save: its seed now, its world once generated, its systems once built.
+	SaveGame.attach(self)
+	if SaveGame.wants_load():
+		var saved_seed := SaveGame.begin_load()
+		if not is_nan(saved_seed):
+			data.seed = saved_seed
 	_build_environment()
 	sky = TimeOfDay.new()
 	sky.atmosphere = atmosphere
@@ -127,13 +139,17 @@ func _build_environment() -> void:
 	atmosphere.cloud_coverage = float(Shot.arg("coverage", str(atmosphere.cloud_coverage)))
 	_base_coverage = atmosphere.cloud_coverage
 	atmosphere.planet_radius = data.radius
+	# M6 engine: point the cloud globals at this atmosphere at once (they were set once the world was
+	# generated, so after a reload for the title the first frames sampled the old, freed textures).
+	RenderingServer.global_shader_parameter_set("weather_map", atmosphere.weather_texture)
+	RenderingServer.global_shader_parameter_set("cloud_shape", atmosphere.shape_texture)
 
 
 func _on_generated() -> void:
 	LoadingScreen.set_progress(0.4, "Raising the land")
+	if SaveGame.continuing:
+		SaveGame.restore_world(data)  # M6 engine: the saved planet, before anything is built on it
 	await get_tree().process_frame
-	RenderingServer.global_shader_parameter_set("weather_map", atmosphere.weather_texture)
-	RenderingServer.global_shader_parameter_set("cloud_shape", atmosphere.shape_texture)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("debug_view", int(Shot.arg("debug", "0")))
@@ -151,6 +167,7 @@ func _on_generated() -> void:
 	world.name = "WorldSim"
 	add_child(world)
 	world.started.connect(_on_world_started.bind(mat, water_mat))
+	SaveGame.restore_sim(world)  # M6 engine: the saved water, lava and ecology (when continuing)
 	world.setup(data)
 	var motes := AshMotes.new()
 	motes.camera = camera
@@ -187,6 +204,10 @@ func _on_generated() -> void:
 	var view := String(Shot.arg("view", ""))
 	if view == "" or Shot.args.has("title"):
 		_start_title()
+		SaveGame.load_into(self)  # M6 engine: a continued journey's people, village and Liora
+		await _warm_up()
+		if SaveGame.consume_new_journey() and _title:
+			_title.begin_now.call_deferred()  # New Journey was chosen: straight into the descent
 		LoadingScreen.finish()
 		Shot.release()
 		return
@@ -213,9 +234,27 @@ func _on_generated() -> void:
 		camera.look_from(camera._focus_goal, preset[0], heading, preset[1])
 		camera.snap()
 	_populate_tribe()
+	SaveGame.load_into(self)  # M6 engine: with --continue, the saved journey
+	await _warm_up()
 	LoadingScreen.finish()
 	PauseMenu.enabled = true
 	Shot.release()
+
+
+## M6 engine: behind the loading screen, draws once what would otherwise compile on first sight in play
+## (PerfWarmup: sounds, spell effects, vegetation, the village and the site). Not in screenshots.
+func _warm_up() -> void:
+	if Shot.active() or Shot.args.has("no-warmup") or Shot.args.has("sim-test") or Shot.args.has("demo"):
+		return
+	LoadingScreen.set_progress(0.95, "Lighting the hearths")
+	_warming = true
+	await PerfWarmup.run(self)
+	_warming = false
+	if title_mode:
+		_title_pose(true)
+
+
+var _warming := false
 
 
 ## The village, its people, the heroine and the sacred site around the first oasis. Each part is
@@ -225,6 +264,11 @@ func _on_generated() -> void:
 func _link_hero() -> void:
 	if caster and heroine and heroine.has_method("play_cast") and heroine.has_signal("cast_arrived"):
 		caster.hero = heroine
+	# Milestone 6 (mana and magic): worship motes from the tribe, totems into the village, call to prayer and
+	# crowd reactions. Village first: the motes rise over it when Liora is away.
+	if caster:
+		caster.village = village
+		caster.tribe = tribe
 	if heroine:
 		GameUI.track_hero(heroine)
 	if Shot.args.has("hero-check"):
@@ -271,6 +315,7 @@ func _build_settlement() -> void:
 				spot = arrival
 		heroine.call("place", spot, facing)
 		heroine.call("set_idle_spot", spot)
+		camera.hero = heroine  # M6 engine: F / double-click follows her, Home jumps to her
 	var ss := _maybe("res://src/sites/sacred_site.gd")
 	if ss:
 		site_dir = ss.pick_spot(data) if ss.has_method("pick_spot") else _find_site_spot(center)
@@ -278,6 +323,9 @@ func _build_settlement() -> void:
 		site.name = "SacredSite"
 		add_child(site)
 		site.call("build", data, site_dir, _scatter)
+		# M6 village growth: no homes or fields on the sacred hill (its stone ring and the slope round it).
+		if village and village.has_method("keep_clear"):
+			village.call("keep_clear", site_dir, 40.0)
 		site.call("set_state", StringName(Shot.arg("site", "dormant")))
 		if site.has_signal("shake"):
 			site.connect("shake", func(v: float) -> void: camera.shake(v))
@@ -339,7 +387,8 @@ func _populate_tribe() -> void:
 		return
 	var c: Vector3 = village.get("center") if village else oasis_dir
 	tribe.call("set_hour", sky.local_hour(c))
-	tribe.call("setup", data, village, int(Shot.arg("people", "140")))
+	# Milestone 6 (people): World 1 starts with a handful (about 25) and grows toward 200 as land heals.
+	tribe.call("setup", data, village, int(Shot.arg("people", "25")))
 
 
 ## The god's echo fades and life floods back over the hill: green spreads out from the site.
@@ -628,7 +677,11 @@ func _start_mission() -> void:
 		mission = ms.new()
 		mission.name = "Mission"
 		add_child(mission)
+		SaveGame.restore_system("mission", mission)  # M6 engine: a continued journey resumes its mission
 		mission.call("start", self)
+
+
+var _title: TitleScreen
 
 
 func _start_title() -> void:
@@ -643,6 +696,7 @@ func _start_title() -> void:
 		title.planet_radius = data.radius
 		title.begin_requested.connect(begin_descent)
 		add_child(title)
+		_title = title
 	camera.locked = true
 	camera.auto_orbit = false
 	camera.frame_yaw = TITLE_FRAME_YAW
@@ -702,7 +756,9 @@ func begin_descent() -> void:
 	camera.pitch_override = 0.0
 	var t := create_tween()
 	t.tween_property(camera, "frame_yaw", 0.0, 5.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if heroine:
+	if SaveGame.continuing:
+		SaveGame.apply_view(self)  # M6 engine: Continue returns to the hour and the view the journey was left at
+	elif heroine:
 		# Come down to her: the heroine at the heart of her village.
 		camera.look_from(heroine.global_position.normalized(), 45.0, deg_to_rad(25.0), -20.0)
 	else:
@@ -770,8 +826,10 @@ func _process(_delta: float) -> void:
 	if Engine.get_process_frames() % 30 == 0 and not Shot.active():
 		_fit_render_scale()
 	if camera and data.is_ready() and Engine.get_process_frames() % 6 == 0:
+		var ts := Time.get_ticks_usec()
 		_feed_soundscape()
-	if title_mode and camera:
+		Perf.since(&"main.soundscape", ts)
+	if title_mode and camera and not _warming:
 		_title_pose(false)
 	atmosphere.cloud_steps = GameSettings.cloud_steps()
 	if camera:
@@ -784,19 +842,29 @@ func _process(_delta: float) -> void:
 		atmosphere.focus_clear = 0.85 * (1.0 - smoothstep(0.55, 0.85, camera.zoom_t())) if not title_mode else 0.0
 	if sky:
 		SpellFx.wind = sky.wind * 2.0
+	var t0 := Time.get_ticks_usec()  # M6 engine: Perf scopes for the systems Main drives from here
 	if sky and village and village.has_method("set_hour"):
 		var hour := sky.local_hour(oasis_dir)
 		village.call("set_hour", hour)
+		t0 = Perf.since(&"main.village_hour", t0)
 		if tribe and tribe.has_method("set_hour"):
 			tribe.call("set_hour", hour)
+			t0 = Perf.since(&"main.tribe_hour", t0)
 	_heroine_wander(_delta)
+	t0 = Perf.since(&"main.wander", t0)
 	if Engine.get_process_frames() % 30 == 0 and not title_mode and sky and data.is_ready():
-		GameUI.set_world_info({
+		t0 = Time.get_ticks_usec()
+		var info := {
 			hour = sky.local_hour(oasis_dir), season = sky.season,
 			people = (tribe.get("_agents") as Array).size() if tribe else 0,
 			life = data.life_fraction,
 			mana = caster.mana if caster else 0.0, mana_max = SpellDefs.MANA_MAX,
-		})
+		}
+		# Milestone 6 (people): the tribe's needs at a glance (water, food, homes, mood, births, losses).
+		if tribe and tribe.has_method("summary") and tribe.get("crowd") != null:
+			info.merge(tribe.call("summary"), true)
+		GameUI.set_world_info(info)
+		Perf.since(&"main.world_info", t0)
 	# The mission frames the camera first and wakes the site itself while it owns it.
 	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant" \
 			and not (is_instance_valid(mission) and mission.get("owns_site")):

@@ -260,6 +260,8 @@ func _fade(c: CanvasItem, on: bool) -> void:
 
 ## Main feeds the info cluster every second or so.
 ## {hour: float, season: float, people: int, life: float (0..1), mana: float, mana_max: float}
+## Milestone 6 (people): plus Tribe.summary() (water, food, food_days, homes_free, homeless, thirsty, hungry,
+## mood, births, losses, open_water, yield, eats, building, ...), shown as the info cluster's needs row.
 func set_world_info(info: Dictionary) -> void:
 	_info.set_info(info)
 	if not _playing:

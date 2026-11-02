@@ -1,12 +1,23 @@
 class_name Tribe
 extends Node3D
-## The living tribe (Milestone 3): villagers who follow TribeDefs.SCHEDULE through the day, walk between
-## the village's places (Village.pois) and play the matching clip, drawn by a Crowd.
+## The living tribe (Milestones 3 and 6): villagers who follow TribeDefs.SCHEDULE through the day, walk
+## between the village's places (Village.pois) and play the matching clip, drawn by a Crowd; and since
+## Milestone 6 a population with real needs and real stakes (the plan of milestone 6, "People").
 ##
-## Daily life: work at fields (farm), the woodpile (chop), the grove edge (chop) and the water (fetch),
-## carrying baskets, wood and jars back; prayer kneeling before the shrine; gatherings at the fire (a
-## ring of dancers circling it at dusk, the rest sitting around it, clapping); rest beside the hut by day
-## and inside it at night, with a few keeping the fire.
+## Daily life: work at fields (farm), the woodpile (chop), the grove edge (chop), the water (fetch) and
+## construction sites (build, carrying poles), carrying baskets to the granary, jars home and wood to the
+## fire; prayer kneeling before the shrine or a prayer totem; gatherings at the fire (a ring of dancers
+## circling it at dusk, the rest sitting around it); rest beside the hut by day and inside it at night.
+##
+## People: every villager has a Bloom name (BloomNames), an age in game days and a life stage
+## (Population: toddler, child, adult, elder), a home (a HUT with room), and needs: water, food and
+## shelter, from which comes a mood. The needs economy (TribeNeeds) runs on a slow tick in round-robin
+## batches: wells follow the ground around them (life, moisture, rain), the fields' yield feeds the
+## granary through the farmers, people drink and eat. With water, food and room to spare, children are
+## born; when the homes fill up the tribe asks the village for a new one (Village.begin_site) and sends
+## builders, and when food runs short, for a field. Neglect shows (slow, weary, a tired tint), the village
+## pleads, and after two or three days of a hard unmet need the weakest lie down and fade (elders and the
+## youngest first). At zero, a few wanderers walk in out of the ash to Liora. Never a game over.
 ##
 ## Agents live in the village's tangent plane (2D meters around the village centre, mapped onto the
 ## sphere), so steering, separation and slots are plain 2D. Decisions are event driven (when a task ends,
@@ -14,6 +25,10 @@ extends Node3D
 ## heights are sampled a few agents per frame.
 ##
 ## API: setup(data, village, count), set_hour(h); step(dt) runs from _process unless `manual`.
+## Dev (main.tscn): --people=N, --people-debug (prints the needs every few seconds), --people-thirst (dry
+## wells and thirsty people from the start), --people-hungry (an empty granary).
+## Milestone 6: summary(), react(kind, pos, radius), worshippers(), call_to_prayer(pos, duration),
+## save_state() / load_state(d), people(); signals born, faded, needs_changed (and announced, for tests).
 
 const Poi := TribeDefs.Poi
 const SEPARATION := 0.62  # m between walkers (children less)
@@ -23,16 +38,34 @@ const PATH_MIN := 9.0  # m: shorter trips walk straight
 const FIRE_DANCE_R := 3.0
 const FIRE_SIT_R := [4.6, 5.7, 6.8]
 const DANCE_OMEGA := 0.11  # rad/s the dancing ring turns
-## Who lives in the village (variant, share). Variants the crowd lacks are skipped.
+## Who lives in the village at the start (variant, share). Variants the crowd lacks are skipped.
 const VARIANT_MIX := [[&"woman", 0.17], [&"man", 0.18], [&"elder_woman", 0.07], [&"elder_man", 0.07],
 	[&"girl", 0.1], [&"boy", 0.1], [&"keeper", 0.04], [&"gatherer", 0.1], [&"mother", 0.09], [&"toddler", 0.08]]
 
+## Milestone 6 pacing (game days; a game day is 8 real minutes at speed 1).
+const MAX_PEOPLE := 200
+const DAY_SECONDS := 480.0  ## nominal game seconds per day (work_site amounts are in these)
+const NEEDS_TICK := 0.5  ## real seconds between needs ticks
+const NEEDS_BATCHES := 4  ## people are updated in this many round-robin batches
+const BIRTH_RATE := 0.14  ## births per adult per game day when everything is plentiful
+const FADE_GAP := 0.1  ## game days between two people fading (never all at once)
+const WANDER_DELAY := 0.3  ## game days after the last one fades before wanderers come
+const WARN_GAP := 0.4  ## game days before the same warning toast again
+const PLEA_GAP := 0.15  ## game days between pleading barks
+const BIG_PLEA_GAP := 1.2  ## game days between the Elder's / Keeper's pleas in the dialogue box
+## The wells and the granary at the start of World 1 ("our fields are dry and the wells are low").
+const START_WELLS := 0.55
+const START_FOOD_DAYS := 4.0
+## Look flag (COLOR.b, see villager.gdshader) for a tired tint on people in need. Villagers v3 renders it.
+const WEARY_FLAG := 1024
+
 ## Emitted when setup() has spawned everyone (setup waits for Village.built if the village isn't ready).
 signal populated
-## Milestone 6 (the people part fills these in; see the plan of milestone 6):
 signal born(person: Dictionary)          ## {name, variant, home, pos}
 signal faded(person: Dictionary)         ## {name, variant, age, cause: &"thirst"|&"hunger"|&"age", pos}
 signal needs_changed(summary: Dictionary)  ## see summary()
+## Every toast, plea and bark the tribe raises (text, kind: &"info"|&"warning"|&"success"|&"bark"|&"plea").
+signal announced(text: String, kind: StringName)
 
 enum State { WALK, ACT, INSIDE }
 
@@ -43,6 +76,12 @@ var hour := 12.0
 var manual := false
 ## Seconds of simulated time so far (decisions, timers).
 var clock := 0.0
+## Game days lived so far (follows the hour, so it keeps pace with the day speed).
+var day := 0.0
+## The needs economy: wells, crop, granary.
+var needs := TribeNeeds.new()
+## Dev and tests: no toasts, barks or sounds.
+var quiet := false
 
 var _agents: Array[Agent] = []
 var _center := Vector3.UP
@@ -54,6 +93,7 @@ var _paths := PackedVector2Array()
 var _path_links: Array[PackedInt32Array] = []
 var _route_cache := {}
 var _fire := -1
+var _granary := -1
 var _block := -1  # current SCHEDULE block
 var _frame := 0
 var _rng := RandomNumberGenerator.new()
@@ -61,6 +101,47 @@ var _grid := {}
 var _stat := {}
 var _village_ground := false
 var _still_after := -1.0  # dev (--tribe-still=S): stop after S seconds, for crisp screenshots
+
+# Milestone 6 state
+var _hour_seen := -1.0
+var _econ_day := 0.0
+var _needs_timer := 0.0
+var _rr := 0
+var _names := {}  # living names (a set)
+var _free_handles := {}  # variant -> Array[int] of hidden crowd handles to reuse
+var _dead: Array[Agent] = []
+var _synced := 0  # village POIs read so far
+var _sync_timer := 0.0
+var _sites: Array = []
+var _sites_timer := 0.0
+var _world_timer := 0.0
+var _water_timer := 0.0
+var _yield_timer := 0.0
+var _retry := {&"home": 0.0, &"field": 0.0}
+var _birth_acc := 0.0
+var _birth_toast := -10.0
+var _debug_t := -10.0
+var _last_fade := -10.0
+var _wanderers_at := -1.0
+var _status := {&"water": &"ok", &"food": &"ok", &"people": &"ok"}
+var _warned := {}  # warning key -> day
+var _plea_day := -10.0
+var _big_plea := {}  # need -> day
+var _dry_days := 0.0  # how long water or food has been short (the first rain after it is a feast)
+var _raining := false
+var _prayer_until := -1.0
+var _prayer_xy := Vector2.ZERO
+var _prayer_n := 0
+var _prayer_totem := false
+var _liora_xy := Vector2(INF, INF)
+var _summary := {}
+var _summary_emit := 0.0
+var _worship_cache: Array = []
+var _worship_t := -1.0
+var _hovered: Agent
+var _hover_t := 0.0
+var _pending_load := {}
+var _today := {births = 0, losses = 0, day = 0}
 
 
 class Agent:
@@ -101,11 +182,44 @@ class Agent:
 	var fade_t := 0.0  # seconds until a hut dissolve finishes (vanish: then hide; appear: then clear)
 	var push := Vector2.ZERO  # cached separation (refreshed every other frame)
 	var prefs := {}  # work kind -> weight
+	# Milestone 6: the person
+	var name := ""
+	var sex := &"f"
+	var age := 20.0  # game days
+	var lifespan := 40.0
+	var stage := &"adult"
+	var water := 0.8  # 0..1
+	var food := 0.8  # 0..1
+	var mood := 0.6  # 0..1
+	var distress := 0.0  # game days of hard unmet need
+	var frailty := 3.0  # days of hard need endured before fading
+	var cause := &""
+	var need_day := 0.0  # when the needs were last updated
+	var weak := false  # thirsty or hungry: slow and weary
+	var hard := false  # no water or no food at all
+	var fading := false
+	var fade_phase := 0
+	var grow_pending := false
+	var site := -1  # construction site id while building
+	var pole := false  # carrying a pole to a site
+	var running := false  # fleeing
+	var wanderer := false  # walking in out of the ash
+	var look := Color()
 
 
 func _ready() -> void:
 	_rng.seed = 1234
 	_still_after = float(Shot.arg("tribe-still", "-1"))
+	# Saved with the world (a load before setup() is kept and applied once the tribe is populated).
+	var save := get_node_or_null(^"/root/SaveGame")
+	if save and not manual:
+		save.call("register", "tribe", self)
+
+
+func _exit_tree() -> void:
+	var save := get_node_or_null(^"/root/SaveGame")
+	if save and save.has_method("unregister") and not manual:
+		save.call("unregister", "tribe")
 
 
 func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
@@ -117,7 +231,8 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 	crowd = Crowd.new()
 	crowd.name = "Crowd"
 	add_child(crowd)
-	crowd.setup(maxi(64, count / 3 + 16))
+	# Room for the whole tribe at its largest in every look (hidden instances cost nothing).
+	crowd.setup(maxi(64, MAX_PEOPLE / 2))
 	_read_village()
 	var mix: Array = []
 	for m in VARIANT_MIX:
@@ -126,8 +241,7 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 	var mix_total := 0.0
 	for m in mix:
 		mix_total += float(m[1])
-	var huts: Array = _by_type.get(Poi.HUT, [])
-	for i in count:
+	for i in mini(count, MAX_PEOPLE):
 		var r := _rng.randf() * mix_total
 		var v: StringName = &"woman"
 		for m in mix:
@@ -135,55 +249,151 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 			if r <= 0.0:
 				v = m[0]
 				break
-		var a := Agent.new()
-		a.variant = v
-		a.elder = String(v).begins_with("elder") or v == &"keeper"
-		a.child = v == &"girl" or v == &"boy" or v == &"toddler"
-		a.toddler = v == &"toddler"
-		a.speed = _rng.randf_range(0.9, 1.12)
-		a.size = _rng.randf_range(0.94, 1.06)
-		a.h = crowd.spawn(v)
-		crowd.set_look(a.h, Crowd.random_look(v, _rng))
-		a.home = huts[i % huts.size()] if not huts.is_empty() else -1
-		a.night_owl = _rng.randf() < 0.04 and not a.child
-		a.prefs = _work_prefs(a)
-		a.heading = _rng.randf() * TAU
-		a.want_heading = a.heading
-		a.xy = _poi_xy(a.home) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(1.0, 4.0) if a.home >= 0 else Vector2.ZERO
+		var a := _new_agent(v, Population.start_age(v, _rng))
+		a.water = _rng.randf_range(0.55, 0.95)
+		a.food = _rng.randf_range(0.6, 1.0)
+		a.mood = _rng.randf_range(0.5, 0.7)
+	_assign_homes()
+	for a in _agents:
+		a.xy = _poi_xy(a.home) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(1.0, 4.0) if a.home >= 0 else \
+			(_poi_xy(_fire) if _fire >= 0 else Vector2.ZERO) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(7.0, 10.0)
 		a.ground = _height(a.xy)
 		a.ground_goal = a.ground
-		a.glance = _rng.randf_range(2.0, 9.0)
-		_agents.append(a)
+	# The stores at the start: the wells are low, a few days of food in the granary.
+	for pi in _by_type.get(Poi.WATER, []):
+		if not _pois[pi].get("open", false):
+			needs.add_well(_poi_xy(pi), _plane_dir(_poi_xy(pi)), START_WELLS)
+	needs.tally(_agents)
+	needs.store = needs.consumption * START_FOOD_DAYS
+	if Shot.args.has("people-thirst"):
+		for s in needs.sources:
+			s.level = 0.0
+		for a in _agents:
+			a.water = _rng.randf_range(0.0, 0.2)
+	if Shot.args.has("people-hungry"):
+		needs.store = 0.0
+		for a in _agents:
+			a.food = _rng.randf_range(0.0, 0.2)
+	_econ_day = day
+	for a in _agents:
+		a.need_day = day
+	_connect_village()
 	_block = _block_of(hour)
 	# start the day in progress: everyone already at (or on the way to) what the hour asks of them
 	for a in _agents:
 		_decide(a, true)
+	_sample_world()
+	_refresh_summary()
+	if not _pending_load.is_empty():
+		var d := _pending_load
+		_pending_load = {}
+		load_state(d)
 	set_process(true)
 	populated.emit()
 
 
 ## Milestone 6: the tribe at a glance, for the HUD and the mission:
-## {people, children, elders, homes_free, water (0..1), food (0..1 of a day's need, stores), mood (0..1),
-##  thirsty, hungry, homeless, worshipping}
+## {people, children, elders, adults, homes_free, capacity, water (0..1, the wells' fill; 1 with open water
+##  near), food (0..1, FULL_FOOD_DAYS of food in the granary = 1), food_days, yield and eats (rations per
+##  game day), mood (0..1), thirsty, hungry, homeless, weak (in hard need), worshipping, births, losses
+##  (since the start), building (homes and fields under construction), day}
 func summary() -> Dictionary:
-	return {"people": _agents.size(), "children": 0, "elders": 0, "homes_free": 0, "water": 1.0, "food": 1.0,
-		"mood": 1.0, "thirsty": 0, "hungry": 0, "homeless": 0, "worshipping": 0}
+	if _summary.is_empty():
+		_refresh_summary()
+	return _summary
+
+
+## The people, for missions and tests: [{name, called, variant, stage, age, water, food, mood, home, pos}].
+func people() -> Array:
+	var out := []
+	for a in _agents:
+		out.append({name = a.name, called = BloomNames.called(a.name, a.stage), variant = a.variant, stage = a.stage,
+			age = a.age, water = a.water, food = a.food, mood = a.mood, home = a.home, pos = _world(a)})
+	return out
 
 
 ## Milestone 6: the crowd reacts to something at pos (kind: &"miracle" cheer, &"watch" gather to see Liora
-## cast, &"flee" run from lava, &"rain" look up / dance in the first rain).
-func react(_kind: StringName, _pos: Vector3, _radius := 30.0) -> void:
-	pass
+## cast, &"flee" run from lava or fire, &"rain" look up, and dance in the first rain after a drought).
+func react(kind: StringName, pos: Vector3, radius := 30.0) -> void:
+	if crowd == null:
+		return
+	var c := _to_plane(pos)
+	match kind:
+		&"miracle":
+			_react_miracle(c, radius)
+		&"watch":
+			_react_watch(c, radius)
+		&"flee":
+			_react_flee(c, radius)
+		&"rain":
+			_react_rain(c, radius)
 
 
 ## Milestone 6: where devotion rises right now, for the mana motes: [{pos: Vector3, strength: float}].
+## People praying (dawn, a shrine or a prayer totem, a call to prayer) and dancing at the fire; stronger
+## when they are content and when Liora is near.
 func worshippers() -> Array:
-	return []
+	if crowd == null:
+		return []
+	if clock - _worship_t < 0.25 and _worship_t >= 0.0:
+		return _worship_cache
+	_worship_t = clock
+	var out := []
+	var calling := clock < _prayer_until
+	for a in _agents:
+		if a.state != State.ACT or a.fading:
+			continue
+		var s := 0.0
+		var totem := false
+		if a.clip == &"pray" and (a.on_arrive == &"call" or (a.goal_poi >= 0 and int(_pois[a.goal_poi].type) in [Poi.SHRINE, Poi.TOTEM])):
+			s = 1.0
+			totem = a.on_arrive == &"call" and _prayer_totem or a.goal_poi >= 0 and int(_pois[a.goal_poi].type) == Poi.TOTEM
+		elif a.dancer and a.on_arrive == &"fire":
+			s = 0.7
+		else:
+			continue
+		s *= 0.4 + a.mood
+		s *= 1.0 + 0.8 * _liora_near(a.xy)
+		if totem:
+			s *= 1.4
+		if calling:
+			s *= 1.6
+		if a.stage == &"toddler":
+			s *= 0.3
+		out.append({pos = _world(a) + _plane_dir(a.xy) * 1.5 * a.size, strength = s})
+	_worship_cache = out
+	return out
 
 
-## Milestone 6: everyone drops their work and gathers to pray at the nearest shrine or totem to pos.
-func call_to_prayer(_pos: Vector3, _duration := 60.0) -> void:
-	pass
+## Milestone 6: everyone drops their work and gathers to pray at the nearest shrine or prayer totem to
+## pos, for `duration` seconds. No work gets done meanwhile.
+func call_to_prayer(pos: Vector3, duration := 60.0) -> void:
+	if crowd == null:
+		return
+	var p := _to_plane(pos)
+	var best := -1
+	var bd := INF
+	for t in [Poi.SHRINE, Poi.TOTEM]:
+		for pi in _by_type.get(t, []):
+			if t == Poi.TOTEM and StringName(_pois[pi].get("kind", &"prayer")) != &"prayer":
+				continue
+			var d := _poi_xy(pi).distance_to(p)
+			if d < bd:
+				bd = d
+				best = pi
+	if best < 0:
+		best = _fire
+	_prayer_xy = _poi_xy(best) if best >= 0 else p
+	_prayer_totem = best >= 0 and int(_pois[best].type) == Poi.TOTEM
+	_prayer_until = clock + duration
+	_prayer_n = 0
+	for a in _agents:
+		if a.fading or a.wanderer:
+			continue
+		_release(a)
+		a.load = 0
+		crowd.set_load(a.h, 0)
+		_go_call(a, false)
 
 
 func agent_count() -> int:
@@ -191,12 +401,19 @@ func agent_count() -> int:
 
 
 func set_hour(h: float) -> void:
-	hour = fposmod(h, 24.0)
+	h = fposmod(h, 24.0)
+	if _hour_seen >= 0.0:
+		# Game days follow the hour (so they keep pace with the day speed); big jumps (dev) don't count.
+		var dh := fposmod(h - _hour_seen, 24.0)
+		if dh < 3.0:
+			day += dh / 24.0
+	_hour_seen = h
+	hour = h
 	var b := _block_of(hour)
 	if b != _block and _block >= 0:
 		# the rhythm of the day changes: people finish up within a minute, not all at once
 		for a in _agents:
-			if a.state != State.WALK:
+			if a.state != State.WALK and not a.fading and a.on_arrive != &"call":
 				a.timer = minf(a.timer, _rng.randf_range(0.5, 40.0))
 	_block = b
 
@@ -219,6 +436,8 @@ func _process(delta: float) -> void:
 			crowd.clock_running = false
 			return
 		step(minf(delta, 0.1))
+		if _frame % 5 == 0:
+			_hover()
 
 
 ## Advances the tribe by dt seconds.
@@ -227,6 +446,12 @@ func step(dt: float) -> void:
 		return
 	clock += dt
 	_frame += 1
+	if not _dead.is_empty():
+		_remove_dead()
+	_needs_timer += dt
+	if _needs_timer >= NEEDS_TICK:
+		_needs_timer = 0.0
+		_needs_tick()
 	if _frame % 2 == 0 or _grid.is_empty():
 		_build_grid()
 	for i in _agents.size():
@@ -242,7 +467,9 @@ func step(dt: float) -> void:
 					if a.fade_t <= 0.0:
 						crowd.set_shown(a.h, false)
 						crowd.set_flag(a.h, 2, false)
-						a.xy = _poi_xy(a.home)
+						a.xy = _poi_xy(a.home) if a.home >= 0 else a.xy
+				if a.grow_pending and a.fade_t <= 0.0:
+					_grow(a)  # unseen: children grow up indoors
 				a.timer -= dt
 				if a.timer <= 0.0 and a.fade_t <= 0.0:
 					_decide(a)
@@ -256,6 +483,681 @@ func step(dt: float) -> void:
 		if moving or not settled or a.dirty:
 			crowd.set_xform(a.h, _xform(a))
 			a.dirty = false
+
+
+# --- people: birth, growing up, fading ------------------------------------------------------------------
+
+func _new_agent(v: StringName, age: float) -> Agent:
+	var a := Agent.new()
+	a.variant = v
+	a.age = age
+	a.stage = Population.stage_of_variant(v)
+	a.sex = Population.sex_of(v, _rng)
+	a.lifespan = Population.lifespan(age, _rng)
+	a.frailty = Population.frailty(a.stage, _rng)
+	a.name = BloomNames.make(_rng, a.sex, _names)
+	_names[a.name] = true
+	a.speed = _rng.randf_range(0.9, 1.12)
+	a.size = _rng.randf_range(0.94, 1.06)
+	a.h = _spawn_handle(v)
+	a.look = Crowd.random_look(v, _rng)
+	crowd.set_look(a.h, a.look)
+	a.night_owl = _rng.randf() < 0.04 and a.stage == &"adult"
+	_apply_stage(a)
+	a.heading = _rng.randf() * TAU
+	a.want_heading = a.heading
+	a.glance = _rng.randf_range(2.0, 9.0)
+	a.need_day = day
+	_agents.append(a)
+	return a
+
+
+func _apply_stage(a: Agent) -> void:
+	a.elder = a.stage == &"elder"
+	a.child = a.stage == &"child" or a.stage == &"toddler"
+	a.toddler = a.stage == &"toddler"
+	a.prefs = _work_prefs(a)
+
+
+func _spawn_handle(v: StringName) -> int:
+	var free: Array = _free_handles.get(v, [])
+	if not free.is_empty():
+		var h: int = free.pop_back()
+		crowd.set_flag(h, 2, false)
+		crowd.set_flag(h, 4, false)
+		crowd.set_flag(h, WEARY_FLAG, false)
+		crowd.set_load(h, 0)
+		return h
+	return crowd.spawn(v)
+
+
+func _free_handle(h: int, v: StringName) -> void:
+	crowd.set_shown(h, false)
+	if not _free_handles.has(v):
+		_free_handles[v] = []
+	_free_handles[v].append(h)
+
+
+## A child is born into a home with room, to a mother of the tribe.
+func _birth() -> Agent:
+	var room := _home_room()
+	var mothers: Array = _agents.filter(func(m: Agent) -> bool: return m.sex == &"f" and m.stage == &"adult" and not m.fading)
+	if mothers.is_empty() or room.is_empty():
+		return null
+	# a mother whose home has room, if any
+	var mother: Agent = mothers[_rng.randi() % mothers.size()]
+	for m: Agent in mothers:
+		if room.has(m.home):
+			mother = m
+			break
+	var sex := &"f" if _rng.randf() < 0.5 else &"m"
+	var v := Population.variant_for(&"toddler", sex, &"", _rng, crowd.has_variant)
+	var a := _new_agent(v, 0.0)
+	a.sex = sex
+	a.name = _rename(a)
+	a.water = 1.0
+	a.food = 1.0
+	a.mood = 0.8
+	a.home = mother.home if room.has(mother.home) else room.keys()[0]
+	if mother.state == State.INSIDE:
+		a.xy = _poi_xy(a.home) if a.home >= 0 else mother.xy
+		a.state = State.INSIDE
+		a.timer = maxf(mother.timer, 1.0)
+		crowd.set_shown(a.h, false)
+	else:
+		a.xy = mother.xy + Vector2.from_angle(_rng.randf() * TAU) * 0.8
+		a.ground = _height(a.xy)
+		a.ground_goal = a.ground
+		a.state = State.ACT
+		a.on_arrive = &""
+		a.clip = &"idle"
+		a.timer = _rng.randf_range(4.0, 9.0)
+		crowd.set_xform(a.h, _xform(a))
+		crowd.appear(a.h, &"idle")
+		a.fade_t = 0.65
+	needs.births += 1
+	_today.births += 1
+	needs.spirit = minf(needs.spirit + 0.05, 1.0)
+	needs.tally(_agents)
+	var pos := _world(a)
+	born.emit({name = a.name, variant = a.variant, home = a.home, pos = pos})
+	# a big tribe has children often: a toast at most every 0.08 day (the HUD's +1 shows every birth)
+	if day - _birth_toast > 0.08:
+		_birth_toast = day
+		_announce("A child is born: {name}", &"success", "people.born", a.name)
+	if not quiet and not _silent():
+		Sfx.play(&"sprout", pos, -4.0)
+		if _rng.randf() < 0.5 and mother.state != State.INSIDE:
+			_bark(mother, "bark.born", ["Welcome, little one.", "Look, Liora! Such tiny hands!",
+				"Another little light for the Bloom."])
+	return a
+
+
+## The name a newborn got may lean the wrong way once its sex is drawn: draw again.
+func _rename(a: Agent) -> String:
+	_names.erase(a.name)
+	var n := BloomNames.make(_rng, a.sex, _names)
+	_names[n] = true
+	return n
+
+
+## Grows a person into the look of their stage (a new crowd instance; the old one is reused later).
+func _grow(a: Agent) -> void:
+	a.grow_pending = false
+	var old_stage := a.stage
+	a.stage = Population.stage_of(a.age)
+	var v := Population.variant_for(a.stage, a.sex, a.variant, _rng, crowd.has_variant)
+	if v != a.variant:
+		var shown := crowd.is_shown(a.h)
+		_free_handle(a.h, a.variant)
+		a.variant = v
+		a.h = _spawn_handle(v)
+		a.look = Crowd.random_look(v, _rng)
+		crowd.set_look(a.h, a.look)
+		crowd.set_shown(a.h, shown)
+		crowd.set_xform(a.h, _xform(a))
+		crowd.set_flag(a.h, WEARY_FLAG, a.weak)
+		crowd.play(a.h, a.clip if a.state != State.WALK else &"walk")
+		if a.state == State.WALK:
+			_play_walk(a)
+	if old_stage != a.stage:
+		a.frailty = Population.frailty(a.stage, _rng)
+		a.night_owl = a.night_owl and a.stage == &"adult"
+	_apply_stage(a)
+
+
+## Someone lies down, glows and returns to the earth (cause: &"thirst", &"hunger" or &"age").
+func _begin_fade(a: Agent, cause: StringName) -> void:
+	if a.fading:
+		return
+	a.fading = true
+	a.cause = cause
+	_last_fade = day
+	_release(a)
+	a.route = PackedVector2Array()
+	a.load = 0
+	crowd.set_load(a.h, 0)
+	if a.state == State.INSIDE:
+		# out of the door, to lie in the doorway's light
+		a.xy = _poi_xy(a.home) + _poi_f(a.home) * 1.2 if a.home >= 0 else a.xy
+		a.ground = _height(a.xy)
+		a.ground_goal = a.ground
+		crowd.appear(a.h, &"lie")
+		a.fade_t = 0.65
+	a.state = State.ACT
+	a.on_arrive = &"fade"
+	a.fade_phase = 0
+	a.clip = &"lie"
+	a.dancer = false
+	a.timer = _rng.randf_range(5.0, 8.0) if cause != &"age" else _rng.randf_range(8.0, 12.0)
+	a.dirty = true
+	crowd.play(a.h, &"lie", 1.0)
+
+
+func _fade_step(a: Agent) -> void:
+	if a.fade_phase == 0:
+		a.fade_phase = 1
+		a.timer = _crowd_fade(a.h)
+		return
+	if not a in _dead:
+		_dead.append(a)
+
+
+## The crowd's per-person fade (villagers v3: a dissolve into petals and light); the hut dissolve until then.
+func _crowd_fade(h: int) -> float:
+	for m in [&"fade_away", &"fade_out", &"dissolve"]:
+		if crowd.has_method(m):
+			var t: Variant = crowd.call(m, h)
+			return float(t) if t is float and float(t) > 0.0 else 2.5
+	crowd.vanish(h, &"lie")
+	return 0.7
+
+
+func _remove_dead() -> void:
+	for a in _dead:
+		var i := _agents.find(a)
+		if i < 0:
+			continue
+		var pos := _world(a)
+		_release(a)
+		_free_handle(a.h, a.variant)
+		_agents.remove_at(i)
+		_names.erase(a.name)
+		needs.losses += 1
+		_today.losses += 1
+		needs.spirit = maxf(needs.spirit - 0.12, 0.0)
+		if _hovered == a:
+			_hovered = null
+		faded.emit({name = a.name, variant = a.variant, age = a.age, cause = a.cause, pos = pos})
+		_announce("{name} has returned to the earth", &"info", "people.faded", BloomNames.called(a.name, a.stage))
+		if not quiet and not _silent():
+			Sfx.play(&"ui_hover", pos, -2.0)
+	_dead.clear()
+	_grid.clear()
+	needs.tally(_agents)
+	_assign_homes()
+	if _agents.is_empty() and _wanderers_at < 0.0:
+		_wanderers_at = day + WANDER_DELAY
+
+
+## At zero, a handful of wanderers walk in out of the ash toward Liora.
+func _wanderers() -> void:
+	_wanderers_at = -1.0
+	var goal := _liora_xy if _liora_xy.x != INF else (_poi_xy(_fire) if _fire >= 0 else Vector2.ZERO)
+	var from_ang := _rng.randf() * TAU
+	var n := _rng.randi_range(4, 6)
+	var looks := [&"woman", &"man", &"gatherer", &"man", &"woman", &"girl"]
+	for i in n:
+		var v: StringName = looks[i % looks.size()]
+		if not crowd.has_variant(v):
+			v = &"woman"
+		var a := _new_agent(v, Population.start_age(v, _rng))
+		a.water = 0.7
+		a.food = 0.65
+		a.mood = 0.45
+		a.wanderer = true
+		a.xy = goal + Vector2.from_angle(from_ang + _rng.randf_range(-0.25, 0.25)) * _rng.randf_range(55.0, 68.0)
+		a.ground = _height(a.xy)
+		a.ground_goal = a.ground
+		a.activity = &"wander"
+		a.clip = &"idle"
+		a.timer = _rng.randf_range(6.0, 14.0)
+		var spot := goal + Vector2.from_angle(from_ang + _rng.randf_range(-0.9, 0.9)) * _rng.randf_range(3.5, 6.0)
+		a.face = (goal - spot).normalized()
+		_travel(a, spot, &"act", false)
+		a.pace = _rng.randf_range(0.7, 0.85)  # weary from the road
+		crowd.appear(a.h, &"walk", a.speed * a.pace)
+		a.fade_t = 0.65
+	needs.store += 3.0 * n  # what they carried with them
+	needs.tally(_agents)
+	_assign_homes()
+	_announce("Wanderers come out of the ash", &"info", "people.wanderers")
+	if not quiet and not _silent():
+		_say(&"echo", "people.wanderers.echo", "Look, little flame. Out of the ash, a few have found their way to you. Keep them well.")
+
+
+# --- the needs tick -------------------------------------------------------------------------------------
+
+func _needs_tick() -> void:
+	var dd := day - _econ_day
+	_econ_day = day
+	if _frozen():
+		# the title screen: the world turns, but nobody starves while the player looks at it
+		for a in _agents:
+			a.need_day = day
+		return
+	_liora_update()
+	_world_timer -= NEEDS_TICK
+	if _world_timer <= 0.0:
+		_world_timer = 3.0
+		_sample_world()
+	_sync_timer -= NEEDS_TICK
+	if _sync_timer <= 0.0:
+		_sync_timer = 2.0
+		if (village.get("pois") as Array).size() != _synced:
+			_sync_village()
+	if int(day) != int(_today.day):
+		_today = {births = 0, losses = 0, day = int(day)}
+	# the stores: wells refill, the crop grows, farmers bring it in
+	var farmers := 0
+	var builders := {}
+	for a in _agents:
+		if a.state != State.ACT or a.fading:
+			continue
+		if a.on_arrive == &"act" and a.goal_poi >= 0 and int(_pois[a.goal_poi].type) == Poi.FIELD and a.activity == &"work":
+			farmers += 1
+		elif a.on_arrive == &"build" and a.site >= 0:
+			builders[a.site] = builders.get(a.site, 0) + 1
+	needs.advance(dd, farmers)
+	if dd > 0.0 and village.has_method("work_site"):
+		for id in builders:
+			village.call("work_site", id, builders[id] * dd * DAY_SECONDS)
+	# people, a batch at a time
+	if not _agents.is_empty():
+		var batch := ceili(_agents.size() / float(NEEDS_BATCHES))
+		for k in batch:
+			_rr = (_rr + 1) % _agents.size()
+			_update_person(_agents[_rr])
+	_life_events(dd)
+	_plan_building()
+	_warnings(dd)
+	if _wanderers_at >= 0.0 and day >= _wanderers_at:
+		_wanderers()
+	_refresh_summary()
+	if clock - _summary_emit >= 1.0:
+		_summary_emit = clock
+		needs_changed.emit(_summary)
+		if Shot.args.has("people-debug") and clock - _debug_t >= 5.0:
+			_debug_t = clock
+			_debug_print()
+
+
+func _update_person(a: Agent) -> void:
+	if a.fading:
+		return
+	var dd := day - a.need_day
+	a.need_day = day
+	a.age += dd
+	a.hard = needs.update_person(a, dd, a.home >= 0)
+	var weak := a.water < TribeNeeds.NEED_LOW or a.food < TribeNeeds.NEED_LOW
+	if weak != a.weak:
+		a.weak = weak
+		crowd.set_flag(a.h, WEARY_FLAG, weak)
+		if a.state == State.WALK:
+			_play_walk(a)
+	if Population.stage_of(a.age) != a.stage and not a.grow_pending:
+		a.grow_pending = true
+
+
+func _life_events(dd: float) -> void:
+	# Children grow up between activities; elders pass of old age, rarely and gently; the weakest fade
+	# after days of hard need, one at a time.
+	var worst: Agent = null
+	var worst_r := 1.0
+	for a in _agents:
+		if a.fading:
+			continue
+		# The Shrine Keeper speaks in the story: she doesn't pass of old age (thirst and hunger still count).
+		if a.stage == &"elder" and a.age >= a.lifespan and a.variant != &"keeper" and day - _last_fade > FADE_GAP:
+			_begin_fade(a, &"age")
+			continue
+		var r := a.distress / maxf(a.frailty, 0.1)
+		if r >= worst_r:
+			worst_r = r
+			worst = a
+	if worst and day - _last_fade > FADE_GAP:
+		_begin_fade(worst, worst.cause if worst.cause != &"" else &"thirst")
+	# Births: plenty of water and food, room in a home, a content tribe.
+	if dd <= 0.0 or _agents.size() >= MAX_PEOPLE:
+		return
+	var s := _summary
+	if s.is_empty():
+		return
+	var plenty: bool = (needs.has_open_water() or needs.water_fraction() >= 0.4) and int(s.thirsty) == 0 \
+		and needs.food_days() >= 1.5 and (needs.yield_per_day >= needs.consumption * 0.9 or needs.food_days() >= 4.0) \
+		and int(s.hungry) == 0 and float(s.mood) >= 0.55
+	if not plenty or _home_room().is_empty():
+		_birth_acc = minf(_birth_acc, 0.5)
+		return
+	var adults := 0
+	for a in _agents:
+		if a.stage == &"adult" and not a.fading:
+			adults += 1
+	_birth_acc += dd * BIRTH_RATE * adults * lerpf(0.6, 1.2, smoothstep(0.55, 0.9, float(s.mood)))
+	if _birth_acc >= 1.0:
+		_birth_acc -= _rng.randf_range(0.8, 1.2)
+		_birth()
+
+
+## Asks the village for a new home when the homes are full and life is good, and for a field when food
+## runs short; sends builders (see _go_work).
+func _plan_building() -> void:
+	_sites_timer -= NEEDS_TICK
+	if _sites_timer <= 0.0:
+		_sites_timer = 3.0
+		_sites = village.call("sites") if village.has_method("sites") else []
+	if not village.has_method("begin_site") or _agents.size() < 4:
+		return
+	var s := _summary
+	if s.is_empty():
+		return
+	var home_sites := 0
+	var field_sites := 0
+	for st: Dictionary in _sites:
+		if StringName(st.get("kind", &"home")) == &"field":
+			field_sites += 1
+		else:
+			home_sites += 1
+	var content: bool = int(s.thirsty) == 0 and int(s.hungry) == 0 and float(s.mood) >= 0.6 \
+		and (needs.has_open_water() or needs.water_fraction() >= 0.6) and needs.food_days() >= 1.5
+	if int(s.homes_free) <= 1 and content and home_sites < 1 + _agents.size() / 30 and day >= _retry[&"home"] \
+			and _agents.size() < MAX_PEOPLE:
+		var id := int(village.call("begin_site", &"home", Vector3.ZERO))
+		_retry[&"home"] = day + (0.25 if id < 0 else 0.05)
+		if id >= 0:
+			_sites = village.call("sites")
+			_announce("The people begin a new home", &"info", "people.build.home")
+	var short := needs.food_days() < 3.0 and needs.yield_per_day < needs.consumption * 1.1
+	if short and field_sites == 0 and _agents.size() >= 8 and day >= _retry[&"field"]:
+		var id := int(village.call("begin_site", &"field", Vector3.ZERO))
+		_retry[&"field"] = day + (0.3 if id < 0 else 0.1)
+		if id >= 0:
+			_sites = village.call("sites")
+			_announce("The people lay out a new field", &"info", "people.build.field")
+
+
+## Warning toasts on the way down, pleading barks while it hurts, the Elder's plea for rain.
+func _warnings(dd: float) -> void:
+	if _agents.is_empty():
+		return
+	var s := _summary
+	var open := needs.has_open_water()
+	var wf := needs.water_fraction()
+	# (a little hysteresis, so a well hovering at a threshold doesn't toast every minute)
+	var was_w: StringName = _status[&"water"]
+	var w := &"ok"
+	if not open and wf < (0.08 if was_w == &"dry" else 0.04):
+		w = &"dry"
+	elif not open and wf < (0.35 if was_w != &"ok" else 0.25):
+		w = &"low"
+	var was_f: StringName = _status[&"food"]
+	var f := &"ok"
+	if needs.store < needs.consumption * (0.4 if was_f == &"empty" else 0.25):
+		f = &"empty"
+	elif needs.food_days() < (2.2 if was_f != &"ok" else 1.5) and needs.yield_per_day < needs.consumption * (1.1 if was_f != &"ok" else 1.0):
+		f = &"low"
+	var p := &"weak" if int(s.get("weak", 0)) > 0 else &"ok"
+	if w != &"ok" or f == &"empty" or int(s.thirsty) + int(s.hungry) > 0:
+		_dry_days += dd
+	elif _dry_days > 0.0:
+		_dry_days = maxf(_dry_days - dd * 0.25, 0.0)
+	_transition(&"water", w, {&"low": ["The wells are running low", "people.warn.wells_low"],
+		&"dry": ["The wells are dry", "people.warn.wells_dry"]}, ["The wells are full again", "people.ok.wells"])
+	_transition(&"food", f, {&"low": ["The granary is running low", "people.warn.food_low"],
+		&"empty": ["The granary is empty", "people.warn.food_empty"]}, ["The granary fills again", "people.ok.food"])
+	_transition(&"people", p, {&"weak": ["Your people are weakening", "people.warn.weak"]}, [])
+	# Pleas: a weak villager calls out to Liora now and then; the Elder (water) or the Keeper (food) asks
+	# her in earnest once in a while.
+	var thirst := w == &"dry" or int(s.thirsty) > 0
+	var hunger := f == &"empty" or int(s.hungry) > 0
+	if (thirst or hunger) and day - _plea_day > PLEA_GAP:
+		var pick := _someone(func(a: Agent) -> bool: return a.weak and a.state != State.INSIDE and not a.fading)
+		if pick == null:
+			pick = _someone(func(a: Agent) -> bool: return a.state != State.INSIDE and not a.fading and not a.toddler)
+		if pick:
+			_plea_day = day
+			if thirst and (not hunger or _rng.randf() < 0.6):
+				_bark(pick, "bark.thirst", ["Liora, the wells are dry.", "Water... is there no water?",
+					"The little ones are so thirsty, Liora.", "Only dust in the bucket again."])
+			else:
+				_bark(pick, "bark.hunger", ["The baskets are empty, Liora.", "Nothing left in the granary.",
+					"The fields give us nothing.", "Even the elders go hungry now."])
+	if thirst and day - float(_big_plea.get(&"water", -10.0)) > BIG_PLEA_GAP and int(s.thirsty) > 0:
+		_big_plea[&"water"] = day
+		_say(&"elder", "people.plea.water", "Liora! The wells give only dust. Call the rain, before the little ones weaken.")
+	elif hunger and day - float(_big_plea.get(&"food", -10.0)) > BIG_PLEA_GAP and int(s.hungry) > 0:
+		_big_plea[&"food"] = day
+		_say(&"keeper", "people.plea.food", "The granary is bare, Liora. The fields need rain and seed, or we will go hungry.")
+
+
+func _transition(key: StringName, now: StringName, worse: Dictionary, recovered: Array) -> void:
+	var was: StringName = _status[key]
+	if now == was:
+		return
+	_status[key] = now
+	if worse.has(now):
+		var order := worse.keys()
+		var getting_worse := was == &"ok" or order.find(now) > order.find(was)
+		if getting_worse and day - float(_warned.get(String(key) + String(now), -10.0)) > WARN_GAP:
+			_warned[String(key) + String(now)] = day
+			_announce(worse[now][0], &"warning", worse[now][1])
+	elif now == &"ok" and not recovered.is_empty() and was != &"low":
+		_announce(recovered[0], &"success", recovered[1])
+
+
+# --- the world ------------------------------------------------------------------------------------------
+
+## Samples what the needs depend on: the ground around the wells, open water near the village, the fields'
+## yield, rain over the village, Liora.
+func _sample_world() -> void:
+	if data == null or not data.is_ready():
+		return
+	needs.sample_wells(data, data.radius)
+	_water_timer -= 3.0
+	if _water_timer <= 0.0:
+		_water_timer = 15.0
+		_find_open_water()
+	needs.yield_per_day = _field_yield()
+	needs.tally(_agents)
+	# A shower over the village: people look up (and dance after a drought).
+	var w: Object = get_parent().get("weather") if get_parent() else null
+	if w and w.has_method("rain_at"):
+		var r := float(w.call("rain_at", _center))
+		if r > 0.35 and not _raining:
+			_raining = true
+			react(&"rain", _world_xy(Vector2.ZERO), 80.0)
+		elif r < 0.1:
+			_raining = false
+
+
+func _debug_print() -> void:
+	var s := _summary
+	var wells := []
+	for w in needs.sources:
+		wells.append("%s %.0f/%.0f aq %.2f wet %.2f" % ["open" if w.open else "well", w.level, w.cap, w.aquifer, w.wet])
+	var vy := float(village.call("field_yield")) if village.has_method("field_yield") else -1.0
+	print("people: day %.2f h %.1f | %d (%d ch, %d el) homes %d free %d | water %.2f food %.1f d (crop %.1f) yield %.1f (village %.1f, %d field spots) eats %.1f | mood %.2f thirsty %d hungry %d weak %d | sites %d | %s | %s" % [
+		day, hour, s.people, s.children, s.elders, s.capacity, s.homes_free, s.water, s.food_days, needs.crop, s.yield, vy,
+		(_by_type.get(Poi.FIELD, []) as Array).size(), s.eats, s.mood, s.thirsty, s.hungry, s.weak, s.building,
+		", ".join(wells), stats()])
+
+
+func _field_yield() -> float:
+	var y := float(village.call("field_yield")) if village.has_method("field_yield") else 0.0
+	if y > 0.0:
+		return y
+	# Village.field_yield() gives nothing (a stub, or a village without fields): an estimate from the
+	# life and moisture under the field spots (dead fields give nothing here either).
+	var dirs := []
+	for pi in _by_type.get(Poi.FIELD, []):
+		dirs.append(_plane_dir(_poi_xy(pi)))
+	return TribeNeeds.estimate_yield(data, dirs)
+
+
+## Rivers, lakes and springs within reach of the village: drinkable while they flow. They become WATER
+## places people fetch from.
+func _find_open_water() -> void:
+	var found := []
+	for ring: float in [18.0, 32.0, 46.0, 60.0, 74.0]:
+		var n := int(ring / 4.0)
+		for k in n:
+			var xy := Vector2.from_angle(TAU * k / n + ring) * ring
+			var d := _plane_dir(xy)
+			if data.height_at(d) > 0.4 and data.surface2_at(d).g > 0.5:
+				found.append(xy)
+		if found.size() >= 3:
+			break
+	var spots := []
+	for xy: Vector2 in found:
+		var near := false
+		for sp: Dictionary in spots:
+			if (sp.xy as Vector2).distance_to(xy) < 15.0:
+				near = true
+		if not near and spots.size() < 2:
+			spots.append({xy = xy, dir = _plane_dir(xy)})
+	needs.set_open_water(spots)
+	# WATER places for them (old ones that dried up are dropped from the list people choose from)
+	var waters: Array = _by_type.get(Poi.WATER, [])
+	for pi in waters.duplicate():
+		if _pois[pi].get("open", false):
+			var keep := false
+			for sp: Dictionary in spots:
+				keep = keep or (sp.xy as Vector2).distance_to(_poi_xy(pi)) < 8.0
+			if not keep:
+				waters.erase(pi)
+	for sp: Dictionary in spots:
+		var have := false
+		for pi in waters:
+			have = have or (_pois[pi].get("open", false) and (sp.xy as Vector2).distance_to(_poi_xy(pi)) < 8.0)
+		if not have:
+			_add_place(Poi.WATER, sp.xy, -(sp.xy as Vector2).normalized(), 3, {open = true})
+
+
+func _liora_update() -> void:
+	var p := get_parent()
+	var h: Node3D = p.get("heroine") if p else null
+	_liora_xy = _to_plane(h.global_position) if h and h.is_inside_tree() else Vector2(INF, INF)
+
+
+func _liora_near(xy: Vector2) -> float:
+	if _liora_xy.x == INF:
+		return 0.0
+	return 1.0 - smoothstep(8.0, 25.0, xy.distance_to(_liora_xy))
+
+
+func _frozen() -> bool:
+	var p := get_parent()
+	return p != null and p.get("title_mode") == true
+
+
+func _silent() -> bool:
+	return _frozen() or manual
+
+
+func _refresh_summary() -> void:
+	var s := {people = _agents.size(), children = 0, elders = 0, adults = 0, thirsty = 0, hungry = 0, homeless = 0,
+		weak = 0, worshipping = 0}
+	var mood := 0.0
+	for a in _agents:
+		match a.stage:
+			&"toddler", &"child":
+				s.children += 1
+			&"elder":
+				s.elders += 1
+			_:
+				s.adults += 1
+		if a.water < TribeNeeds.NEED_LOW:
+			s.thirsty += 1
+		if a.food < TribeNeeds.NEED_LOW:
+			s.hungry += 1
+		if a.home < 0:
+			s.homeless += 1
+		if a.hard:
+			s.weak += 1
+		if a.state == State.ACT and (a.clip == &"pray" or (a.dancer and a.on_arrive == &"fire")):
+			s.worshipping += 1
+		mood += a.mood
+	var cap := _capacity()
+	s.capacity = cap
+	s.homes_free = maxi(cap - (_agents.size() - int(s.homeless)), 0)
+	s.water = needs.water_fraction()
+	s.open_water = needs.has_open_water()
+	s.food = needs.food_fraction()
+	s.food_days = needs.food_days()
+	s.yield = needs.yield_per_day
+	s.eats = needs.consumption
+	s.mood = mood / _agents.size() if not _agents.is_empty() else 0.0
+	s.births = needs.births
+	s.losses = needs.losses
+	s.births_today = _today.births
+	s.losses_today = _today.losses
+	s.building = _sites.size()
+	s.day = day
+	_summary = s
+
+
+# --- homes ----------------------------------------------------------------------------------------------
+
+func _hut_cap(pi: int) -> int:
+	return maxi(int(_pois[pi].get("capacity", 4)), 1)
+
+
+func _capacity() -> int:
+	var n := 0
+	for pi in _by_type.get(Poi.HUT, []):
+		n += _hut_cap(pi)
+	return n
+
+
+## Homes with room: {hut poi: free places}.
+func _home_room() -> Dictionary:
+	var used := {}
+	for a in _agents:
+		if a.home >= 0 and not a.fading:
+			used[a.home] = used.get(a.home, 0) + 1
+	var room := {}
+	for pi in _by_type.get(Poi.HUT, []):
+		var free := _hut_cap(pi) - int(used.get(pi, 0))
+		if free > 0:
+			room[pi] = free
+	return room
+
+
+## Everyone without a home moves into one with room (families stay where they are); overfull homes
+## send their last arrivals out.
+func _assign_homes() -> void:
+	var used := {}
+	for a in _agents:
+		if a.home >= 0:
+			if a.home >= _pois.size() or int(_pois[a.home].type) != Poi.HUT or int(used.get(a.home, 0)) >= _hut_cap(a.home):
+				a.home = -1
+			else:
+				used[a.home] = used.get(a.home, 0) + 1
+	var huts: Array = _by_type.get(Poi.HUT, [])
+	for a in _agents:
+		if a.home >= 0 or a.fading:
+			continue
+		var best := -1
+		var bd := INF
+		for pi in huts:
+			if int(used.get(pi, 0)) < _hut_cap(pi):
+				var d := _poi_xy(pi).distance_squared_to(a.xy)
+				if d < bd:
+					bd = d
+					best = pi
+		if best >= 0:
+			a.home = best
+			used[best] = used.get(best, 0) + 1
 
 
 # --- decisions ----------------------------------------------------------------------------------------
@@ -290,6 +1192,18 @@ func _work_prefs(a: Agent) -> Dictionary:
 
 ## Picks what an agent does next and sends it there. warm = place it at once (setup).
 func _decide(a: Agent, warm := false) -> void:
+	if a.fading:
+		return
+	a.running = false
+	a.wanderer = false
+	a.pole = false
+	a.site = -1
+	if a.grow_pending:
+		_grow(a)
+	if clock < _prayer_until:
+		_release(a)
+		_go_call(a, warm)
+		return
 	var s: Dictionary = TribeDefs.schedule_at(hour)
 	var w := {&"work": float(s.work), &"worship": float(s.worship), &"gather": float(s.gather), &"rest": float(s.rest)}
 	if a.child:
@@ -304,6 +1218,11 @@ func _decide(a: Agent, warm := false) -> void:
 		w[&"worship"] = w[&"worship"] * 2.5 + 0.15  # the shrine keepers tend the shrine through the day
 	if a.toddler:
 		w[&"work"] = 0.0
+	if a.weak:
+		# thirsty or hungry: they sit down more, and work less (but the fields still need them)
+		w[&"work"] *= 0.25 if a.hard else 0.5
+		w[&"rest"] += 1.0 if a.hard else 0.5
+		w[&"gather"] *= 0.6
 	if a.night_owl and (hour >= 21.5 or hour < 5.5):
 		w = {&"gather": 1.0}
 	var total := 0.0
@@ -322,9 +1241,9 @@ func _decide(a: Agent, warm := false) -> void:
 		&"work":
 			_go_work(a, warm)
 		&"worship":
-			_go_poi(a, Poi.SHRINE, &"pray", _rng.randf_range(45.0, 100.0), warm)
+			_go_worship(a, warm)
 		&"gather":
-			if a.child and hour >= 7.0 and hour < 17.5 and _rng.randf() < 0.55:
+			if a.child and not a.weak and hour >= 7.0 and hour < 17.5 and _rng.randf() < 0.55:
 				_go_play(a, warm)
 			else:
 				_go_fire(a, warm)
@@ -333,6 +1252,12 @@ func _decide(a: Agent, warm := false) -> void:
 
 
 func _go_work(a: Agent, warm: bool) -> void:
+	# A construction site that wants hands comes first for able adults.
+	if a.stage == &"adult" and not a.weak:
+		var st := _site_needing_builders()
+		if not st.is_empty() and _rng.randf() < 0.9:
+			_go_build(a, st, warm)
+			return
 	var kinds := []
 	var tot := 0.0
 	for k in a.prefs:
@@ -363,8 +1288,20 @@ func _go_work(a: Agent, warm: bool) -> void:
 			_go_poi(a, Poi.WATER, &"idle", _rng.randf_range(4.0, 8.0), warm)
 
 
-func _go_poi(a: Agent, type: int, clip: StringName, duration: float, warm: bool) -> void:
-	var cands := _free_pois(type)
+## Prayer at the shrine, or at a prayer totem (nearer ones likelier).
+func _go_worship(a: Agent, warm: bool) -> void:
+	var totems := []
+	for pi in _free_pois(Poi.TOTEM):
+		if StringName(_pois[pi].get("kind", &"prayer")) == &"prayer":
+			totems.append(pi)
+	if not totems.is_empty() and (_by_type.get(Poi.SHRINE, []).is_empty() or _rng.randf() < 0.45):
+		_go_poi(a, Poi.TOTEM, &"pray", _rng.randf_range(40.0, 90.0), warm, totems)
+		return
+	_go_poi(a, Poi.SHRINE, &"pray", _rng.randf_range(45.0, 100.0), warm)
+
+
+func _go_poi(a: Agent, type: int, clip: StringName, duration: float, warm: bool, only: Array = []) -> void:
+	var cands := _free_pois(type) if only.is_empty() else only.duplicate()
 	if cands.is_empty():
 		_go_rest(a, warm)
 		return
@@ -380,7 +1317,7 @@ func _go_poi(a: Agent, type: int, clip: StringName, duration: float, warm: bool)
 	_travel(a, spot, &"act", warm)
 
 
-func _go_fire(a: Agent, warm: bool) -> void:
+func _go_fire(a: Agent, warm: bool, sit_only := false) -> void:
 	if _fire < 0:
 		_go_rest(a, warm)
 		return
@@ -388,8 +1325,8 @@ func _go_fire(a: Agent, warm: bool) -> void:
 	var dancing := dusk and not a.elder and _rng.randf() < (0.75 if a.child else 0.5) and _count_dancers() < 22
 	if not dusk and a.child and _rng.randf() < 0.3 and _count_dancers() < 6:
 		dancing = true  # children dance and play at the fire by day too
-	if a.toddler:
-		dancing = false  # too small for the ring: they sit with the others
+	if a.toddler or a.weak or sit_only:
+		dancing = false  # too small (or too tired) for the ring: they sit with the others
 	a.dancer = dancing
 	a.goal_poi = _fire
 	var fc := _poi_xy(_fire)
@@ -406,7 +1343,7 @@ func _go_fire(a: Agent, warm: bool) -> void:
 				break
 		a.ring_r = FIRE_SIT_R[row] + _rng.randf_range(-0.15, 0.15)
 		a.ring_angle = _free_angle(a.ring_r, 0.85)
-		a.clip = &"sit"
+		a.clip = &"weary" if a.weak else &"sit"
 		a.timer = _rng.randf_range(40.0, 150.0)
 	_travel(a, fc + Vector2.from_angle(a.ring_angle) * a.ring_r, &"fire", warm)
 
@@ -429,12 +1366,15 @@ func _go_play(a: Agent, warm: bool) -> void:
 
 
 func _go_rest(a: Agent, warm: bool) -> void:
+	var night := hour >= 21.0 or hour < 5.5
 	if a.home < 0:
-		a.clip = &"idle"
+		if night and _fire >= 0:
+			_go_fire(a, warm, true)  # no home: they sleep by the fire
+			return
+		a.clip = &"weary" if a.weak else &"idle"
 		a.timer = 20.0
 		_travel(a, a.xy, &"act", warm)
 		return
-	var night := hour >= 21.0 or hour < 5.5
 	var door := _poi_xy(a.home)
 	if night and a.state == State.INSIDE and not warm:
 		a.timer = _rng.randf_range(60.0, 240.0)  # still night: stay in
@@ -444,13 +1384,86 @@ func _go_rest(a: Agent, warm: bool) -> void:
 		a.timer = _rng.randf_range(60.0, 240.0)
 		_travel(a, door, &"inside", warm)
 	else:
-		# rest beside the door, sitting or standing about
+		# rest beside the door, sitting or standing about (the weary sit, heads down)
 		var side := Vector2.from_angle(_poi_f(a.home).angle() + PI * 0.5) * _rng.randf_range(-2.2, 2.2)
 		a.goal_poi = -1
 		a.face = _poi_f(a.home).rotated(_rng.randf_range(-0.6, 0.6))
-		a.clip = &"sit" if _rng.randf() < 0.6 else &"idle"
+		if a.weak:
+			a.clip = &"weary"
+		else:
+			a.clip = &"sit" if _rng.randf() < 0.6 else &"idle"
 		a.timer = _rng.randf_range(40.0, 110.0)
 		_travel(a, door + side + _poi_f(a.home) * _rng.randf_range(0.8, 2.0), &"act", warm)
+
+
+## A construction site that has fewer builders than it wants: {id, kind, pos, ...} or {}.
+func _site_needing_builders() -> Dictionary:
+	if _sites.is_empty():
+		return {}
+	var count := {}
+	for a in _agents:
+		if a.site >= 0:
+			count[a.site] = count.get(a.site, 0) + 1
+	var best := {}
+	var fewest := 4  # builders a site wants
+	for st: Dictionary in _sites:
+		var n := int(count.get(int(st.get("id", -1)), 0))
+		if n < fewest:
+			fewest = n
+			best = st
+	return best
+
+
+## Builders: some fetch a pole from the woodpile first, then hammer and lash at the site.
+func _go_build(a: Agent, st: Dictionary, warm: bool) -> void:
+	a.site = int(st.id)
+	a.goal_poi = -1
+	var wood := _first(Poi.WOODPILE)
+	if wood >= 0 and not warm and _rng.randf() < 0.45:
+		a.clip = &"chop"
+		a.timer = _rng.randf_range(2.0, 4.0)
+		a.face = (_poi_xy(wood) - a.xy).normalized()
+		_travel(a, _poi_xy(wood) + Vector2.from_angle(_rng.randf() * TAU) * 1.8, &"pole", warm)
+		return
+	_to_site(a, st, warm)
+
+
+func _to_site(a: Agent, st: Dictionary, warm: bool) -> void:
+	var c := _to_plane(st.pos)
+	var field := StringName(st.get("kind", &"home")) == &"field"
+	var spot := c + Vector2.from_angle(_rng.randf() * TAU) * (_rng.randf_range(2.0, 5.0) if field else _rng.randf_range(3.6, 4.4))
+	a.site = int(st.id)
+	a.clip = &"build"
+	a.timer = _rng.randf_range(40.0, 90.0)
+	a.face = (c - spot).normalized()
+	_travel(a, spot, &"build", warm)
+
+
+## Called to prayer: kneel in rings before the shrine or totem.
+func _go_call(a: Agent, warm: bool) -> void:
+	var n := _prayer_n
+	_prayer_n += 1
+	var row := 0
+	var r := 2.8
+	while true:
+		var per := int(TAU * 0.8 * r / 0.9)
+		if n < per:
+			break
+		n -= per
+		row += 1
+		r = 2.8 + row * 1.1
+	var per_row := int(TAU * 0.8 * r / 0.9)
+	# an arc of 0.8 of the circle, open at the back of the shrine
+	var to_village := (-_prayer_xy).normalized() if _prayer_xy.length() > 1.0 else Vector2.RIGHT
+	var ang := to_village.angle() + (float(n) / maxf(per_row - 1, 1) - 0.5) * TAU * 0.8
+	var spot := _prayer_xy + Vector2.from_angle(ang) * r + Vector2(_rng.randf_range(-0.15, 0.15), _rng.randf_range(-0.15, 0.15))
+	a.activity = &"worship"
+	a.goal_poi = -1
+	a.clip = &"pray" if not a.toddler else &"sit"
+	a.timer = maxf(_prayer_until - clock, 1.0) + _rng.randf_range(0.0, 6.0)
+	a.face = (_prayer_xy - spot).normalized()
+	a.pace = 1.0
+	_travel(a, spot, &"call", warm)
 
 
 ## Starts walking (or, when warm, appears there already busy, or part-way along the trip).
@@ -483,7 +1496,7 @@ func _travel(a: Agent, target: Vector2, then: StringName, warm: bool) -> void:
 	_play_walk(a)
 	if was_inside:
 		# out through the door
-		crowd.appear(a.h, &"walk" if a.load == 0 else &"carry", a.speed * a.pace)
+		crowd.appear(a.h, _walk_clip(a), a.speed * a.pace)
 		a.fade_t = 0.65
 
 
@@ -491,6 +1504,9 @@ func _arrive(a: Agent) -> void:
 	a.route = PackedVector2Array()
 	a.ground_goal = _height(a.xy)
 	a.dirty = true
+	if a.wanderer:
+		a.wanderer = false
+		_announce_arrival(a)
 	match a.on_arrive:
 		&"inside":
 			a.state = State.INSIDE
@@ -515,31 +1531,63 @@ func _arrive(a: Agent) -> void:
 			if a.goal_poi >= 0:
 				var f := _poi_f(a.goal_poi)
 				var p: Dictionary = _pois[a.goal_poi]
-				if p.type in [Poi.SHRINE, Poi.WOODPILE]:
+				if p.type in [Poi.SHRINE, Poi.WOODPILE, Poi.TOTEM]:
 					f = (_poi_xy(a.goal_poi) - a.xy).normalized()
 				a.want_heading = f.angle() + _rng.randf_range(-0.25, 0.25)
 			elif a.face != Vector2.ZERO:
 				a.want_heading = a.face.angle()
 			a.face = Vector2.ZERO
-			crowd.play(a.h, a.clip, _rng.randf_range(0.9, 1.1) * (0.85 if a.elder else 1.0))
+			crowd.play(a.h, a.clip, _rng.randf_range(0.9, 1.1) * (0.85 if a.elder or a.weak else 1.0))
 
 
 func _act(a: Agent, dt: float) -> void:
 	a.timer -= dt
 	_turn(a, dt)
+	if a.fade_t > 0.0:
+		a.fade_t -= dt
+		if a.fade_t <= 0.0:
+			crowd.set_flag(a.h, 4, false)  # dissolved in (a newborn, someone out of the door to lie down)
 	if a.on_arrive == &"fire" and a.dancer:
 		# the ring of dancers turns slowly around the fire
 		a.ring_angle += DANCE_OMEGA * dt
 		var fc := _poi_xy(_fire)
 		a.xy = fc + Vector2.from_angle(a.ring_angle) * a.ring_r
 		a.want_heading = (fc - a.xy).angle()
-	if a.clip == &"idle" and a.state == State.ACT and a.on_arrive != &"delivered":
+	if a.clip == &"idle" and a.state == State.ACT and a.on_arrive in [&"act", &"play"]:
 		a.glance -= dt
 		if a.glance <= 0.0:
 			a.want_heading += _rng.randf_range(-0.9, 0.9)
 			a.glance = _rng.randf_range(3.0, 9.0)
 	if a.timer > 0.0:
 		return
+	match a.on_arrive:
+		&"fade":
+			_fade_step(a)
+			return
+		&"pole":
+			# a pole on the shoulder, off to the site
+			var st := _site_by_id(a.site)
+			if st.is_empty():
+				_decide(a)
+				return
+			a.pole = true
+			a.load = 3
+			crowd.set_load(a.h, 3)
+			_to_site(a, st, false)
+			return
+		&"build":
+			if a.load > 0:
+				a.load = 0
+				a.pole = false
+				crowd.set_load(a.h, 0)
+			_decide(a)
+			return
+		&"react", &"watch", &"call", &"rain":
+			if a.load > 0:
+				a.load = 0
+				crowd.set_load(a.h, 0)
+			_decide(a)
+			return
 	if a.on_arrive == &"play" and a.hops > 0 and a.activity == &"gather":
 		_go_play(a, false)
 		return
@@ -555,9 +1603,11 @@ func _act(a: Agent, dt: float) -> void:
 		var load := 0
 		match t:
 			Poi.FIELD:
-				if _rng.randf() < 0.5:
+				# the harvest goes to the granary (a basket now and then to a home or the fire)
+				if _rng.randf() < 0.6:
 					load = 1
-					dest = a.home if _rng.randf() < 0.6 else _fire
+					var r := _rng.randf()
+					dest = _granary if _granary >= 0 and r < 0.75 else (a.home if r < 0.9 else _fire)
 			Poi.GROVE:
 				load = 3
 				dest = _first(Poi.WOODPILE)
@@ -627,10 +1677,31 @@ func _dance_rate(a: Agent) -> float:
 	return clampf(DANCE_OMEGA * a.ring_r / side, 0.6, 1.6)
 
 
+## The clip a walker plays: walking, carrying, a pole on the shoulder, or running.
+func _walk_clip(a: Agent) -> StringName:
+	if a.running:
+		return _clip_of(a, &"run")
+	if a.pole:
+		return _clip_of(a, &"carry_pole")
+	return &"walk" if a.load == 0 else &"carry"
+
+
+## The clip itself if the crowd has it baked, else its fallback (TribeDefs.CLIP_FALLBACK).
+func _clip_of(a: Agent, clip: StringName) -> StringName:
+	return clip if crowd.has_clip(a.variant, clip) else TribeDefs.CLIP_FALLBACK.get(clip, &"idle")
+
+
 func _play_walk(a: Agent) -> void:
-	var clip := &"walk" if a.load == 0 else &"carry"
+	var clip := _walk_clip(a)
 	a.base_speed = crowd.clip_speed(a.variant, clip)
-	a.pace = 1.55 if a.on_arrive == &"play" else 1.0  # children at play skip and run
+	if a.running:
+		a.pace = 1.0 if clip == &"run" else 1.9  # a fast walk until the run clip is baked
+	elif a.on_arrive == &"play":
+		a.pace = 1.55  # children at play skip and run
+	elif not a.wanderer:
+		a.pace = 1.0
+	if a.weak and not a.running:
+		a.pace *= 0.6 if a.hard else 0.75  # thirst and hunger slow them down
 	crowd.play(a.h, clip, a.speed * a.pace)
 
 
@@ -644,6 +1715,230 @@ func _turn(a: Agent, dt: float) -> void:
 	a.heading += clampf(diff, -TURN_RATE * dt, TURN_RATE * dt)
 
 
+# --- reactions -------------------------------------------------------------------------------------------
+
+## Who can react: outdoors, not fading, not a wanderer still on the road.
+func _can_react(a: Agent) -> bool:
+	return a.state != State.INSIDE and not a.fading and not a.wanderer
+
+
+## Stops someone where they are to do `clip` for `t` seconds, facing `toward` (ZERO: as they are).
+func _hold(a: Agent, clip: StringName, t: float, toward: Vector2, kind: StringName) -> void:
+	_release(a)
+	a.route = PackedVector2Array()
+	a.state = State.ACT
+	a.on_arrive = kind
+	a.goal_poi = -1
+	a.clip = clip
+	a.timer = t
+	a.running = false
+	if toward != Vector2.ZERO:
+		a.want_heading = (toward - a.xy).angle()
+	a.dirty = true
+	crowd.play(a.h, clip, _rng.randf_range(0.9, 1.1))
+
+
+func _react_miracle(c: Vector2, radius: float) -> void:
+	var n := 0
+	var first: Agent = null
+	for a in _agents:
+		if not _can_react(a) or a.xy.distance_to(c) > radius + 10.0:
+			continue
+		_hold(a, &"cheer" if not a.hard else &"look_up", _rng.randf_range(3.5, 6.5), c, &"react")
+		a.mood = minf(a.mood + 0.05, 1.0)
+		n += 1
+		if first == null or _rng.randf() < 0.3:
+			first = a
+	needs.spirit = minf(needs.spirit + 0.08, 1.0)
+	if first:
+		_bark(first, "bark.green", ["Was that grass there this morning?", "Green! Real green!",
+			"The Bloom provides. And Liora."])
+
+
+func _react_watch(c: Vector2, radius: float) -> void:
+	var idle := []
+	for a in _agents:
+		if _can_react(a) and a.activity in [&"rest", &"gather"] and not a.dancer and a.load == 0 and not a.toddler \
+				and a.on_arrive != &"call" and a.xy.distance_to(c) < maxf(radius, 40.0):
+			idle.append(a)
+	idle.sort_custom(func(x: Agent, y: Agent) -> bool: return x.xy.distance_squared_to(c) < y.xy.distance_squared_to(c))
+	for i in mini(idle.size(), 12):
+		var a: Agent = idle[i]
+		_release(a)
+		var away := (a.xy - c).normalized() if a.xy.distance_to(c) > 0.5 else Vector2.from_angle(_rng.randf() * TAU)
+		var spot := c + away.rotated(_rng.randf_range(-0.5, 0.5)) * _rng.randf_range(5.0, 8.5)
+		a.goal_poi = -1
+		a.clip = &"idle"
+		a.timer = _rng.randf_range(14.0, 26.0)
+		a.face = (c - spot).normalized()
+		_travel(a, spot, &"watch", false)
+
+
+func _react_flee(c: Vector2, radius: float) -> void:
+	for a in _agents:
+		if not _can_react(a) or a.xy.distance_to(c) > radius + 6.0:
+			continue
+		_release(a)
+		var away := (a.xy - c).normalized() if a.xy.distance_to(c) > 0.3 else Vector2.from_angle(_rng.randf() * TAU)
+		var spot := c + away.rotated(_rng.randf_range(-0.4, 0.4)) * (radius + _rng.randf_range(10.0, 18.0))
+		a.running = true
+		a.goal_poi = -1
+		a.load = 0
+		crowd.set_load(a.h, 0)
+		a.clip = &"idle"
+		a.timer = _rng.randf_range(4.0, 8.0)
+		a.face = (c - spot).normalized()  # turn round to look back at it
+		a.route = PackedVector2Array([spot])  # straight away, no paths
+		a.route_i = 0
+		a.on_arrive = &"react"
+		a.state = State.WALK
+		_play_walk(a)
+
+
+func _react_rain(c: Vector2, radius: float) -> void:
+	var drought := _dry_days > 0.5
+	var first: Agent = null
+	for a in _agents:
+		if not _can_react(a) or a.xy.distance_to(c) > radius + 20.0 or a.on_arrive == &"call":
+			continue
+		if drought and not a.elder and _rng.randf() < 0.6:
+			# the first rain after a drought: they dance in it
+			_hold(a, &"dance", _rng.randf_range(20.0, 40.0), Vector2.ZERO, &"rain")
+		else:
+			_hold(a, &"look_up", _rng.randf_range(3.0, 6.0), Vector2.ZERO, &"rain")
+		if first == null or _rng.randf() < 0.25:
+			first = a
+	needs.spirit = minf(needs.spirit + (0.15 if drought else 0.05), 1.0)
+	if drought:
+		_dry_days = 0.0
+	if first:
+		_bark(first, "bark.rain", ["Rain! Buckets out, everyone!", "Listen to it on the roofs!",
+			"Ah. That's the smell I missed."])
+
+
+func _announce_arrival(a: Agent) -> void:
+	if _rng.randf() < 0.5:
+		_bark(a, "bark.wanderer", ["We saw your light from far away.", "Is there water here? Please?",
+			"We thought we were the last."])
+
+
+# --- voices and toasts -----------------------------------------------------------------------------------
+
+## A toast (and `announced`). `key` = a lines.json key whose text replaces `text` when the script has it.
+func _announce(text: String, kind: StringName, key: String, who := "") -> void:
+	text = _text(key, [text]) if key != "" else text
+	text = text.replace("{name}", who)
+	announced.emit(text, kind)
+	if quiet or _silent():
+		return
+	GameUI.notify(text, kind)
+
+
+## A bark over someone's head (a random line of the script group `key`, else one of `fallback`).
+func _bark(a: Agent, key: String, fallback: Array) -> void:
+	var text := _text(key, fallback)
+	announced.emit(text, &"bark")
+	if quiet or _silent():
+		return
+	var speaker := &"child" if a.child else (&"elder" if a.elder and a.sex == &"m" else (&"villager_f" if a.sex == &"f" else &"villager_m"))
+	Dialogue.bark(speaker, text, _world(a) + _plane_dir(a.xy) * 2.2 * a.size)
+
+
+## A line in the dialogue box (the Elder's plea, the echo), unless a story line is speaking.
+func _say(speaker: StringName, key: String, fallback: String) -> void:
+	var text := Dialogue.line(key + ".1") if key != "" else fallback
+	if text == key + ".1" or text == "":
+		text = fallback
+	announced.emit(_strip(text), &"plea")
+	if quiet or _silent() or Dialogue.busy:
+		return
+	Dialogue.say(speaker, text)
+
+
+## A script line by key (a group key picks one at random), or one of the fallbacks; no {emotion} tag.
+func _text(key: String, fallback: Array) -> String:
+	var t := ""
+	if key != "" and has_node(^"/root/Dialogue"):
+		t = Dialogue.line(key)
+		if t == key:
+			t = ""
+	if t == "":
+		t = fallback[_rng.randi() % fallback.size()]
+	return _strip(t)
+
+
+const EMOTIONS := ["greet", "happy", "worried", "question", "thanks", "awe", "calm", "stir", "warm", "sorrow", "urgent"]
+
+
+## The text without its {emotion} tag (Dialogue reads it for the voice; {name} stays for us to fill).
+static func _strip(t: String) -> String:
+	if t.begins_with("{"):
+		var e := t.find("}")
+		if e > 0 and t.substr(1, e - 1) in EMOTIONS:
+			return t.substr(e + 1).strip_edges()
+	return t
+
+
+func _someone(pred: Callable) -> Agent:
+	var cands := _agents.filter(pred)
+	return cands[_rng.randi() % cands.size()] if not cands.is_empty() else null
+
+
+## On hover, a small bubble over a villager: their name and how they are.
+func _hover() -> void:
+	if Shot.active() or _frozen():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var heart := _world_xy(Vector2.ZERO)
+	if cam.global_position.distance_to(heart) > 160.0:
+		_hovered = null
+		return
+	var m := get_viewport().get_mouse_position()
+	var best: Agent = null
+	var bd := 26.0 * 26.0
+	for a in _agents:
+		if a.state == State.INSIDE or a.fading:
+			continue
+		var head := _world(a) + _plane_dir(a.xy) * 1.2 * a.size
+		if cam.is_position_behind(head):
+			continue
+		var d := cam.unproject_position(head).distance_squared_to(m)
+		if d < bd:
+			bd = d
+			best = a
+	if best != _hovered:
+		_hovered = best
+		if best and clock - _hover_t > 0.6:
+			_hover_t = clock
+			GameUI.bubble(_describe(best), _world(best) + _plane_dir(best.xy) * 2.3 * best.size, 2.4)
+
+
+func _describe(a: Agent) -> String:
+	var who := BloomNames.called(a.name, a.stage)
+	var how := ""
+	if a.water < TribeNeeds.NEED_LOW and a.food < TribeNeeds.NEED_LOW:
+		how = "thirsty and hungry"
+	elif a.water < TribeNeeds.NEED_LOW:
+		how = "thirsty"
+	elif a.food < TribeNeeds.NEED_LOW:
+		how = "hungry"
+	elif a.home < 0:
+		how = "without a home"
+	elif a.site >= 0:
+		how = "building"
+	elif a.mood > 0.8:
+		how = "joyful"
+	elif a.mood > 0.6:
+		how = "content"
+	elif a.mood > 0.4:
+		how = "uneasy"
+	else:
+		how = "sorrowful"
+	return "%s · %s" % [who, how]
+
+
 # --- places and slots ------------------------------------------------------------------------------
 
 func _read_village() -> void:
@@ -654,20 +1949,40 @@ func _read_village() -> void:
 	_center = o.normalized() if o.length() > 0.01 else Vector3.UP
 	_e1 = _center.cross(Vector3.UP if absf(_center.y) < 0.95 else Vector3.RIGHT).normalized()
 	_e2 = _center.cross(_e1)
+	_read_pois()
+
+
+func _read_pois() -> void:
+	var src: Array = village.get("pois")
+	var path_count := 0
 	for p in src:
-		var q: Dictionary = p.duplicate()
-		q.xy = _to_plane(p.pos)
-		var f: Vector3 = p.get("facing", Vector3.ZERO)
-		q.f = Vector2(f.dot(_e1), f.dot(_e2)).normalized() if f.length() > 0.01 else Vector2.RIGHT
-		q.used = {}  # slot -> agent
-		var idx := _pois.size()
-		_pois.append(q)
-		if not _by_type.has(p.type):
-			_by_type[p.type] = []
-		_by_type[p.type].append(idx)
 		if p.type == Poi.PATH:
-			_paths.append(q.xy)
+			path_count += 1
+	var rebuild_paths := path_count != _paths.size()
+	_pois.clear()
+	_by_type.clear()
+	if rebuild_paths:
+		_paths = PackedVector2Array()
+		_path_links.clear()
+		_route_cache.clear()
+	for p in src:
+		_add_place_from(p)
+		if rebuild_paths and p.type == Poi.PATH:
+			_paths.append(_pois[_pois.size() - 1].xy)
+	_synced = src.size()
 	_fire = _first(Poi.FIRE)
+	_granary = _first(Poi.GRANARY)
+	if _granary < 0:
+		# no granary yet: the storehouse (or a granary building) takes the harvest at its door
+		var bs: Variant = village.get("buildings")
+		for b: Dictionary in (bs if bs is Array else []):
+			if String(b.get("id", "")) in ["granary", "storehouse"]:
+				var bxy := _to_plane(b.pos)
+				var toward := (-bxy).normalized() if bxy.length() > 0.5 else Vector2.RIGHT
+				_granary = _add_place(Poi.GRANARY, bxy + toward * (float(b.get("radius", 2.0)) + 0.8), toward, 3, {})
+				break
+	if not rebuild_paths:
+		return
 	# path graph: link each waypoint to its nearest neighbours
 	for i in _paths.size():
 		var near := []
@@ -684,6 +1999,93 @@ func _read_village() -> void:
 		for j in _path_links[i]:
 			if not i in _path_links[j]:
 				_path_links[j].append(i)
+
+
+func _add_place_from(p: Dictionary) -> int:
+	var q: Dictionary = p.duplicate()
+	q.xy = _to_plane(p.pos)
+	var f: Vector3 = p.get("facing", Vector3.ZERO)
+	q.f = Vector2(f.dot(_e1), f.dot(_e2)).normalized() if f.length() > 0.01 else Vector2.RIGHT
+	q.used = {}  # slot -> agent
+	var idx := _pois.size()
+	_pois.append(q)
+	if not _by_type.has(p.type):
+		_by_type[p.type] = []
+	_by_type[p.type].append(idx)
+	return idx
+
+
+## A place of the tribe's own (open water, the storehouse door): like a village POI.
+func _add_place(type: int, xy: Vector2, f: Vector2, capacity: int, extra: Dictionary) -> int:
+	var p := {type = type, pos = _world_xy(xy), facing = _e1 * f.x + _e2 * f.y, capacity = capacity, own = true}
+	p.merge(extra)
+	return _add_place_from(p)
+
+
+## The village changed (a home or field built, a site begun, a totem placed): read its places again and
+## put everyone's home and goal back on the same spots.
+func _sync_village() -> void:
+	var own := []
+	for pi in _by_type.get(Poi.WATER, []):
+		if _pois[pi].get("own", false):
+			own.append(_pois[pi])
+	var homes := {}
+	var goals := {}
+	for a in _agents:
+		if a.home >= 0:
+			homes[a] = _poi_xy(a.home)
+		if a.goal_poi >= 0:
+			goals[a] = [int(_pois[a.goal_poi].type), _poi_xy(a.goal_poi), a.goal_slot]
+	_read_pois()
+	for p: Dictionary in own:
+		_add_place(Poi.WATER, p.xy, p.f, int(p.capacity), {open = true})
+	for a in _agents:
+		a.home = _find_place(Poi.HUT, homes[a]) if homes.has(a) else -1
+		if goals.has(a):
+			var g: Array = goals[a]
+			a.goal_poi = _find_place(g[0], g[1])
+			if a.goal_poi >= 0 and int(g[2]) >= 0 and not _pois[a.goal_poi].used.has(g[2]):
+				_pois[a.goal_poi].used[g[2]] = a
+			else:
+				a.goal_slot = -1
+		else:
+			a.goal_poi = -1
+	if _fire < 0:
+		for a in _agents:
+			a.dancer = false
+	_assign_homes()
+
+
+func _find_place(type: int, xy: Vector2) -> int:
+	for pi in _by_type.get(type, []):
+		if _poi_xy(pi).distance_to(xy) < 0.6:
+			return pi
+	return -1
+
+
+func _connect_village() -> void:
+	for s in [&"home_built", &"field_built"]:
+		if village.has_signal(s):
+			village.connect(s, _on_village_built.bind(&"field" if s == &"field_built" else &"home"))
+	if village.has_signal(&"site_changed"):
+		village.connect(&"site_changed", func(_s: Dictionary) -> void: _sites_timer = 0.0)
+	# New places outside a finished home or field (a totem, a hamlet's fire): re-read them once per frame.
+	if village.has_signal(&"pois_changed"):
+		village.connect(&"pois_changed", _sync_village, CONNECT_DEFERRED)
+
+
+func _on_village_built(_poi: int, kind: StringName) -> void:
+	_sync_village()
+	_sites_timer = 0.0
+	if kind == &"field":
+		_retry[&"field"] = maxf(_retry[&"field"], day + 0.4)  # let the new field's yield show first
+
+
+func _site_by_id(id: int) -> Dictionary:
+	for st: Dictionary in _sites:
+		if int(st.get("id", -1)) == id:
+			return st
+	return {}
 
 
 func _first(type: int) -> int:
@@ -710,6 +2112,8 @@ func _slot_cap(pi: int) -> int:
 	match int(p.type):
 		Poi.SHRINE:
 			return maxi(cap * 2, 20)
+		Poi.TOTEM:
+			return maxi(cap * 2, 10)
 		Poi.FIELD:
 			return cap + 2
 		_:
@@ -729,7 +2133,7 @@ func _take_slot(pi: int, a: Agent) -> int:
 
 
 func _release(a: Agent) -> void:
-	if a.goal_poi >= 0 and a.goal_slot >= 0:
+	if a.goal_poi >= 0 and a.goal_slot >= 0 and a.goal_poi < _pois.size():
 		var used: Dictionary = _pois[a.goal_poi].used
 		if used.get(a.goal_slot) == a:
 			used.erase(a.goal_slot)
@@ -745,11 +2149,11 @@ func _slot_xy(pi: int, s: int) -> Vector2:
 	var f: Vector2 = p.f
 	var side := Vector2(-f.y, f.x)
 	match int(p.type):
-		Poi.SHRINE:
+		Poi.SHRINE, Poi.TOTEM:
 			# kneeling in arcs before the shrine
 			var row := s / 5
 			var k := s % 5
-			var r := 2.6 + row * 1.15
+			var r := (2.6 if p.type == Poi.SHRINE else 1.8) + row * 1.15
 			var a := f.angle() + (k - 2) * (0.95 / r) * 1.25
 			return c + Vector2.from_angle(a) * r
 		Poi.WOODPILE:
@@ -899,6 +2303,8 @@ func _separation(a: Agent) -> Vector2:
 	for dk in [-8193, -8192, -8191, -1, 0, 1, 8191, 8192, 8193]:
 		var cell: PackedInt32Array = _grid.get(k + dk, PackedInt32Array())
 		for j in cell:
+			if j >= _agents.size():
+				continue
 			var b := _agents[j]
 			if b == a:
 				continue
@@ -932,9 +2338,97 @@ func _height(xy: Vector2) -> float:
 	return maxf(data.height_at(dir), 0.0)
 
 
+## World position on the ground at a plane point.
+func _world_xy(xy: Vector2) -> Vector3:
+	return _plane_dir(xy) * (data.radius + _height(xy))
+
+
+func _world(a: Agent) -> Vector3:
+	return _plane_dir(a.xy) * (data.radius + a.ground)
+
+
 func _xform(a: Agent) -> Transform3D:
 	var dir := _plane_dir(a.xy)
 	var up := dir
 	var f3 := _e1 * cos(a.heading) + _e2 * sin(a.heading)
 	f3 = (f3 - up * f3.dot(up)).normalized()
 	return Transform3D(Basis(up.cross(f3), up, f3).scaled(Vector3.ONE * a.size), dir * (data.radius + a.ground - 0.02))
+
+
+# --- saving --------------------------------------------------------------------------------------------
+
+## The people (names, ages, needs, homes, where they are), the stores and the clock (SaveGame "tribe").
+func save_state() -> Dictionary:
+	var ps := []
+	for a in _agents:
+		if a.fading:
+			continue
+		var home: Array = []
+		if a.home >= 0:
+			home = [_poi_xy(a.home).x, _poi_xy(a.home).y]
+		ps.append({n = a.name, s = String(a.sex), v = String(a.variant), age = a.age, life = a.lifespan,
+			w = a.water, f = a.food, m = a.mood, d = a.distress, fr = a.frailty, home = home, xy = [a.xy.x, a.xy.y],
+			look = [a.look.r, a.look.g, a.look.b, a.look.a], sp = a.speed, sz = a.size})
+	return {version = 1, day = day, needs = needs.save_state(), people = ps, wanderers_at = _wanderers_at,
+		dry_days = _dry_days, status = {water = String(_status[&"water"]), food = String(_status[&"food"])}}
+
+
+func load_state(d: Dictionary) -> void:
+	if crowd == null:
+		_pending_load = d  # applied at the end of setup()
+		return
+	for a in _agents:
+		_release(a)
+		_free_handle(a.h, a.variant)
+	_agents.clear()
+	_dead.clear()
+	_names.clear()
+	_grid.clear()
+	_hovered = null
+	day = float(d.get("day", day))
+	_econ_day = day
+	for p: Dictionary in d.get("people", []):
+		var v := StringName(p.get("v", "woman"))
+		if not crowd.has_variant(v):
+			v = Population.variant_for(Population.stage_of(float(p.age)), StringName(p.get("s", "f")), &"", _rng, crowd.has_variant)
+		var a := _new_agent(v, float(p.get("age", 20.0)))
+		_names.erase(a.name)
+		a.name = String(p.get("n", a.name))
+		_names[a.name] = true
+		a.sex = StringName(p.get("s", "f"))
+		a.lifespan = float(p.get("life", a.lifespan))
+		a.water = float(p.get("w", 0.8))
+		a.food = float(p.get("f", 0.8))
+		a.mood = float(p.get("m", 0.6))
+		a.distress = float(p.get("d", 0.0))
+		a.frailty = float(p.get("fr", a.frailty))
+		a.speed = float(p.get("sp", a.speed))
+		a.size = float(p.get("sz", a.size))
+		var lk: Array = p.get("look", [])
+		if lk.size() == 4:
+			a.look = Color(lk[0], lk[1], lk[2], lk[3])
+			crowd.set_look(a.h, a.look)
+		var xy: Array = p.get("xy", [0.0, 0.0])
+		a.xy = Vector2(xy[0], xy[1])
+		var home: Array = p.get("home", [])
+		a.home = _find_place(Poi.HUT, Vector2(home[0], home[1])) if home.size() == 2 else -1
+		a.ground = _height(a.xy)
+		a.ground_goal = a.ground
+		a.need_day = day
+		a.weak = a.water < TribeNeeds.NEED_LOW or a.food < TribeNeeds.NEED_LOW
+		a.hard = a.water <= 0.01 or a.food <= 0.01
+		crowd.set_flag(a.h, WEARY_FLAG, a.weak)
+	needs.load_state(d.get("needs", {}))
+	_wanderers_at = float(d.get("wanderers_at", -1.0))
+	_dry_days = float(d.get("dry_days", 0.0))
+	var st: Dictionary = d.get("status", {})
+	_status[&"water"] = StringName(st.get("water", "ok"))
+	_status[&"food"] = StringName(st.get("food", "ok"))
+	_assign_homes()
+	needs.tally(_agents)
+	for a in _agents:
+		a.state = State.ACT
+		_decide(a, true)
+	if _agents.is_empty() and _wanderers_at < 0.0:
+		_wanderers_at = day + WANDER_DELAY
+	_refresh_summary()

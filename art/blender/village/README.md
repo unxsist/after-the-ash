@@ -12,6 +12,8 @@ Everything in `game/assets/models/village/` and `game/assets/textures/village/` 
 | Village v2 art |  `art/inbox/village_v2_*` -> `art/tools/village_textures.py` (its `v2()`) | concept sheets (new buildings, props, a household compound); the meadow, stone-edged lane, painted daub frieze, thatch rim, reed mat, canopy linen, pottery and carved-trim atlases (four strips each), herb and wildflower card atlases |
 | Huts | `huts.py` (`hut_small`, `hut_medium`, `hut_large`, `hall`, `hut_double`, `hut_annex`, `hut_porch`, `storehouse`) | glb + anchors in `kit.json` |
 | Village v2 props | `props2.py` (`granary`, `drying_shelter`, `lookout_tower`, `potter_yard`, `weaver_shed`, `pots_a/b/c`, `pot_tall`, `ladder`, `screen`, `mats`, `tools`, `canopy`, `planter_log`, `trough`, `carved_post`, `plaza_post`, `gourd_small`, `path_edge(_b)`, `fence_low(_gate)`, `meadow_grass/daisy/buttercup/lupin`) | glb + anchors in `kit.json` |
+| Construction stages (M6) | `huts.py` (`roundhouse(stage=0..3)`, `-- stages`) | `<home>_s0..s3` for `hut_small`, `hut_medium`, `hut_large`, `hut_porch`, `hut_double`, `hut_annex`, `hall`: staked plot, pole frame, walls, roof (see below) |
+| Village growth (M6) | `growth.py` (`totem_prayer`, `totem_build`, `site_poles`, `site_thatch`, `site_fire`, `site_scaffold`, `site_stake`, `field_tools`, `crop_sprout`, `hearth_small`) | glb + anchors in `kit.json` |
 | Props | `props.py` (fire ring, bench, shrine with the sacred tree, totems, drying rack, woodpile, chopping block, well, fences, crops, clutter: baskets, jars, stools, planters, firewood, lantern posts) | glb + anchors in `kit.json` |
 | Godot | `game/src/tribe/village_kit.gd` | one material per slot name, meshes with materials, anchors |
 
@@ -68,3 +70,26 @@ detail while the GPU lock is busy:
 - Huts have small lattice windows (the `interior` material behind sticks): VillageLife lights them
   per household (`lit` instance uniform) with a halo and a small pool of light outside.
 - Triangle budgets: huts 5.9-8.5k, hall ~13k, shrine with its tree ~14k, props 0.1-1.4k, crops 12.
+
+## Milestone 6: the village grows
+
+- **Construction stages** come from the finished houses' own code: `roundhouse(..., stage=k)` builds only
+  what stands at stage k, with the finished house's geometry for every part that exists (`stage=None` is
+  the finished house, unchanged). 0 `staked`: pegs on the wall line joined by a cord, the doorway marked by
+  tall pegs with ribbon tags, a centre peg with the cord that drew the circle, the base stones. 1 `frame`:
+  posts, door posts and lintel, ring beam, bent rafters to a crown hoop with two hoops across, wattle begun
+  at the foot. 2 `walls`: woven all round, daubed most of the way (the last stretch bare wattle), the roof
+  still a frame. 3 `roof`: the straw roll and the thatch on, turf sods laid on the lower dome with grass
+  standing up along their edge, the smoke pot. `compose()` grows staged parts together for the double and
+  annex homes. Stage meshes share the kit materials (no new shaders or textures).
+- **Site props** (`growth.py`): a pole stack on sleepers, straw bundles and turf sods, the builders' cooking
+  fire (stones, embers, a pot on a tripod; `light`/`flame` anchors), a lashed pole scaffold with a plank
+  platform, a plot peg with a ribbon tag, a field's tools and seed basket, seedlings (the crop atlas).
+- **Totems**: `totem_prayer` (a stout post carved with the leaf band, an ember heart in a sun of carved
+  leaves front and back, a crown of leaf blades round an ember bowl, a gourd lantern on a carved arm,
+  ribbons, and an offering stone before it with clay bowls, an ember lamp and flowers; anchors `lanterns`,
+  `lamps`, `offering`), `totem_build` (a post carved with chevrons, ribbons wound both ways like a maypole,
+  an ember inlay, leaf blades on top, a gourd lantern, a ring of marking stakes with ribbon tags, a bundle
+  of stakes tied to it and a coil of cord).
+- `hearth_small`: a hamlet's fire (a ring of stones, embers, a low log teepee).
+- Preview: `village_preview.py` knows the stage ids (`hut_small_s2`) and the growth props.

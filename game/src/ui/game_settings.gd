@@ -6,6 +6,7 @@ extends RefCounted
 ##   time_speed                            the day's speed when play begins (Main)
 ##   fit_render_scale(viewport)            the 3D render scale (Main, every half second)
 ##   cloud_steps()                         the cloud raymarch (Main, every frame)
+##   edge_pan                              the camera moves when the cursor touches the window's edge
 
 const PATH := "user://settings.cfg"
 
@@ -33,6 +34,8 @@ static var voices := 1.0
 static var time_speed := 1.0   ## multiplier of the natural day
 static var subtitles := true
 static var text_speed := 1     ## index into TEXT_SPEED_NAMES
+# Controls
+static var edge_pan := false   ## PlanetCamera: the cursor at the window's edge moves the view
 
 static var _loaded := false
 static var _applied_quality := -1
@@ -58,6 +61,7 @@ static func load_settings() -> void:
 	time_speed = cfg.get_value("game", "time_speed", time_speed)
 	subtitles = cfg.get_value("game", "subtitles", subtitles)
 	text_speed = clampi(cfg.get_value("game", "text_speed", text_speed), 0, 3)
+	edge_pan = cfg.get_value("controls", "edge_pan", edge_pan)
 
 
 static func save_settings() -> void:
@@ -75,6 +79,7 @@ static func save_settings() -> void:
 	cfg.set_value("game", "time_speed", time_speed)
 	cfg.set_value("game", "subtitles", subtitles)
 	cfg.set_value("game", "text_speed", text_speed)
+	cfg.set_value("controls", "edge_pan", edge_pan)
 	cfg.save(PATH)
 
 

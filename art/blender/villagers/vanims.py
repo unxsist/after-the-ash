@@ -16,10 +16,19 @@ import numpy as np
 from vrig import IDX, I3, Pose, R, aim, hand_mix, lerp, norm, rx, rz, smooth, smoothstep
 
 TAU = 2 * math.pi
-CLIPS = ["idle", "walk", "carry", "chop", "farm", "pray", "dance", "sit", "talk", "stretch"]
+CLIPS = ["idle", "walk", "carry", "chop", "farm", "pray", "dance", "sit", "talk", "stretch",
+         # Milestone 6 (villagers v3, TribeDefs.ANIMS_M6)
+         "build", "carry_pole", "cheer", "run", "look_up", "weary", "lie"]
 # base durations (s); multiplied by the variant's tempo
 DURATION = {"idle": 3.6, "walk": 1.0, "carry": 1.08, "chop": 1.5, "farm": 2.0, "pray": 5.2, "dance": 4.8,
-            "sit": 4.8, "talk": 6.0, "stretch": 7.2}
+            "sit": 4.8, "talk": 6.0, "stretch": 7.2,
+            "build": 2.4, "carry_pole": 1.08, "cheer": 1.6, "run": 0.66, "look_up": 6.0, "weary": 7.2, "lie": 3.0}
+# Clips that play once and hold their last pose (the shader clamps their phase).
+ONCE = {"lie"}
+# Clips a variant does without (Crowd falls back through TribeDefs.CLIP_FALLBACK): toddlers don't build.
+SKIP = {"toddler": {"build", "carry_pole"}}
+# Who carries a bundle of thatch rather than a pole (carry_pole; vbody.THATCH builds the matching prop).
+THATCH = {"woman", "elder_woman", "girl", "keeper", "mother"}
 SIDE_SPEED = 0.33  # m/s the dance travels to the dancer's right (Tribe's ring: 0.11 rad/s at ~3 m)
 
 ELDERS = {"elder_woman", "elder_man", "keeper"}
@@ -57,13 +66,22 @@ class Ctx:
         """Ground speed (m/s) that matches the clip at playback rate 1 (0 for clips in place)."""
         if clip == "walk":
             return self.stride / self.duration("walk")
-        if clip == "carry":
-            return self.stride * (0.88 if not self.toddler else 1.0) / self.duration("carry")
+        if clip in ("carry", "carry_pole"):
+            return self.stride * (0.88 if not self.toddler else 1.0) / self.duration(clip)
+        if clip == "run":
+            return self.run_stride() / self.duration("run")
         return 0.0
+
+    def run_stride(self):
+        return self.stride * (1.6 if self.elder else 1.7 if self.toddler else 1.9)
 
     def side_speed(self, clip):
         """Sideways speed (m/s, toward the character's right) of clips that travel sideways."""
         return SIDE_SPEED if clip == "dance" and not self.toddler else 0.0
+
+
+def clips_for(variant):
+    return [c for c in CLIPS if c not in SKIP.get(variant, ())]
 
 
 def bump(t, c, w):
@@ -426,8 +444,9 @@ def staff_stand(p, ctx, t):
                arm_pole("L", 0.6, 0.2, -0.9), pose="hold")
 
 
-def walk(ctx, t, carrying=False):
+def walk(ctx, t, carrying=False, pole=False):
     p = Pose()
+    carrying = carrying or pole
     sk = ctx.sk
     a = ctx.amp
     posture(p, ctx, extra_pitch=4 if not carrying else -2)
@@ -458,7 +477,9 @@ def walk(ctx, t, carrying=False):
         return p
     if ctx.child:
         mul(p, "head", R(roll=4 * math.sin(TAU * t)))
-    if carrying:
+    if pole:
+        pole_upper(p, ctx, t)
+    elif carrying:
         carry_upper(p, ctx, t, sw)
     elif ctx.v == "elder_man":
         hands_behind(p, ctx)
@@ -1127,5 +1148,672 @@ def toddler_reach(ctx, t):
     return p
 
 
+# ------------------------------------------------------------------------------------- Milestone 6 clips
+# build, carry_pole, cheer, run, look_up, weary, lie (TribeDefs.ANIMS_M6). lie plays once (ONCE).
+
+def ease_in(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x
+
+
+def foot_on_ball(sk, s, ankle, pitch, toe_len):
+    """Ankle position when the foot pitches up onto its ball (pitch > 0) about a ball fixed on the ground."""
+    if pitch <= 0:
+        return ankle
+    ball = np.array([ankle[0], ankle[1] - toe_len, 0.0])
+    return ball + rx(math.radians(pitch)) @ (np.array([ankle[0], ankle[1], sk.P["ankle_h"]]) - ball) + \
+        np.array([0.0, 0.0, ankle[2] - sk.P["ankle_h"]])
+
+
+def no_overstretch(p, ctx, ankles, z, yaw=0.0, xy=(0.0, 0.0)):
+    """Lowest of z and the pelvis heights at which a leg would straighten past 98.5% of its reach."""
+    sk = ctx.sk
+    hip_rest = sk.r("thigh_L")[2]
+    l1, l2 = sk.len["leg_L"]
+    reach = (l1 + l2) * 0.985
+    for s in "LR":
+        a = ankles[s]
+        hip = rz(math.radians(yaw)) @ sk.r("thigh_" + s) + np.array([xy[0], xy[1], z])
+        dxy = np.hypot(hip[0] - a[0], hip[1] - a[1])
+        z = min(z, a[2] + math.sqrt(max(reach * reach - dxy * dxy, 0.01)) - hip_rest)
+    return z
+
+
+# ---- build: driving a stake with a mallet
+
+BUILD_STRIKES = 3
+BUILD_CHECK = 0.72  # the strikes take the loop up to here; then the builder shakes the stake and looks it over
+
+
+MALLET_FACE = np.array([0.0, -0.105, 0.315])  # the striking face in the mallet's frame (vbody.build_mallet)
+
+
+def _build_swing(ctx, t):
+    """Mallet swing state: haft angle above forward-horizontal (deg), lift 0..1 (0 = on the stake top, 1 = wound
+    up), strike (a bump at each impact), check 0..1 (testing the stake)."""
+    tc, tt = -34.0, (68.0 if ctx.elder else 96.0)
+    if t >= BUILD_CHECK:
+        u = (t - BUILD_CHECK) / (1 - BUILD_CHECK)
+        lift = 0.2 * math.sin(math.pi * smoothstep(0.0, 0.9, u))
+        return tc + (tt - tc) * lift, lift, 0.0, math.sin(math.pi * u)
+    w = BUILD_CHECK / BUILD_STRIKES
+    s = (t % w) / w
+    if s < 0.1:
+        th = tc + 12 * math.sin(math.pi * s / 0.1 * 0.5)  # bounce off the stake
+    elif s < 0.52:
+        th = float(ease_seq(s, [(0.1, tc + 12), (0.52, tt)]))
+    elif s < 0.64:
+        th = float(ease_seq(s, [(0.52, tt), (0.64, tt + 5)]))
+    elif s < 0.86:
+        th = tt + 5 + (tc - tt - 5) * ease_in((s - 0.64) / 0.22)
+    else:
+        th = tc
+    strike = bump(s, 0.88, 0.1)
+    return th, (th - tc) / (tt - tc), strike, 0.0
+
+
+def _haft(b_deg, inward):
+    """Haft direction (grip toward the head) and the leading face direction for a swing angle."""
+    b = math.radians(b_deg)
+    h = norm(np.array([inward, -math.cos(b), math.sin(b)]))
+    f = np.array([0.0, -math.sin(b), -math.cos(b)])
+    return h, norm(f - np.dot(f, h) * h)
+
+
+def _build_body(p, ctx, t):
+    sc = ctx.scale
+    _, lift, strike, check = _build_swing(ctx, t)
+    posture(p, ctx)
+    p.root_t = p.root_t + np.array([0.0, 0.0, -0.09 * sc - 0.02 * strike * sc])
+    p.local["pelvis"] = R(pitch=5 + 3 * strike, yaw=-8 + 4 * strike - 3 * lift)
+    mul(p, "spine", R(pitch=22 + 4 * strike - 2 * lift + 3 * check, yaw=-2 + 5 * strike - 4 * lift))
+    mul(p, "chest", R(pitch=15 + 4 * strike - 1.5 * lift, yaw=-1 + 4 * strike - 4 * lift))
+    mul(p, "neck", R(pitch=6))
+    mul(p, "head", R(pitch=16 + 4 * strike - 6 * lift + 4 * check, yaw=10 * check, roll=-6 * check))
+    skirted = ctx.female or ctx.elder
+    plant_feet(p, ctx, spread=1.35 if skirted else 1.7, fwd_L=0.16 * sc, fwd_R=-0.08 * sc, toe_out=13)
+
+
+def _build_geom(ctx):
+    """Where the stake stands (its top, struck by the mallet face) and the contact grip, fixed per variant."""
+    if getattr(ctx, "_stake", None) is not None:
+        return ctx._stake
+    from vrig import solve
+    sc = ctx.scale
+    k = min(1.0, max(0.72, ctx.P["leg"] / 0.9))  # vbody.prop_scale
+    top = np.array([0.06 * sc, -(0.44 if ctx.elder else 0.46) * sc, (0.74 if ctx.elder else 0.8) * sc])
+    tc = _build_swing(ctx, 0.0)[0]
+    inward = 0.3
+    h, f = _haft(tc, inward)
+    # face = grip + Rm @ (k * MALLET_FACE), with Rm taking +Z to h and -Y to f
+    g_c = top - h * MALLET_FACE[2] * k - f * (-MALLET_FACE[1]) * k
+    p = Pose()
+    _build_body(p, ctx, 0.0)
+    S = solve(ctx.sk, p)
+    sh = S.H[IDX["arm_R"]].copy()
+    ctx._stake = dict(top=top, k=k, g_c=g_c, sh=sh, inward=inward)
+    return ctx._stake
+
+
+def build(ctx, t):
+    """Driving a stake at waist height: the left hand steadies it, the right swings a mallet down onto its top
+    three times; then the builder shakes the stake to test it and looks it over. Elders swing lower."""
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    G = _build_geom(ctx)
+    th, lift, strike, check = _build_swing(ctx, t)
+    _build_body(p, ctx, t)
+    # the grip swings on an arc round the shoulder from the contact point up to above the shoulder
+    v_c = G["g_c"] - G["sh"]
+    v_t = np.array([0.03, -0.1, 0.24]) * sc
+    v = lerp(v_c, v_t, lift) + np.array([0.0, -0.08 * sc, 0.0]) * math.sin(math.pi * lift)
+    v = norm(v) * lerp(np.linalg.norm(v_c), np.linalg.norm(v_t), lift)
+    g = G["sh"] + v
+    h, f = _haft(th, G["inward"] * (1 - lift))
+    grip(p, sk, "R", g, h, arm_pole("R", 1.0, 0.6, -0.4))
+
+    def mallet(S):
+        return aim([0, 0, 1], [0, -1, 0], h, f), palm_point(S, sk, "R"), True
+    p.props["mallet"] = mallet
+    top, k = G["top"], G["k"]
+    # the stake shakes a little at each strike and when tested
+    uc = (t - BUILD_CHECK) / (1 - BUILD_CHECK) if t >= BUILD_CHECK else 0.0
+    wob = R(pitch=1.0 * strike + 3.0 * check * math.sin(TAU * 2 * uc), roll=1.5 * check * math.sin(TAU * uc))
+    base = np.array([top[0], top[1], 0.0])
+    Rs = wob @ np.diag([1.0, 1.0, top[2] / (0.9 * k)])
+    p.props["stake"] = (Rs, base, True)
+    up = wob @ np.array([0.0, 0.0, 1.0])
+    hold = base + up * (top[2] - 0.09 * sc)
+    grip(p, sk, "L", hold, up, arm_pole("L", 1.0, 0.3, -0.6), pose="grip")
+    return p
+
+
+# ---- carry_pole: a pole or a bundle of thatch on the right shoulder
+
+def pole_upper(p, ctx, t):
+    sk = ctx.sk
+    thatch = ctx.v in THATCH
+    up_off = 0.075 if thatch else 0.028
+    tilt = 7.0 if thatch else 9.0
+
+    def frame(S):
+        cb = IDX["clav_R"]
+        top = S.H[IDX["arm_R"]] + S.W[cb] @ np.array([0.03, 0.0, 0.05 + up_off])
+        # front to back over the shoulder, the front end a little raised and away from the head; it turns with
+        # half the chest's heading but never pitches with a stoop
+        fw = S.W[IDX["chest"]] @ np.array([0.0, -1.0, 0.0])
+        yaw = math.atan2(-fw[0], -fw[1]) * 0.5
+        turn = rz(-yaw)
+        d = turn @ norm(np.array([-0.05, -1.0, math.tan(math.radians(tilt))]))
+        side = turn @ np.array([1.0, 0.0, 0.0])
+        return d, side, top
+
+    def pole(S):
+        d, side, top = frame(S)
+        return aim([0, 0, 1], [1, 0, 0], d, side), top, True
+    p.props["pole"] = pole
+
+    def hold(S):
+        d, side, top = frame(S)
+        down = norm(np.cross(d, side))
+        return top + d * (0.3 if thatch else 0.26) + down * (0.07 if thatch else 0.035) - side * 0.02
+
+    def haft(S):
+        return frame(S)[0]
+    grip(p, sk, "R", hold, haft, arm_pole("R", 0.7, -0.2, -1.0), pose="hold" if thatch else "grip")
+    if ctx.v == "mother":
+        baby_hold(p, ctx, t, both=False)
+    mul(p, "head", R(roll=5, yaw=-4))
+
+
+def carry_pole(ctx, t):
+    """Walking with a long frame pole (men, boys, the gatherer) or a bundle of thatch (women, girls, the elders'
+    wives and the keeper) on the right shoulder, steadied by the right hand while the left arm swings."""
+    return walk(ctx, t, pole=True)
+
+
+# ---- cheer
+
+def cheer(ctx, t):
+    """Delight: arms flung up, a hop, then a happy bounce with the arms still up and the hands shaking.
+    Elders rise on their toes; the mother waves one arm, the other round the baby; toddlers bounce."""
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    posture(p, ctx)
+    big = t < 0.5
+    u = (t * 2.0) % 1.0
+    hop = 0.0 if ctx.elder else (0.11 if ctx.child else 0.07) * sc * (1.0 if big else 0.45)
+    if ctx.toddler:
+        hop = 0.05 * sc * (1.0 if big else 0.6)
+    keys = [(0.0, -0.045), (0.18, -0.075), (0.3, 0.0), (0.45, 0.0), (0.6, 0.0), (0.73, -0.08), (1.0, -0.045)]
+    z = float(ease_seq(u, keys)) * sc
+    air = math.sin(math.pi * smoothstep(0.3, 0.6, u)) if 0.3 < u < 0.6 else 0.0
+    feet_z = hop * air
+    z += feet_z * 0.96
+    heel = 30.0 * smoothstep(0.16, 0.3, u) * (1 - smoothstep(0.5, 0.6, u))
+    if ctx.elder:
+        heel = 22.0 * math.sin(math.pi * smoothstep(0.12, 0.62, u))
+        z = -0.02 * sc + 0.03 * sc * math.sin(math.pi * smoothstep(0.12, 0.62, u))
+    toe_len = 0.135 * ctx.scale
+    ankles = {}
+    for s, sx in (("L", 1), ("R", -1)):
+        a = sk.r("foot_" + s).copy()
+        a[0] *= 1.15 if not ctx.toddler else 1.3
+        a[2] += feet_z
+        pitch = heel + 18.0 * air
+        a = foot_on_ball(sk, s, a, pitch if not ctx.toddler else pitch * 0.4, toe_len)
+        ankles[s] = a
+        p.ik["leg_" + s] = (a, norm(np.array([sx * 0.15, -1.0, 0.0])))
+        p.world["foot_" + s] = R(pitch=pitch, yaw=sx * 10)
+    z = no_overstretch(p, ctx, ankles, z)
+    p.root_t = p.root_t + np.array([0.0, 0.0, z])
+    land = bump(u, 0.7, 0.12)
+    mul(p, "spine", R(pitch=-4 + 6 * land))
+    mul(p, "chest", R(pitch=-5 + 4 * land))
+    mul(p, "neck", R(pitch=-6))
+    mul(p, "head", R(pitch=-12 + 8 * land, roll=6 * math.sin(TAU * t)))
+    ext = smoothstep(0.15, 0.4, u) * (1 - 0.6 * smoothstep(0.62, 0.85, u))  # arms reach up with the hop
+    shake = math.sin(TAU * 6 * t)
+    sides = ("L", "R")
+    if ctx.v == "mother":
+        baby_hold(p, ctx, t, both=False)
+        sides = ("R",)
+    elif ctx.toddler:
+        for s, sx in (("L", 1), ("R", -1)):
+            p.local["arm_" + s] = R(pitch=-20 - 20 * ext, roll=-sx * (120 + 30 * ext))
+            p.local["fore_" + s] = R(pitch=-30 + 15 * ext, yaw=sx * 10)
+        p.hands["L"] = p.hands["R"] = "open"
+        return p
+    up = 0.86 if ctx.elder else 1.0
+    for s in sides:
+        sx = 1 if s == "L" else -1
+        p.local["clav_" + s] = R(roll=-sx * 8 * ext * up)
+        p.local["arm_" + s] = R(pitch=-18 - 6 * shake * sx, roll=-sx * ((118 + 32 * ext) * up + 6 * shake))
+        p.local["fore_" + s] = R(pitch=-48 + 30 * ext + 8 * shake, yaw=sx * (14 - 6 * ext))
+        orient_hand(p, sk, s, lambda S, sx=sx: S.W[IDX["chest"]] @ np.array([-sx * 0.35, -1.0, 0.25]),
+                    pose=hand_mix("open", "fist", 0.25 * (1 - ext)))
+        p.local["hand_" + s] = R(roll=sx * 18 * shake)
+    return p
+
+
+# ---- run
+
+def run(ctx, t):
+    """A quick, light run, a little panicked: a flight phase between steps, the body leaning in, shoulders up,
+    arms pumping high with open hands. Elders hurry without leaving the ground; the mother clutches the baby;
+    toddlers totter with their arms up."""
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    a = ctx.amp
+    posture(p, ctx, extra_pitch=10 if not ctx.elder else 6)
+    stride = ctx.run_stride()
+    duty = 0.5 if ctx.elder else (0.42 if ctx.toddler else 0.36)
+    lift = (0.075 if ctx.elder else 0.2) * sc
+    bob = (0.012 if ctx.elder else 0.03) * sc
+    toe_len = 0.135 * sc
+    heel_len = 0.05 * sc
+    ankles = {}
+    for s, ph in (("L", 0.0), ("R", 0.5)):
+        u = (t - ph) % 1.0
+        sx = 1 if s == "L" else -1
+        a_rest = sk.r("foot_" + s)
+        x = a_rest[0] * (1.25 if ctx.toddler else 0.7)
+        half = stride * duty / 2
+        az = sk.P["ankle_h"]
+        if u < duty:
+            s01 = u / duty
+            y = -half + stride * duty * s01 + a_rest[1]
+            z = 0.0
+            pitch = -8.0 * (1 - smoothstep(0.0, 0.18, s01)) + 38.0 * smoothstep(0.55, 1.0, s01) ** 1.4
+        else:
+            s01 = (u - duty) / (1 - duty)
+            e = smoothstep(0.12, 0.92, s01)
+            y = half - stride * duty * e + a_rest[1]
+            # the heel kicks up behind, then the foot reaches forward low
+            z = lift * math.sin(math.pi * min(1.0, s01 ** 0.7)) ** 1.3
+            y += 0.12 * sc * math.sin(math.pi * min(1.0, s01 * 1.4)) * (0.0 if ctx.elder else 1.0)
+            pitch = lerp(38.0, -8.0, smoothstep(0.1, 0.9, s01))
+        if ctx.toddler:
+            pitch *= 0.35
+        ankle = np.array([x, y, az + z])
+        if pitch > 0:
+            ankle = foot_on_ball(sk, s, ankle, pitch, toe_len)
+        elif pitch < 0:
+            heel = np.array([x, y + heel_len, 0.0])
+            ankle = heel + rx(math.radians(pitch)) @ (np.array([x, y, az]) - heel) + np.array([0, 0, z])
+        ankles[s] = ankle
+        p.ik["leg_" + s] = (ankle, norm(np.array([sx * 0.08, -1.0, 0.0])))
+        p.world["foot_" + s] = R(pitch=pitch, yaw=sx * 4)
+    # lowest at mid stance, highest in flight
+    z = -0.05 * sc - bob * math.cos(TAU * 2 * (t - duty / 2))
+    z = no_overstretch(p, ctx, ankles, z)
+    p.root_t = p.root_t + np.array([0.012 * math.sin(TAU * t), -0.04 * sc, z])
+    p.local["pelvis"] = R(roll=-3.0 * math.sin(TAU * t), yaw=-9.0 * a * math.cos(TAU * t))
+    mul(p, "spine", R(pitch=4, yaw=4 * a * math.cos(TAU * t)))
+    mul(p, "chest", R(pitch=2, yaw=10 * a * math.cos(TAU * t), roll=2 * math.sin(TAU * t)))
+    mul(p, "neck", R(pitch=-6))
+    mul(p, "head", R(pitch=-4 + 2 * math.cos(TAU * 2 * t), yaw=-6 * a * math.cos(TAU * t)))
+    if ctx.v == "mother":
+        baby_hold(p, ctx, t)
+        return p
+    if ctx.toddler:
+        for s, sx in (("L", 1), ("R", -1)):
+            p.local["arm_" + s] = R(pitch=-30 + 10 * sx * math.cos(TAU * t), roll=-sx * 60)
+            p.local["fore_" + s] = R(pitch=-40, yaw=sx * 8)
+        p.hands["L"] = p.hands["R"] = "open"
+        return p
+    sw = (32.0 if ctx.elder else 55.0) * a ** 0.5
+    for s, sx in (("L", 1), ("R", -1)):
+        ph = sx * math.cos(TAU * (t - 0.03))  # the arm opposite the forward foot swings forward
+        p.local["clav_" + s] = R(roll=-sx * 6, pitch=-4 * ph)
+        p.local["arm_" + s] = R(pitch=sw * ph - 12, roll=-sx * (16 + 6 * max(0.0, -ph)))
+        p.local["fore_" + s] = R(pitch=-78 - 22 * max(0.0, -ph) + 12 * max(0.0, ph), yaw=sx * 14)
+        p.local["hand_" + s] = R(pitch=-8, roll=sx * 8)
+    p.hands["L"] = p.hands["R"] = hand_mix("open", "relaxed", 0.4)
+    return p
+
+
+# ---- look_up: rain
+
+def look_up(ctx, t):
+    """Rain: the face tipped up to the sky, palms turned up and out to feel the drops, slow turns of the head,
+    a gentle sway and a little rise on the toes. Children lift their hands higher and bounce; the mother holds
+    out one hand, the other on the baby; toddlers reach up."""
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    posture(p, ctx)
+    w = math.sin(TAU * t)
+    w2 = math.sin(TAU * 2 * t + 0.6)
+    toes = bump(t, 0.55, 0.12)
+    if ctx.toddler:
+        toddler_idle(p, ctx, t)
+        for s, sx in (("L", 1), ("R", -1)):
+            p.local["arm_" + s] = R(pitch=-110 - 10 * w * sx, roll=-sx * 30)
+            p.local["fore_" + s] = R(pitch=-15)
+        p.hands["L"] = p.hands["R"] = "open"
+        mul(p, "head", R(pitch=-30 + 4 * w2))
+        return p
+    p.root_t = p.root_t + np.array([0.012 * w, 0.0, -0.012 + 0.02 * sc * toes])
+    p.local["pelvis"] = R(roll=-2.0 * w, pitch=-3)
+    mul(p, "spine", R(pitch=-5 - 2 * toes, roll=1.5 * w))
+    mul(p, "chest", R(pitch=-7 - 2 * toes + 1.2 * w2))
+    mul(p, "neck", R(pitch=-14 + 3 * w2, yaw=7 * w))
+    mul(p, "head", R(pitch=-24 + 5 * w2 - 4 * toes, yaw=12 * w, roll=-4 * w))
+    for s, sx in (("L", 1), ("R", -1)):
+        a_ = sk.r("foot_" + s).copy()
+        a_[0] *= 1.08
+        a_ = foot_on_ball(sk, s, a_, 18.0 * toes, 0.135 * sc)
+        p.ik["leg_" + s] = (a_, norm(np.array([sx * 0.12, -1.0, 0.0])))
+        p.world["foot_" + s] = R(pitch=18.0 * toes, yaw=sx * 9)
+    if ctx.child:
+        bounce = max(0.0, math.sin(TAU * 4 * t)) * 0.02 * sc
+        p.root_t = p.root_t + np.array([0.0, 0.0, bounce])
+    sides = ("L", "R")
+    if ctx.v == "mother":
+        baby_hold(p, ctx, t, both=False)
+        sides = ("R",)
+    hi = 0.18 if ctx.child else (-0.06 if ctx.elder else 0.02)
+    for s in sides:
+        sx = 1 if s == "L" else -1
+        lift = 0.025 * math.sin(TAU * 2 * t + sx)
+        pos = np.array([sx * 0.5, -0.2, -0.05 + hi + lift]) * sc
+
+        def d_fn(S, sx=sx):
+            return S.W[IDX["chest"]] @ norm(np.array([sx * 0.8, -0.5, 0.35]))
+
+        def n_fn(S, sx=sx):
+            return S.W[IDX["chest"]] @ norm(np.array([-sx * 0.15, 0.05, 1.0]))
+        place_hand(p, sk, s, lambda S, pos=pos: chest_pt(S, sk, pos), d_fn, n_fn, arm_pole(s, 1.0, 0.5, -0.6),
+                   pose=hand_mix("open", "cup", 0.35 + 0.15 * math.sin(TAU * 3 * t + sx)))
+    return p
+
+
+# ---- weary: thirst or hunger
+
+def weary(ctx, t):
+    """Thirsty or hungry: sitting slumped with the knees drawn up, forearms on the knees, hands hanging, head
+    low; slow heavy breaths, once a tired look up. Toddlers sit with their legs out; the mother holds the baby."""
+    p = Pose()
+    sk = ctx.sk
+    sc = ctx.scale
+    l1, l2 = sk.len["leg_L"]
+    hip_z = 0.11 * sc
+    p.root_t = np.array([0, 0.04, hip_z - sk.r("thigh_L")[2]])
+    breath = math.sin(TAU * 3 * t)  # three slow breaths per loop
+    sigh = max(0.0, breath) ** 2
+    look = ease_seq(t, [(0.0, 0.0), (0.48, 0.0), (0.58, 1.0), (0.7, 1.0), (0.82, 0.0), (1.0, 0.0)])[()]
+    p.local["pelvis"] = R(pitch=-16)
+    p.local["spine"] = R(pitch=30 + 1.5 * breath - 6 * look)
+    p.local["chest"] = R(pitch=20 - 2.5 * breath - 4 * look)
+    p.local["neck"] = R(pitch=18 - 8 * look)
+    p.local["head"] = R(pitch=24 - 22 * look + 2 * breath, yaw=10 * look - 4, roll=5 - 3 * look)
+    for s, sx in (("L", 1), ("R", -1)):
+        p.local["clav_" + s] = R(pitch=3 * sigh, roll=sx * 2 * sigh)
+    knees = {}
+    for s, sx in (("L", 1), ("R", -1)):
+        hx = sk.r("thigh_" + s)[0]
+        hip = np.array([hx, 0.04, hip_z])
+        if ctx.toddler:
+            kd = norm(np.array([sx * 0.42, -0.9, -0.05]))
+            knee = hip + kd * l1
+            knee[2] = max(knee[2], 0.05 * sc)
+            ankle = knee + norm(np.array([sx * 0.35, -0.9, -0.1])) * l2 * 0.98
+            ankle[2] = sk.P["ankle_h"]
+            leg_to(p, ctx, s, knee, ankle, norm(np.array([sx * 0.3, -0.4, 0.9])), foot_up=(0.0, 1.0, 0.3))
+        else:
+            kd = norm(np.array([sx * 0.22, -0.62, 0.75]))
+            knee = hip + kd * l1
+            drop = knee[2] - sk.P["ankle_h"]
+            span = l2 * 0.98
+            fwd = math.sqrt(max(span * span - drop * drop, 0.0))
+            ankle = knee + np.array([sx * 0.03 * sc, -fwd, -drop])
+            leg_to(p, ctx, s, knee, ankle, norm(np.array([sx * 0.15, -1.0, 0.0])), foot_up=(0, 0, 1))
+        knees[s] = knee
+    if ctx.v == "mother":
+        baby_hold(p, ctx, t, rock=0.3 * breath)
+        return p
+    for s, sx in (("L", 1), ("R", -1)):
+        if ctx.toddler:
+            rest = np.array([sx * 0.04 * sc, -0.12 * sc, 0.06 * sc])
+            place_hand(p, sk, s, rest, np.array([-sx * 0.3, -1.0, -0.2]), np.array([0.0, 0.0, -1.0]),
+                       arm_pole(s, 1.0, 0.4, -0.4), pose="relaxed")
+            continue
+        sway = 0.008 * sc * math.sin(TAU * 3 * t + sx)
+        hang = knees[s] + np.array([-sx * 0.035 * sc, -0.075 * sc, -0.07 * sc + sway])
+        place_hand(p, sk, s, hang, np.array([sx * 0.1, -0.25, -1.0]), np.array([0.0, 1.0, 0.0]),
+                   arm_pole(s, 1.0, 0.2, -0.6), pose="relaxed")
+    return p
+
+
+# ---- lie: lying down on the side, once, then still (key poses blended)
+
+def _quat(m):
+    m = np.asarray(m, float)
+    tr = m[0, 0] + m[1, 1] + m[2, 2]
+    if tr > 0:
+        s = math.sqrt(tr + 1.0) * 2
+        q = [0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s]
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
+        q = [(m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s]
+    elif m[1, 1] > m[2, 2]:
+        s = math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
+        q = [(m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s]
+    else:
+        s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
+        q = [(m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s]
+    q = np.array(q)
+    return q / np.linalg.norm(q)
+
+
+def _qmat(q):
+    w, x, y, z = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def _slerp(a, b, t):
+    d = float(np.dot(a, b))
+    if d < 0:
+        b, d = -b, -d
+    if d > 0.9995:
+        q = a + (b - a) * t
+        return q / np.linalg.norm(q)
+    th = math.acos(min(d, 1.0))
+    return (a * math.sin((1 - t) * th) + b * math.sin(t * th)) / math.sin(th)
+
+
+class KeyPose:
+    """A solved pose stored as local rotations (quaternions) and the root offset, for blending."""
+
+    def __init__(self, sk, pose):
+        from vrig import NAMES, PARENT, PROPS, solve
+        S = solve(sk, pose)
+        self.q = {}
+        for b, name in enumerate(NAMES):
+            if name in PROPS:
+                continue
+            par = PARENT[b]
+            self.q[name] = _quat(S.W[b] if par < 0 else S.W[par].T @ S.W[b])
+        self.root_t = S.H[0] - sk.rest[0]
+
+
+def blend_keys(ctx, keys, t):
+    """Pose at t between (t, KeyPose) keys (smooth in and out of each key), lifted so nothing sinks into the ground."""
+    from vrig import solve
+    if t <= keys[0][0]:
+        ka, kb, u = keys[0][1], keys[0][1], 0.0
+    else:
+        ka, kb, u = keys[-1][1], keys[-1][1], 0.0
+        for (t0, a), (t1, b) in zip(keys, keys[1:]):
+            if t <= t1:
+                ka, kb, u = a, b, smooth((t - t0) / max(t1 - t0, 1e-6))
+                break
+    p = Pose()
+    for name, qa in ka.q.items():
+        p.local[name] = _qmat(_slerp(qa, kb.q[name], u))
+    p.root_t = ka.root_t + (kb.root_t - ka.root_t) * u
+    # every bone's local rotation is set, so the hands keep the blended finger poses
+    S = solve(ctx.sk, p)
+    low = ground_clearance(ctx, S)
+    if low < 0:
+        p.root_t = p.root_t + np.array([0.0, 0.0, -low])
+    return p
+
+
+def ground_clearance(ctx, S):
+    """Lowest surface point above the ground (negative when something sinks in), from the joints and their
+    approximate thickness."""
+    P = ctx.P
+    sc = ctx.scale
+    pts = []
+    for s in "LR":
+        pts += [(S.H[IDX["shin_" + s]], P["thigh_r"] * 0.9), (S.H[IDX["foot_" + s]], P["ankle_h"] * 0.8),
+                (S.pt("foot_" + s, [0, -P["foot"] * 0.6, -P["ankle_h"] * 0.6]), 0.015),
+                (S.H[IDX["arm_" + s]], P["arm_r"] * 1.1), (S.H[IDX["fore_" + s]], P["arm_r"] * 0.9),
+                (S.H[IDX["hand_" + s]], P["arm_r"] * 0.6), (S.H[IDX["thigh_" + s]], P["thigh_r"] * 1.1)]
+    pts += [(S.H[IDX["pelvis"]], P["hip_r"] * 0.8), (S.H[IDX["chest"]], P["chest_d"] * 0.9),
+            (S.pt("head", [0, 0, P["head"] * 0.45]), P["head_w"] * 0.62)]
+    return min(float(p[2]) - r for p, r in pts) + 0.004 * sc
+
+
+def _lie_keys(ctx):
+    if getattr(ctx, "_lie", None) is not None:
+        return ctx._lie
+    sk = ctx.sk
+    sc = ctx.scale
+    P = ctx.P
+    l1, l2 = sk.len["leg_L"]
+
+    # standing, quiet
+    k0 = Pose()
+    posture(k0, ctx)
+    plant_feet(k0, ctx, spread=1.05)
+    relaxed_arms(k0, ctx, bend=14)
+    if ctx.v == "mother":
+        baby_hold(k0, ctx, 0.0)
+    # kneeling, sitting back on the heels, hands on the thighs, head bowed
+    k1 = Pose()
+    kneel_legs(k1, ctx, 0.8)
+    k1.local["pelvis"] = R(pitch=6)
+    k1.local["spine"] = R(pitch=10 + 6 * ctx.stoop)
+    k1.local["chest"] = R(pitch=8 + 6 * ctx.stoop)
+    k1.local["neck"] = R(pitch=8)
+    k1.local["head"] = R(pitch=16)
+    th = math.radians(lerp(4.0, 48.0, 0.8))
+    knee_y, knee_z = -0.08 * sc, 0.055 * sc
+    hip_y, hip_z = knee_y + l1 * math.sin(th), knee_z + l1 * math.cos(th)
+    for s, sx in (("L", 1), ("R", -1)):
+        hx = sk.r("thigh_" + s)[0]
+        thigh = np.array([hx * 1.1, lerp(hip_y, knee_y, 0.62), lerp(hip_z, knee_z, 0.62) + P["thigh_r"] * 1.1])
+        if ctx.v == "mother":
+            continue
+        place_hand(k1, sk, s, thigh, np.array([-sx * 0.15, -1.0, -0.15]), np.array([0.0, 0.0, -1.0]),
+                   arm_pole(s, 1.0, 0.4, -0.3), pose="relaxed")
+    if ctx.v == "mother":
+        baby_hold(k1, ctx, 0.0)
+    # still kneeling, leaning over to the left onto the left hand
+    k2 = Pose()
+    kneel_legs(k2, ctx, 0.9)
+    k2.local["pelvis"] = R(pitch=8, roll=10)
+    k2.local["spine"] = R(pitch=12 + 6 * ctx.stoop, roll=14)
+    k2.local["chest"] = R(pitch=10 + 6 * ctx.stoop, roll=10)
+    k2.local["neck"] = R(pitch=10, roll=6)
+    k2.local["head"] = R(pitch=14, roll=8)
+    sup = np.array([0.44 * sc, -0.12 * sc, 0.012])
+    place_hand(k2, sk, "L", sup, np.array([0.2, -1.0, 0.0]), np.array([0.0, 0.0, -1.0]),
+               arm_pole("L", 1.0, 0.5, -0.2), pose="flat")
+    if ctx.v == "mother":
+        baby_hold(k2, ctx, 0.0, both=False)
+    else:
+        hx = sk.r("thigh_R")[0]
+        th = math.radians(lerp(4.0, 48.0, 0.9))
+        hip_y, hip_z = knee_y + l1 * math.sin(th), knee_z + l1 * math.cos(th)
+        thigh = np.array([hx * 1.1, lerp(hip_y, knee_y, 0.6), lerp(hip_z, knee_z, 0.6) + P["thigh_r"] * 1.1])
+        place_hand(k2, sk, "R", thigh, np.array([0.15, -1.0, -0.15]), np.array([0.0, 0.0, -1.0]),
+                   arm_pole("R", 1.0, 0.4, -0.3), pose="relaxed")
+    # down on the left hip, legs drawn up, propped on the left forearm, the head hanging low
+    k2b = Pose()
+    hip_c = np.array([0.16 * sc, -0.02 * sc, P["hip_r"] * 0.95])
+    k2b.root_t = hip_c - sk.r("pelvis")
+    k2b.local["pelvis"] = R(roll=66, pitch=-2)
+    k2b.local["spine"] = R(roll=-12, pitch=12)
+    k2b.local["chest"] = R(roll=-10, pitch=10)
+    k2b.local["neck"] = R(roll=6, pitch=12)
+    k2b.local["head"] = R(roll=8, pitch=16)
+    k2b.local["thigh_L"] = R(pitch=-50, roll=4)
+    k2b.local["shin_L"] = R(pitch=84)
+    k2b.local["thigh_R"] = R(pitch=-70, roll=-6)
+    k2b.local["shin_R"] = R(pitch=100)
+    for s in "LR":
+        k2b.local["foot_" + s] = R(pitch=24)
+
+    def elbow_rest(S):
+        sh = S.H[IDX["arm_L"]]
+        return np.array([sh[0] + 0.05 * sc, sh[1] - 0.24 * sc, 0.03 * sc])
+    place_hand(k2b, sk, "L", elbow_rest, np.array([0.1, -1.0, 0.0]), np.array([0.0, 0.0, -1.0]),
+               arm_pole("L", 0.3, 0.2, -1.0), pose="relaxed")
+    if ctx.v == "mother":
+        baby_hold(k2b, ctx, 0.0, both=False)
+    else:
+        k2b.local["arm_R"] = R(pitch=-30, roll=10)
+        k2b.local["fore_R"] = R(pitch=-40, yaw=-10)
+        k2b.hands["R"] = "relaxed"
+    # lying on the left side, knees drawn up (the upper leg further), the cheek on the lower hand, the upper
+    # hand resting in front of the chest
+    k3 = Pose()
+    hip_c = np.array([0.22 * sc, -0.04 * sc, P["hip_r"] * 0.9])
+    k3.root_t = hip_c - sk.r("pelvis")
+    k3.local["pelvis"] = R(roll=84, pitch=-4)
+    k3.local["spine"] = R(roll=-5, pitch=12)
+    k3.local["chest"] = R(roll=-4, pitch=8)
+    k3.local["neck"] = R(roll=10, pitch=12)
+    k3.local["head"] = R(roll=12, pitch=10)
+    k3.local["thigh_L"] = R(pitch=-48, roll=2)
+    k3.local["shin_L"] = R(pitch=70)
+    k3.local["thigh_R"] = R(pitch=-78, roll=-4)
+    k3.local["shin_R"] = R(pitch=92)
+    for s in "LR":
+        k3.local["foot_" + s] = R(pitch=24)
+    k3.local["arm_L"] = R(pitch=-86, roll=-14)
+    k3.local["fore_L"] = R(pitch=-118, yaw=14)
+    k3.local["hand_L"] = R(pitch=-20, roll=10)
+    k3.hands["L"] = "relaxed"
+    if ctx.v == "mother":
+        k3.local["arm_R"] = R(pitch=-40, roll=10)
+        k3.local["fore_R"] = R(pitch=-82, yaw=-20)
+    else:
+        k3.local["arm_R"] = R(pitch=-46, roll=14)
+        k3.local["fore_R"] = R(pitch=-46, yaw=-10)
+    k3.local["hand_R"] = R(pitch=-14)
+    k3.hands["R"] = "relaxed"
+    # settled: the last breath out, the head a little lower, everything soft
+    k4 = Pose()
+    k4.root_t = k3.root_t.copy()
+    k4.local = dict(k3.local)
+    k4.hands = dict(k3.hands)
+    k4.local["chest"] = R(roll=-4, pitch=10)
+    k4.local["neck"] = R(roll=12, pitch=14)
+    k4.local["head"] = R(roll=14, pitch=12)
+    k4.local["fore_R"] = R(pitch=-42, yaw=-10) if ctx.v != "mother" else k3.local["fore_R"]
+    keys = [(0.0, KeyPose(sk, k0)), (0.28, KeyPose(sk, k1)), (0.46, KeyPose(sk, k2)), (0.66, KeyPose(sk, k2b)),
+            (0.86, KeyPose(sk, k3)), (1.0, KeyPose(sk, k4))]
+    ctx._lie = keys
+    return keys
+
+
+def lie(ctx, t):
+    """Lying down on the left side, slowly: kneel, lean over onto the left hand, then down onto the side with the
+    knees drawn up and the cheek on the lower hand. Plays once and stays still."""
+    return blend_keys(ctx, _lie_keys(ctx), t)
+
+
 FUNCS = {"idle": idle, "walk": walk, "carry": carry, "chop": chop, "farm": farm, "pray": pray, "dance": dance,
-         "sit": sit, "talk": talk, "stretch": stretch}
+         "sit": sit, "talk": talk, "stretch": stretch,
+         "build": build, "carry_pole": carry_pole, "cheer": cheer, "run": run, "look_up": look_up,
+         "weary": weary, "lie": lie}
