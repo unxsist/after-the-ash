@@ -203,7 +203,7 @@ func _build_display() -> Control:
 			GameSettings.render_scale = GameSettings.RENDER_SCALE_STEPS[i]
 			_changed())
 	y += ROW_GAP
-	_cloud_selector = _selector_row(p, "Cloud detail", y, ["Low", "Medium", "High"], func() -> int: return GameSettings.cloud_quality, func(i: int) -> void:
+	_cloud_selector = _selector_row(p, "Cloud detail", y, GameSettings.CLOUD_NAMES, func() -> int: return GameSettings.cloud_quality, func(i: int) -> void:
 		GameSettings.cloud_quality = i
 		_changed())
 	return p

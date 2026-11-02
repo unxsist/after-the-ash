@@ -1,7 +1,10 @@
 class_name AtmosphereEffect
 extends CompositorEffect
-## Atmospheric scattering and volumetric clouds as one compute pass over the rendered frame
-## (shaders/compute/atmosphere.glsl). It needs the depth buffer, so it runs after transparent geometry.
+## Atmospheric scattering and volumetric clouds over the rendered frame (shaders/compute/atmosphere.glsl).
+## It needs the depth buffer, so it runs after transparent geometry. M7 light: two compute passes, the
+## clouds at a reduced resolution (`cloud_div`) and a full-resolution composite that also applies Godot's
+## SSAO to the planet's emission-based sky light, contact shadows and the moonlit sky. The quality preset
+## sets the costs (TimeOfDay, from GameSettings).
 
 ## Planet geometry (meters).
 var planet_radius := 400.0
@@ -27,6 +30,19 @@ var cloud_wind := Vector3.ZERO
 var weather_rotation := 0.0
 var cloud_steps := 96
 var atmosphere_steps := 14
+## M7 light, per quality preset: the cloud pass's resolution divisor (1, 2 or 4), light steps toward the
+## sun, multiple-scattering octaves (1-3), contact-shadow steps (0 = off), how strongly SSAO darkens the
+## sky light (0 = off), the light-shaft samples (0 = off) and the sun's light on the ground (for the
+## contact shadows' and AO's estimate of how much of a pixel's light is direct sunlight).
+var cloud_div := 2
+var cloud_light_steps := 5
+var cloud_octaves := 2
+var contact_steps := 0
+var ao_strength := 0.0
+var shaft_samples := 40
+var sun_light := Vector3(1.3, 1.26, 1.2)
+## The moonlit sky's brightness (the sun's is sun_intensity).
+var moon_sky_intensity := 0.055
 var star_veil := 25.0
 var debug_view := 0
 ## The point the camera looks at, and how much clouds clear in front of it (0..1).
@@ -48,6 +64,12 @@ var weather_seed := 3.0
 var _rd: RenderingDevice
 var _shader: RID
 var _pipeline: RID
+var _cloud_shader: RID
+var _cloud_pipeline: RID
+var _cloud_tex: RID
+var _cloud_aux: RID
+var _cloud_size := Vector2i.ZERO
+var _white: RID
 var _ubo: RID
 var _shape: RID
 var _detail: RID
@@ -68,7 +90,8 @@ func _init() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd:
-		for rid in [_pipeline, _shader, _ubo, _shape, _detail, _weather, _linear, _nearest, _shaft_pipeline, _shaft_shader, _shaft_tex]:
+		for rid in [_pipeline, _shader, _cloud_pipeline, _cloud_shader, _cloud_tex, _cloud_aux, _white, _ubo,
+				_shape, _detail, _weather, _linear, _nearest, _shaft_pipeline, _shaft_shader, _shaft_tex]:
 			if rid.is_valid():
 				_rd.free_rid(rid)
 
@@ -78,12 +101,20 @@ func _initialize() -> void:
 	if _rd == null:
 		return
 	var file: RDShaderFile = load("res://shaders/compute/atmosphere.glsl")
-	var spirv := file.get_spirv()
-	if spirv.compile_error_compute != "":
-		push_error("atmosphere.glsl: " + spirv.compile_error_compute)
+	var spirv := file.get_spirv(&"composite")
+	var cspirv := file.get_spirv(&"clouds")
+	if spirv == null or cspirv == null or spirv.compile_error_compute != "" or cspirv.compile_error_compute != "":
+		push_error("atmosphere.glsl: %s %s" % [spirv.compile_error_compute if spirv else "no composite",
+			cspirv.compile_error_compute if cspirv else "no clouds"])
 		return
 	_shader = _rd.shader_create_from_spirv(spirv, "atmosphere")
 	_pipeline = _rd.compute_pipeline_create(_shader)
+	_cloud_shader = _rd.shader_create_from_spirv(cspirv, "atmosphere_clouds")
+	_cloud_pipeline = _rd.compute_pipeline_create(_cloud_shader)
+	var wf := RDTextureFormat.new()
+	wf.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
+	wf.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+	_white = _rd.texture_create(wf, RDTextureView.new(), [PackedByteArray([255, 255, 255, 255])])
 	_ubo = _rd.uniform_buffer_create(_params(Projection(), Transform3D(), Vector2i.ONE).size())
 
 	var ss := RDSamplerState.new()
@@ -188,44 +219,51 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 		fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 		_shaft_tex = _rd.texture_create(fmt, RDTextureView.new())
 		_shaft_size = size
+	var div := clampi(cloud_div, 1, 4)
+	var csize := Vector2i((size.x + div - 1) / div, (size.y + div - 1) / div)
+	if _cloud_size != csize:
+		for rid in [_cloud_tex, _cloud_aux]:
+			if rid.is_valid():
+				_rd.free_rid(rid)
+		var cf := RDTextureFormat.new()
+		cf.width = csize.x
+		cf.height = csize.y
+		cf.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+		cf.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+		_cloud_tex = _rd.texture_create(cf, RDTextureView.new())
+		cf.format = RenderingDevice.DATA_FORMAT_R32G32_SFLOAT
+		_cloud_aux = _rd.texture_create(cf, RDTextureView.new())
+		_cloud_size = csize
+	# Godot's SSAO and the prepass normals exist only while SSAO or SSIL is on.
+	var ssao := buffers.get_texture(&"rb_ssao", &"final") if buffers.has_texture(&"rb_ssao", &"final") else RID()
+	var normals := buffers.get_texture(&"forward_clustered", &"normal_roughness") \
+		if buffers.has_texture(&"forward_clustered", &"normal_roughness") else RID()
+	var ao := ao_strength if ssao.is_valid() and normals.is_valid() else 0.0
+	var contact := contact_steps if normals.is_valid() else 0
 	for view in buffers.get_view_count():
 		var proj := scene.get_view_projection(view)
-		var bytes := _params(proj, scene.get_cam_transform(), size)
+		var bytes := _params(proj, scene.get_cam_transform(), size, div, csize, ao, contact)
 		_rd.buffer_update(_ubo, 0, bytes.size(), bytes)
-		var color := RDUniform.new()
-		color.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
-		color.binding = 0
-		color.add_id(buffers.get_color_layer(view))
-		var depth := RDUniform.new()
-		depth.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
-		depth.binding = 1
-		depth.add_id(_nearest)
-		depth.add_id(buffers.get_depth_layer(view))
+		var depth := _sampler(1, _nearest, buffers.get_depth_layer(view))
 		var ubo := RDUniform.new()
 		ubo.uniform_type = RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER
 		ubo.binding = 2
 		ubo.add_id(_ubo)
-		var shape := RDUniform.new()
-		shape.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
-		shape.binding = 3
-		shape.add_id(_linear)
-		shape.add_id(_shape)
-		var detail := RDUniform.new()
-		detail.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
-		detail.binding = 4
-		detail.add_id(_linear)
-		detail.add_id(_detail)
-		var weather := RDUniform.new()
-		weather.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
-		weather.binding = 5
-		weather.add_id(_linear)
-		weather.add_id(_weather)
-		var shaft_out := RDUniform.new()
-		shaft_out.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
-		shaft_out.binding = 6
-		shaft_out.add_id(_shaft_tex)
-		var uset := UniformSetCacheRD.get_cache(_shader, 0, [color, depth, ubo, shape, detail, weather, shaft_out])
+		var shape := _sampler(3, _linear, _shape)
+		# The clouds, at 1/div resolution.
+		var cset := UniformSetCacheRD.get_cache(_cloud_shader, 0, [depth, ubo, shape, _sampler(4, _linear, _detail),
+			_sampler(5, _linear, _weather), _image(7, _cloud_tex), _image(8, _cloud_aux)])
 		var cl := _rd.compute_list_begin()
+		_rd.compute_list_bind_compute_pipeline(cl, _cloud_pipeline)
+		_rd.compute_list_bind_uniform_set(cl, cset, 0)
+		_rd.compute_list_dispatch(cl, (csize.x + 7) / 8, (csize.y + 7) / 8, 1)
+		_rd.compute_list_end()
+		# The composite, at full resolution.
+		var uset := UniformSetCacheRD.get_cache(_shader, 0, [_image(0, buffers.get_color_layer(view)), depth, ubo, shape,
+			_image(6, _shaft_tex), _image(9, _cloud_tex), _image(10, _cloud_aux),
+			_sampler(11, _linear, ssao if ssao.is_valid() else _white),
+			_sampler(12, _nearest, normals if normals.is_valid() else _white)])
+		cl = _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(cl, _pipeline)
 		_rd.compute_list_bind_uniform_set(cl, uset, 0)
 		_rd.compute_list_dispatch(cl, (size.x + 7) / 8, (size.y + 7) / 8, 1)
@@ -233,8 +271,25 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 		_light_shafts(buffers, scene, view, size)
 
 
+static func _image(binding: int, tex: RID) -> RDUniform:
+	var u := RDUniform.new()
+	u.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	u.binding = binding
+	u.add_id(tex)
+	return u
+
+
+static func _sampler(binding: int, sampler: RID, tex: RID) -> RDUniform:
+	var u := RDUniform.new()
+	u.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+	u.binding = binding
+	u.add_id(sampler)
+	u.add_id(tex)
+	return u
+
+
 func _light_shafts(buffers: RenderSceneBuffersRD, scene: RenderSceneDataRD, view: int, size: Vector2i) -> void:
-	if not shafts_enabled:
+	if not shafts_enabled or shaft_samples <= 0:
 		return
 	var cam := scene.get_cam_transform()
 	var fwd := -cam.basis.z
@@ -263,7 +318,7 @@ func _light_shafts(buffers: RenderSceneBuffersRD, scene: RenderSceneDataRD, view
 	var warm := Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.32), low)
 	var push := PackedFloat32Array([sun_uv.x, sun_uv.y, size.x, size.y,
 		warm.r * strength, warm.g * strength, warm.b * strength, 0.965,
-		48.0, 0.9, fmod(_frame * 0.618, 1.0), 0.0]).to_byte_array()
+		float(shaft_samples), 0.9, fmod(_frame * 0.618, 1.0), 0.0]).to_byte_array()
 	var color := RDUniform.new()
 	color.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 	color.binding = 0
@@ -282,7 +337,8 @@ func _light_shafts(buffers: RenderSceneBuffersRD, scene: RenderSceneDataRD, view
 	_rd.compute_list_end()
 
 
-func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteArray:
+func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize := Vector2i.ONE, ao := 0.0,
+		contact := 0) -> PackedByteArray:
 	# The scene data's projection is already the renderer's (flipped Y, reversed Z in [0, 1]).
 	var inv := proj.inverse()
 	var f := PackedFloat32Array()
@@ -293,7 +349,7 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteAr
 		cam.origin.x, cam.origin.y, cam.origin.z, 1.0])
 	f.append_array([cam.origin.x, cam.origin.y, cam.origin.z, Time.get_ticks_msec() / 1000.0])
 	f.append_array([sun_direction.x, sun_direction.y, sun_direction.z, sun_intensity])
-	f.append_array([moon_direction.x, moon_direction.y, moon_direction.z, 0.0])
+	f.append_array([moon_direction.x, moon_direction.y, moon_direction.z, moon_sky_intensity])
 	f.append_array([planet_radius, planet_radius + atmosphere_height, planet_radius + cloud_bottom, planet_radius + cloud_top])
 	f.append_array([rayleigh.x, rayleigh.y, rayleigh.z, rayleigh_height])
 	f.append_array([mie, mie_height, mie_g, 1.1])
@@ -316,4 +372,9 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i) -> PackedByteAr
 			f.append_array([0.0, 1.0, 0.0, 0.0])
 	f.append_array(radii)
 	f.append_array(flashes)
+	for c in [proj.x, proj.y, proj.z, proj.w]:
+		f.append_array([c.x, c.y, c.z, c.w])
+	f.append_array([div, cloud_light_steps, cloud_octaves, contact])
+	f.append_array([sun_light.x, sun_light.y, sun_light.z, ao])
+	f.append_array([csize.x, csize.y, 0.0, 0.0])
 	return f.to_byte_array()

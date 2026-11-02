@@ -25,17 +25,24 @@ window/vsync/vsync_mode=1
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/use_taa=true
 anti_aliasing/quality/screen_space_aa=0
-lights_and_shadows/directional_shadow/size=8192
+anti_aliasing/quality/use_debanding=true
+lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 textures/default_filters/anisotropic_filtering_level=4
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+environment/volumetric_fog/volume_size=64
+environment/volumetric_fog/volume_depth=64
 textures/vram_compression/import_etc2_astc=true
 shader_compiler/shader_cache/enabled=true
 shader_compiler/shader_cache/compress=true
 shader_compiler/shader_cache/use_zstd_compression=true
 shader_compiler/shader_cache/strip_debug=true
 rendering_device/pipeline_cache/enable=true
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_d3d12=true
+rendering_device/fallback_to_vulkan=true
+driver/depth_prepass/disable_for_vendors="PowerVR,Mali,Adreno"
 
 [shader_globals]
 
