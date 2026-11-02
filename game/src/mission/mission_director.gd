@@ -60,6 +60,7 @@ var _order_stamp := -1
 var _locked_note := -INF
 var _cam_restore := {}
 var _tooltip_for: StringName = &""
+var _day_speed := {}
 
 
 func _ready() -> void:
@@ -215,6 +216,7 @@ func _finish() -> void:
 	unlock_all(info.get("unlock_note", ""))
 	hold_heroine = false
 	owns_site = false
+	_restore_day()
 	mission_completed.emit()
 
 
@@ -440,6 +442,26 @@ func _where(pos: Vector3) -> String:
 	return ", ".join(parts)
 
 
+# --- Time of day ---------------------------------------------------------------------------------
+
+## Slows the day while the mission runs; restored when it ends (unless the player changed the speed).
+func slow_day(speed: float) -> void:
+	var sky: Object = main.get("sky")
+	if sky == null:
+		return
+	_day_speed = {before = sky.get("speed"), mine = speed}
+	sky.set("speed", speed)
+
+
+func _restore_day() -> void:
+	var sky: Object = main.get("sky") if main else null
+	if sky == null or _day_speed.is_empty():
+		return
+	if is_equal_approx(float(sky.get("speed")), float(_day_speed.mine)):
+		sky.set("speed", _day_speed.before)
+	_day_speed = {}
+
+
 # --- Feedback and camera -------------------------------------------------------------------------
 
 ## A small win: a toast and a chime.
@@ -549,3 +571,4 @@ func _exit_tree() -> void:
 	locked.clear()
 	_apply_locks()
 	release_camera()
+	_restore_day()

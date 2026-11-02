@@ -24,6 +24,9 @@ const SITE_THRESHOLD := 0.45
 const SLOPE_STEP := 9.0
 const SLOPE_RADIUS := 4.0
 const SLOPE_LIFE := 0.35
+## The day runs at this speed during the mission (a full day is 8 minutes at speed 1): from the morning
+## descent, a typical run ends in the golden late afternoon instead of the dark.
+const DAY_SPEED := 0.25
 ## Ground is damp enough for seeds above this moisture (or this wetness).
 const DAMP := 0.2
 const WET := 0.05
@@ -376,6 +379,7 @@ func _arrival() -> MissionStep:
 	var s := MissionStep.new(&"arrival")
 	s.on_enter = func() -> void:
 		_started_at = d.clock
+		d.slow_day(DAY_SPEED)
 		d.lock_spells(SpellDefs.ORDER)
 		d.hold_heroine = true
 		if heroine and shrine_distance() < SHRINE_REACH + 2.0:
