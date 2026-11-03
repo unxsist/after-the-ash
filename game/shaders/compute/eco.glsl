@@ -232,7 +232,7 @@ void main() {
 			e.b += rise;
 			cv.a -= rise * p.soil / p.gw;
 			// Marshes sit on full ground water: it wells up into their pools.
-			float well = min(p.dt * 2e-4 * cv.r * smoothstep(0.8, 1.0, cv.a) * (1.0 - smoothstep(0.05, 0.25, w)), cv.a * p.gw);
+			float well = min(p.dt * 4e-4 * cv.r * smoothstep(0.8, 1.0, cv.a) * (1.0 - smoothstep(0.05, 0.25, w)), cv.a * p.gw);
 			w += well;
 			cv.a -= well / p.gw;
 			// The sun dries soil and evaporates open water, faster in heat (fresh lava, fire); life shades the
@@ -241,7 +241,7 @@ void main() {
 			float evap = p.dt * p.evap * (0.3 + 0.7 * sun) * (1.0 + 3.0 * heat);
 			w = max(w - evap, 0.0);
 			float wet = clamp(w / 0.01, 0.0, 1.0);
-			e.b -= p.dt * p.dry * (0.25 + 0.75 * sun) * (1.0 + 4.0 * heat) * (1.0 - 0.5 * e.g) * (1.0 - 0.4 * cv.g)
+			e.b -= p.dt * p.dry * (0.25 + 0.75 * sun) * (1.0 + 4.0 * heat) * (1.0 - 0.7 * e.g) * (1.0 - 0.5 * cv.g)
 				* (1.0 - 0.8 * cv.r) * (1.0 - wet);
 			e = clamp(e, 0.0, 1.0);
 			cv = clamp(cv, 0.0, 1.0);

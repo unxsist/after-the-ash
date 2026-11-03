@@ -274,6 +274,7 @@ func _generate_rt() -> void:
 	if erosion_iterations > 0:
 		rd.texture_get_data(_height_rd, 0)  # wait for the GPU, for the timing below
 		print("erosion: %d steps in %d ms" % [erosion_iterations, Time.get_ticks_msec() - t0])
+		_fill_pits(rd)
 
 	_heights.clear()
 	for face in 6:
@@ -304,16 +305,30 @@ func _generate_rt() -> void:
 	_finish.call_deferred()
 
 
+## M7: fills the small closed pits the pre-erosion digs (shaders/compute/pit_fill.glsl), rings of 1 to 8 texels.
+func _fill_pits(rd: RenderingDevice) -> void:
+	var tmp := _make_cube(rd, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
+	var shader := _load_shader(rd, "res://shaders/compute/pit_fill.glsl")
+	var groups := FACE_SIZE / 8
+	for ring in [1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 3.0]:
+		for pair in [[_height_rd, tmp], [tmp, _height_rd]]:
+			var params := PackedFloat32Array([FACE_SIZE, ring, 6.0, 0.0])
+			_dispatch(rd, shader, [_image_uniform(0, pair[0]), _image_uniform(1, pair[1])], params.to_byte_array(),
+				Vector3i(groups, groups, 6))
+	rd.free_rid(shader)
+	rd.free_rid(tmp)
+
+
 # --- Cache: generation (with erosion) is slow on software GPUs, so keep the result per parameters ---
 
 const CACHE_DIR := "user://world_cache/"
 ## The generator's shaders: the cache key hashes their contents (M7: not their modification times, which
 ## change with every checkout and with edits to the live simulation).
 const GEN_FILES: Array[String] = ["res://shaders/compute/planet_height.glsl", "res://shaders/compute/planet_surface.glsl",
-	"res://shaders/compute/common.glslinc"]
+	"res://shaders/compute/common.glslinc", "res://shaders/compute/pit_fill.glsl"]
 ## Bump when what generation does changes outside GEN_FILES: the pre-erosion (erosion.glsl, PlanetSim's
 ## defaults) or the oases. Live-only simulation changes (M7: soil water, cover) leave generated worlds alone.
-const GEN_VERSION := 1
+const GEN_VERSION := 2  # 2: M7 pit fill after the pre-erosion
 
 
 func _cache_path() -> String:

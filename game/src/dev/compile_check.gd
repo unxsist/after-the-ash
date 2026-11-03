@@ -7,7 +7,10 @@ func _ready() -> void:
 			"res://src/spells/caster.gd", "res://src/save/save_game.gd", "res://src/tribe/tribe_defs.gd", "res://src/main.gd",
 			"res://src/mission/mission_director.gd", "res://src/mission/first_rain.gd", "res://src/narrative/dialogue.gd",
 			"res://src/ui/game_ui.gd", "res://src/ui/spell_bar.gd", "res://src/fx/spell_fx.gd",
-			"res://src/camera/planet_camera.gd", "res://src/sim/world_sim.gd", "res://src/planet/scatter.gd"]:
+			"res://src/camera/planet_camera.gd", "res://src/sim/world_sim.gd", "res://src/planet/scatter.gd",
+			# M7 dynamics
+			"res://src/sim/spell_physics.gd", "res://src/sim/world_reactions.gd", "res://src/sim/dyn_demo.gd",
+			"res://src/sim/sim_lab.gd", "res://src/sky/weather.gd"]:
 		var s: Script = load(p)
 		if s == null or not s.can_instantiate():
 			print("compile_check: FAIL ", p)

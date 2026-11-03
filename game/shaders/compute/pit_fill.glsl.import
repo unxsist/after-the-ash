@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://ewx1ssl1yo1y"
+path="res://.godot/imported/pit_fill.glsl-a0747cf14df6f7d9b2b810b1343c6324.res"
+
+[deps]
+
+source_file="res://shaders/compute/pit_fill.glsl"
+dest_files=["res://.godot/imported/pit_fill.glsl-a0747cf14df6f7d9b2b810b1343c6324.res"]
+
+[params]
+

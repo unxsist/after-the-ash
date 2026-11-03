@@ -40,9 +40,9 @@ const SITE_AWAKENING := {"brush": WorldSim.Brush.RAIN, "amount": 0.00022, "durat
 ##   LIFE: soil moisture the seed brings
 ##   WETLAND: meters per simulated second the marsh settles into hollows
 const BRUSH_PARAMS := {
-	WorldSim.Brush.RAIN: [6.0, 0.0],
+	WorldSim.Brush.RAIN: [5.0, 0.0],
 	WorldSim.Brush.LIFE: [0.3, 0.0],
-	WorldSim.Brush.WETLAND: [0.004, 0.0],
+	WorldSim.Brush.WETLAND: [0.006, 0.0],
 }
 
 ## The living world's rates (eco.glsl and erosion.glsl), per simulated second unless noted.
@@ -72,4 +72,6 @@ const SIM := {
 	"flow_decay": 0.05,   # flow_texture: running average of the discharge over ~20 s
 	"marsh_hold": 0.7,    # share of the outflow marsh holds back (pools)
 	"root_bind": 0.85,    # share of the dissolving roots prevent
+	"bank_slump": true,   # wet banks steeper than wet_talus_deg slump into the water (every 4th step)
+	"wet_talus_deg": 33.0,
 }

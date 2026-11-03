@@ -5,7 +5,7 @@ extends RefCounted
 ## Used at world generation to pre-erode the terrain; the same passes will run live for rain spells.
 ## Every method must run on the render thread.
 
-enum Pass { NEIGHBORS, RAIN, FLUX, WATER, ERODE, ADVECT, THERMAL }
+enum Pass { NEIGHBORS, RAIN, FLUX, WATER, ERODE, ADVECT, THERMAL, SETTLE }
 
 var size := 512
 var radius := 400.0
@@ -17,8 +17,13 @@ var dissolve := 0.35
 var deposit := 0.25
 var evaporate := 0.025
 var talus_deg := 42.0
-## Thermal slumping. Off for now: its in-place update races between neighbours and terraces slopes.
+## Thermal slumping. Off at generation. M7: race-free now (new heights go to a scratch texture, then back),
+## and with `slump_wet` only wet banks give way (weighted by the water, less where roots hold them).
 var thermal := false
+var slump_wet := false
+## M7 live erosion (WorldSim): thin sheets of runoff have friction, and nothing is dug below its lowest
+## neighbour (no pits). Off at generation, which keeps the pre-erosion as it was.
+var live := false
 ## Live only (M7, WorldSim): flow as a running average of the discharge (rate per second; 0 = a total, as at
 ## generation), the share of outflow marsh holds back and the share of dissolving roots prevent. Both read
 ## the cover cubemap (`cover`, rgba8: marsh, roots, ...); without one an empty cover is made.
@@ -38,6 +43,7 @@ var _rd: RenderingDevice
 var _height: RID
 var _cover: RID
 var _own_cover := false
+var _slump: RID
 var _sediment: Array[RID] = []
 var _neighbors: RID
 var _shader: RID
@@ -61,6 +67,7 @@ func setup(rd: RenderingDevice, height_cube: RID, face_size: int, planet_radius:
 	flow = _cube(RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	_sediment = [_cube(RenderingDevice.DATA_FORMAT_R32_SFLOAT), _cube(RenderingDevice.DATA_FORMAT_R32_SFLOAT)]
 	_neighbors = _cube(RenderingDevice.DATA_FORMAT_R32G32B32A32_UINT, false)
+	_slump = _cube(RenderingDevice.DATA_FORMAT_R32_SFLOAT, false)
 	var file: RDShaderFile = load("res://shaders/compute/erosion.glsl")
 	var spirv := file.get_spirv()
 	if spirv.compile_error_compute != "":
@@ -96,6 +103,7 @@ func step_into(cl: int) -> void:
 	_dispatch(cl, Pass.ADVECT, 1 - a)
 	if thermal and _step % 4 == 0:
 		_dispatch(cl, Pass.THERMAL, a)
+		_dispatch(cl, Pass.SETTLE, a)
 	_step += 1
 
 
@@ -114,7 +122,7 @@ func free_all() -> void:
 		if _rd.uniform_set_is_valid(s):
 			_rd.free_rid(s)
 	_sets.clear()
-	var owned := [_pipeline, _shader, _sampler, water, flux, velocity, flow, _neighbors] + _sediment
+	var owned := [_pipeline, _shader, _sampler, water, flux, velocity, flow, _neighbors, _slump] + _sediment
 	if _pipeline_win != _pipeline:
 		owned.push_front(_pipeline_win)
 	if _own_cover:
@@ -128,7 +136,8 @@ func _dispatch(cl: int, pass_id: int, set_index: int) -> void:
 	var cell := PI * 0.5 * radius / size
 	var talus := tan(deg_to_rad(talus_deg)) * cell
 	var push := PackedFloat32Array([pass_id, size, dt, rain, capacity, dissolve, deposit, evaporate,
-		cell, radius, talus, float(_step % 97), flow_decay, marsh_hold, root_bind, 0.0]).to_byte_array()
+		cell, radius, talus, float(_step % 97), flow_decay, marsh_hold, root_bind, 1.0 if slump_wet else 0.0, 1.0 if live else 0.0,
+		0.0, 0.0, 0.0]).to_byte_array()
 	# The neighbour table always covers the whole cube.
 	var win := window.x >= 0 and pass_id != Pass.NEIGHBORS
 	_rd.compute_list_bind_compute_pipeline(cl, _pipeline_win if win else _pipeline)
@@ -156,7 +165,7 @@ static func window_constants(win: Vector4i) -> Array[RDPipelineSpecializationCon
 
 func _make_set(sediment: RID, sediment_prev: RID) -> RID:
 	var u: Array[RDUniform] = []
-	var images := [_height, water, sediment, null, flux, velocity, _neighbors, flow, _cover]
+	var images := [_height, water, sediment, null, flux, velocity, _neighbors, flow, _cover, _slump]
 	for b in images.size():
 		var uni := RDUniform.new()
 		uni.binding = b

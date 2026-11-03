@@ -91,7 +91,7 @@ void main() {
 			eco.r -= amt * f * 0.8 * eco.r;
 			float hollow = smoothstep(0.0, 0.55, snoise(d * 95.0) * 0.6 + snoise(d * 210.0) * 0.4);
 			if (h > 0.3) h -= p.dt * b.z * f * hollow * (1.0 - cv.r * 0.5);
-			w += p.dt * 0.0015 * f * hollow;
+			w += p.dt * 0.003 * f * hollow;
 		} else if (type == ROOTBIND) {
 			float edge = snoise(d * 26.0) * 0.15;
 			float f = 1.0 - smoothstep(0.5, 1.0, t + edge);

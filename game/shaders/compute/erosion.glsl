@@ -8,7 +8,9 @@
 //   3 water      update water depth from in/outflow, derive velocity and slope
 //   4 erode      dissolve or deposit sediment depending on transport capacity, evaporate
 //   5 advect     carry sediment along the velocity field (semi-Lagrangian, via the cube sampler)
-//   6 thermal    let over-steep slopes slump (keeps peaks from turning into needles)
+//   6 thermal    let over-steep slopes slump (keeps peaks from turning into needles): new heights into
+//                slump_img (race-free, M7); with slump_wet only where water runs (wet banks give way)
+//   7 settle     height <- slump_img
 // Live (M7): marsh (cover.r) holds water back, roots (cover.g) bind the soil, and `flow` becomes a running
 // average of the discharge (m^2/s, for waterfalls and foam) instead of a total. At generation the cover is
 // empty and flow_decay 0, so the pre-erosion is unchanged.
@@ -24,6 +26,7 @@ layout(set = 0, binding = 5, rgba32f) uniform restrict imageCube vel_img;   // x
 layout(set = 0, binding = 6, rgba32ui) uniform restrict uimageCube nb_img;
 layout(set = 0, binding = 7, r32f) uniform restrict imageCube flow_img;     // accumulated discharge
 layout(set = 0, binding = 8, rgba8) uniform restrict readonly imageCube cover_img; // marsh, roots, fertile, damp
+layout(set = 0, binding = 9, r32f) uniform restrict imageCube slump_img;          // thermal scratch
 
 layout(push_constant, std430) uniform Params {
 	float pass_id;
@@ -41,7 +44,11 @@ layout(push_constant, std430) uniform Params {
 	float flow_decay;  // 0: flow accumulates (generation); > 0: running average rate per second (live)
 	float marsh_hold;  // share of the outflow marsh holds back
 	float root_bind;   // share of the dissolving roots prevent
-	float pad;
+	float slump_wet;   // 1: thermal slumping only on wet ground (banks), weighted by the water; 0: everywhere
+	float live;        // 1 (M7, WorldSim): friction-limited erosion that never digs pits; 0 at generation
+	float pad0;
+	float pad1;
+	float pad2;
 } p;
 
 #include "common.glslinc"
@@ -186,10 +193,21 @@ void main() {
 		vec4 v = imageLoad(vel_img, id);
 		float s = imageLoad(sediment_img, id).r;
 		float speed = length(v.xyz);
-		float cap = p.capacity * max(v.w, 0.03) * speed * clamp(w, 0.0, 1.0);
+		float erode_speed = speed;
+		float floor_room = 1e9;
+		if (p.live > 0.5) {
+			// Live: a sheet of water a few mm deep has friction (Manning, n ~ 0.03), so thin runoff after rain
+			// barely erodes while streams do; and no texel is dug below its lowest neighbour, so channels deepen
+			// from downstream instead of pitting.
+			erode_speed = min(speed, 33.0 * pow(max(w, 0.0), 0.6667) * sqrt(max(v.w, 0.01)));
+			float lowest = h;
+			for (int k = 0; k < 4; k++) lowest = min(lowest, imageLoad(height_img, nb_texel(nbs[k])).r);
+			floor_room = max(h - lowest, 0.0) * 0.3;
+		}
+		float cap = p.capacity * max(v.w, 0.03) * erode_speed * clamp(w, 0.0, 1.0);
 		if (cap > s) {
 			float bind = 1.0 - p.root_bind * imageLoad(cover_img, id).g;
-			float amt = min(p.dissolve * bind * (cap - s) * p.dt, 0.05);
+			float amt = min(min(p.dissolve * bind * (cap - s) * p.dt, 0.05), floor_room);
 			h -= amt;
 			s += amt;
 		} else {
@@ -223,15 +241,29 @@ void main() {
 
 	if (pass_id == 6) {
 		// Each texel gives away a share of its excess over steeper-than-talus neighbours and takes
-		// back from steeper higher neighbours. Symmetric, so material is conserved (roughly).
+		// back from steeper higher neighbours. Every pair uses the same factor (wetness, roots), so
+		// material is conserved; reading old heights and writing the scratch keeps it free of races.
+		float wet = smoothstep(0.003, 0.03, w);
+		float roots = imageLoad(cover_img, id).g;
 		float delta = 0.0;
 		for (int k = 0; k < 4; k++) {
-			float hn = imageLoad(height_img, nb_texel(nbs[k])).r;
+			ivec3 t = nb_texel(nbs[k]);
+			float hn = imageLoad(height_img, t).r;
+			float pair = 1.0;
+			if (p.slump_wet > 0.5) {
+				pair = max(wet, smoothstep(0.003, 0.03, imageLoad(water_img, t).r));
+				pair *= 1.0 - 0.8 * max(roots, imageLoad(cover_img, t).g);
+			}
 			float diff = h - hn;
-			if (diff > p.talus) delta -= (diff - p.talus) * 0.12;
-			else if (-diff > p.talus) delta += (-diff - p.talus) * 0.12;
+			if (diff > p.talus) delta -= (diff - p.talus) * 0.12 * pair;
+			else if (-diff > p.talus) delta += (-diff - p.talus) * 0.12 * pair;
 		}
-		imageStore(height_img, id, vec4(h + delta));
+		imageStore(slump_img, id, vec4(h + delta));
+		return;
+	}
+
+	if (pass_id == 7) {
+		imageStore(height_img, id, vec4(imageLoad(slump_img, id).r));
 		return;
 	}
 }

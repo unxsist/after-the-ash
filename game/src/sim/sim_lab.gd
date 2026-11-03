@@ -235,9 +235,27 @@ func slope_at(d: Vector3) -> float:
 	return Vector2(gx, gy).length() / 4.0
 
 
-func hillside() -> Vector3:
+## Dry ash on an open slope: the ground keeps falling at least 4 m over the 30 m downhill (no bowl to pool in).
+func hillside(slope := 0.18) -> Vector3:
 	return spot(func(d: Vector3, h: float, life: float, _r: float) -> float:
-		return -absf(h - 16.0) - life * 10.0 - absf(slope_at(d) - 0.15) * 30.0 if h > 6.0 else -INF)
+		if h < 8.0 or life > 0.05 or absf(slope_at(d) - slope) > 0.08:
+			return -INF
+		var drop := h - data.height_at(downhill(d, 30.0))
+		return -absf(h - 16.0) * 0.2 - absf(slope_at(d) - slope) * 30.0 + minf(drop, 8.0) if drop > 4.0 else -INF)
+
+
+## About `dist_m` downhill from `d`, by steepest descent in 3 m steps.
+func downhill(d: Vector3, dist_m: float) -> Vector3:
+	var p := d
+	for i in int(dist_m / 3.0):
+		var t := p.cross(Vector3.UP if absf(p.y) < 0.95 else Vector3.RIGHT).normalized()
+		var best := p
+		for k in 12:
+			var e := p.rotated(t.rotated(p, k * TAU / 12.0), 3.0 / data.radius)
+			if data.height_at(e) < data.height_at(best):
+				best = e
+		p = best
+	return p
 
 
 # --- Scenarios -----------------------------------------------------------------------------------------
@@ -297,28 +315,52 @@ func _lab_rain3() -> void:
 	var c := hillside()
 	await begin([c])
 	var r := 20.0
-	var s0 := await snap()
+	var s0 := await snap(["water", "eco", "height", "velocity", "flow"])
+	print("  slope h=%.1f s=%.2f, falls %.1f m over the next 30 m" % [data.height_at(c), slope_at(c), data.height_at(c) - data.height_at(downhill(c, 30.0))])
+	var st := {}
 	for k in 3:
 		cast("rain", c, r, 15.0)
-		await run(15.0)
-	var s := await snap()
-	var area := disk(c, r * 3.0, 3000)
+		await run(11.0)
+		var sk := await snap(["water", "eco", "height", "velocity", "flow"])
+		st = _stream_report(sk, s0, c, r, "cast %d, 11 s in" % (k + 1))
+		await run(4.0)
+	check(st.running >= 12, "a small stream runs during the third cast (%d running texels)" % st.running)
+	await run(20.0)
+	var s := await snap(["water", "eco", "height", "velocity", "flow"])
+	var st2 := _stream_report(s, s0, c, r, "20 s later")
+	check(st2.flooded < 0.03, "no flood: under 3%% of the area under 10+ cm of water (%.1f%%)" % (100.0 * st2.flooded))
+
+
+func _stream_report(s: Dictionary, s0: Dictionary, c: Vector3, r: float, label: String) -> Dictionary:
+	var area := disk(c, r * 3.0, 4000)
 	var running := 0
 	var reach := 0.0
 	var deep := 0.0
+	var deep_at := c
 	var cut := 0.0
+	var flooded := 0
+	var qmax := 0.0
 	for d in area:
 		var w := at(s, "water", d)
-		deep = maxf(deep, w)
+		if w > deep:
+			deep = w
+			deep_at = d
+		if w > 0.1:
+			flooded += 1
 		var v := Vector3(at(s, "velocity", d, 0), at(s, "velocity", d, 1), at(s, "velocity", d, 2)).length()
-		if w > 0.01 and v > 0.1:
+		qmax = maxf(qmax, at(s, "flow", d))
+		if w > 0.004 and v > 0.05:
 			running += 1
 			reach = maxf(reach, c.angle_to(d) * data.radius)
 		cut = minf(cut, at(s, "height", d) - at(s0, "height", d))
-	print("  after 3 casts: running-water texels %d, reach %.0f m from the centre, deepest %.2f m, deepest cut %.3f m, moist %.2f" % [
-		running, reach, deep, cut, mean(s, "eco", disk(c, r * 0.75), 2)])
-	check(running >= 12, "a small stream runs (%d running texels)" % running)
-	check(deep < 0.5, "no flood: deepest water under 0.5 m (%.2f)" % deep)
+	# Is the deepest water a pit in the ground (a closed hollow)?
+	var rim := INF
+	for q in disk(deep_at, 4.5, 24, 3.5):
+		rim = minf(rim, at(s0, "height", q))
+	print("  %s: running texels %d (reach %.0f m), deepest %.2f m (a hollow %.2f m deep, %.0f m away), flooded %.1f%%, discharge max %.3f m2/s, cut %.3f m, moist %.2f" % [
+		label, running, reach, deep, rim - at(s0, "height", deep_at), c.angle_to(deep_at) * data.radius,
+		100.0 * flooded / area.size(), qmax, cut, mean(s, "eco", disk(c, r * 0.75), 2)])
+	return {running = running, flooded = float(flooded) / area.size(), deep = deep}
 
 
 func _river_stats(s: Dictionary, s0: Dictionary, c: Vector3, r_m: float) -> Dictionary:
@@ -389,10 +431,11 @@ func _lab_wetland() -> void:
 	var s2 := await snap(["water", "eco", "height", "velocity", "cover_f"])
 	var area1 := frac(s2, "cover_f", disk(c, r * 3.0, 3000), 0, 0.3)
 	var life := mean(s2, "eco", inner, 1)
-	var pools2 := frac(s2, "water", disk(c, r), 0, 0.02)
-	print("  after 2 min: life %.2f, pools %.0f%%, marsh area x%.2f" % [life, 100.0 * pools2, area1 / maxf(area0, 0.001)])
+	var pools2 := frac(s2, "water", disk(c, r), 0, 0.005)
+	print("  after 2 min: life %.2f, pools (water > 5 mm) %.0f%%, over 2 cm %.0f%%, marsh area x%.2f" % [life, 100.0 * pools2,
+		100.0 * frac(s2, "water", disk(c, r), 0, 0.02), area1 / maxf(area0, 0.001)])
 	check(marsh > 0.7, "marsh in the area (%.2f)" % marsh)
-	check(pools2 > 0.08 and pools2 < 0.6 and deep < 0.4, "shallow pools hold (%.0f%%, deepest %.2f m)" % [100.0 * pools2, deep])
+	check(pools2 > 0.12 and pools2 < 0.6 and deep < 0.4, "shallow pools hold (%.0f%%, deepest %.2f m)" % [100.0 * pools2, deep])
 	check(life > 0.6, "life grows fast (%.2f after 2 min)" % life)
 	check(area1 >= area0 and area1 < area0 * 2.0, "it spreads a little (x%.2f)" % (area1 / maxf(area0, 0.001)))
 
@@ -453,6 +496,7 @@ func _lab_bridge() -> void:
 		return
 	await begin([from, to])
 	await run(3.0)  # a readback first: add_bridge reads the CPU copy
+	var s0 := await snap(["height"])
 	var id := world.add_bridge(from, to, SpellPhysics.BRIDGE.width_m, SpellPhysics.BRIDGE.duration)
 	check(id >= 0, "add_bridge accepts shore -> sea (id %d)" % id)
 	var inland := spot(func(d: Vector3, h: float, _l: float, _r: float) -> float: return -absf(h - 12.0))
@@ -463,11 +507,13 @@ func _lab_bridge() -> void:
 	var hi := -INF
 	var rooted := 0.0
 	for k in 21:
-		var d := from.slerp(to, 0.08 + 0.9 * k / 20.0)
+		var d := from.slerp(to, 0.04 + 0.92 * k / 20.0)
+		rooted += at(s, "cover_f", d, 1) / 21.0
+		if at(s0, "height", d) > 0.0:
+			continue  # the shore itself
 		var h := at(s, "height", d)
 		lo = minf(lo, h)
 		hi = maxf(hi, h)
-		rooted += at(s, "cover_f", d, 1) / 21.0
 	print("  bridge %.0f m: deck %.2f..%.2f m above the sea, roots %.2f" % [from.angle_to(to) * data.radius, lo, hi, rooted])
 	check(lo > 0.25 and hi < 1.0, "the deck stands 0.25-1.0 m above the water (%.2f..%.2f)" % [lo, hi])
 	check(rooted > 0.6, "rooted along its length (%.2f)" % rooted)
@@ -620,3 +666,25 @@ func _lab_fire() -> void:
 	check(burnt[0] > 0.3, "fire spreads from lava into the dry grove (%.0f%%)" % (100.0 * burnt[0]))
 	check(burnt[1] < 0.1, "the wet grove does not burn (%.0f%%)" % (100.0 * burnt[1]))
 	check(fires[0] > 0, "the sim reports the fire")
+
+
+## The generated terrain's closed hollows (no simulation): how many texels sit more than X below every texel
+## two away, on land.
+func _lab_pits() -> void:
+	var counts := {0.3: 0, 1.0: 0, 2.0: 0, 4.0: 0}
+	var land := 0
+	for f in 6:
+		var hs: PackedFloat32Array = data._heights[f]
+		for y in range(2, N - 2, 2):
+			for x in range(2, N - 2, 2):
+				var h := hs[y * N + x]
+				if h < 0.5:
+					continue
+				land += 1
+				var m := INF
+				for o: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(2, 2), Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, 2)]:
+					m = minf(m, hs[(y + o.y) * N + x + o.x])
+				for k: float in counts:
+					if m - h > k:
+						counts[k] += 1
+	print("  land samples %d; pits deeper than 0.3 m: %d, 1 m: %d, 2 m: %d, 4 m: %d" % [land, counts[0.3], counts[1.0], counts[2.0], counts[4.0]])

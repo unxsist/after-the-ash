@@ -98,6 +98,13 @@ var _pipes := {}   # name -> {shader, pipeline, set}
 func setup(planet: PlanetData) -> void:
 	data = planet
 	_size = PlanetData.FACE_SIZE
+	if Shot.args.has("dyn-demo") and ResourceLoader.exists("res://src/sim/dyn_demo.gd"):
+		# Dev (M7): a staged dynamics scene for screenshots (src/sim/dyn_demo.gd).
+		var demo: Node = (load("res://src/sim/dyn_demo.gd") as Script).new()
+		demo.name = "DynDemo"
+		add_child(demo)
+		demo.call("prepare", self)
+		started.connect(func() -> void: demo.call("run"), CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	if not restore.is_empty():
 		sim_clock = float(restore.get("clock", 0.0))
 		for e: Dictionary in restore.get("effects", []):
@@ -304,6 +311,11 @@ func _setup_rt() -> void:
 	_water.flow_decay = SpellPhysics.SIM.flow_decay
 	_water.marsh_hold = SpellPhysics.SIM.marsh_hold
 	_water.root_bind = SpellPhysics.SIM.root_bind
+	# Wet banks give way above the wet talus angle, so channels widen instead of cutting slots and pits fill.
+	_water.thermal = SpellPhysics.SIM.bank_slump
+	_water.slump_wet = true
+	_water.live = true
+	_water.talus_deg = SpellPhysics.SIM.wet_talus_deg
 	_water.dt = STEP_DT
 	_water.window = window
 	_water.setup(_rd, data.height_rid(), _size, data.radius, _cover)
