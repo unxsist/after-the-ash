@@ -50,14 +50,14 @@ const BRUSH_PARAMS := {
 ## The living world's rates (eco.glsl and erosion.glsl), per simulated second unless noted.
 const SIM := {
 	# Life
-	"growth": 0.06,       # life growth on ideal ground (a front creeps out about 1 m per 3-4 game seconds)
+	"growth": 0.045,      # life growth on ideal ground (a living front creeps out about 8 m a game minute)
 	"wilt": 0.01,         # life lost under full stress (dry, buried in ash, drowned)
 	# Water and soil
-	"infil": 0.0006,      # m/s dry soil drinks (falls to 0 as it saturates)
+	"infil": 0.0009,      # m/s dry soil drinks (falls to 0 as it saturates)
 	"soil": 0.03,         # m of water that saturates the soil (moisture 0 -> 1)
 	"dry": 0.00018,       # soil moisture lost in full sun on bare, dead ground (a soaking lasts minutes)
 	"evap": 0.00003,      # m/s open water evaporates in full sun (a 5 cm puddle lasts a few game minutes)
-	"perc": 0.00004,      # m/s wet soil drains into the ground water at saturation
+	"perc": 0.00004,      # m/s wet soil drains into the ground water at saturation (and puddles on it seep)
 	"gw": 0.5,            # m of water that fills the ground water (0 -> 1)
 	"capil": 0.004,       # how fast the ground water lifts the soil toward 0.8 x its level
 	"gw_flow": 0.004,     # ground water exchange with neighbours

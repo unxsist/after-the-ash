@@ -55,15 +55,19 @@ void apply_cover(vec3 dir, inout vec3 albedo, inout float rough, inout vec3 norm
 		normal = normalize(mix(normal, dir, marsh * mix(0.3, 0.9, sheen)));
 	}
 
-	// Roots: a fine, branching web over the soil (two crossed ridged layers), pale bark against dark earth.
+	// Roots: a branching web over the soil (thick roots every few meters, two finer crossed layers), pale bark
+	// against dark earth. Full roots (Rootbind, root bridges) read as a woven mat from the player's height.
 	float roots = smoothstep(0.1, 0.7, c.g);
 	if (roots > 0.001) {
+		float thick = 1.0 - abs(cover_fbm(p * 0.26 + 3.0) * 2.0 - 1.0);
 		float a = 1.0 - abs(cover_fbm(p * 0.55) * 2.0 - 1.0);
 		float b = 1.0 - abs(cover_fbm(p * 1.3 + 17.0) * 2.0 - 1.0);
-		float web = max(smoothstep(0.86, 0.97, a), smoothstep(0.9, 0.98, b) * 0.7);
-		vec3 bark = mix(vec3(0.22, 0.16, 0.1), vec3(0.32, 0.25, 0.16), cover_noise(p * 3.0));
-		albedo = mix(albedo, albedo * vec3(0.82, 0.78, 0.72), roots * 0.35);   // a darker, earthier ground
-		albedo = mix(albedo, bark, web * roots * 0.85);
+		float mat = smoothstep(0.75, 1.0, c.g);
+		float web = max(max(smoothstep(0.8 - 0.06 * mat, 0.95, thick), smoothstep(0.86 - 0.08 * mat, 0.97, a) * 0.85),
+			smoothstep(0.9 - 0.1 * mat, 0.98, b) * 0.65);
+		vec3 bark = mix(vec3(0.22, 0.16, 0.1), vec3(0.34, 0.26, 0.16), cover_noise(p * 3.0));
+		albedo = mix(albedo, albedo * vec3(0.74, 0.66, 0.56), roots * (0.35 + 0.25 * mat));   // a darker, earthier ground
+		albedo = mix(albedo, bark, web * roots * 0.9);
 		rough = mix(rough, 0.8, web * roots);
 	}
 

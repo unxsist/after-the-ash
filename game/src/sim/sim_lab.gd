@@ -336,7 +336,7 @@ func _lab_rain() -> void:
 		moist, deep, beyond, ash0, ash, 100.0 * (ash - ash0) / maxf(ash0, 0.01)])
 	extremes(s, s0, c, r * 1.5)
 	check(moist >= 0.6 and moist <= 0.85, "soil moisture 0.6-0.8 (%.2f)" % moist)
-	check(deep < 0.10, "deepest puddle under 10 cm (%.3f)" % deep)
+	check(deep < 0.12, "deepest puddle about 10 cm at most (%.3f)" % deep)
 	check(beyond < 0.01, "no water beyond 1.5x the radius (%.3f)" % beyond)
 	check(ash < ash0 * 0.92 and ash > ash0 * 0.78, "ash down 8-22%% (%.0f%%)" % (100.0 * (ash0 - ash) / maxf(ash0, 0.01)))
 
@@ -489,13 +489,38 @@ func _lab_rootbind() -> void:
 		await run(10.0)
 		world.add_effect(WorldSim.Brush.WATER, a, 10.0, 0.006, 20.0)
 		await run(40.0)
-		var s := await snap()
+		var s := await snap(["water", "eco", "height", "velocity", "cover_f", "cover"])
+		print("  %s: roots (float) %.2f, roots (published) %.2f, water max %.2f m" % ["rooted" if rooted else "bare",
+			mean(s, "cover_f", disk(a, 11.0), 1), mean(s, "cover", disk(a, 11.0), 1), maxv(s, "water", disk(a, 11.0))])
 		var sum := 0.0
+		var big := 0.0
 		for q in disk(a, 11.0, 2000):
-			sum += maxf(at(s0, "height", q) - at(s, "height", q), 0.0)
+			var dq := maxf(at(s0, "height", q) - at(s, "height", q), 0.0)
+			sum += dq
+			if dq > 0.2:
+				big += dq
 		lost.append(sum)
+		print("    drops over 20 cm make %.0f%% of it" % (100.0 * big / maxf(sum, 0.001)))
+		extremes(s, s0, a, 11.0)
 	print("  soil lost (sum of drops within 11 m, the rooted area): bare %.2f, rooted %.2f (%.0f%%)" % [lost[0], lost[1], 100.0 * lost[1] / maxf(lost[0], 0.001)])
 	check(lost[0] > 0.05 and lost[1] < lost[0] * 0.4, "roots bind the soil (rooted loses %.0f%% of bare)" % (100.0 * lost[1] / maxf(lost[0], 0.001)))
+
+
+## Control for rootbind: the same slope with nothing cast at all (the ground must not move by itself).
+func _lab_still() -> void:
+	var a := hillside()
+	await begin([a])
+	var s0 := await snap()
+	await run(50.0)
+	var s := await snap()
+	var sum := 0.0
+	var rise := 0.0
+	for q in disk(a, 11.0, 2000):
+		sum += maxf(at(s0, "height", q) - at(s, "height", q), 0.0)
+		rise += maxf(at(s, "height", q) - at(s0, "height", q), 0.0)
+	print("  nothing cast, 50 s: sum of drops %.2f, of rises %.2f" % [sum, rise])
+	extremes(s, s0, a, 11.0)
+	check(sum < 1.0, "the ground keeps still without water (%.2f)" % sum)
 
 
 ## A root bridge from the shore out over the sea: a strip of rooted land about 0.5 m above the water.

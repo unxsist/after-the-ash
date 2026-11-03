@@ -13,6 +13,8 @@ var kind := ""
 var spot := Vector3.UP
 var look := Vector3.UP
 var oasis := Vector3.UP
+## When set (radians), the camera's heading for the picture instead of --heading (the bridge looks along itself).
+var look_heading := NAN
 
 
 ## Before world.setup(): picks the spot and the simulation window.
@@ -51,8 +53,8 @@ func run() -> void:
 	var cam: Variant = main.get("camera")
 	if cam is PlanetCamera:
 		var c := cam as PlanetCamera
-		c.look_from(look, float(Shot.arg("dyn-alt", "38")), deg_to_rad(float(Shot.arg("heading", "25"))),
-			float(Shot.arg("dyn-tilt", "-12")))
+		var head := deg_to_rad(float(Shot.arg("heading", "25"))) if is_nan(look_heading) else look_heading
+		c.look_from(look, float(Shot.arg("dyn-alt", "38")), head, float(Shot.arg("dyn-tilt", "-12")))
 		c.snap()
 		var sky: Variant = main.get("sky")
 		if sky is TimeOfDay:
@@ -60,6 +62,8 @@ func run() -> void:
 	if not Shot.args.has("ui"):
 		GameUI.set_hud_visible(false)  # a clean picture of the land (--ui keeps the HUD)
 	# A fresh readback so the vegetation and the reactions catch up before the picture.
+	world.reacted.connect(func(ev: Array) -> void: print("dyn-demo: %d reactions at the last readback (%d steam)" % [
+		ev.size(), ev.filter(func(e: Dictionary) -> bool: return e.kind == &"steam").size()]), CONNECT_ONE_SHOT)
 	world._readback_timer = 99.0
 	await data.refreshed
 	Shot.release()
@@ -91,7 +95,7 @@ func _stage() -> void:
 			# Lava from a vent on the shore running into the sea.
 			world.add_effect(SpellPhysics.VOLCANO_LAVA.brush, spot, SpellPhysics.VOLCANO_LAVA.radius_m,
 				SpellPhysics.VOLCANO_LAVA.amount, 30.0)
-			await _ff(secs if secs > 0.0 else 20.0, 24)
+			await _ff(secs if secs > 0.0 else 10.0, 24)
 			look = spot.slerp(_seaward(spot), 0.5)
 		"marsh", "bridge":
 			# A marsh on the low shore, and a root bridge from it out over the water.
@@ -104,6 +108,11 @@ func _stage() -> void:
 			print("dyn-demo: bridge id %d" % id)
 			await _ff(secs if secs > 0.0 else 60.0)
 			look = from.slerp(sea, 0.3) if kind == "bridge" else spot
+			if kind == "bridge":
+				# From the shore, three-quarters along the bridge toward the sea.
+				var far := from.slerp(sea, 1.0 / maxf(from.angle_to(sea) * data.radius / 32.0, 1.0))
+				look = from.slerp(far, 0.45)
+				look_heading = _heading_toward(from, far) + deg_to_rad(float(Shot.arg("heading", "30")))
 		"fire":
 			world.add_effect(WorldSim.Brush.LIFE, spot, 16.0, 0.8, 0.4)
 			await _ff(4.0)
@@ -138,7 +147,7 @@ func _pick() -> Vector3:
 			"gully":
 				score = -absf(h - 20.0) - life * 10.0 - absf(_slope(d) - 0.25) * 30.0 if h > 10.0 else -INF
 			"steam":
-				score = -absf(h - 3.0) - absf(sea_m - 14.0) * 0.5 - life * 5.0 if h > 1.5 else -INF
+				score = -absf(h - 3.0) - absf(sea_m - 9.0) * 0.5 - life * 5.0 if h > 1.5 else -INF
 			"marsh", "bridge":
 				score = -absf(h - 1.5) - absf(sea_m - 16.0) * 0.4 - _slope(d) * 30.0 if h > 0.6 else -INF
 		if score > best_score:
@@ -179,3 +188,12 @@ func _downhill(d: Vector3, dist_m: float) -> Vector3:
 				best = e
 		p = best
 	return p
+
+
+## The camera heading (PlanetCamera: north turned about the up axis) that looks from `at` toward `toward`.
+func _heading_toward(at: Vector3, toward: Vector3) -> float:
+	var up := at.normalized()
+	var ref := Vector3.UP if absf(up.y) < 0.98 else Vector3.FORWARD
+	var north := (ref - up * ref.dot(up)).normalized()
+	var t := (toward - up * toward.dot(up)).normalized()
+	return north.signed_angle_to(t, up)

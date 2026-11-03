@@ -272,13 +272,17 @@ void main() {
 			ivec3 t = nb_texel(nbs[k]);
 			float hn = imageLoad(height_img, t).r;
 			float pair = 1.0;
+			float tal = p.talus;
 			if (p.slump_wet > 0.5) {
 				pair = max(wet, smoothstep(0.02, 0.1, imageLoad(water_img, t).r));
-				pair *= 1.0 - 0.8 * max(roots, imageLoad(cover_img, t).g);
+				// Roots hold a bank: it stands much steeper (about 65 degrees when fully rooted) and gives way slowly.
+				float rk = max(roots, imageLoad(cover_img, t).g);
+				pair *= 1.0 - 0.6 * rk;
+				tal *= 1.0 + 2.5 * rk;
 			}
 			float diff = h - hn;
-			if (diff > p.talus) delta -= (diff - p.talus) * 0.12 * pair;
-			else if (-diff > p.talus) delta += (-diff - p.talus) * 0.12 * pair;
+			if (diff > tal) delta -= (diff - tal) * 0.12 * pair;
+			else if (-diff > tal) delta += (-diff - tal) * 0.12 * pair;
 		}
 		imageStore(slump_img, id, vec4(h + delta));
 		return;
