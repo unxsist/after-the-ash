@@ -19,9 +19,10 @@ TEX = "res://assets/textures/vegetation/"
 LEAF = {"wind_bend": 0.35, "flutter": 0.06}
 BARK = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png"}
 # Petals are thin and bright: soft wrap lighting, warm translucency, extra sky light.
-BLOSSOM = {"albedo_tex": "tex:leaf_blossom.png", "tint": (1.0, 0.97, 0.95, 1.0),
-           "translucency_color": (1.0, 0.93, 0.88, 1.0), "translucency": 2.2, "wrap": 0.65,
-           "ambient_strength": 1.7, "card_variation": 0.05, "dry_color": (1.0, 0.9, 0.92, 1.0)}
+# (M7: pinker and a little calmer, so blossom crowns read as soft pink, not white cotton, from above.)
+BLOSSOM = {"albedo_tex": "tex:leaf_blossom.png", "tint": (1.0, 0.86, 0.9, 1.0),
+           "translucency_color": (1.0, 0.86, 0.86, 1.0), "translucency": 1.5, "wrap": 0.65,
+           "ambient_strength": 1.35, "card_variation": 0.05, "dry_color": (1.0, 0.9, 0.92, 1.0)}
 MATERIALS = {
     # Bloom
     "bark_broadleaf": ("bloom", "bark", {

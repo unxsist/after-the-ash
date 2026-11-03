@@ -11,7 +11,8 @@
 // alpha_mip_scale holds per-mip multipliers measured on the texture's own mip chain so every mip keeps
 // the coverage of mip 0 at the cut (leaves neither thin out nor swell far away). The cut is a plain
 // alpha test at alpha_cut + alpha_edge (the ramp's edge), the same every frame, which TAA's jitter
-// resolves into smooth, stable edges. No alpha to coverage: in Godot 4.7 a material that writes
+// resolves into smooth, stable edges (M7 light: FSR 2 native AA on High and Ultra, TAA on Medium, SMAA on
+// Low, no MSAA). No alpha to coverage: in Godot 4.7 a material that writes
 // ALPHA_ANTIALIASING_EDGE goes to the transparent pass (no shadows, no depth prepass), see
 // scene_shader_forward_clustered.cpp (has_base_alpha includes uses_alpha_antialiasing).
 shader_type spatial;
@@ -129,7 +130,11 @@ void vertex() {
 	float strength = length(wind);
 	float t = TIME * wind_speed;
 	float fl = sin(t * 6.3 + COLOR.g * 6.2832 + v_seed * 11.0) + 0.5 * sin(t * 10.1 + COLOR.g * 19.0);
-	off += NORMAL * fl * flutter * COLOR.a * (0.25 + strength);
+	// M7: the fast per-card flutter fades out with distance. Vertex animation has no motion vectors, so
+	// far away (cards a few pixels big) it would only crawl under the temporal resolve (FSR 2 / TAA);
+	// the slow sway stays.
+	float vdist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	off += NORMAL * fl * flutter * COLOR.a * (0.25 + strength) * (1.0 - smoothstep(30.0, 80.0, vdist));
 	VERTEX += off * growth_scale(v_growth);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
