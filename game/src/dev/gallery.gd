@@ -663,6 +663,7 @@ class ViewsDriver:
 	const PRESETS := {
 		"orbit": [1900.0, 0.0], "high": [520.0, 0.0], "mid": [170.0, 0.0], "low": [55.0, 6.0],
 		"village": [42.0, -22.0], "plaza": [16.0, -42.0], "village-far": [95.0, -14.0],
+		"meadow": [7.0, 12.0],
 	}
 	var _views: PackedStringArray
 	var _i := -1
@@ -704,12 +705,18 @@ class ViewsDriver:
 		view = view.trim_prefix("wild-")
 		var preset: Array = PRESETS[view]
 		var focus: Vector3 = main.oasis_dir
-		var village_view := view in ["village", "village-far", "plaza"] and not wild
+		var village_view := view in ["village", "village-far", "plaza", "meadow"] and not wild
 		if village_view and main.village:
 			focus = (main.village.get("center") as Vector3).normalized()
 		if wild:
 			var o: Vector4 = main.data.oases[mini(int(Shot.arg("wild-oasis", "1")), main.data.oases.size() - 1)]
 			focus = Vector3(o.x, o.y, o.z).normalized()
+		if view == "meadow" and main.village:
+			# M7 nature: a low look across the meadow (the grass field up close), --meadow-out metres out
+			# from the village centre toward --meadow-dir degrees.
+			var vc := (main.village.get("center") as Vector3).normalized()
+			var side := vc.cross(Vector3.UP).normalized().rotated(vc, deg_to_rad(float(Shot.arg("meadow-dir", "200"))))
+			focus = (vc + side * float(Shot.arg("meadow-out", "45")) / main.data.radius).normalized()
 		var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view and not wild else 0.0)
 		var heading := deg_to_rad(float(Shot.arg("heading", "25")))
 		main.camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
