@@ -14,6 +14,8 @@ extends Node3D
 ##   --selftest      check the bar's keys and signals, print PASS/FAIL and quit (headless is fine)
 ##   --planet        over the real planet instead: instances main.tscn (pass its flags too, e.g.
 ##                   --view=mid) and lays the marker on the terrain at --at=X,Y (screen fraction)
+##   --cast=ID       (M7, with --planet) the game's caster casts ID there instead (free, no Liora), the
+##                   simulation keeps real time at --fixed-fps 4, and --shot-frames count from the cast
 ## Screenshots: godot --rendering-driver vulkan res://scenes/dev/spell_bar_test.tscn -- --shot=x.png --ui
 
 const R := 400.0
@@ -132,6 +134,14 @@ func _wait_for_planet() -> void:
 	var cam := Shot.view_camera()
 	_aim(Vector2(float(at[0]), float(at[1])) * cam.get_viewport().get_visible_rect().size, cam)
 	print("spell_bar_test: planet ready, marker at ", marker.global_position)
+	var cast_id := StringName(Shot.arg("cast", ""))
+	if cast_id != &"":
+		while _main.get("caster") == null or _main.get("world") == null:
+			await get_tree().process_frame
+		marker.visible = false
+		(_main.get("world") as WorldSim).fixed_steps_per_frame = 15
+		var ok: bool = _main.get("caster").try_cast(cast_id, marker.global_position, true)
+		print("spell_bar_test: cast ", cast_id, " ", ok)
 	Shot.release()
 
 
