@@ -136,7 +136,8 @@ void fragment() {
 	vec3 vel = vel4.xyz;
 	// Discharge: only real streams foam (without the flow map, guess it from speed and depth).
 	float flow_q = has_flow ? texture(flow_map, d).r : length(vel) * w;
-	float stream_k = smoothstep(0.015, 0.08, flow_q);
+	// (a spring's brook, 1-2 cm at 1-1.5 m/s, is about 0.02; a rain film creeping over soaked ground ~0.001)
+	float stream_k = smoothstep(0.004, 0.025, flow_q);
 	// A planar frame on the world axis the surface faces most (a tangent frame built from `up` would give
 	// coordinates that hardly change across the planet's surface: p is parallel to up).
 	vec3 au = abs(up);
@@ -166,11 +167,12 @@ void fragment() {
 	vec3 calm = texture(ripple_b, uv * 0.6 + vec2(TIME * 0.01, TIME * 0.007)).xyz * 2.0 - 1.0;
 	nm = mix(calm * 0.5, nm, smoothstep(0.05, 0.6, speed));
 	vec3 n = surface_normal(d);
-	// Waterfalls: water racing down steep ground (the dynamics rule: steeper than 30 degrees, deeper than
-	// 1 cm, faster than 2 m/s), from the sim's own slope; the surface's tilt catches falls the sim's slope
-	// smooths over at a cliff's lip.
+	// Waterfalls: water racing down steep ground (steeper than about 30 degrees), from the sim's own slope;
+	// the surface's tilt catches falls the sim's slope smooths over at a cliff's lip. The dynamics rule says
+	// faster than 2 m/s, but a spring's brook (1-2 cm deep) runs down a 40 degree slope at only 1.2-1.6 m/s
+	// (Manning), and that is already white water.
 	float steep = max(vel4.w, sqrt(max(1.0 - dot(n, up) * dot(n, up), 0.0)));
-	float fall = smoothstep(0.38, 0.55, steep) * smoothstep(1.2, 2.4, speed) * smoothstep(0.004, 0.012, w);
+	float fall = smoothstep(0.38, 0.55, steep) * smoothstep(0.5, 1.4, speed) * smoothstep(0.004, 0.01, w);
 	float rip = mix(0.25, 0.7, smoothstep(0.2, 2.5, speed));
 	n = normalize(n + (t * nm.x + b * nm.y) * rip * (1.0 - fall * 0.5));
 	// Rain rings on the water while it rains here.
@@ -218,7 +220,7 @@ void fragment() {
 
 	// Foam on rapids, falls and the leading edge of a flood: streams only (a creeping rain film stays clear).
 	float fn = texture(foam_noise, uv * 1.7 - fo * ph * 2.0).r * texture(foam_noise, uv * 0.9 + vec2(0.3) - fo * ph2 * 2.0).r;
-	float rapids = smoothstep(1.0, 3.0, speed) * stream_k + (1.0 - smoothstep(0.004, 0.03, w)) * 0.35 * (1.0 - still * 0.7) * stream_k;
+	float rapids = smoothstep(0.7, 2.0, speed) * stream_k + (1.0 - smoothstep(0.004, 0.03, w)) * 0.35 * (1.0 - still * 0.7) * stream_k;
 	float foam = clamp(rapids * smoothstep(0.1, 0.35, fn * 1.7), 0.0, 1.0);
 	// Waterfalls: white water in long streaks down the fall. The foam noise is read in a frame along the
 	// flow, squeezed across it (fine streaks) and stretched along it (long ones), and scrolls at the water's
@@ -239,12 +241,12 @@ void fragment() {
 		} else {
 			streak = fn * 1.6;
 		}
-		aerated = fall * smoothstep(0.004, 0.03, w);
+		aerated = fall * smoothstep(0.004, 0.02, w);
 		float white = aerated * (0.5 + 0.5 * smoothstep(0.3, 0.62, streak));
 		foam = max(foam, white);
 	}
 	// The plunge: where a fall lands, the water boils white for a few meters (fast, deep, no longer steep).
-	float plunge = smoothstep(2.0, 4.0, speed) * (1.0 - smoothstep(0.25, 0.45, steep)) * stream_k;
+	float plunge = smoothstep(1.2, 3.0, speed) * (1.0 - smoothstep(0.25, 0.45, steep)) * stream_k;
 	foam = max(foam, plunge * smoothstep(0.08, 0.3, fn * 1.7));
 	// A lacy line of foam along the banks, where the current brushes the shore (still puddles stay clean).
 	float bank = (1.0 - smoothstep(0.006, 0.05, w)) * (1.0 - still * 0.85) * mix(0.3, 1.0, stream_k);
