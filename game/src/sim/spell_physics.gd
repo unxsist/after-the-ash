@@ -10,13 +10,16 @@ extends RefCounted
 
 ## Rain: a gentle soaking. Meters of rain per simulated second at the centre (even over the inner half of
 ## the area, thinning to the edge). Over a 15 s cast that is about 2.4 cm: the soil drinks most of it (soil
-## moisture up to about 0.7), only a thin film runs off into the hollows, and about 15 % of the ash washes off.
+## moisture from about 0.25 to 0.7), only a thin film runs off into the hollows (puddles of about 10 cm at
+## most, none beyond 1.5x the radius), and about a fifth of the ash washes off. Three casts in a row saturate
+## the soil and the runoff gathers into a small stream.
 const RAIN := {"brush": WorldSim.Brush.RAIN, "amount": 0.00022}
 ## Seed: life jumps to `amount` under the brush (and the soil gets a little damp, BRUSH_PARAMS). On wet ground
 ## it grows into a grove and spreads; on dry ash it withers within a couple of minutes.
 const SEED := {"brush": WorldSim.Brush.LIFE, "amount": 0.7, "duration": 0.4}
-## A spring: water welling up for good (duration -1). M7: about 0.5 m^3 per simulated second, a brook that
-## finds the sea or fills a lake rather than flooding the valley. (M6 used 0.22 over 5 m: 20x more.)
+## A spring: water welling up for good (duration -1). M7: about 0.8 m^3 per simulated second, a brook that
+## finds the sea or fills a lake within a couple of minutes rather than flooding the valley (M6 used 0.22 over
+## 5 m: about 12x more). WorldSim.add_effect gives every permanent water source these values.
 const SPRING := {"brush": WorldSim.Brush.WATER, "amount": 0.05, "radius_m": 3.0, "duration": -1.0}
 const UPLIFT := {"brush": WorldSim.Brush.UPLIFT, "amount": 0.08}
 ## The volcano: the cone rises first, then the lava (radius_m of the vent).
@@ -26,8 +29,8 @@ const VOLCANO_LAVA := {"brush": WorldSim.Brush.LAVA, "amount": 0.3, "radius_m": 
 ## ragged edge last), the soil and ground water fill, and the ground settles a little into hollows (BRUSH_PARAMS)
 ## where the marsh's ground water wells up as shallow pools (eco.glsl, up to about 12 cm).
 const WETLAND := {"brush": WorldSim.Brush.WETLAND, "amount": 0.027}
-## Rootbind (over the spell's 10 s): roots per simulated second at the centre. Rooted soil dissolves 85 % less
-## and its banks hardly slump.
+## Rootbind (over the spell's 10 s): roots per simulated second at the centre. Rooted soil dissolves 85 % less,
+## and rooted banks stand up to about 65 degrees (bare wet banks slump to 33) and give way slowly.
 const ROOTBIND := {"brush": WorldSim.Brush.ROOTBIND, "amount": 0.032}
 ## Rootbind cast on water: the bridge's width and how long it takes to grow (WorldSim.add_bridge).
 const BRIDGE := {"width_m": 5.0, "duration": 12.0}
@@ -71,9 +74,9 @@ const SIM := {
 	"dissolve": 0.03,     # (generation uses 0.35: live, a brook cuts a gully about 1 m deep over a few minutes)
 	"deposit": 0.3,
 	"evap_share": 0.0,    # proportional evaporation in erosion.glsl (eco.glsl evaporates by the sun now)
-	"flow_decay": 0.05,   # flow_texture: running average of the discharge over ~20 s
+	"flow_decay": 0.05,   # flow_texture: running average of the discharge over ~20 simulated s (~3 game s)
 	"marsh_hold": 0.7,    # share of the outflow marsh holds back (pools)
 	"root_bind": 0.85,    # share of the dissolving roots prevent
-	"bank_slump": true,   # wet banks steeper than wet_talus_deg slump into the water (every 4th step)
+	"bank_slump": true,   # banks of streams and pools steeper than wet_talus_deg slump (every 4th step; rooted ones hold to ~65)
 	"wet_talus_deg": 33.0,
 }
