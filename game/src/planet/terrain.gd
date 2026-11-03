@@ -83,6 +83,10 @@ func link_world(world: Node, atmosphere_effect: Object, ocean: GeometryInstance3
 		water_material.set_shader_parameter("has_flow", true)
 	if ocean and ocean.material_override is ShaderMaterial:
 		ocean_material = ocean.material_override
+		# Root bridge decks (cover.g) are land: the sea doesn't draw over them.
+		if world and world.get("cover_texture"):
+			ocean_material.set_shader_parameter("cover_map", world.get("cover_texture"))
+			ocean_material.set_shader_parameter("has_cover", true)
 	_quality = -1
 	_apply_quality()
 

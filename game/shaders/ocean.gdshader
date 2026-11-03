@@ -17,6 +17,9 @@ uniform samplerCube surface_map : filter_linear, repeat_disable;
 uniform sampler2D wave_a : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D wave_b : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D foam_noise : filter_linear_mipmap, repeat_enable;
+// M7: the cover state (dynamics; Terrain.link_world binds it): g = roots, for root bridge decks.
+uniform samplerCube cover_map : filter_linear, repeat_disable;
+uniform bool has_cover = false;
 
 uniform vec3 shallow_color : source_color = vec3(0.05, 0.25, 0.28);
 uniform vec3 deep_color : source_color = vec3(0.008, 0.05, 0.11);
@@ -78,6 +81,10 @@ void fragment() {
 
 	float seabed = textureLod(height_map, up, 0.0).r;
 	float column = max(-seabed, 0.0);
+	// M7: a root bridge's deck (Rootbind's full roots) is land: the sea leaves it to the terrain even where the
+	// deck has settled a little below sea level, so no shoal colour or foam lace hides it. (Natural roots stay
+	// under 0.5, so living shores keep their sea.)
+	if (has_cover && column < 1.5 && textureLod(cover_map, up, 0.0).g > 0.72) discard;
 	float fn = texture(foam_noise, v_world.xz * 0.11 + vec2(TIME * 0.01)).r * texture(foam_noise, v_world.zy * 0.07 - vec2(TIME * 0.013)).r;
 
 	// Surf: swells roll in along the depth contours (toward rising seabed), grow as the water shoals and
