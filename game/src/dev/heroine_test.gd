@@ -182,12 +182,14 @@ func _place_camera(cam_name: String, turn: float) -> void:
 	}
 	if cam_name == "land":
 		# Close on where the glide comes down (she re-forms there).
-		var lt := _glide_target()
+		var lt := _glide_target().normalized() * R  # on the sphere, where she lands
+		var lup := lt.normalized()
 		var la := deg_to_rad(turn)
-		var lback := (Vector3(0, R, 0) - lt).normalized()
-		var lside := lback.cross(Vector3.UP).normalized()
+		var lback := Vector3(0, R, 0) - lt
+		lback = (lback - lup * lback.dot(lup)).normalized()
+		var lside := lback.cross(lup).normalized()
 		var ldir := (lback * cos(la) + lside * sin(la)).normalized()
-		cam.look_at_from_position(lt + ldir * 4.6 + Vector3.UP * 1.7, lt + Vector3.UP * 0.95, Vector3.UP)
+		cam.look_at_from_position(lt + ldir * 4.6 + lup * 1.7, lt + lup * 0.95, lup)
 		return
 	if cam_name == "glide":
 		# From the side of the whole flight, a little above it.

@@ -41,6 +41,8 @@ var _burst: GPUParticles3D
 var _path := PackedVector3Array()
 var _cum := PackedFloat32Array()
 var _leaf_burst: GPUParticles3D
+## The head's glow (a glide's is softer: it is seen close, leaving her body).
+var _head_energy := 6.0
 
 
 static func launch(parent: Node, from: Vector3, to: Vector3, col: Color, p_power := 1.0, p_element := -1) -> HeroineStreak:
@@ -218,9 +220,10 @@ func _start_glide(path: PackedVector3Array, col: Color, time: float) -> void:
 	_halo_mat.shader = HALO
 	_halo_mat.set_shader_parameter("tex", load("res://assets/fx/soft_glow.png"))
 	_halo_mat.set_shader_parameter("color", bright)
-	_halo_mat.set_shader_parameter("size", 1.1)
+	_head_energy = 3.5
+	_halo_mat.set_shader_parameter("size", 0.6)
 	_halo_mat.set_shader_parameter("min_pixels", 16.0)
-	_halo_mat.set_shader_parameter("energy", 6.0)
+	_halo_mat.set_shader_parameter("energy", _head_energy)
 	_halo = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.material = _halo_mat
@@ -526,7 +529,7 @@ func _update(delta: float) -> void:
 	for tm in _threads:
 		tm.set_shader_parameter("head", e)
 	if not _landed:
-		_halo_mat.set_shader_parameter("energy", 6.0 * smoothstep(0.0, 0.1, _t) * (1.0 + 0.15 * sin(_t * 40.0)))
+		_halo_mat.set_shader_parameter("energy", _head_energy * smoothstep(0.0, 0.1, _t) * (1.0 + 0.15 * sin(_t * 40.0)))
 	_halo.global_position = head
 	_light.global_position = head
 	_trail.global_position = head
@@ -552,7 +555,7 @@ func _update(delta: float) -> void:
 		_mat.set_shader_parameter("fade", f)
 		for tm in _threads:
 			tm.set_shader_parameter("fade", f)
-		_halo_mat.set_shader_parameter("energy", 6.0 * (1.0 + 4.0 * exp(-_fade_t * 10.0)) * f)
+		_halo_mat.set_shader_parameter("energy", _head_energy * (1.0 + 4.0 * exp(-_fade_t * 10.0)) * f)
 		_light.light_energy = 4.0 * power * (1.0 + 4.0 * exp(-_fade_t * 8.0)) * f
 		if _fade_t > (2.4 if _leaf_burst else 1.6):
 			queue_free()
