@@ -14,6 +14,7 @@ extends Node3D
 signal arrived(target: Vector3)
 
 const STREAK := preload("res://shaders/fx/fx_streak.gdshader")
+const GLIDE_STREAK := preload("res://shaders/heroine/heroine_glide.gdshader")
 const SPRITE := preload("res://shaders/fx/fx_sprite.gdshader")
 const HALO := preload("res://shaders/heroine/heroine_halo.gdshader")
 const GLOW := preload("res://shaders/fx/fx_glow.gdshader")
@@ -202,8 +203,9 @@ func _start_glide(path: PackedVector3Array, col: Color, time: float) -> void:
 	var ts := PackedFloat32Array()
 	for i in path.size():
 		ts.append(_cum[i] / length)
-	_build_ribbon(length, ts)
-	# A glide is Liora herself: a wider, softer beam with a long trail.
+	_build_ribbon(length, ts, GLIDE_STREAK)
+	# A glide is Liora herself: a wider, softer beam with a long trail, its front end fading in.
+	_mat.set_shader_parameter("head_soft", clampf(0.9 / length, 0.002, 0.2))
 	_mat.set_shader_parameter("width", 0.65)
 	_mat.set_shader_parameter("tail_length", clampf(22.0 / length, 0.08, 0.8))
 	# Warmer than a cast's white-hot beam: the gold should show (energy over ~8 clips to white).
@@ -211,6 +213,7 @@ func _start_glide(path: PackedVector3Array, col: Color, time: float) -> void:
 	_mat.set_shader_parameter("min_pixels", 11.0)
 	for tm in _threads:
 		tm.set_shader_parameter("energy", 5.0)
+		tm.set_shader_parameter("head_soft", clampf(0.9 / length, 0.002, 0.2))
 		tm.set_shader_parameter("color", col.lerp(Color(0.85, 1.0, 0.6), 0.5))
 		tm.set_shader_parameter("helix", 0.32)
 		tm.set_shader_parameter("turns", clampf(length / 2.4, 2.0, 160.0))
@@ -317,7 +320,7 @@ func _start(from: Vector3, to: Vector3, col: Color) -> void:
 
 
 ## The ribbon through point(t) at each of `ts` (0..1 along the path).
-func _build_ribbon(dist: float, ts: PackedFloat32Array) -> void:
+func _build_ribbon(dist: float, ts: PackedFloat32Array, shader: Shader = STREAK) -> void:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -343,7 +346,7 @@ func _build_ribbon(dist: float, ts: PackedFloat32Array) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_mat = ShaderMaterial.new()
-	_mat.shader = STREAK
+	_mat.shader = shader
 	var tail := clampf(7.0 / maxf(dist, 1.0), 0.2, 0.65)
 	_mat.set_shader_parameter("color", color)
 	_mat.set_shader_parameter("width", clampf(0.42 + dist * 0.01, 0.45, 1.8) * power)
@@ -359,7 +362,7 @@ func _build_ribbon(dist: float, ts: PackedFloat32Array) -> void:
 	# Two thin threads of paler light braided around the beam.
 	for k in 2:
 		var tm := ShaderMaterial.new()
-		tm.shader = STREAK
+		tm.shader = shader
 		tm.set_shader_parameter("color", color.lerp(Color.WHITE, 0.45))
 		tm.set_shader_parameter("width", 0.09 * power)
 		tm.set_shader_parameter("tail_length", tail * 0.8)
