@@ -8,7 +8,14 @@ extends Node3D
 ## API (the M3 contract):
 ##   setup(data)                  the world she stands on (null: a smooth 400 m sphere, for tests)
 ##   place(dir, facing)           puts her at a direction from the planet centre, facing a tangent
-##   walk_to(dir)  -> arrived     walks there along the ground, turning smoothly
+##   walk_to(dir, hurry) -> arrived  walks there along the ground, turning smoothly; Milestone 7: a brisk
+##                                walk (1.5 m/s), a run (4.2 m/s) on trips over RUN_DIST or when `hurry`
+##                                (the caster's walk into reach), with phase-matched walk/run cross-fades;
+##                                she stops at the shore rather than wade into deep water
+##   glide_to(dir) -> bool        Milestone 7's spirit glide: she dissolves into a streak of light, flies low
+##                                over the land (GLIDE_HEIGHT up, about 30 m/s, eased) and re-forms there in a
+##                                burst of light and leaves; `arrived` at the end. False while casting,
+##                                gliding or cooling down (can_glide()). The caster spends GLIDE_COST.
 ##   play_cast(target, color, opts)  the cast animation; the light leaves the staff and lands on target.
 ##                                opts (Milestone 6): windup (gather slowed by this factor, 1 = 0.86 s),
 ##                                power (glyph, flare and streak size), element (SpellDefs.Element: what
@@ -23,18 +30,41 @@ signal cast_released(target: Vector3)
 signal cast_arrived(target: Vector3)
 
 const MODEL := "res://assets/models/heroine/heroine.glb"
-## Ground speed at animation speed 1 (the walk clip's stride: two 0.40 m steps per 1.1 s).
-const WALK_SPEED := 0.7273
+## Ground speeds at animation speed 1 (the clips' strides, art/blender/heroine/hero_rig.py): Milestone 7's
+## brisk walk (two 0.70 m steps in 28 frames) and the run (two 1.25 m steps in 18 frames).
+const WALK_SPEED := 1.5
+const RUN_SPEED := 4.1667
+## She runs on trips longer than this (m), or longer than HURRY_DIST when walk_to(..., hurry).
+const RUN_DIST := 12.0
+const HURRY_DIST := 3.0
+const ACCEL := 5.0       # m/s², speeding up
+const BRAKE := 3.2       # m/s², the stop she plans for (she can always stop at the target)
+const TO_RUN := 2.4      # the clip switches to the run above this speed (m/s) ...
+const TO_WALK := 2.0     # ... and back to the walk below this one
+const GAIT_BLEND := 0.22
 const TURN_RATE := 2.6  # rad/s
 const ARRIVE_DIST := 0.3
+## Deeper water than this (m below sea level) stops her walk at the shore.
+const SEA_STOP := -0.45
 const CAST_RELEASE := 0.86
 ## M7 contract: the spirit glide (double-click). The caster spends GLIDE_COST and calls glide_to().
 const GLIDE_COST := 6.0
 const GLIDE_COOLDOWN := 4.0
+## The glide: cruise speed (m/s, faster on long trips so a flight never takes more than GLIDE_MAX_TIME),
+## height over the land or the sea (m), the dissolve before and the re-forming after (s).
+const GLIDE_SPEED := 30.0  # (nominal: the peak runs 28-35 m/s by distance, see _glide_route)
+const GLIDE_HEIGHT := 3.0
+const GLIDE_MAX_TIME := 6.0
+const GLIDE_MIN_DIST := 1.5
+const DISSOLVE_TIME := 0.5
+## The light leaves her this far into the dissolve.
+const GLIDE_LAUNCH := 0.6
+const REFORM_TIME := 0.75
+const GLIDE_COLOR := Color(1.0, 0.72, 0.34)
 const CAST_LENGTH := 1.6
 ## Visual layer of her meshes, so her own ground glow (a decal) doesn't paint her.
 const LAYER := 1 << 19
-const LOOPS: Array[StringName] = [&"idle", &"walk", &"channel"]
+const LOOPS: Array[StringName] = [&"idle", &"walk", &"run", &"channel"]
 const R_TEST := 400.0
 
 var data: PlanetData
@@ -49,6 +79,25 @@ var busy := false
 var _state := &"idle"
 var _target := Vector3.ZERO
 var _notify := false
+## Milestone 7 walking: the ground speed now (m/s), whether this trip runs, and which clip plays.
+var _speed := 0.0
+var _hurry := false
+var _run_trip := false
+var _gait := &"walk"
+var _has_run := false
+## A walk_to() during a cast or a glide: she walks after it.
+var _walk_after := false
+## The spirit glide: phase (&"dissolve", &"fly", &"reform"), its clock, the path, the streak, the cooldown,
+## and whether the camera was made to follow her for it.
+var _glide_phase := &""
+var _glide_t := 0.0
+var _glide_path: PackedVector3Array
+var _glide_len := 0.0
+var _glide_time := 0.0
+var _glide_streak: HeroineStreak
+var _glide_cool := 0.0
+var _glide_cam: Node
+var _glide_cam_release := false
 var _idle_spot := Vector3.ZERO
 var _idle_time := 0.0
 var _next_look := 10.0
@@ -108,6 +157,7 @@ func _ready() -> void:
 			lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR if LOOPS.has(n) else Animation.LOOP_NONE
 	_anim.playback_default_blend_time = 0.3
 	_anim.animation_finished.connect(_on_animation_finished)
+	_has_run = _anim.has_animation(&"run")
 	_build_glow()
 	_play(&"idle")
 	_next_look = _rng.randf_range(7.0, 12.0)
@@ -121,10 +171,13 @@ func setup(planet: PlanetData) -> void:
 
 
 func place(at_dir: Vector3, face: Vector3) -> void:
+	_cancel_glide()
 	dir = at_dir.normalized()
 	facing = _tangent(face)
 	_height_ready = false
 	busy = false
+	_speed = 0.0
+	_walk_after = false
 	_cast_time = -1.0
 	if _anim:
 		_anim.speed_scale = 1.0
@@ -135,26 +188,49 @@ func place(at_dir: Vector3, face: Vector3) -> void:
 	_update_transform(0.0)
 
 
-## M7 contract (the liora part fills it): she runs on long trips, or when `hurry` is set (casting).
-func walk_to(to_dir: Vector3, _hurry := false) -> void:
-	_target = to_dir.normalized()
+## Walks to `to_dir` (emits `arrived` there). M7: she runs on trips longer than RUN_DIST, or longer than
+## HURRY_DIST when `hurry` is set (the caster walking her into reach). A target out in deep water becomes
+## the shore on the way to it.
+func walk_to(to_dir: Vector3, hurry := false) -> void:
+	_target = _shore_stop(dir, to_dir.normalized())
 	_notify = true
-	if busy:
-		return  # starts walking after the cast
+	_hurry = hurry
+	if busy or _state == &"glide":
+		_walk_after = true
+		return  # starts walking after the cast or the glide
 	_start_walk()
 
 
-## M7 contract (liora fills it): she becomes a streak of light and flies to `to_dir`. False if she can't.
-func glide_to(_to_dir: Vector3) -> bool:
-	return false
+## M7: she dissolves into a streak of light, flies low over the land to `to_dir` and re-forms there,
+## emitting `arrived`. False (and nothing happens) when she can't: casting, already gliding, cooling down,
+## or already standing there. A target in deep water lands her on the nearest shore before it.
+func glide_to(to_dir: Vector3) -> bool:
+	if not can_glide():
+		return false
+	var to := _landing(to_dir.normalized())
+	if _arc_to(to) < GLIDE_MIN_DIST:
+		return false
+	_start_glide(to)
+	return true
 
 
+## True when glide_to() would work: not casting, not gliding, not cooling down (GLIDE_COOLDOWN after the last).
 func can_glide() -> bool:
-	return false
+	return not busy and _state != &"glide" and _state != &"cast" and _glide_cool <= 0.0
+
+
+## Seconds until she can glide again (0 = ready), for the UI.
+func glide_cooldown_left() -> float:
+	return maxf(_glide_cool, 0.0)
 
 
 func is_moving() -> bool:
-	return _state == &"walk"
+	return _state == &"walk" or _state == &"glide"
+
+
+## True while she runs (the run clip plays).
+func is_running() -> bool:
+	return _state == &"walk" and _gait == &"run"
 
 
 func play_cast(target: Vector3, color: Color, opts := {}) -> void:
@@ -186,6 +262,7 @@ func set_idle_spot(spot_dir: Vector3) -> void:
 	if _state == &"idle" and _arc_to(_idle_spot) > 1.5:
 		_target = _idle_spot
 		_notify = false
+		_hurry = false
 		_start_walk()
 
 
@@ -209,6 +286,8 @@ func staff_tip() -> Vector3:
 # --- Behaviour ---------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if _glide_cool > 0.0:
+		_glide_cool -= delta
 	match _state:
 		&"walk":
 			_walk(delta)
@@ -216,6 +295,8 @@ func _process(delta: float) -> void:
 			_cast(delta)
 		&"idle":
 			_idle(delta)
+		&"glide":
+			_glide(delta)
 	_update_transform(delta)
 	_update_glow(delta)
 	_update_blink(delta)
@@ -223,30 +304,69 @@ func _process(delta: float) -> void:
 
 
 func _start_walk() -> void:
-	if _arc_to(_target) < ARRIVE_DIST:
+	_walk_after = false
+	var dist := _arc_to(_target)
+	if dist < ARRIVE_DIST:
 		_finish_walk()
 		return
-	_state = &"walk"
-	_play(&"walk", 0.35)
+	_run_trip = dist > RUN_DIST or (_hurry and dist > HURRY_DIST)
+	if _state != &"walk":
+		_speed = 0.0
+		_gait = &"walk"
+		_state = &"walk"
+		_play(&"walk", 0.35)
 
 
 func _walk(delta: float) -> void:
 	var t := _tangent(_target - dir)
 	var dist := _arc_to(_target)
-	# Turn toward the target first (in place when it's behind her), then walk.
-	facing = _turn(facing, t, TURN_RATE * delta)
+	# Turn toward the target first (in place when it's behind her); running, she swings round wider.
+	var run_k := clampf((_speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0.0, 1.0)
+	facing = _turn(facing, t, TURN_RATE * lerpf(1.0, 0.7, run_k) * delta)
 	var align := clampf(facing.dot(t), 0.0, 1.0)
-	var speed := WALK_SPEED * align * align * minf(1.0, dist / 0.6 + 0.35)
-	_anim.speed_scale = lerpf(0.55, 1.0, align)
-	var step := minf(speed * delta, dist)
-	dir = (dir + facing * step / _radius()).normalized()
+	# The speed she wants: her gait's, held back while she turns, and never more than lets her stop at
+	# the target with BRAKE (so a run eases into a walk and a walk into a stop).
+	var cruise := WALK_SPEED
+	if _run_trip:
+		cruise = RUN_SPEED if _has_run else WALK_SPEED * 1.4
+	var stop_cap := sqrt(2.0 * BRAKE * maxf(dist - ARRIVE_DIST * 0.35, 0.0)) + 0.15
+	var goal := minf(cruise * align * align, stop_cap)
+	_speed = move_toward(_speed, goal, (ACCEL if goal > _speed else BRAKE * 1.6) * delta)
+	# Walk <-> run: the clips cross-fade at the same point of the stride (both strike right at 0).
+	if _gait == &"walk" and _has_run and _speed > TO_RUN:
+		_switch_gait(&"run")
+	elif _gait == &"run" and _speed < TO_WALK:
+		_switch_gait(&"walk")
+	if _gait == &"run":
+		_anim.speed_scale = clampf(_speed / RUN_SPEED, 0.6, 1.25)
+	else:
+		_anim.speed_scale = clampf(_speed / WALK_SPEED, 0.55, 1.7)
+	var step := minf(_speed * delta, dist)
+	var next := (dir + facing * step / _radius()).normalized()
+	# The shore: she doesn't wade from the land into deep water (a path that dips into a bay on the way).
+	if data and data.is_ready():
+		var ahead := data.height_at((dir + facing * 0.7 / _radius()).normalized())
+		if ahead < SEA_STOP and ahead < data.height_at(dir) and dist > 1.0:
+			_finish_walk()
+			return
+	dir = next
 	facing = _tangent(facing)
 	if dist - step <= ARRIVE_DIST * 0.5 or dist < 0.05:
 		_finish_walk()
 
 
+func _switch_gait(to: StringName) -> void:
+	var length := _anim.current_animation_length
+	var ph := _anim.current_animation_position / length if length > 0.0 else 0.0
+	_gait = to
+	_anim.play(to, GAIT_BLEND)
+	_anim.seek(fposmod(ph, 1.0) * _anim.current_animation_length, true)
+
+
 func _finish_walk() -> void:
 	_anim.speed_scale = 1.0
+	_speed = 0.0
+	_gait = &"walk"
 	_state = &"idle"
 	_idle_time = 0.0
 	_play(&"idle", 0.4)
@@ -285,7 +405,7 @@ func _end_cast() -> void:
 	HeroineLooks.set_all(&"pulse", 0.0)
 	_state = &"idle"
 	_idle_time = 0.0
-	if _notify:
+	if _notify or _walk_after:
 		_start_walk()  # a walk_to() that came in during the cast (emits `arrived` if already there)
 	else:
 		_play(&"idle", 0.4)
@@ -296,6 +416,7 @@ func _idle(delta: float) -> void:
 	if _idle_spot != Vector3.ZERO and _idle_time > 4.0 and _arc_to(_idle_spot) > 1.5:
 		_target = _idle_spot
 		_notify = false
+		_hurry = false
 		_start_walk()
 		return
 	if _idle_time > _next_look and _anim.current_animation == &"idle":
@@ -314,6 +435,241 @@ func _on_animation_finished(anim_name: StringName) -> void:
 func _play(anim_name: StringName, blend := -1.0) -> void:
 	if _anim and _anim.current_animation != anim_name:
 		_anim.play(anim_name, blend)
+
+
+# --- The spirit glide (Milestone 7) --------------------------------------------------------------
+
+func _start_glide(to: Vector3) -> void:
+	_state = &"glide"
+	busy = true
+	_glide_phase = &"dissolve"
+	_glide_t = 0.0
+	_glide_streak = null
+	_target = to
+	_notify = true
+	_walk_after = false
+	_speed = 0.0
+	_anim.speed_scale = 1.0
+	_play(&"channel", 0.25)
+	_glide_path = _glide_route(dir, to)
+	_follow_camera()
+	var parent := get_parent() if get_parent() else self
+	HeroineStreak.puff(parent, global_position, dir, GLIDE_COLOR, false)
+	Sfx.play(&"liora_glide")
+
+
+func _glide(delta: float) -> void:
+	_glide_t += delta
+	match _glide_phase:
+		&"dissolve":
+			# She lifts the staff, glows and comes apart from the feet up; the light leaves halfway.
+			var k := clampf(_glide_t / DISSOLVE_TIME, 0.0, 1.0)
+			facing = _turn(facing, _tangent(_target - dir), TURN_RATE * 2.0 * delta)
+			HeroineLooks.set_all(&"dissolve", smoothstep(0.0, 1.0, k))
+			HeroineLooks.set_all(&"pulse", 2.5 * k)
+			if _glide_streak == null and _glide_t >= DISSOLVE_TIME * GLIDE_LAUNCH:
+				var parent := get_parent() if get_parent() else self
+				_glide_streak = HeroineStreak.glide(parent, _glide_path, GLIDE_COLOR, _glide_time)
+				_glide_streak.arrived.connect(_on_glide_landed)
+			if k >= 1.0:
+				_glide_phase = &"fly"
+				_show_body(false)
+		&"fly":
+			# Her place follows the light's head over the land (the camera and the locator follow her).
+			if is_instance_valid(_glide_streak):
+				var d := _glide_streak.head_position().normalized()
+				var fwd := _tangent(d - dir)
+				if dir.angle_to(d) > 1e-6:
+					facing = fwd
+				dir = d
+				facing = _tangent(facing)
+			else:
+				_on_glide_landed(_target * _radius())
+		&"reform":
+			var k := clampf(_glide_t / REFORM_TIME, 0.0, 1.0)
+			HeroineLooks.set_all(&"dissolve", 1.0 - smoothstep(0.0, 1.0, k))
+			HeroineLooks.set_all(&"pulse", 2.5 * (1.0 - k))
+			if _glide_t > REFORM_TIME * 0.5:
+				_play(&"idle", 0.6)
+			if k >= 1.0:
+				_end_glide()
+
+
+## The light reached the spot: she re-forms there, out of a soft burst of light and leaves.
+func _on_glide_landed(_at: Vector3) -> void:
+	if _state != &"glide" or _glide_phase == &"reform":
+		return
+	dir = _target
+	facing = _tangent(facing)
+	_glide_phase = &"reform"
+	_glide_t = 0.0
+	_show_body(true)
+	HeroineLooks.set_all(&"dissolve", 1.0)
+	_anim.play(&"channel", 0.0)
+	_update_transform(0.0)
+	var parent := get_parent() if get_parent() else self
+	HeroineStreak.puff(parent, global_position, dir, GLIDE_COLOR, true)
+	Sfx.play(&"liora_reform", global_position)
+
+
+func _end_glide() -> void:
+	HeroineLooks.set_all(&"dissolve", 0.0)
+	HeroineLooks.set_all(&"pulse", 0.0)
+	busy = false
+	_glide_phase = &""
+	_glide_streak = null
+	_glide_cool = GLIDE_COOLDOWN
+	_state = &"idle"
+	_idle_time = 0.0
+	_release_camera()
+	if _walk_after:
+		_start_walk()  # a walk_to() that came in during the glide (emits `arrived` at its end)
+	else:
+		_play(&"idle", 0.5)
+		if _notify:
+			_notify = false
+			arrived.emit()
+
+
+## A place() during a glide (a load, the mission) ends it at once.
+func _cancel_glide() -> void:
+	if _state != &"glide":
+		return
+	if is_instance_valid(_glide_streak):
+		_glide_streak.queue_free()
+	_glide_streak = null
+	_glide_phase = &""
+	HeroineLooks.set_all(&"dissolve", 0.0)
+	_show_body(true)
+	_release_camera()
+	_notify = false
+
+
+func _show_body(on: bool) -> void:
+	_model.visible = on
+	_halo.visible = on
+	_aura.visible = on
+	_motes.visible = on
+	_embers.visible = on
+	_ember_light.visible = on
+
+
+## The flight line: along the great circle, GLIDE_HEIGHT over the land (or the sea's surface), smoothed into
+## calm swells and never lower than 1.6 m over a bump; it leaves from her chest and comes down to the spot.
+## Also sets the flight's length and time (eased: GLIDE_SPEED at cruise, at most GLIDE_MAX_TIME).
+func _glide_route(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var r := data.radius if data else R_TEST
+	var ang := from.angle_to(to)
+	var dist := ang * r
+	var axis := from.cross(to)
+	if axis.length_squared() < 1e-14:
+		axis = from.cross(Vector3.RIGHT if absf(from.x) < 0.9 else Vector3.FORWARD)
+	axis = axis.normalized()
+	var n := clampi(int(dist / 1.0), 12, 600)
+	var step := dist / n
+	var ground := PackedFloat32Array()
+	var dirs: Array[Vector3] = []
+	for i in n + 1:
+		var d := from.rotated(axis, ang * i / n).normalized()
+		dirs.append(d)
+		ground.append(maxf(_ground_height(d), 0.0))
+	# Smooth (a forward and a backward exponential pass over ~8 m), then keep clear of the bumps.
+	var h := PackedFloat32Array()
+	h.resize(n + 1)
+	var a := exp(-step / 8.0)
+	var acc := ground[0] + GLIDE_HEIGHT
+	for i in n + 1:
+		acc = lerpf(ground[i] + GLIDE_HEIGHT, acc, a)
+		h[i] = acc
+	acc = h[n]
+	for i in range(n, -1, -1):
+		acc = lerpf(h[i], acc, a)
+		h[i] = maxf(acc, ground[i] + 1.6)
+	# Leave from her chest, come down to the spot (over the first and last ~6 m).
+	var ends := minf(6.0, dist * 0.3)
+	var pts := PackedVector3Array()
+	for i in n + 1:
+		var s := i * step
+		var k0 := smoothstep(0.0, ends, s)
+		var k1 := smoothstep(0.0, ends, dist - s)
+		var hh := lerpf(ground[i] + 1.1, h[i], k0)
+		hh = lerpf(ground[i] + 0.8, hh, k1)
+		pts.append(dirs[i] * (r + hh))
+	_glide_len = 0.0
+	for i in range(1, pts.size()):
+		_glide_len += pts[i].distance_to(pts[i - 1])
+	var cruise := clampf(_glide_len / 2.2, 28.0, 35.0)  # the peak speed; the eased flight averages 3/4 of it
+	_glide_time = clampf(_glide_len / (cruise * 0.75), 0.55, GLIDE_MAX_TIME)
+	return pts
+
+
+## If the camera follows her (F) or looks at her from nearby, it follows the glide (and lets go after,
+## if it wasn't following before).
+func _follow_camera() -> void:
+	_glide_cam = null
+	_glide_cam_release = false
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or not cam.has_method(&"follow") or not cam.has_method(&"is_following") or cam.get(&"hero") != self:
+		return
+	var following: bool = cam.call(&"is_following")
+	var near := false
+	var f: Variant = cam.get(&"focus")
+	var alt: Variant = cam.get(&"altitude")
+	if f is Vector3 and (alt is float or alt is int):
+		near = float(alt) < 220.0 and (f as Vector3).angle_to(dir) * _radius() < maxf(35.0, float(alt) * 0.9)
+	if following or near:
+		_glide_cam = cam
+		_glide_cam_release = not following
+		if not following:
+			cam.call(&"follow")
+
+
+func _release_camera() -> void:
+	if _glide_cam_release and is_instance_valid(_glide_cam) and _glide_cam.call(&"is_following"):
+		_glide_cam.call(&"stop_follow")
+	_glide_cam = null
+	_glide_cam_release = false
+
+
+## The last dry point before deep water on the way from `from` to `to` (or `to` itself). Starting out in the
+## water, she may wade on until she reaches land.
+func _shore_stop(from: Vector3, to: Vector3) -> Vector3:
+	if data == null or not data.is_ready():
+		return to
+	var ang := from.angle_to(to)
+	var dist := ang * data.radius
+	var axis := from.cross(to)
+	if dist < 0.5 or axis.length_squared() < 1e-14:
+		return to
+	axis = axis.normalized()
+	var wet := data.height_at(from) < SEA_STOP
+	var steps := int(ceil(dist / 0.8))
+	var last := from
+	for i in range(1, steps + 1):
+		var d := from.rotated(axis, ang * float(i) / steps).normalized()
+		var deep := data.height_at(d) < SEA_STOP
+		if deep and not wet:
+			return last
+		wet = wet and deep
+		last = d
+	return to
+
+
+## Where a glide to `to` comes down: `to`, or the nearest dry land before it when it lies in deep water.
+func _landing(to: Vector3) -> Vector3:
+	if data == null or not data.is_ready() or data.height_at(to) >= SEA_STOP:
+		return to
+	var ang := to.angle_to(dir)
+	var axis := to.cross(dir)
+	if axis.length_squared() < 1e-14:
+		return dir
+	axis = axis.normalized()
+	var steps := int(ceil(ang * data.radius / 0.8))
+	for i in range(1, steps + 1):
+		var d := to.rotated(axis, ang * float(i) / steps).normalized()
+		if data.height_at(d) >= SEA_STOP + 0.25:
+			return d
+	return dir
 
 
 # --- Placement on the planet ---------------------------------------------------------------------

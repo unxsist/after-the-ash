@@ -39,6 +39,7 @@ void fragment() {
 	ROUGHNESS = 0.08;
 	SPECULAR = 0.9;
 	EMISSION = spell * e * glow * breath * (1.0 + pulse) + hero_ambient(ALBEDO, NORMAL, VIEW, INV_VIEW_MATRIX, 1.0) * 0.4;
+	HERO_DISSOLVE
 }
 
 void light() {

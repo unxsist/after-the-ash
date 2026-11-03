@@ -58,6 +58,7 @@ void fragment() {
 	float sky = smoothstep(0.80, 0.96, dot(rw, normalize(v_world)));
 	float day = daylight(v_world);
 	EMISSION += vec3(1.0, 0.97, 0.92) * sky * catchlight * (0.18 + 0.82 * day) * 0.55 * (1.0 - lid) * mix(0.4, 1.0, ao);
+	HERO_DISSOLVE
 }
 
 void light() {

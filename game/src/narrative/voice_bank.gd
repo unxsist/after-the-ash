@@ -3,6 +3,10 @@ extends Node
 ## it on the Voices bus. Clips are listed in assets/audio/voices/voices.json (written by
 ## art/audio/voices.py and voices_echo.py) and loaded the first time they are needed.
 ##
+## The echo (Milestone 7): `echo_voice` (art/audio/voices_echo_tongue.py), a mystic woman speaking the Old
+## Tongue over a faint shimmer of chimes, one clip per echo line of the script (`key`) plus a few generic
+## phrases (by emotion and size s/m, for echo lines written later); the M5 chimes (`echo`) are the fallback.
+##
 ## Villager clips: {emotion: greet|happy|worried|question|thanks|awe|calm, size: s (~1 s) | m (~2-3 s) |
 ## l (~4-6 s), named}. `named` clips say the heroine's name, Liora, the one real word in the Bloom tongue:
 ## they play only for lines whose text says it (and those lines prefer them). Echo clips: kinds short, medium and the gestures stir, question, urgent, warm, sorrow.
@@ -15,6 +19,8 @@ extends Node
 const DIR := "res://assets/audio/voices/"
 const MANIFEST := DIR + "voices.json"
 const BUS := &"Voices"
+## The echo's spoken pool (Milestone 7).
+const ECHO_VOICE := &"echo_voice"
 
 ## Lines up to this many characters get a short clip, up to LONG_CHARS a medium one, longer ones a long one.
 const SHORT_CHARS := 34
@@ -102,7 +108,7 @@ func load_manifest() -> void:
 		for c: Dictionary in clips:
 			pool.append({"file": String(c.file), "emotion": StringName(c.get("emotion", "")),
 				"size": StringName(c.get("size", "")), "duration": float(c.get("duration", 0.0)),
-				"named": bool(c.get("named", false))})
+				"named": bool(c.get("named", false)), "key": String(c.get("key", ""))})
 		_pools[StringName(vid)] = pool
 	_pools[&"villager"] = (_pools.get(&"villager_f", []) as Array) + (_pools.get(&"villager_m", []) as Array)
 
@@ -112,17 +118,31 @@ func has_voice(voice: StringName) -> bool:
 	return not (_pools.get(voice, []) as Array).is_empty()
 
 
-## Picks a clip for a line: {file, emotion, size, duration, named} or {} when the voice has none.
+## Picks a clip for a line: {file, emotion, size, duration, named, key} or {} when the voice has none.
 ## `bark` asks for the shortest clips; clips longer than `max_length` seconds (the line's reading time)
-## are avoided when shorter ones of the same mood exist. Clips heard lately come last.
-func pick(voice: StringName, emotion: StringName, text: String, bark := false, max_length := INF) -> Dictionary:
+## are avoided when shorter ones of the same mood exist. Clips heard lately come last. For the echo, `key`
+## (the line's script key) picks the line's own spoken clip.
+func pick(voice: StringName, emotion: StringName, text: String, bark := false, max_length := INF, key := "") -> Dictionary:
 	load_manifest()
 	var pool: Array = _pools.get(voice, [])
+	if voice == &"echo":
+		var spoken: Array = _pools.get(ECHO_VOICE, [])
+		if key != "":
+			for c: Dictionary in spoken:
+				if c.key == key:
+					return c
+		var generic := spoken.filter(func(c: Dictionary) -> bool: return c.key == "")
+		if not generic.is_empty():
+			# A line without a clip of its own: a phrase of its mood and length (history under echo_voice).
+			pool = generic
+			voice = ECHO_VOICE
 	if pool.is_empty():
 		return {}
 	var candidates: Array = []
 	if voice == &"echo":
 		candidates = _echo_candidates(pool, emotion, text)
+	elif voice == ECHO_VOICE:
+		candidates = _villager_candidates(pool, emotion, text, bark)
 	else:
 		var plain := pool.filter(func(c: Dictionary) -> bool: return not c.named)
 		if NAME in text:

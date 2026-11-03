@@ -79,6 +79,7 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
 	EMISSION = hero_ambient(base * (1.0 - metal * 0.5), NORMAL, VIEW, INV_VIEW_MATRIX, ao);
+	HERO_DISSOLVE
 }
 
 void light() {
