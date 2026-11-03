@@ -57,6 +57,8 @@ func run() -> void:
 		var sky: Variant = main.get("sky")
 		if sky is TimeOfDay:
 			(sky as TimeOfDay).set_local_hour(look, float(Shot.arg("hour", "9.5")))
+	if not Shot.args.has("ui"):
+		GameUI.set_hud_visible(false)  # a clean picture of the land (--ui keeps the HUD)
 	# A fresh readback so the vegetation and the reactions catch up before the picture.
 	world._readback_timer = 99.0
 	await data.refreshed
@@ -93,8 +95,8 @@ func _stage() -> void:
 			look = spot.slerp(_seaward(spot), 0.5)
 		"marsh", "bridge":
 			# A marsh on the low shore, and a root bridge from it out over the water.
-			world.add_effect(SpellPhysics.WETLAND.brush, spot, 14.0, SpellPhysics.WETLAND.amount, SpellPhysics.WETLAND.duration)
-			await _ff(10.0)
+			world.add_effect(SpellPhysics.WETLAND.brush, spot, 16.0, SpellPhysics.WETLAND.amount, 12.0)
+			await _ff(12.0)
 			var sea := _seaward(spot)
 			var from := spot.slerp(sea, 0.45)
 			var id := world.add_bridge(from, from.slerp(sea, 1.0 / maxf(from.angle_to(sea) * data.radius / 32.0, 1.0)),

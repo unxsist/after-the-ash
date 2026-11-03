@@ -22,11 +22,13 @@ const UPLIFT := {"brush": WorldSim.Brush.UPLIFT, "amount": 0.08}
 ## The volcano: the cone rises first, then the lava (radius_m of the vent).
 const VOLCANO_CONE := {"brush": WorldSim.Brush.CONE, "amount": 0.5, "duration": 5.0}
 const VOLCANO_LAVA := {"brush": WorldSim.Brush.LAVA, "amount": 0.3, "radius_m": 7.0}
-## Wetland: marsh per simulated second at the centre (full marsh within a few seconds), the soil and ground
-## water fill, and the ground settles a little into hollows where shallow pools gather (BRUSH_PARAMS).
-const WETLAND := {"brush": WorldSim.Brush.WETLAND, "amount": 0.04, "duration": 8.0}
-## Rootbind: roots per simulated second at the centre. Rooted soil erodes about 85 % less.
-const ROOTBIND := {"brush": WorldSim.Brush.ROOTBIND, "amount": 0.04, "duration": 8.0}
+## Wetland (over the spell's 12 s): marsh per simulated second at the centre (full marsh within about 5 s, the
+## ragged edge last), the soil and ground water fill, and the ground settles a little into hollows (BRUSH_PARAMS)
+## where the marsh's ground water wells up as shallow pools (eco.glsl, up to about 12 cm).
+const WETLAND := {"brush": WorldSim.Brush.WETLAND, "amount": 0.027}
+## Rootbind (over the spell's 10 s): roots per simulated second at the centre. Rooted soil dissolves 85 % less
+## and its banks hardly slump.
+const ROOTBIND := {"brush": WorldSim.Brush.ROOTBIND, "amount": 0.032}
 ## Rootbind cast on water: the bridge's width and how long it takes to grow (WorldSim.add_bridge).
 const BRIDGE := {"width_m": 5.0, "duration": 12.0}
 
@@ -42,7 +44,7 @@ const SITE_AWAKENING := {"brush": WorldSim.Brush.RAIN, "amount": 0.00022, "durat
 const BRUSH_PARAMS := {
 	WorldSim.Brush.RAIN: [5.0, 0.0],
 	WorldSim.Brush.LIFE: [0.3, 0.0],
-	WorldSim.Brush.WETLAND: [0.006, 0.0],
+	WorldSim.Brush.WETLAND: [0.004, 0.0],
 }
 
 ## The living world's rates (eco.glsl and erosion.glsl), per simulated second unless noted.
@@ -66,7 +68,7 @@ const SIM := {
 	"fire_rate": 0.4,     # chance per second that dry growth next to fire or lava catches
 	# Erosion (PlanetSim, live)
 	"capacity": 0.7,
-	"dissolve": 0.25,
+	"dissolve": 0.03,     # (generation uses 0.35: live, a brook cuts a gully about 1 m deep over a few minutes)
 	"deposit": 0.3,
 	"evap_share": 0.0,    # proportional evaporation in erosion.glsl (eco.glsl evaporates by the sun now)
 	"flow_decay": 0.05,   # flow_texture: running average of the discharge over ~20 s

@@ -231,8 +231,9 @@ func cast(id: String, d: Vector3, radius_m: float, duration := 15.0) -> int:
 		push_error("no SpellPhysics.%s" % key)
 		return -1
 	var dur: float = phys.get("duration", 0.0)
-	if dur <= 0.0:
-		dur = duration
+	if dur == 0.0:
+		# The spell's own duration (SpellDefs), as Caster._phys fills it in.
+		dur = {"wetland": 12.0, "rootbind": 10.0}.get(id, duration)
 	return world.add_effect(phys.brush, d, float(phys.get("radius_m", radius_m)), phys.amount, dur)
 
 
@@ -436,6 +437,7 @@ func _lab_spring() -> void:
 			reached = 30.0 * (k + 1)
 		if reached > 0.0 and k >= 5:
 			break
+	extremes(await snap(), s0, c, 260.0)
 	check(reached > 0.0 and reached <= 300.0, "the brook reaches the sea or a lake within 5 minutes (%.0f s)" % reached)
 	check(st.cut < -0.05, "it carves a channel (%.2f m)" % st.cut)
 	check(st.wet < 9000, "no flood (%d wet texels)" % st.wet)
@@ -445,19 +447,19 @@ func _lab_spring() -> void:
 func _lab_wetland() -> void:
 	var c := spot(func(d: Vector3, h: float, life: float, r: float) -> float:
 		return -absf(h - 4.0) - absf(slope_at(d) - 0.03) * 60.0 - absf(r - 0.14) * 20.0 if h > 1.5 else -INF)
-	var r := 14.0
+	var r := 16.0
 	await begin([c])
 	var inner := disk(c, r * 0.75)
 	var s0 := await snap(["water", "eco", "height", "velocity", "cover_f"])
 	print("  spot h=%.1f slope %.2f; before: life %.2f moist %.2f" % [data.height_at(c), slope_at(c), mean(s0, "eco", inner, 1), mean(s0, "eco", inner, 2)])
 	cast("wetland", c, r)
-	await run(20.0)
+	await run(24.0)
 	var s := await snap(["water", "eco", "height", "velocity", "cover_f"])
 	var marsh := mean(s, "cover_f", inner, 0)
 	var pools := frac(s, "water", disk(c, r), 0, 0.02)
 	var deep := maxv(s, "water", disk(c, r))
 	var area0 := frac(s, "cover_f", disk(c, r * 3.0, 3000), 0, 0.3)
-	print("  after 20 s: marsh %.2f, pools %.0f%% (deepest %.2f m), life %.2f" % [marsh, 100.0 * pools, deep, mean(s, "eco", inner, 1)])
+	print("  after 24 s: marsh %.2f, pools %.0f%% (deepest %.2f m), life %.2f" % [marsh, 100.0 * pools, deep, mean(s, "eco", inner, 1)])
 	await run(100.0)
 	var s2 := await snap(["water", "eco", "height", "velocity", "cover_f"])
 	var area1 := frac(s2, "cover_f", disk(c, r * 3.0, 3000), 0, 0.3)
@@ -483,16 +485,16 @@ func _lab_rootbind() -> void:
 		await begin([a])
 		var s0 := await snap()
 		if rooted:
-			cast("rootbind", a, 16.0)
-		await run(8.0)
+			cast("rootbind", a, 14.0)
+		await run(10.0)
 		world.add_effect(WorldSim.Brush.WATER, a, 10.0, 0.006, 20.0)
 		await run(40.0)
 		var s := await snap()
 		var sum := 0.0
-		for q in disk(a, 30.0, 2000):
+		for q in disk(a, 11.0, 2000):
 			sum += maxf(at(s0, "height", q) - at(s, "height", q), 0.0)
 		lost.append(sum)
-	print("  soil lost (sum of drops over 30 m): bare %.2f, rooted %.2f (%.0f%%)" % [lost[0], lost[1], 100.0 * lost[1] / maxf(lost[0], 0.001)])
+	print("  soil lost (sum of drops within 11 m, the rooted area): bare %.2f, rooted %.2f (%.0f%%)" % [lost[0], lost[1], 100.0 * lost[1] / maxf(lost[0], 0.001)])
 	check(lost[0] > 0.05 and lost[1] < lost[0] * 0.4, "roots bind the soil (rooted loses %.0f%% of bare)" % (100.0 * lost[1] / maxf(lost[0], 0.001)))
 
 

@@ -305,12 +305,16 @@ func _generate_rt() -> void:
 	_finish.call_deferred()
 
 
-## M7: fills the small closed pits the pre-erosion digs (shaders/compute/pit_fill.glsl), rings of 1 to 8 texels.
+## M7: fills the small closed pits the pre-erosion digs (shaders/compute/pit_fill.glsl): rings of 1 to 8 texels,
+## then 32 sink passes (pits up to a few dozen texels fill to their spill point; larger basins keep their lakes).
 func _fill_pits(rd: RenderingDevice) -> void:
 	var tmp := _make_cube(rd, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	var shader := _load_shader(rd, "res://shaders/compute/pit_fill.glsl")
 	var groups := FACE_SIZE / 8
-	for ring in [1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 3.0]:
+	var rings: Array = [1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 3.0]
+	for i in 16:
+		rings.append(0.0)  # sink passes (pit_fill.glsl)
+	for ring: float in rings:
 		for pair in [[_height_rd, tmp], [tmp, _height_rd]]:
 			var params := PackedFloat32Array([FACE_SIZE, ring, 6.0, 0.0])
 			_dispatch(rd, shader, [_image_uniform(0, pair[0]), _image_uniform(1, pair[1])], params.to_byte_array(),
@@ -328,7 +332,7 @@ const GEN_FILES: Array[String] = ["res://shaders/compute/planet_height.glsl", "r
 	"res://shaders/compute/common.glslinc", "res://shaders/compute/pit_fill.glsl"]
 ## Bump when what generation does changes outside GEN_FILES: the pre-erosion (erosion.glsl, PlanetSim's
 ## defaults) or the oases. Live-only simulation changes (M7: soil water, cover) leave generated worlds alone.
-const GEN_VERSION := 2  # 2: M7 pit fill after the pre-erosion
+const GEN_VERSION := 3  # 2: M7 pit fill after the pre-erosion; 3: and sink passes
 
 
 func _cache_path() -> String:
