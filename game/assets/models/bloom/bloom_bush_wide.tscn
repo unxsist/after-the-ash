@@ -2,8 +2,8 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/bloom/bloom_bush_wide.glb" id="1"]
 [ext_resource type="Material" path="res://assets/models/bloom/materials/bark_shrub.tres" id="2"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_bush.tres" id="3"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/blossom_bush.tres" id="4"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_bush7.tres" id="3"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/blossom_bush7.tres" id="4"]
 
 [node name="bloom_bush_wide" instance=ExtResource("1")]
 

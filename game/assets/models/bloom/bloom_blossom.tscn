@@ -1,9 +1,9 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/models/bloom/bloom_blossom.glb" id="1"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/bark_broadleaf.tres" id="2"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_blossom.tres" id="3"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_broad_b.tres" id="4"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/bark_broadleaf7.tres" id="2"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_blossom7.tres" id="3"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_beech7.tres" id="4"]
 
 [node name="bloom_blossom" instance=ExtResource("1")]
 

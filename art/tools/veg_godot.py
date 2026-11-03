@@ -19,9 +19,10 @@ TEX = "res://assets/textures/vegetation/"
 LEAF = {"wind_bend": 0.35, "flutter": 0.06}
 BARK = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png"}
 # Petals are thin and bright: soft wrap lighting, warm translucency, extra sky light.
-BLOSSOM = {"albedo_tex": "tex:leaf_blossom.png", "tint": (1.0, 0.97, 0.95, 1.0),
-           "translucency_color": (1.0, 0.93, 0.88, 1.0), "translucency": 2.2, "wrap": 0.65,
-           "ambient_strength": 1.7, "card_variation": 0.05, "dry_color": (1.0, 0.9, 0.92, 1.0)}
+# (M7: pinker and a little calmer, so blossom crowns read as soft pink, not white cotton, from above.)
+BLOSSOM = {"albedo_tex": "tex:leaf_blossom.png", "tint": (1.0, 0.86, 0.9, 1.0),
+           "translucency_color": (1.0, 0.86, 0.86, 1.0), "translucency": 1.5, "wrap": 0.65,
+           "ambient_strength": 1.35, "card_variation": 0.05, "dry_color": (1.0, 0.9, 0.92, 1.0)}
 MATERIALS = {
     # Bloom
     "bark_broadleaf": ("bloom", "bark", {
@@ -136,6 +137,64 @@ MATERIALS.update({
         "albedo_tex": "tex:bark_charred.png", "normal_tex": "tex:bark_charred_n.png", **DEAD,
         "tint": (1.6, 1.5, 1.4, 1.0), "ash_base": 0.15, "roughness": 0.95, "hue_variation": 0.1}),
 })
+# M7 nature (2026-11-03): painted spray atlases , a painted broadleaf bark, and
+# painted far-crown masses for the far LODs. Tints keep one calm palette; the far tints match each
+# species' near colour (mean of the atlases), so the LOD cross-fade doesn't change the tree's colour.
+SPRAY = {"alpha_cut": 0.4, "alpha_edge": 0.1, "wind_bend": 0.35, "flutter": 0.045, "card_variation": 0.08,
+         "hue_variation": 0.1}
+MATERIALS.update({
+    "bark_broadleaf7": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_broadleaf7.png", "normal_tex": "tex:bark_broadleaf7_n.png", **BARK,
+        "moss_amount": 0.45, "moss_height": 1.8, "tint": (0.74, 0.7, 0.68, 1.0), "normal_strength": 1.2,
+        "wind_bend": 0.35}),
+    "bark_willow7": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_broadleaf7.png", "normal_tex": "tex:bark_broadleaf7_n.png", **BARK,
+        "moss_amount": 0.5, "tint": (0.68, 0.66, 0.62, 1.0), "wind_bend": 0.45}),
+    "leaves_oak7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_oak7.png", "tint": (1.0, 1.0, 0.92, 1.0), **SPRAY, "deciduous": 1.0,
+        "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0)}),
+    "leaves_oak7_far": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_far7.png", "tint": (0.9, 0.94, 0.72, 1.0), **SPRAY, "deciduous": 1.0,
+        "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0)}),
+    "leaves_giant7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_oak7.png", "tint": (0.94, 0.98, 0.84, 1.0), **SPRAY, "wind_bend": 0.25,
+        "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35}),
+    "leaves_giant7_far": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_far7.png", "tint": (0.85, 0.92, 0.66, 1.0), **SPRAY, "wind_bend": 0.25,
+        "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35}),
+    "leaves_beech7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_birch7.png", "tint": (0.82, 0.92, 0.9, 1.0), **SPRAY, "deciduous": 1.0,
+        "autumn_pick": 0.6}),
+    "leaves_beech7_far": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_far7.png", "tint": (1.04, 1.09, 0.77, 1.0), **SPRAY, "deciduous": 1.0,
+        "autumn_pick": 0.6}),
+    "leaves_birch7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_birch7.png", "tint": (0.92, 1.0, 0.9, 1.0), **SPRAY, "wind_bend": 0.4,
+        "flutter": 0.07, "translucency": 1.7, "deciduous": 1.0, "autumn_pick": 0.95}),
+    "leaves_birch7_far": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_far7.png", "tint": (1.17, 1.18, 0.77, 1.0), **SPRAY, "wind_bend": 0.4,
+        "translucency": 1.7, "deciduous": 1.0, "autumn_pick": 0.95}),
+    "leaves_blossom7": ("bloom", "foliage", {**BLOSSOM, **SPRAY, "albedo_tex": "tex:leaf_blossom7.png",
+        "card_variation": 0.05, "deciduous": 1.0, "autumn_pick": 0.08}),
+    "leaves_bush7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_bush7.png", "tint": (1.0, 1.0, 0.95, 1.0), **SPRAY, "wind_bend": 0.12,
+        "flutter": 0.04}),
+    "blossom_bush7": ("bloom", "foliage", {**BLOSSOM, **SPRAY, "albedo_tex": "tex:leaf_blossom7.png",
+        "wind_bend": 0.12, "flutter": 0.04, "deciduous": 0.7}),
+    "leaves_conifer7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_conifer7.png", "translucency_color": (0.45, 0.7, 0.3, 1.0),
+        "tint": (0.92, 0.96, 0.9, 1.0), **SPRAY, "sheen": 0.03, "translucency": 0.6, "wind_bend": 0.22,
+        "flutter": 0.025}),
+    "leaves_olive7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_olive7.png", "tint": (0.9, 1.0, 0.85, 1.0), **SPRAY, "wind_bend": 0.25,
+        "ambient_strength": 1.2, "wrap": 0.45, "translucency": 0.8,
+        "translucency_color": (0.62, 0.72, 0.42, 1.0), "sheen": 0.2, "hue_variation": 0.06,
+        "dry_color": (0.85, 0.85, 0.7, 1.0)}),
+    "leaves_willow7": ("bloom", "foliage", {
+        "albedo_tex": "tex:leaf_willow7.png", "tint": (0.95, 1.0, 0.86, 1.0), **SPRAY, "wind_bend": 0.45,
+        "flutter": 0.06, "translucency": 1.7, "translucency_color": (0.7, 0.85, 0.25, 1.0),
+        "deciduous": 1.0, "autumn_pick": 0.85}),
+})
 ROCK = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "ash_normal": "tex:ash_dust_n.png"}
 # rock id: (texture, extra params)
 ROCKS2 = {
@@ -168,12 +227,12 @@ for _r in ("rock_boulder_round", "rock_boulder_flat", "rock_medium_a", "rock_med
 ASSETS = {
     "bloom_oak": dict(
         category="bloom", materials=["bark_oak_old", "leaves_broad_a"],
-        density_hint=0.012, slope_max_deg=28,
+        density_hint=0.014, slope_max_deg=28,
         notes="Big broadleaf with a full, clumped round crown (12.4 m at scale 1). Scale 0.75-1.0, "
               "random yaw, keep upright. The hero tree of a grove."),
     "bloom_beech": dict(
         category="bloom", materials=["bark_broadleaf", "leaves_broad_b"],
-        density_hint=0.02, slope_max_deg=30,
+        density_hint=0.024, slope_max_deg=30,
         notes="Younger broadleaf, oval crown, fresh light-green leaves. Scale 0.7-1.15. Mix 2:1 "
               "with the oak in groves."),
     "bloom_blossom": dict(
@@ -196,11 +255,11 @@ ASSETS = {
         category="bloom", materials=["bark_shrub", "leaves_bush", "blossom_bush"], density_hint=0.04, slope_max_deg=35,
         notes="Low spreading flowering shrub. Scale 0.6-1.3, may tilt up to 10 deg with the slope."),
     "bloom_grass": dict(
-        category="bloom", materials=["grass"], density_hint=1.2,
+        category="bloom", materials=["grass"], density_hint=0.9,
         slope_max_deg=45,
         notes="Meadow grass tuft. Dense MultiMesh carpet, aligned to the ground normal. Scale 0.6-1.4."),
     "bloom_flowers": dict(
-        category="bloom", materials=["flowers"], density_hint=0.25,
+        category="bloom", materials=["flowers"], density_hint=0.7,
         slope_max_deg=40,
         notes="Wildflower clump (daisies, buttercups, cornflowers). Mix into the grass in patches."),
     "bloom_ferns": dict(
@@ -279,10 +338,10 @@ ASSETS = {
         category="bloom", materials=["reeds"], density_hint=0.5, slope_max_deg=14,
         notes="Reeds and cattails at the water's edge (rivers, lakes, damp hollows). Scale 0.7-1.3."),
     "bloom_tallgrass": dict(
-        category="bloom", materials=["tallgrass"], density_hint=0.35, slope_max_deg=38,
+        category="bloom", materials=["tallgrass"], density_hint=0.7, slope_max_deg=38,
         notes="Tall seeding grass in drifts across open meadows. Scale 0.7-1.3."),
     "bloom_wildflowers": dict(
-        category="bloom", materials=["wildflowers"], density_hint=0.4, slope_max_deg=30,
+        category="bloom", materials=["wildflowers"], density_hint=0.9, slope_max_deg=30,
         notes="Colourful wildflower patch (poppies, cornflowers, daisies). Grows in drifts. Scale 0.7-1.3."),
     "bloom_moss": dict(
         category="bloom", materials=["moss_cushion"], density_hint=0.08, slope_max_deg=40,
@@ -338,6 +397,50 @@ ASSETS = {
 }
 
 
+# M7 nature: the rebuilt trees and bushes take the spray materials (far LODs: far_materials per slot).
+for _id, _mats, _far in (
+        ("bloom_oak", ["bark_broadleaf7", "leaves_oak7"], {"leaves_far": "leaves_oak7_far"}),
+        ("bloom_oak_giant", ["bark_giant", "leaves_giant7"], {"leaves_far": "leaves_giant7_far"}),
+        ("bloom_beech", ["bark_broadleaf7", "leaves_beech7"], {"leaves_far": "leaves_beech7_far"}),
+        ("bloom_birch", ["bark_birch", "leaves_birch7"], {"leaves_far": "leaves_birch7_far"}),
+        ("bloom_blossom", ["bark_broadleaf7", "leaves_blossom7", "leaves_beech7"], {}),
+        ("bloom_cypress", ["bark_conifer", "leaves_conifer7"], {}),
+        ("bloom_thuja", ["bark_conifer", "leaves_conifer7"], {}),
+        ("bloom_olive", ["bark_olive", "leaves_olive7"], {}),
+        ("bloom_willow", ["bark_willow7", "leaves_willow7"], {}),
+        ("bloom_bush_round", ["bark_shrub", "leaves_bush7"], {}),
+        ("bloom_bush_wide", ["bark_shrub", "leaves_bush7", "blossom_bush7"], {})):
+    ASSETS[_id]["materials"] = _mats
+    if _far:
+        ASSETS[_id]["far_materials"] = _far
+
+
+CUTOUT_TEXTURES_M7 = set()
+
+# M7 nature: scree and broken rock on steep slopes (catalog aliases: same scenes, other ecology in Scatter).
+ASSETS["rock_scree_slope"] = dict(
+    category="rock", alias="rock_scree", materials=["rock_scree"], density_hint=0.012, slope_max_deg=48,
+    notes="Scree on steep slopes (the rock_scree patch, laid along 24-48 degree hillsides). Scale 0.8-1.5.")
+ASSETS["rock_shards_slope"] = dict(
+    category="rock", alias="rock_medium_b", materials=["rock_medium_b"], density_hint=0.006, slope_max_deg=55,
+    notes="Broken rock jutting from steep slopes (rock_medium_b). Scale 0.5-1.3.")
+
+
+# M7 nature: painted meadow ground cover , where the textures exist.
+for _mat, _tex in (("wildflowers", "wildflowers7"), ("tallgrass", "tallgrass7"), ("flowers", "flowers7"),
+                   ("fern", "fern7"), ("reeds", "reeds7"), ("grass", "grass7"), ("leaves_broom", "broom7")):
+    if os.path.exists(os.path.join(GAME, "assets", "textures", "vegetation", _tex + ".png")):
+        MATERIALS[_mat][2]["albedo_tex"] = f"tex:{_tex}.png"
+        MATERIALS[_mat][2].pop("tint", None) if _mat in ("tallgrass", "reeds", "grass", "leaves_broom") else None
+        CUTOUT_TEXTURES_M7.add(_tex)
+
+
+def coverage():
+    """Per-mip alpha multipliers measured by veg_process.py (texture name -> list)."""
+    path = os.path.join(GAME, "assets", "textures", "vegetation", "coverage.json")
+    return json.load(open(path)) if os.path.exists(path) else {}
+
+
 def fmt(v):
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -347,10 +450,15 @@ def fmt(v):
         return "Color(%s)" % ", ".join(fmt(float(x)) for x in v)
     if isinstance(v, tuple) and len(v) == 3:
         return "Vector3(%s)" % ", ".join(fmt(float(x)) for x in v)
+    if isinstance(v, list):
+        return "PackedFloat32Array(%s)" % ", ".join(repr(float(x)) for x in v)
     raise ValueError(v)
 
 
-def write_material(name, folder, shader, params):
+def write_material(name, folder, shader, params, cov=None):
+    tex = params.get("albedo_tex", "")
+    if shader == "foliage" and cov and tex.startswith("tex:") and tex[4:-4] in cov:
+        params = dict(params, alpha_mip_scale=cov[tex[4:-4]])
     ext = [("Shader", f"res://shaders/{shader}.gdshader")]
     lines = []
     for k, v in params.items():
@@ -388,7 +496,8 @@ def write_scene(asset_id, a, mat_paths, glb_id=None):
         # near mesh's, in the same order).
         near = glb_surfaces(os.path.join(GAME, "assets", "models", cat, asset_id + ".glb"))
         far = glb_surfaces(os.path.join(GAME, "assets", "models", cat, glb_id + ".glb"))
-        a = dict(a, materials=[a["materials"][near.index(m)] for m in far])
+        fm = a.get("far_materials", {})
+        a = dict(a, materials=[fm[m] if m in fm else a["materials"][near.index(m)] for m in far])
     out = [f'[gd_scene load_steps={len(a["materials"]) + 2} format=3]', "",
            f'[ext_resource type="PackedScene" path="{glb}" id="1"]']
     for i, m in enumerate(a["materials"], 2):
@@ -429,7 +538,7 @@ def texture_settings():
         f = os.path.basename(path)
         s = open(path).read()
         normal = f.endswith("_n.png.import")
-        cutout = f.split(".")[0] in CUTOUT_TEXTURES
+        cutout = f.split(".")[0] in CUTOUT_TEXTURES | CUTOUT_TEXTURES_M7
         sets = {
             "compress/mode": "2",
             "compress/high_quality": "false",
@@ -443,7 +552,8 @@ def texture_settings():
             fh.write(s)
 
 
-CUTOUT_TEXTURES = {"leaf_broad_a", "leaf_broad_b", "leaf_blossom", "leaf_conifer", "leaf_bush",
+CUTOUT_TEXTURES = {"leaf_oak7", "leaf_birch7", "leaf_bush7", "leaf_conifer7", "leaf_olive7", "leaf_blossom7",
+                   "leaf_far7", "leaf_willow7", "grass_blades7", "leaf_broad_a", "leaf_broad_b", "leaf_blossom", "leaf_conifer", "leaf_bush",
                    "grass_clump", "flowers_clump", "fern_frond", "leaf_willow", "leaf_olive",
                    "blossom_broom", "reeds_clump", "tallgrass_clump", "wildflowers_patch"}
 
@@ -466,24 +576,30 @@ def glb_bounds(path):
 
 def main():
     texture_settings()
-    mat_paths = {n: write_material(n, *spec) for n, spec in MATERIALS.items()}
+    cov = coverage()
+    mat_paths = {n: write_material(n, *spec, cov=cov) for n, spec in MATERIALS.items()}
     catalog = []
     for asset_id, a in ASSETS.items():
         cat = {"rock": "rocks"}.get(a["category"], a["category"])
-        glb = os.path.join(GAME, "assets", "models", cat, asset_id + ".glb")
+        src_id = a.get("alias", asset_id)
+        glb = os.path.join(GAME, "assets", "models", cat, src_id + ".glb")
         if not os.path.exists(glb):
             print(f"skipping {asset_id}: no glb yet")
             continue
-        scene = write_scene(asset_id, a, mat_paths)
+        scene = f"res://assets/models/{cat}/{src_id}.tscn" if "alias" in a else write_scene(asset_id, a, mat_paths)
         height, radius = glb_bounds(glb)
         entry = {
             "id": asset_id, "scene": scene, "category": a["category"], "height_m": height,
             "radius_m": radius, "density_hint": a["density_hint"],
             "slope_max_deg": a["slope_max_deg"], "notes": a["notes"]}
         # Optional far LOD (<id>_far.glb, same materials): Scatter draws it beyond the near range.
-        if os.path.exists(os.path.join(GAME, "assets", "models", cat, asset_id + "_far.glb")):
+        if "alias" not in a and os.path.exists(os.path.join(GAME, "assets", "models", cat, asset_id + "_far.glb")):
             entry["far_scene"] = write_scene(asset_id, a, mat_paths, glb_id=asset_id + "_far")
         catalog.append(entry)
+    # M7 nature: the grass field's clumps (not catalog kinds; GrassField loads them) need the same
+    # import settings (no auto-LODs: a decimated blade is a broken blade).
+    for g in ("bloom_grass_blades", "bloom_grass_blades_far"):
+        import_settings(os.path.join(GAME, "assets", "models", "bloom", g + ".glb"), {"category": "bloom"})
     with open(os.path.join(GAME, "assets", "models", "catalog.json"), "w") as f:
         json.dump(catalog, f, indent=2)
         f.write("\n")

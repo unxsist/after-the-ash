@@ -115,6 +115,10 @@ func _ready() -> void:
 	if group in ["bloom", "trees", "all"]:
 		_ground_cover_field(bounds.expand(Vector2(bounds.position.x, 12.0)) if group == "all" else bounds)
 	_camera(bounds)
+	# M7 nature: the loading screen now covers from boot; the gallery has nothing to load behind it.
+	var ls := get_node_or_null("/root/LoadingScreen")
+	if ls:
+		ls.call("finish")
 
 
 func _load_catalog() -> void:
@@ -466,7 +470,7 @@ func _map_generated() -> void:
 			if slot == null:
 				continue
 			var k = slot.kind
-			var r: Array = rows.get(k.id, [0, 0, 0, k, 0, 0])
+			var r: Array = rows.get(k.id, [0, 0, 0, k, 0, 0, 0.0, 0])
 			if not "far_mesh" in k:
 				r[4] = -1
 			r[4] += slot.texel.size()
@@ -475,6 +479,11 @@ func _map_generated() -> void:
 				if ch and ch.cand.size() > 0:
 					r[0] += ch.cand.size()
 					r[1] += 1
+					# M7 nature: the ash dusting (INSTANCE_CUSTOM.y) the instances carry
+					for i in ch.cand.size():
+						var dust: float = ch.buf[i * 16 + 13]
+						r[6] += dust
+						r[7] += 1 if dust > 0.2 else 0
 			rows[k.id] = r
 	var total_tris := 0
 	print("%-22s %8s %6s %7s %7s %12s" % ["kind", "inst", "mmis", "tris", "far", "tris*inst"])
@@ -483,7 +492,8 @@ func _map_generated() -> void:
 		var tris := _mesh_tris(r[3].mesh)
 		var far := _mesh_tris(r[3].far_mesh) if "far_mesh" in r[3] and r[3].far_mesh else 0
 		total_tris += tris * r[0]
-		print("%-22s %8d %6d %7d %7d %12d  cand %d, unsuited %d" % [id, r[0], r[1], tris, far, tris * r[0], r[4], r[5]])
+		print("%-22s %8d %6d %7d %7d %12d  cand %d, unsuited %d, dust mean %.2f, >0.2 %d" % [id, r[0], r[1], tris, far,
+				tris * r[0], r[4], r[5], r[6] / maxf(r[0], 1.0), r[7]])
 	print("total instances %d, triangles if all drawn near %d" % [sc.instance_count(), total_tris])
 	_ground_stats()
 	for alt in [55.0, 95.0, 170.0, 520.0]:
@@ -653,6 +663,7 @@ class ViewsDriver:
 	const PRESETS := {
 		"orbit": [1900.0, 0.0], "high": [520.0, 0.0], "mid": [170.0, 0.0], "low": [55.0, 6.0],
 		"village": [42.0, -22.0], "plaza": [16.0, -42.0], "village-far": [95.0, -14.0],
+		"meadow": [7.0, 12.0],
 	}
 	var _views: PackedStringArray
 	var _i := -1
@@ -694,12 +705,26 @@ class ViewsDriver:
 		view = view.trim_prefix("wild-")
 		var preset: Array = PRESETS[view]
 		var focus: Vector3 = main.oasis_dir
-		var village_view := view in ["village", "village-far", "plaza"] and not wild
+		var village_view := view in ["village", "village-far", "plaza", "meadow"] and not wild
 		if village_view and main.village:
 			focus = (main.village.get("center") as Vector3).normalized()
 		if wild:
 			var o: Vector4 = main.data.oases[mini(int(Shot.arg("wild-oasis", "1")), main.data.oases.size() - 1)]
 			focus = Vector3(o.x, o.y, o.z).normalized()
+		if view == "meadow" and main.village:
+			# M7 nature: a low look across a meadow (the grass field up close): the most living spot on
+			# land 20-50 m outside the village's houses.
+			var vc := (main.village.get("center") as Vector3).normalized()
+			var side := vc.cross(Vector3.UP).normalized()
+			var best := -1.0
+			for r in [20.0, 28.0, 36.0, 44.0, 52.0]:
+				for a in range(0, 360, 15):
+					var d: Vector3 = (vc + side.rotated(vc, deg_to_rad(a)) * r / main.data.radius).normalized()
+					var life: float = main.data.surface_at(d).g
+					if main.data.height_at(d) > 1.5 and life > best:
+						best = life
+						focus = d
+			print("meadow view: life %.2f" % best)
 		var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view and not wild else 0.0)
 		var heading := deg_to_rad(float(Shot.arg("heading", "25")))
 		main.camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])

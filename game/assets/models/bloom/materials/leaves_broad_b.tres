@@ -11,3 +11,4 @@ shader_parameter/wind_bend = 0.35
 shader_parameter/flutter = 0.06
 shader_parameter/deciduous = 1.0
 shader_parameter/autumn_pick = 0.6
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 0.9903, 0.9921, 0.8937, 0.8466, 0.8172, 1.0213, 0.9813, 0.9897, 0.9897)
