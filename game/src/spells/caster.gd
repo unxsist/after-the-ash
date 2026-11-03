@@ -75,7 +75,7 @@ const RAIN_GATHER := 2.2
 const RAIN_STORM_SCALE := 1.35
 const RAIN_STORM := 0.5
 ## M7: how dense the rain streaks fall (1 = M6's downpour).
-const RAIN_DENSITY := 0.45
+const RAIN_DENSITY := 0.6
 ## M7 reach: metres of slack when checking reach at the cast (she stops a little short of exact points),
 ## where she stands to cast (this many metres inside the reach, at most), and how long an order may run.
 const REACH_SLACK := 1.5

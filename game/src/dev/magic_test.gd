@@ -248,7 +248,7 @@ func _run_reach() -> void:
 	while caster.has_order() and _clock < 90.0:
 		await _frames(1)
 	var t_cast := _clock
-	_frame_arc(target.lerp(hero.global_position, 0.5), 52.0, 6.0, 0.85)
+	_frame_arc(target.lerp(hero.global_position, 0.3), 62.0, 14.0, 0.8)
 	for e in [["she casts", 0.5], ["the clouds gather", 3.2], ["a gentle rain", 8.0], ["soaking in", 14.0]]:
 		await _wait_until(t_cast + float(e[1]))
 		_caption.text = "Rain  ·  %s  ·  %.0f s" % [e[0], _clock]
