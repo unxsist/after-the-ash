@@ -50,7 +50,7 @@ void fog() {
 	// The sky's light in the shade: blue by day, rose at dawn, deep blue at night (as sky_ambient()).
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
-	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55;
-	sky += vec3(0.03, 0.045, 0.08) * smoothstep(-0.1, 0.4, dot(up, moon_direction)) * (1.0 - day);
+	vec3 sky = mix(vec3(0.026, 0.038, 0.076), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55;
+	sky += vec3(0.034, 0.052, 0.098) * smoothstep(-0.1, 0.4, dot(up, moon_direction)) * (1.0 - day);
 	EMISSION = sky * ambient;
 }

@@ -240,8 +240,9 @@ static func fit_render_scale(vp: Viewport) -> void:
 	var ssaa := Viewport.SCREEN_SPACE_AA_SMAA if smaa else Viewport.SCREEN_SPACE_AA_DISABLED
 	if vp.screen_space_aa != ssaa:
 		vp.screen_space_aa = ssaa
-	# RCAS: 0 is the sharpest, each whole step halves it. Light at native, a little more when upscaling.
-	var sharp := 0.5 if scale >= 1.0 else 0.3
+	# RCAS: 0 is the sharpest, each whole step halves it. Light at native (FSR 2's resolve softens a little;
+	# more would make foliage edges crawl), Godot's default when upscaling.
+	var sharp := 0.3 if scale >= 1.0 else 0.2
 	if not is_equal_approx(vp.fsr_sharpness, sharp):
 		vp.fsr_sharpness = sharp
 	if vp.anisotropic_filtering_level != p.aniso:
