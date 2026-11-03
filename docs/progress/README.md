@@ -2,6 +2,7 @@
 
 Newest first.
 
+- [Milestone 7: the land answers](2026-11-03-the-land-answers.md) — rain soaks instead of floods; spells have a reach and Liora runs into range; she runs and glides; Wetland and Rootbind; water, erosion and life that answer; rebuilt trees and a calm meadow; PC presets with native resolution; better ground and water; the echo speaks
 - [Milestone 6: the tribe lives](2026-11-02-the-tribe-lives.md) — 25 named villagers with real needs, births and losses; a village that grows where you heal, homes built in stages; worship as mana, totems; bigger casts; the Mac hitches fixed; saving and Continue
 - [The First Rain, fixed: walking Liora, and finding her](2026-11-02-first-rain-fix.md) — clicks walk Liora again; a glyph over her head and her portrait at the screen edge show where she is
 - [Milestone 5: The First Rain](2026-11-02-the-first-rain.md) — the first mission, the echo's chime voice and the Bloom tongue, a loading screen, a new HUD, pause menu and settings; the heroine is named Liora
