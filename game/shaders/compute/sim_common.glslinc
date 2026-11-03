@@ -26,3 +26,20 @@ int nb_back(uint v) {
 float comp4(vec4 v, int k) {
 	return k == 0 ? v.x : (k == 1 ? v.y : (k == 2 ? v.z : v.w));
 }
+
+// World reactions (M7): shaders that declare the `events` buffer (and define SIM_EVENTS) report where
+// something happens, per cell of EV_CELLS x EV_CELLS per face: the strongest texel of each cell since the
+// last readback, packed as intensity (8 bits) << 16 | local x << 8 | local y. WorldReactions reads them.
+const int EV_CELLS = 32;
+const int EV_STEAM = 0;
+const int EV_FIRE = 1;
+
+#ifdef SIM_EVENTS
+void report_event(ivec3 id, int n, int kind, float intensity) {
+	int span = max(n / EV_CELLS, 1);
+	ivec2 c = min(id.xy / span, ivec2(EV_CELLS - 1));
+	ivec2 l = id.xy - c * span;
+	uint v = (uint(clamp(intensity, 0.0, 1.0) * 255.0) << 16) | (uint(l.x) << 8) | uint(l.y);
+	atomicMax(events[kind * 6 * EV_CELLS * EV_CELLS + (id.z * EV_CELLS + c.y) * EV_CELLS + c.x], v);
+}
+#endif

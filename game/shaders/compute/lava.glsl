@@ -16,6 +16,9 @@ layout(set = 0, binding = 3, rg32f) uniform restrict imageCube lava_tmp;
 layout(set = 0, binding = 4, rgba32f) uniform restrict imageCube lava_flux;
 layout(set = 0, binding = 5, rgba32ui) uniform restrict readonly uimageCube nb_img;
 layout(set = 0, binding = 6, rgba8) uniform restrict imageCube surface2_img; // basalt, wet, heat, lava
+layout(set = 0, binding = 7, std430) restrict buffer Events {
+	uint events[];  // world reactions (sim_common.glslinc): lava meeting water reports steam
+};
 
 layout(push_constant, std430) uniform Params {
 	float pass_id;
@@ -28,12 +31,14 @@ layout(push_constant, std430) uniform Params {
 	float solid_temp;  // below this temperature lava sets into rock
 } p;
 
+#define SIM_EVENTS
 #include "sim_common.glslinc"
+#include "sim_window.glslinc"
 
 const float G = 9.81;
 
 void main() {
-	ivec3 id = ivec3(gl_GlobalInvocationID);
+	ivec3 id = sim_id();
 	int n = int(p.size);
 	if (id.x >= n || id.y >= n) return;
 	int pass_id = int(p.pass_id + 0.5);
@@ -85,6 +90,8 @@ void main() {
 		float wet = clamp(w / 0.05, 0.0, 1.0) + (h < 0.0 ? 1.0 : 0.0);
 		// Thin sheets lose heat faster than deep flows.
 		temp -= p.dt * p.cooling * (1.0 + p.quench * wet) * (1.0 + 0.6 / (depth + 0.3));
+		// Steam where hot lava meets water or the sea (M7: WorldReactions shows the plumes).
+		if (wet > 0.05 && temp > 0.2 && depth > 0.005) report_event(id, n, EV_STEAM, min(wet, 1.0) * smoothstep(0.2, 0.8, temp));
 		imageStore(lava_tmp, id, vec4(depth, max(temp, 0.0), 0.0, 0.0));
 		return;
 	}
@@ -104,6 +111,7 @@ void main() {
 			// Hot lava boils off the water sitting on it.
 			float w = imageLoad(water_img, id).r;
 			if (w > 0.0) imageStore(water_img, id, vec4(w * (1.0 - min(p.dt * 2.0, 1.0))));
+			if (w > 0.01) report_event(id, n, EV_STEAM, smoothstep(0.01, 0.1, w) * t.y);
 		}
 		imageStore(lava_img, id, vec4(t, 0.0, 0.0));
 		return;

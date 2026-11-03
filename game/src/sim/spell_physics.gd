@@ -2,18 +2,76 @@ class_name SpellPhysics
 extends RefCounted
 ## Milestone 7 contract: what each spell does to the world simulation, owned by the dynamics part.
 ## Caster._apply reads these at the impact and keeps the timing, visuals and sound; SpellDefs keeps the aim
-## (radius, reach), cost and look. `amount` is per simulated second over the brush's area, `duration` in
-## simulated seconds (0 = use the spell's duration_s). See the plan of milestone 7.
+## (radius, reach), cost and look. See the plan of milestone 7.
+##
+## Units: `amount` is per simulated second (the brush applies amount x STEP_DT every step; one nominal game
+## second is 60 steps = 7.2 simulated seconds). `duration` is in nominal game seconds (0 = use the spell's
+## duration_s). The numeric targets these were tuned against are checked by src/sim/sim_lab.gd.
 
-## Rain: a gentle soaking (M7). Until dynamics lands it is M6's WATER brush, a little softer.
-const RAIN := {"brush": WorldSim.Brush.WATER, "amount": 0.003}
+## Rain: a gentle soaking. Meters of rain per simulated second at the centre (even over the inner half of
+## the area, thinning to the edge). Over a 15 s cast that is about 2.4 cm: the soil drinks most of it (soil
+## moisture up to about 0.7), only a thin film runs off into the hollows, and about 15 % of the ash washes off.
+const RAIN := {"brush": WorldSim.Brush.RAIN, "amount": 0.00022}
+## Seed: life jumps to `amount` under the brush (and the soil gets a little damp, BRUSH_PARAMS). On wet ground
+## it grows into a grove and spreads; on dry ash it withers within a couple of minutes.
 const SEED := {"brush": WorldSim.Brush.LIFE, "amount": 0.7, "duration": 0.4}
+## A spring: water welling up for good (duration -1). M7: about 0.5 m^3 per simulated second, a brook that
+## finds the sea or fills a lake rather than flooding the valley. (M6 used 0.22 over 5 m: 20x more.)
+const SPRING := {"brush": WorldSim.Brush.WATER, "amount": 0.05, "radius_m": 3.0, "duration": -1.0}
 const UPLIFT := {"brush": WorldSim.Brush.UPLIFT, "amount": 0.08}
 ## The volcano: the cone rises first, then the lava (radius_m of the vent).
 const VOLCANO_CONE := {"brush": WorldSim.Brush.CONE, "amount": 0.5, "duration": 5.0}
 const VOLCANO_LAVA := {"brush": WorldSim.Brush.LAVA, "amount": 0.3, "radius_m": 7.0}
-## New in M7 (dynamics fills the brushes; until then they do nothing).
-const WETLAND := {"brush": WorldSim.Brush.WETLAND, "amount": 1.0, "duration": 0.0}
-const ROOTBIND := {"brush": WorldSim.Brush.ROOTBIND, "amount": 1.0, "duration": 0.0}
-## Rootbind cast on water: the bridge's width and how long it takes to grow.
+## Wetland: marsh per simulated second at the centre (full marsh within a few seconds), the soil and ground
+## water fill, and the ground settles a little into hollows where shallow pools gather (BRUSH_PARAMS).
+const WETLAND := {"brush": WorldSim.Brush.WETLAND, "amount": 0.04, "duration": 8.0}
+## Rootbind: roots per simulated second at the centre. Rooted soil erodes about 85 % less.
+const ROOTBIND := {"brush": WorldSim.Brush.ROOTBIND, "amount": 0.04, "duration": 8.0}
+## Rootbind cast on water: the bridge's width and how long it takes to grow (WorldSim.add_bridge).
 const BRIDGE := {"width_m": 5.0, "duration": 12.0}
+
+## Not spells, but the same kind of water: a weather shower (per unit of intensity; Weather) and the sacred
+## site's awakening (Main), both soakings now rather than floods.
+const SHOWER := {"brush": WorldSim.Brush.RAIN, "amount": 0.00008, "duration": 7.5}
+const SITE_AWAKENING := {"brush": WorldSim.Brush.RAIN, "amount": 0.00022, "duration": 12.0}
+
+## Extra per-brush parameters (p0, p1 in brush.glsl), by WorldSim.Brush value:
+##   RAIN: ash washed off per meter of rain (a share of the ash)
+##   LIFE: soil moisture the seed brings
+##   WETLAND: meters per simulated second the marsh settles into hollows
+const BRUSH_PARAMS := {
+	WorldSim.Brush.RAIN: [5.0, 0.0],
+	WorldSim.Brush.LIFE: [0.3, 0.0],
+	WorldSim.Brush.WETLAND: [0.006, 0.0],
+}
+
+## The living world's rates (eco.glsl and erosion.glsl), per simulated second unless noted.
+const SIM := {
+	# Life
+	"growth": 0.06,       # life growth on ideal ground (a front creeps out about 1 m per 3-4 game seconds)
+	"wilt": 0.01,         # life lost under full stress (dry, buried in ash, drowned)
+	# Water and soil
+	"infil": 0.0006,      # m/s dry soil drinks (falls to 0 as it saturates)
+	"soil": 0.03,         # m of water that saturates the soil (moisture 0 -> 1)
+	"dry": 0.00018,       # soil moisture lost in full sun on bare, dead ground (a soaking lasts minutes)
+	"evap": 0.00003,      # m/s open water evaporates in full sun (a 5 cm puddle lasts a few game minutes)
+	"perc": 0.00004,      # m/s wet soil drains into the ground water at saturation
+	"gw": 0.5,            # m of water that fills the ground water (0 -> 1)
+	"capil": 0.004,       # how fast the ground water lifts the soil toward 0.8 x its level
+	"gw_flow": 0.004,     # ground water exchange with neighbours
+	# Ash, marsh, fire
+	"scour": 0.05,        # ash removed per (m/s of flow) under running water
+	"drift": 0.00003,     # dusting of drifting ash on dead, dry, gentle land (x100 in from ashier neighbours)
+	"marsh_rate": 0.004,  # marsh spread along saturated ground
+	"fire_rate": 0.4,     # chance per second that dry growth next to fire or lava catches
+	# Erosion (PlanetSim, live)
+	"capacity": 0.7,
+	"dissolve": 0.25,
+	"deposit": 0.3,
+	"evap_share": 0.0,    # proportional evaporation in erosion.glsl (eco.glsl evaporates by the sun now)
+	"flow_decay": 0.05,   # flow_texture: running average of the discharge over ~20 s
+	"marsh_hold": 0.7,    # share of the outflow marsh holds back (pools)
+	"root_bind": 0.85,    # share of the dissolving roots prevent
+	"bank_slump": true,   # wet banks steeper than wet_talus_deg slump into the water (every 4th step)
+	"wet_talus_deg": 33.0,
+}

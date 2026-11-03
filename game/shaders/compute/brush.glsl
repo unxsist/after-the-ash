@@ -1,17 +1,19 @@
 #[compute]
 #version 450
-// Spell brushes: every active effect adds water, life, height or lava with a smooth falloff.
-// One dispatch per simulation step applies all of them.
+// Spell brushes: every active effect adds water, life, height, lava or cover with a smooth falloff.
+// One dispatch per simulation step applies all of them. Amounts are per simulated second (SpellPhysics).
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 0, binding = 0, r32f) uniform restrict imageCube height_img;
 layout(set = 0, binding = 1, r32f) uniform restrict imageCube water_img;
-layout(set = 0, binding = 2, rgba32f) uniform restrict imageCube eco_img;   // ash, life, moisture, crystal
+layout(set = 0, binding = 2, rgba32f) uniform restrict imageCube eco_img;   // ash, life, moisture, fire
 layout(set = 0, binding = 3, rg32f) uniform restrict imageCube lava_img;    // depth, temperature
 layout(set = 0, binding = 4, std430) restrict readonly buffer Brushes {
-	vec4 brush[];  // pairs: (center dir xyz, radius rad), (type, amount per sim-second, unused, unused)
+	// pairs: (center dir xyz, radius rad), (type, amount per sim-second, p0, p1)
+	vec4 brush[];
 };
+layout(set = 0, binding = 5, rgba32f) uniform restrict imageCube cover_img; // marsh, roots, fertile, ground water
 
 layout(push_constant, std430) uniform Params {
 	float size;
@@ -21,15 +23,21 @@ layout(push_constant, std430) uniform Params {
 } p;
 
 #include "common.glslinc"
+#include "sim_window.glslinc"
 
-const int WATER = 0;   // rain, springs: metres of water per second at the centre
-const int LIFE = 1;    // seed: raise life toward `amount`, and moisten a little
-const int UPLIFT = 2;  // metres per second, broad dome
-const int LAVA = 3;    // metres of lava per second at the vent, at full heat
-const int CONE = 4;    // volcano cone: metres per second, steep, with a crater
+const int WATER = 0;    // springs: metres of water per second at the centre
+const int LIFE = 1;     // seed: raise life toward `amount`, and moisten a little
+const int UPLIFT = 2;   // metres per second, broad dome
+const int LAVA = 3;     // metres of lava per second at the vent, at full heat
+const int CONE = 4;     // volcano cone: metres per second, steep, with a crater
+const int RAIN = 5;     // a soaking: metres of rain per second at the centre (the soil drinks most of it,
+                        // eco.glsl); p0 = ash washed off per metre of rain
+const int WETLAND = 6;  // marsh per second at the centre: wet ground, ground water, shallow hollows for pools
+const int ROOTBIND = 7; // roots per second at the centre: bind the soil against erosion
+const int BRIDGE = 8;   // a root bridge's growing tip: raises the ground toward `amount` (m above sea level)
 
 void main() {
-	ivec3 id = ivec3(gl_GlobalInvocationID);
+	ivec3 id = sim_id();
 	int n = int(p.size);
 	if (id.x >= n || id.y >= n) return;
 	vec3 d = normalize(cube_dir(id.z, (vec2(id.xy) + 0.5) / p.size));
@@ -37,6 +45,7 @@ void main() {
 	float w = imageLoad(water_img, id).r;
 	vec4 eco = imageLoad(eco_img, id);
 	vec2 lava = imageLoad(lava_img, id).rg;
+	vec4 cv = imageLoad(cover_img, id);
 	bool changed = false;
 	for (int i = 0; i < int(p.count); i++) {
 		vec4 a = brush[i * 2];
@@ -49,10 +58,15 @@ void main() {
 		changed = true;
 		if (type == WATER) {
 			w += amt * (1.0 - smoothstep(0.35, 1.0, t)) * (0.85 + 0.3 * snoise(d * 60.0));
+		} else if (type == RAIN) {
+			// Even over most of the area, thinning out at the edge, a little patchy.
+			float f = (1.0 - smoothstep(0.5, 1.0, t)) * (0.8 + 0.4 * smoothstep(-0.6, 0.6, snoise(d * 45.0)));
+			w += amt * f;
+			eco.r -= amt * f * b.z * eco.r;
 		} else if (type == LIFE) {
 			float f = 1.0 - smoothstep(0.4, 1.0, t + snoise(d * 40.0) * 0.15);
 			eco.g = max(eco.g, b.y * f);
-			eco.b = max(eco.b, 0.45 * f);
+			eco.b = max(eco.b, b.z * f);
 		} else if (type == UPLIFT) {
 			float f = cos(t * 1.5708);
 			h += amt * f * f;
@@ -65,11 +79,43 @@ void main() {
 			float rim = 0.22;
 			float f = t < rim ? mix(0.85, 1.0, t / rim) : pow(1.0 - (t - rim) / (1.0 - rim), 1.6);
 			h += amt * f;
+		} else if (type == WETLAND) {
+			// Marsh with a ragged edge; the soil and the ground water fill, and the ground settles a little into
+			// hollows where pools gather (p0 = metres of settling per second).
+			float edge = snoise(d * 30.0) * 0.18;
+			float f = 1.0 - smoothstep(0.55, 1.0, t + edge);
+			cv.r = min(cv.r + amt * f, 1.0);
+			cv.a = max(cv.a, 0.95 * f);
+			eco.b = max(eco.b, 0.95 * f);
+			eco.g = max(eco.g, 0.25 * f);
+			eco.r -= amt * f * 0.8 * eco.r;
+			float hollow = smoothstep(0.0, 0.55, snoise(d * 95.0) * 0.6 + snoise(d * 210.0) * 0.4);
+			if (h > 0.3) h -= p.dt * b.z * f * hollow * (1.0 - cv.r * 0.5);
+			w += p.dt * 0.003 * f * hollow;
+		} else if (type == ROOTBIND) {
+			float edge = snoise(d * 26.0) * 0.15;
+			float f = 1.0 - smoothstep(0.5, 1.0, t + edge);
+			cv.g = min(cv.g + amt * f, 1.0);
+			eco.g = max(eco.g, 0.2 * f);
+			eco.b = max(eco.b, 0.3 * f);
+		} else if (type == BRIDGE) {
+			// The tip of a growing root bridge: a rounded causeway of rooted ground up to `amount` (absolute
+			// height), rising quickly under the tip. Water on it runs off by itself.
+			float f = 1.0 - smoothstep(0.55, 1.0, t);
+			float top = b.y - 0.35 * t * t;
+			if (top > h) {
+				h = mix(h, top, min(p.dt * 2.5 * f, 1.0));
+				eco.r *= 0.5;
+				eco.g = max(eco.g, 0.6 * f);
+				eco.b = max(eco.b, 0.7 * f);
+				cv.g = max(cv.g, f);
+			}
 		}
 	}
 	if (!changed) return;
 	imageStore(height_img, id, vec4(h));
 	imageStore(water_img, id, vec4(w));
-	imageStore(eco_img, id, eco);
+	imageStore(eco_img, id, clamp(eco, 0.0, 1.0));
 	imageStore(lava_img, id, vec4(lava, 0.0, 0.0));
+	imageStore(cover_img, id, cv);
 }
