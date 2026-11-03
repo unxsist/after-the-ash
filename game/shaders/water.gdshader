@@ -31,8 +31,8 @@ uniform bool debug_view = false;
 // ripples, lace foam. High: + waterfall streaks, 10-step screen-space reflections. Ultra: 16 steps.
 // Texture lookups per wet pixel (dry triangles discard before any): water 1 + visible water 5 + velocity 1
 // + flow 1 + surface normal 8 + depth 1 + scene 1 + foam 2, plus ripples (low 2, medium and up 3), falls
-// (low 0, medium and up 2) and rain rings (noise, none): low 21, medium 24, high 24 + SSR (10 steps: up to
-// 10 depth + 4 refine + 1 colour), ultra 24 + SSR (16 steps).
+// (low 0, medium and up 2 on falls) and rain rings (noise, none): low 22, medium 23 (25 on falls), high the
+// same + SSR within 220 m (10 steps: up to 10 depth + 4 refine + 1 colour), ultra + SSR (16 steps: up to 21).
 uniform int quality = 2;
 
 uniform vec3 clear_color : source_color = vec3(0.1, 0.36, 0.42);
