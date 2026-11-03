@@ -21,6 +21,9 @@ var focus := Vector3.UP
 var focus_altitude := 100.0
 
 var atmosphere: AtmosphereEffect
+## Main's Environment (M7 light: the valley mist's volumetric fog) and PlanetData.height_texture.
+var environment: Environment
+var height_map: Texture
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var sun_dir := Vector3.UP
@@ -31,6 +34,9 @@ var wind := Vector3(0.6, 0.0, 0.25)
 var _cloud_drift := Vector3.ZERO
 ## Cloud systems circle the planet slowly (radians).
 var _weather_rotation := 0.0
+## M7 light: the valley mist (shaders/valley_fog.gdshader) over the whole world.
+var mist: FogVolume
+var _mist_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -46,10 +52,32 @@ func _ready() -> void:
 	add_child(sun)
 	moon = DirectionalLight3D.new()
 	moon.name = "Moon"
-	moon.light_color = Color(0.62, 0.72, 1.0)
-	moon.light_energy = 0.14
-	moon.light_specular = 0.3
+	# M7 light: a cool silver-blue moon that casts soft shadows of its own at night (High and Ultra).
+	# The eyes adapt at night (Main raises the exposure about 2.7x), so the moon itself stays dim: the night
+	# should read blue and quiet, not as a grey day.
+	moon.light_color = Color(0.55, 0.67, 1.0)
+	moon.light_energy = 0.16
+	moon.light_specular = 0.35
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	moon.directional_shadow_blend_splits = true
+	moon.shadow_blur = 2.5
+	moon.light_angular_distance = 1.2
+	moon.shadow_enabled = false
 	add_child(moon)
+	_build_mist()
+
+
+## M7 light: a world-wide FogVolume whose shader pools mist in the low land at dawn (Godot's volumetric fog,
+## lit through the sun's and moon's shadow maps). It costs nothing while the fog is off: by day, from high up,
+## and on Low.
+func _build_mist() -> void:
+	mist = FogVolume.new()
+	mist.name = "ValleyMist"
+	mist.shape = RenderingServer.FOG_VOLUME_SHAPE_WORLD
+	_mist_mat = ShaderMaterial.new()
+	_mist_mat.shader = preload("res://shaders/valley_fog.gdshader")
+	mist.material = _mist_mat
+	add_child(mist)
 
 
 ## Sets the time so the sun stands at a given local hour (0..24) above a direction on the planet.
@@ -105,9 +133,9 @@ func _apply(delta: float) -> void:
 	var warm := (1.0 - smoothstep(0.02, 0.45, e)) * low
 	sun.light_color = Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
 	sun.light_energy = 1.3 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
-	sun.shadow_enabled = focus_altitude < 700.0
-	sun.directional_shadow_max_distance = clampf(focus_altitude * 4.0, 150.0, 900.0)
-	moon.light_energy = 0.14 * (1.0 - smoothstep(-0.05, 0.2, e))
+	var night := 1.0 - smoothstep(-0.05, 0.2, e)
+	moon.light_energy = 0.16 * night
+	_apply_light_quality(e)
 
 	_cloud_drift += wind * delta * speed * 0.0025
 	_weather_rotation += delta * speed * 0.0035
@@ -124,6 +152,86 @@ func _apply(delta: float) -> void:
 		atmosphere.moon_direction = moon_dir
 		atmosphere.cloud_wind = _cloud_drift
 		atmosphere.weather_rotation = _weather_rotation
+
+
+## M7 light: shadows, the mist and the atmosphere's cost follow the quality preset (GameSettings.preset()).
+func _apply_light_quality(e: float) -> void:
+	var p := GameSettings.preset()
+	# Shadows: the sun's by day, the moon's at night (High and Ultra), never both (they would share the
+	# atlas), and none from far up or in deep twilight. The sun below the horizon would only waste a pass.
+	var near := focus_altitude < 700.0
+	var moon_up := focus.dot(moon_dir) > 0.05
+	sun.shadow_enabled = near and e > -0.2
+	moon.shadow_enabled = near and e < -0.24 and moon_up and p.sun_size > 0.0
+	var mode := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if p.shadow_splits <= 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	if sun.directional_shadow_mode != mode:
+		sun.directional_shadow_mode = mode
+	var dist: float = clampf(focus_altitude * 4.0, 150.0, 900.0) * float(p.shadow_distance)
+	sun.directional_shadow_max_distance = dist
+	moon.directional_shadow_max_distance = dist * 0.6
+	# Cascades where the player looks: from the village camera the nearest ground is about an altitude
+	# away and the focus about 1.5 altitudes, so the first cascades cover that instead of the empty air
+	# under the camera. Near the ground, the usual spread.
+	var k := smoothstep(15.0, 40.0, focus_altitude)
+	var a := maxf(focus_altitude, 12.0)
+	var s1 := clampf(a * 1.3 / dist, 0.08, 0.4)
+	var s2 := clampf(a * 2.0 / dist, s1 + 0.05, 0.6)
+	var s3 := clampf(a * 2.9 / dist, s2 + 0.05, 0.85)
+	sun.directional_shadow_split_1 = lerpf(0.1, s1, k)
+	sun.directional_shadow_split_2 = lerpf(0.2, s2, k)
+	sun.directional_shadow_split_3 = lerpf(0.5, s3, k)
+	moon.directional_shadow_split_1 = lerpf(0.2, s2, k)
+	sun.light_angular_distance = float(p.sun_size)
+	# Light shafts in the mist: only while the light is above the local horizon (Godot's fog doesn't know
+	# the planet's shadow, and the far side's terrain never reaches the shadow map).
+	sun.light_volumetric_fog_energy = 1.8 * smoothstep(-0.04, 0.06, e)
+	moon.light_volumetric_fog_energy = 0.6 * (1.0 - smoothstep(-0.1, 0.0, e))
+	_update_mist(e, p)
+	if atmosphere:
+		var cs := GameSettings.cloud_settings()
+		atmosphere.cloud_light_steps = cs.light_steps
+		atmosphere.cloud_div = cs.div
+		atmosphere.cloud_octaves = cs.octaves
+		atmosphere.atmosphere_steps = p.atmo_steps
+		atmosphere.shaft_samples = p.shafts
+		atmosphere.contact_steps = p.contact
+		atmosphere.ao_strength = 0.9 if p.ssao >= 0 else 0.0
+		var c := sun.light_color * sun.light_energy if sun.shadow_enabled else Color.BLACK
+		atmosphere.sun_light = Vector3(c.r, c.g, c.b)
+
+
+## The mist: Godot's volumetric fog runs only when the preset has it, the camera is low enough to see it
+## and it is near dawn or night at the focus (otherwise it would cost a few milliseconds for nothing).
+var _mist_on := false
+## The loading screen's warm-up turns the mist on for a few frames whatever the hour, so its pipelines are
+## compiled before play (PerfWarmup; the first dawn would otherwise hitch, on Metal above all).
+var warm_mist := false
+
+
+func _update_mist(e: float, p: Dictionary) -> void:
+	if environment == null or mist == null:
+		return
+	if height_map and _mist_mat.get_shader_parameter("height_map") != height_map:
+		_mist_mat.set_shader_parameter("height_map", height_map)
+	var want: bool = p.fog and (warm_mist or focus_altitude < (300.0 if _mist_on else 280.0) and e < (0.5 if _mist_on else 0.46))
+	if want != _mist_on:
+		_mist_on = want
+		environment.volumetric_fog_enabled = want
+		mist.visible = want
+		if want:
+			environment.volumetric_fog_density = 0.0
+			environment.volumetric_fog_albedo = Color(1, 1, 1)
+			environment.volumetric_fog_emission = Color(0, 0, 0)
+			environment.volumetric_fog_anisotropy = 0.55
+			environment.volumetric_fog_sky_affect = 0.0
+			environment.volumetric_fog_ambient_inject = 0.0
+			environment.volumetric_fog_temporal_reprojection_enabled = true
+			environment.volumetric_fog_temporal_reprojection_amount = 0.9
+	if not _mist_on:
+		return
+	environment.volumetric_fog_length = clampf(focus_altitude * 4.5, 140.0, 480.0)
+	environment.volumetric_fog_detail_spread = lerpf(2.0, 1.15, smoothstep(15.0, 60.0, focus_altitude))
+	_mist_mat.set_shader_parameter("strength", 1.0 - smoothstep(170.0, 280.0, focus_altitude))
 
 
 static func _point_light(light: DirectionalLight3D, toward: Vector3) -> void:

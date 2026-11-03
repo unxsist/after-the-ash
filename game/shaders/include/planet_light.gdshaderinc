@@ -88,10 +88,11 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
 	vec3 day_sky = vec3(0.33, 0.42, 0.58);
 	vec3 dusk_sky = vec3(0.60, 0.34, 0.30);
-	vec3 night_sky = vec3(0.022, 0.032, 0.062);
+	// M7 light: a soft blue night (a touch brighter and bluer than M6), more so under the moon.
+	vec3 night_sky = vec3(0.026, 0.038, 0.076);
 	vec3 sky = mix(night_sky, day_sky, day) + dusk_sky * dusk * 0.55;
 	float moon = smoothstep(-0.1, 0.4, dot(up, moon_direction));
-	sky += vec3(0.03, 0.045, 0.08) * moon * (1.0 - day);
+	sky += vec3(0.034, 0.052, 0.098) * moon * (1.0 - day);
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
 	vec3 bounce = vec3(0.26, 0.23, 0.20) * day * 0.3;
 	return mix(bounce, sky, hemi);
