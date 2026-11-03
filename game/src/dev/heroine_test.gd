@@ -93,7 +93,7 @@ func _turntable() -> void:
 	add_child(cam)
 	cam.current = true
 	await _run_turntable()
-	get_tree().quit()
+	_quit()
 
 
 func _run_turntable() -> void:
@@ -380,7 +380,7 @@ func _on_generated() -> void:
 		await _planet_glide(spot, face)
 	if Shot.args.has("run"):
 		await _planet_run(spot, face)
-	get_tree().quit()
+	_quit()
 
 
 ## M7 liora: a run back past the spot (she speeds up into the run), the god's-eye camera following,
@@ -436,6 +436,17 @@ func _planet_glide(spot: Vector3, face: Vector3) -> void:
 		follow.call()
 		_hide_ui()
 		await _capture("%s_glide_%04.2f.jpg" % [_base, t])
+
+
+## Quits; freeing the planet under lavapipe has hung for many minutes after the last capture (holding the
+## heavy lock), so a watchdog thread ends the process 15 s later if it is still alive.
+func _quit() -> void:
+	var t := Thread.new()
+	t.start(func() -> void:
+		OS.delay_msec(15000)
+		print("heroine_test: still quitting after 15 s, ending the process")
+		OS.kill(OS.get_process_id()))
+	get_tree().quit()
 
 
 func _hide_ui() -> void:

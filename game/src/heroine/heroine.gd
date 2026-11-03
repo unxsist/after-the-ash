@@ -60,7 +60,7 @@ const DISSOLVE_TIME := 0.5
 ## The light leaves her this far into the dissolve.
 const GLIDE_LAUNCH := 0.6
 const REFORM_TIME := 0.75
-const GLIDE_COLOR := Color(1.0, 0.8, 0.48)
+const GLIDE_COLOR := Color(1.0, 0.72, 0.34)
 const CAST_LENGTH := 1.6
 ## Visual layer of her meshes, so her own ground glow (a decal) doesn't paint her.
 const LAYER := 1 << 19

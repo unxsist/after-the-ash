@@ -204,9 +204,12 @@ func _start_glide(path: PackedVector3Array, col: Color, time: float) -> void:
 	# A glide is Liora herself: a wider, softer beam with a long trail.
 	_mat.set_shader_parameter("width", 0.65)
 	_mat.set_shader_parameter("tail_length", clampf(22.0 / length, 0.08, 0.8))
-	_mat.set_shader_parameter("energy", 12.0)
+	# Warmer than a cast's white-hot beam: the gold should show (energy over ~8 clips to white).
+	_mat.set_shader_parameter("energy", 6.5)
 	_mat.set_shader_parameter("min_pixels", 11.0)
 	for tm in _threads:
+		tm.set_shader_parameter("energy", 5.0)
+		tm.set_shader_parameter("color", col.lerp(Color(0.85, 1.0, 0.6), 0.5))
 		tm.set_shader_parameter("helix", 0.32)
 		tm.set_shader_parameter("turns", clampf(length / 2.4, 2.0, 160.0))
 		tm.set_shader_parameter("tail_length", clampf(12.0 / length, 0.05, 0.6))
