@@ -230,11 +230,12 @@ void fragment() {
 		vec2 fd = speed > 0.05 ? flow / speed : vec2(0.0, 1.0);
 		float streak;
 		if (quality >= 1) {
-			vec2 sq = vec2(dot(pm, vec2(-fd.y, fd.x)) * 0.9, dot(pm, fd) * 0.12);
+			// (streaks about 0.4 m across and 2 m long: finer ones average to grey from the village camera)
+			vec2 sq = vec2(dot(pm, vec2(-fd.y, fd.x)) * 0.35, dot(pm, fd) * 0.06);
 			float pf = TIME * 0.6;
 			float pa = fract(pf);
 			float pb = fract(pf + 0.5);
-			float run = min(speed, 8.0) * 0.12 / 0.6;   // noise units travelled per phase cycle
+			float run = min(speed, 8.0) * 0.06 / 0.6;   // noise units travelled per phase cycle
 			float sa = texture(foam_noise, sq - vec2(0.0, pa * run)).r;
 			float sb = texture(foam_noise, sq + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r;
 			streak = mix(sa, sb, abs(pa - 0.5) * 2.0);
@@ -242,7 +243,7 @@ void fragment() {
 			streak = fn * 1.6;
 		}
 		aerated = fall * smoothstep(0.004, 0.02, w);
-		float white = aerated * (0.5 + 0.5 * smoothstep(0.3, 0.62, streak));
+		float white = aerated * (0.62 + 0.38 * smoothstep(0.32, 0.6, streak));
 		foam = max(foam, white);
 	}
 	// The plunge: where a fall lands, the water boils white for a few meters (fast, deep, no longer steep).
@@ -264,7 +265,7 @@ void fragment() {
 	NORMAL = vn;
 	// White water in a fall glows a little in its own spray (it scatters light like a cloud).
 	EMISSION = mix(water + sky * fres, vec3(0.0), foam) + vec3(0.8) * foam * sky_ambient(p, up)
-		+ vec3(0.9, 0.95, 1.0) * aerated * foam * 0.12 * (0.25 + 0.75 * day) * v_cloud;
+		+ vec3(0.9, 0.95, 1.0) * aerated * foam * 0.2 * (0.25 + 0.75 * day) * v_cloud;
 	ALPHA = edge;
 	}
 }
