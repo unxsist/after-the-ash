@@ -4,7 +4,8 @@
 // plains, and the shore (wet sand, swash and foam in step with the sea's breaking waves, tide pools).
 // Milestone 7 (ground): a sample budget per quality preset (the strongest 2-4 layers per pixel, one planar
 // projection for most pixels), triplanar cliffs, detail normals up close, macro variation far off, wet
-// ground and puddles that mirror the sky, rain ripples, and caustics under rivers and lakes.
+// ground and puddles that mirror the sky, rain ripples, and caustics under rivers and lakes. The soaked look
+// keys on the dynamics' cover state (cover.a, damp soil), and a root bridge's deck (cover.g) is land.
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
@@ -32,7 +33,8 @@ uniform int debug_view = 0;
 // M7: GameSettings.quality (Terrain.gd sets it): 0 low, 1 medium, 2 high, 3 ultra. Texture lookups per
 // pixel away from lava (M6: 23 fixed + ~14 typical / 72 worst for the layers, every tier):
 //   fixed: centre height, surface, surface2, lava, water (5) + 1-texel normal (4); medium and up add the
-//          3-texel normal (4): low 9, medium/high/ultra 13 (+4 / +8 next to lava; the cover include adds its own)
+//          3-texel normal (4): low 9, medium/high/ultra 13 (+4 / +8 next to lava)
+//   cover: one here (damp, roots: bridge decks) and one inside the cover include (2)
 //   layers (2 per projection per tile scale; typical = 2 layers, one projection, one scale / worst):
 //     low:    at most 2 layers, a narrow axis blend, half-size textures (mip +1)       4-8 / 16
 //     medium: at most 3 layers                                                        4-8 / 24
@@ -303,6 +305,8 @@ void fragment() {
 	vec3 p = v_world;
 	vec4 s2 = live ? texture(surface2_map, d) : vec4(0.0);   // basalt, wet, heat, lava cover
 	vec2 lava_c = live ? textureLod(lava_map, d, 0.0).rg : vec2(0.0);   // lava depth, temperature
+	// M7: the cover state (dynamics): r marsh, g roots, b burn scars, a damp soil.
+	vec4 cov = has_cover ? texture(cover_map, d) : vec4(0.0);
 	// Lava or its heat here (bilinear, so the texel next to a flow counts too): only then do the height
 	// taps below read the lava map as well.
 	bool lava_near = live && (s2.a > 0.0 || s2.b > 0.002 || lava_c.x > 0.0);
@@ -360,10 +364,16 @@ void fragment() {
 	for (int i = 0; i < LAYERS; i++) w[i] = 0.0;
 	float rock = smoothstep(0.26, 0.42, slope + (bn - 0.5) * 0.12);
 	float sheer = smoothstep(0.34, 0.56, slope + (bn - 0.5) * 0.1);     // bare stratified cliff
+	// M7: a root bridge's deck (Rootbind's full roots, cover.g, on low ground by the water; it stands 0.5 m
+	// above the sea) is land: no beach, surf, tide rock or seabed on it, and its sides are bark, not rock.
+	// The cover include draws the woven root mat over it.
+	float bridge = smoothstep(0.6, 0.9, cov.g) * (1.0 - smoothstep(1.4, 2.6, h)) * smoothstep(-0.8, 0.1, h);
+	rock *= 1.0 - bridge;
+	sheer *= 1.0 - bridge;
 	float beach_x = 5.0 + bn * 8.0;
 	float beach = max(1.0 - smoothstep(beach_x - 2.5, beach_x + 1.0, xs), 1.0 - smoothstep(0.5 + bn * 0.6, 0.9 + bn * 0.8, h));
-	beach *= (1.0 - smoothstep(2.6, 3.6, h)) * (1.0 - rock);
-	float under = 1.0 - smoothstep(-1.5, 0.2, h);
+	beach *= (1.0 - smoothstep(2.6, 3.6, h)) * (1.0 - rock) * (1.0 - bridge);
+	float under = (1.0 - smoothstep(-1.5, 0.2, h)) * (1.0 - bridge);
 	float flat_ground = (1.0 - rock) * (1.0 - beach);
 	float lush = smoothstep(0.25, 0.75, life + (bn2 - 0.5) * 0.35);
 	float edge = smoothstep(0.05, 0.3, life) * (1.0 - lush);
@@ -396,9 +406,14 @@ void fragment() {
 	// (the seabed is darkened after blending: wet and silted, so the shoals stay clear rather than milky)
 
 	// Old watercourses: wet pebbles or dry gravel in the bed, dark mud at the rim where life or water is;
-	// on dead land the rim is dried, crusted silt and the gravel half buried in ash.
-	float bed = smoothstep(0.78, 0.97, moist) * flat_ground * (1.0 - under) * mix(1.2, 0.55, dead);
-	float rim = smoothstep(0.62, 0.8, moist) * (1.0 - smoothstep(0.86, 0.97, moist)) * flat_ground * (1.0 - under);
+	// on dead land the rim is dried, crusted silt and the gravel half buried in ash. M7: only in channels
+	// (the land curves up on both sides: lap3 > 0). Since the dynamics' soil water, a soaking rain leaves
+	// moisture at 0.6-0.9 on open ground for minutes, which must read as soaked ground (cover.a, below),
+	// not as a riverbed.
+	float channel = smoothstep(0.02, 0.14, lap3 + (bn2 - 0.5) * 0.08);
+	float bed = smoothstep(0.78, 0.97, moist) * flat_ground * (1.0 - under) * mix(1.2, 0.55, dead) * channel;
+	float rim = smoothstep(0.62, 0.8, moist) * (1.0 - smoothstep(0.86, 0.97, moist)) * flat_ground * (1.0 - under)
+		* smoothstep(-0.02, 0.08, lap3 + (bn2 - 0.5) * 0.08);
 	float wet_live = s2.g;
 	float alive = max(lush, edge);
 	float gravel = max(smoothstep(0.5, 0.68, bn2 + (macro - 0.5) * 0.3), dead * (1.0 - wet_live));
@@ -423,7 +438,7 @@ void fragment() {
 	// The living ground: meadow with flower patches, clover and moss in damp hollows, leaf litter under
 	// the woods (more of it in autumn), soil at the fringes.
 	float grass_base = flat_ground * lush * (1.0 - ash_w);
-	float damp = smoothstep(0.6, 0.95, moist) * 0.4;
+	float damp = smoothstep(0.6, 0.95, moist) * 0.4 * smoothstep(-0.04, 0.08, lap3);   // (hollows: see bed)
 	float flowers = 0.0;
 	float forest = 0.0;
 	if (grass_base > 0.005) {
@@ -434,7 +449,7 @@ void fragment() {
 	w[2] = grass_base * (1.0 - damp) * (1.0 - flowers) * (1.0 - forest);
 	w[15] = grass_base * (1.0 - damp) * flowers * (1.0 - forest);
 	w[6] = grass_base * damp * (1.0 - forest);
-	w[14] = grass_base * forest;
+	w[14] = grass_base * forest + bridge * 1.2;   // (the bridge deck: leaf litter and moss on the roots)
 	w[3] = flat_ground * edge * (1.0 - ash_w * 0.5) + flat_ground * (1.0 - ash_w) * (1.0 - lush) * (1.0 - edge) * 0.6;
 	w[13] = rim * max(alive * 0.9, wet_live) * 0.9;
 	w[5] += bed * (1.0 - gravel);
@@ -708,7 +723,7 @@ void fragment() {
 		}
 		// Swash: each wave runs up the beach behind a bright foam edge and drains back, leaving the sand
 		// glistening for a few seconds. In step with the breakers drawn by ocean.gdshader.
-		float swash_k = (1.0 - smoothstep(1.1, 1.7, h)) * (1.0 - smoothstep(3.6, 4.6, xs));
+		float swash_k = (1.0 - smoothstep(1.1, 1.7, h)) * (1.0 - smoothstep(3.6, 4.6, xs)) * (1.0 - bridge);
 		if (swash_k > 0.0 && xs > -1.5) {
 			float x = surf_clock(p, TIME);
 			float nw = floor(x);
@@ -819,20 +834,28 @@ void fragment() {
 			lava_glow = hot * glow * (0.6 + 1.6 * heat * heat);
 		}
 	}
+	// M7 cover (dynamics): marsh, roots, burn scars and the damp soil's darkening, on the finished ground.
+	// (Called before the wet ground below, not after it: the wet film and puddles lie on top of the marsh and
+	// roots, and the include's damp satin roughness would otherwise dull every puddle.)
+	apply_cover(d, albedo, rough, nrm);  // M7 cover
+
 	// ---- Wet ground (M7) ------------------------------------------------------------------------------
 	// Soaked ground darkens (porous soil, sand and ash most), turns glossy and mirrors the sky; hollows hold
 	// puddles. Sources: water that ran or stood here recently (the sim's wetness and its water film), the
-	// rain falling now, and damp soil.
+	// rain falling now, and the soaked soil (cover.a, the dynamics' damp look; without the cover state, the
+	// moisture).
 	float rain = rain_at(up);
 	float film = has_water ? texture(water_map, d).r : 0.0;   // the water shader draws more than 4 mm
 	float soak = max(s2.g, smoothstep(0.0005, 0.004, film));
-	float damp_soil = smoothstep(0.6, 1.0, moist) * (1.0 - ash_w * 0.5) * life * 0.3;
+	float damp_soil = has_cover ? cov.a * 0.7 : smoothstep(0.6, 1.0, moist) * (1.0 - ash_w * 0.5) * life * 0.3;
 	// Ash is bone dry unless water reached it, so any moisture on it reads as rain-darkened ash.
 	float wet_ash = smoothstep(0.12, 0.5, moist) * ash_w * flat_ground * (1.0 - life);
 	float wetness = clamp(max(max(soak, rain * 0.8), max(damp_soil, wet_ash * 0.75)), 0.0, 1.0) * (1.0 - under);
 	vec3 wet_n = nrm;
 	if (wetness > 0.01) {
-		albedo *= 1.0 - wetness * mix(0.25, 0.55, porous);
+		// The cover include already darkened damp soil by about 0.32 x cover.a: add only the rest.
+		float dark = wetness * mix(0.25, 0.55, porous);
+		albedo *= min((1.0 - dark) / (1.0 - 0.32 * cov.a), 1.0);
 		albedo = mix(albedo, albedo * albedo * 4.0, wetness * 0.12);   // a little richer, more saturated
 		rough = mix(rough, 0.14, wetness * mix(0.75, 0.55, porous));
 		// Water fills the fine relief: the bumps soften under a film.
@@ -870,7 +893,6 @@ void fragment() {
 		dbg_wet = vec2(wetness, puddle);
 	}
 
-	apply_cover(d, albedo, rough, nrm);  // M7 cover (dynamics): marsh, roots
 	if (debug_view == 1) albedo = surf.rgb;
 	if (debug_view == 2) albedo = vec3(w[0] + w[7] + w[16], w[1] + w[9] + w[12], w[4] + w[10] + w[11]);
 	if (debug_view == 3) albedo = textureLod(albedo_array, vec3(UV, 0.0), 6.0).rgb; // raw ash sample

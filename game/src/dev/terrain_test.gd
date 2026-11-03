@@ -12,7 +12,9 @@ extends Node
 ##                                     village, village-far, ...). HEADING in degrees (default: the spot's own,
 ##                                     which faces the sea for coasts, or main's 25). TIER (M7 ground):
 ##                                     q0..q3 = the ground shaders' quality tier, m6 = the M6 terrain shader
-##                                     (res://shaders/terrain/_m6_ref.gdshader, a local copy) for before/after;
+##                                     (res://shaders/terrain/_m6_ref.gdshader, a local copy) for before/after
+##                                     (restore it first with `git show 2230202:game/shaders/terrain/_m6_ref.gdshader`:
+##                                     the game doesn't keep it, so builds don't carry it);
 ##                                     a "+rain" suffix (q2+rain) rains on the view for the shaders only.
 ## --tt-out=DIR       where the JPGs go (relative to the repo root)
 ## --tt-frames=N      frames per shot (default 14); --tt-warm=N extra frames before the first (default 10)

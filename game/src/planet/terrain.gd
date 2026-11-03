@@ -77,6 +77,10 @@ func link_world(world: Node, atmosphere_effect: Object, ocean: GeometryInstance3
 	if world and world.get("water_texture"):
 		material.set_shader_parameter("water_map", world.get("water_texture"))
 		material.set_shader_parameter("has_water", true)
+	# The discharge (dynamics): rapids and edge foam only on real streams, not on a creeping rain film.
+	if world and world.get("flow_texture") and water_material:
+		water_material.set_shader_parameter("flow_map", world.get("flow_texture"))
+		water_material.set_shader_parameter("has_flow", true)
 	if ocean and ocean.material_override is ShaderMaterial:
 		ocean_material = ocean.material_override
 	_quality = -1

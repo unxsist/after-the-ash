@@ -9,6 +9,8 @@ extends Node3D
 
 func _ready() -> void:
 	var q := int(Shot.arg("quality", "2"))
+	# Watchdog: a harness must quit by itself (a hung one holds the heavy lock).
+	get_tree().create_timer(240.0).timeout.connect(func() -> void: get_tree().quit(1))
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.position = Vector3(0, 430, 30)
@@ -25,9 +27,11 @@ func _ready() -> void:
 		tm.set_shader_parameter("use_textures", true)
 	tm.set_shader_parameter("live", true)
 	tm.set_shader_parameter("quality", q)
+	tm.set_shader_parameter("has_cover", true)
 	var wm := ShaderMaterial.new()
 	wm.shader = load("res://shaders/water.gdshader")
 	wm.set_shader_parameter("quality", q)
+	wm.set_shader_parameter("has_flow", true)
 	for m in [tm, wm]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = grid

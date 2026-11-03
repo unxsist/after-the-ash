@@ -3,7 +3,10 @@
 // below the ground, so shorelines form where it meets the terrain. Ripples are flow-mapped along the
 // simulated velocity; fast water foams and carries silt.
 // Milestone 7 (ground): waterfalls (white water streaked down steep runs), rain rings, clear still puddles,
-// sky and screen-space reflections (high and ultra), and a cost tier per quality preset.
+// sky and screen-space reflections (high and ultra), and a cost tier per quality preset. Since the dynamics
+// part's Manning friction, thin rain films creep (0.1-0.3 m/s) and a sheet over a cliff races
+// (3-6 m/s): falls key on the sim's slope and speed, rapids and edge foam on the discharge (flow_map), so
+// runoff films after a soaking rain stay clear.
 shader_type spatial;
 render_mode cull_back, depth_draw_always, specular_schlick_ggx;
 
@@ -14,7 +17,10 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform samplerCube height_map : filter_linear, repeat_disable;
 uniform samplerCube water_map : filter_linear, repeat_disable;
-uniform samplerCube velocity_map : filter_linear, repeat_disable;
+uniform samplerCube velocity_map : filter_linear, repeat_disable;   // xyz velocity (m/s), w = sin(ground slope)
+// M7: WorldSim.flow_texture, the discharge |v| x depth (m^2/s) averaged over ~3 s: above ~0.05 a real stream.
+uniform samplerCube flow_map : filter_linear, repeat_disable;
+uniform bool has_flow = false;
 uniform samplerCube lava_map : filter_linear, repeat_disable;
 uniform sampler2D ripple_a : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ripple_b : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -23,6 +29,10 @@ uniform float texel_angle = 0.003068;
 uniform bool debug_view = false;
 // M7: GameSettings.quality (Terrain.gd sets it). Low: one ripple layer, no lace or streaks. Medium: flow
 // ripples, lace foam. High: + waterfall streaks, 10-step screen-space reflections. Ultra: 16 steps.
+// Texture lookups per wet pixel (dry triangles discard before any): water 1 + visible water 5 + velocity 1
+// + flow 1 + surface normal 8 + depth 1 + scene 1 + foam 2, plus ripples (low 2, medium and up 3), falls
+// (low 0, medium and up 2) and rain rings (noise, none): low 21, medium 24, high 24 + SSR (10 steps: up to
+// 10 depth + 4 refine + 1 colour), ultra 24 + SSR (16 steps).
 uniform int quality = 2;
 
 uniform vec3 clear_color : source_color = vec3(0.1, 0.36, 0.42);
@@ -122,7 +132,11 @@ void fragment() {
 	if (w < 0.004) discard;
 	vec3 up = d;
 	vec3 p = v_world;
-	vec3 vel = texture(velocity_map, d).xyz;
+	vec4 vel4 = texture(velocity_map, d);
+	vec3 vel = vel4.xyz;
+	// Discharge: only real streams foam (without the flow map, guess it from speed and depth).
+	float flow_q = has_flow ? texture(flow_map, d).r : length(vel) * w;
+	float stream_k = smoothstep(0.015, 0.08, flow_q);
 	// A planar frame on the world axis the surface faces most (a tangent frame built from `up` would give
 	// coordinates that hardly change across the planet's surface: p is parallel to up).
 	vec3 au = abs(up);
@@ -152,9 +166,11 @@ void fragment() {
 	vec3 calm = texture(ripple_b, uv * 0.6 + vec2(TIME * 0.01, TIME * 0.007)).xyz * 2.0 - 1.0;
 	nm = mix(calm * 0.5, nm, smoothstep(0.05, 0.6, speed));
 	vec3 n = surface_normal(d);
-	// How steeply the water runs: a waterfall where it pours down a steep slope.
-	float steep = 1.0 - dot(n, up);
-	float fall = smoothstep(0.06, 0.22, steep) * smoothstep(0.4, 1.6, speed);
+	// Waterfalls: water racing down steep ground (the dynamics rule: steeper than 30 degrees, deeper than
+	// 1 cm, faster than 2 m/s), from the sim's own slope; the surface's tilt catches falls the sim's slope
+	// smooths over at a cliff's lip.
+	float steep = max(vel4.w, sqrt(max(1.0 - dot(n, up) * dot(n, up), 0.0)));
+	float fall = smoothstep(0.38, 0.55, steep) * smoothstep(1.2, 2.4, speed) * smoothstep(0.004, 0.012, w);
 	float rip = mix(0.25, 0.7, smoothstep(0.2, 2.5, speed));
 	n = normalize(n + (t * nm.x + b * nm.y) * rip * (1.0 - fall * 0.5));
 	// Rain rings on the water while it rains here.
@@ -200,29 +216,38 @@ void fragment() {
 		sky = mix(sky, ssr.rgb, ssr.a * (1.0 - smoothstep(150.0, 220.0, dist)));
 	}
 
-	// Foam on rapids, falls and the leading edge of a flood.
+	// Foam on rapids, falls and the leading edge of a flood: streams only (a creeping rain film stays clear).
 	float fn = texture(foam_noise, uv * 1.7 - fo * ph * 2.0).r * texture(foam_noise, uv * 0.9 + vec2(0.3) - fo * ph2 * 2.0).r;
-	float rapids = smoothstep(1.4, 3.5, speed) + (1.0 - smoothstep(0.004, 0.03, w)) * 0.35 * (1.0 - still * 0.7);
+	float rapids = smoothstep(1.0, 3.0, speed) * stream_k + (1.0 - smoothstep(0.004, 0.03, w)) * 0.35 * (1.0 - still * 0.7) * stream_k;
 	float foam = clamp(rapids * smoothstep(0.1, 0.35, fn * 1.7), 0.0, 1.0);
-	// Waterfalls: white water streaked down the fall (noise smeared along the flow, two scrolling phases).
+	// Waterfalls: white water in long streaks down the fall. The foam noise is read in a frame along the
+	// flow, squeezed across it (fine streaks) and stretched along it (long ones), and scrolls at the water's
+	// own speed in two crossfaded phases (so it never smears).
+	float aerated = 0.0;
 	if (fall > 0.01) {
 		vec2 fd = speed > 0.05 ? flow / speed : vec2(0.0, 1.0);
-		float streak = 0.0;
-		if (quality >= 2) {
-			for (int i = 0; i < 3; i++) {
-				vec2 o = fd * float(i) * 0.06;
-				streak += texture(foam_noise, uv * 2.2 - fd * ph * 1.4 + o).r * (1.0 - abs(ph - 0.5) * 2.0);
-				streak += texture(foam_noise, uv * 2.2 + vec2(0.41, 0.17) - fd * ph2 * 1.4 + o).r * abs(ph - 0.5) * 2.0;
-			}
-			streak /= 3.0;
+		float streak;
+		if (quality >= 1) {
+			vec2 sq = vec2(dot(pm, vec2(-fd.y, fd.x)) * 0.9, dot(pm, fd) * 0.12);
+			float pf = TIME * 0.6;
+			float pa = fract(pf);
+			float pb = fract(pf + 0.5);
+			float run = min(speed, 8.0) * 0.12 / 0.6;   // noise units travelled per phase cycle
+			float sa = texture(foam_noise, sq - vec2(0.0, pa * run)).r;
+			float sb = texture(foam_noise, sq + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r;
+			streak = mix(sa, sb, abs(pa - 0.5) * 2.0);
 		} else {
 			streak = fn * 1.6;
 		}
-		float white = fall * (0.45 + 0.55 * smoothstep(0.3, 0.65, streak));
+		aerated = fall * smoothstep(0.004, 0.03, w);
+		float white = aerated * (0.5 + 0.5 * smoothstep(0.3, 0.62, streak));
 		foam = max(foam, white);
 	}
+	// The plunge: where a fall lands, the water boils white for a few meters (fast, deep, no longer steep).
+	float plunge = smoothstep(2.0, 4.0, speed) * (1.0 - smoothstep(0.25, 0.45, steep)) * stream_k;
+	foam = max(foam, plunge * smoothstep(0.08, 0.3, fn * 1.7));
 	// A lacy line of foam along the banks, where the current brushes the shore (still puddles stay clean).
-	float bank = (1.0 - smoothstep(0.006, 0.05, w)) * (1.0 - still * 0.85);
+	float bank = (1.0 - smoothstep(0.006, 0.05, w)) * (1.0 - still * 0.85) * mix(0.3, 1.0, stream_k);
 	if (bank > 0.01 && dist < 160.0 && quality > 0) {
 		float lace = quality >= 2 ? foam_lace(p * 1.4, TIME) : fbm2o(p * 1.9 + vec3(TIME * 0.1));
 		foam = max(foam, bank * lace * (0.2 + 0.45 * smoothstep(0.1, 1.5, speed)));
@@ -235,7 +260,9 @@ void fragment() {
 	ROUGHNESS = mix(0.03, 0.7, foam);
 	SPECULAR = 0.5 * (1.0 - foam);
 	NORMAL = vn;
-	EMISSION = mix(water + sky * fres, vec3(0.0), foam) + vec3(0.8) * foam * sky_ambient(p, up);
+	// White water in a fall glows a little in its own spray (it scatters light like a cloud).
+	EMISSION = mix(water + sky * fres, vec3(0.0), foam) + vec3(0.8) * foam * sky_ambient(p, up)
+		+ vec3(0.9, 0.95, 1.0) * aerated * foam * 0.12 * (0.25 + 0.75 * day) * v_cloud;
 	ALPHA = edge;
 	}
 }
