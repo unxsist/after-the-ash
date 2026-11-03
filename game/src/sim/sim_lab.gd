@@ -612,12 +612,14 @@ func _dry_ash_spot(avoid: Vector3 = Vector3.ZERO) -> Vector3:
 		if h < 3.0 or life > 0.02 or (avoid != Vector3.ZERO and (d.angle_to(avoid) * data.radius < 70.0
 				or d.angle_to(avoid) * data.radius > 130.0)):
 			return -INF
-		# Dead land: nothing alive within 30 m.
+		# Dead land: nothing alive within 32 m (a sunflower of 80 samples, about one per 40 m^2).
 		var tt := d.cross(Vector3.UP).normalized()
-		for k in 12:
-			for rm: float in [12.0, 22.0, 32.0]:
-				if data.surface_at(d.rotated(tt.rotated(d, k * TAU / 12.0), rm / data.radius)).g > 0.05:
-					return -INF
+		var bb := d.cross(tt)
+		for k in 80:
+			var a := k * 2.399963
+			var rr := 32.0 * sqrt((k + 0.5) / 80.0) / data.radius
+			if data.surface_at((d + (tt * cos(a) + bb * sin(a)) * rr).normalized()).g > 0.04:
+				return -INF
 		return -absf(slope_at(d) - 0.06) * 30.0 - data.surface_at(d).b * 10.0 - absf(r - 0.18) * 10.0, 0.08, 0.32)
 
 

@@ -141,13 +141,13 @@ void main() {
 		float land = step(0.3, h);
 
 		// Ash: running water carries it off, standing water slowly turns it to mud, living damp ground
-		// works it into soil; on dead, dry land far from life it slowly drifts back.
+		// works it into soil; on dead land far from life it slowly drifts back (not under water, marsh or roots).
 		e.r -= p.dt * (p.scour * speed * wet + 0.004 * wet + 0.0015 * e.g * smoothstep(0.25, 0.6, e.b));
 		// Drifting ash settles on gentle ground: in from ashier surroundings (a cleared patch fills from its
 		// edges) and as a light dusting everywhere (toward 0.7, never full ash again).
 		float flat_k = 1.0 - smoothstep(0.6, 1.4, (hmax - hmin) / 2.45);
-		float dead = (1.0 - smoothstep(0.01, 0.08, max(e.g, nb_life))) * smoothstep(0.3, 0.12, e.b) * (1.0 - wet)
-			* (1.0 - cv.r) * (1.0 - cv.g) * land * flat_k;
+		float dead = (1.0 - smoothstep(0.01, 0.08, max(e.g, nb_life))) * (1.0 - wet) * (1.0 - cv.r) * (1.0 - cv.g)
+			* land * flat_k;
 		e.r += p.dt * dead * (p.drift * max(0.7 - e.r, 0.0) + 100.0 * p.drift * max(nb_ash - e.r, 0.0));
 
 		// Moisture wicks sideways into drier ground (banks of rivers and lakes); the rest is local (pass 2).
