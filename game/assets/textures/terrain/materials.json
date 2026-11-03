@@ -6,7 +6,7 @@
     "roughness": 0.93,
     "albedo": "ash_albedo.png",
     "normal": "ash_nrm.png",
-    "notes": "Wind-sculpted powdery ash (v2): asymmetric ripples whose crests run along the image Y axis (the wind blew along +X), so the shader turns the top-down projection with the prevailing wind. Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."
+    "notes": "Settled powdery ash (v3, M7): soft low wind ripples whose crests run along the image Y axis (the wind blew along +X), so the shader turns the top-down projection with the prevailing wind. Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."
   },
   {
     "name": "rock",

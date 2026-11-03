@@ -532,6 +532,7 @@ func _on_world_started(terrain_mat: ShaderMaterial, water_mat: ShaderMaterial) -
 	foam.noise = fn
 	water_mat.set_shader_parameter("foam_noise", foam)
 	water_mat.set_shader_parameter("debug_view", Shot.args.has("water-debug"))
+	terrain.link_world(world, atmosphere, ocean)  # M7 ground: puddles, caustics, rain ripples, quality tiers
 	caster = Caster.new()
 	caster.data = data
 	caster.world = world

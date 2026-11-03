@@ -102,6 +102,16 @@ wind={
 "type": "vec3",
 "value": Vector3(1, 0, 0)
 }
+; M7 ground: the rain cells for ripples and wet surfaces (terrain, water, ocean); set by Terrain.gd from
+; AtmosphereEffect.storms + natural_storms. Columns: xyz = direction, w = intensity; radii in radians.
+rain_cells={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+rain_radii={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 
 [autoload]
 
