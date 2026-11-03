@@ -40,10 +40,10 @@ float hero_vnoise(vec3 p) {
 	vec3 i = floor(p);
 	vec3 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	float a = mix(hero_hash(i), hero_hash(i + vec3(1, 0, 0)), f.x);
-	float b = mix(hero_hash(i + vec3(0, 1, 0)), hero_hash(i + vec3(1, 1, 0)), f.x);
-	float c = mix(hero_hash(i + vec3(0, 0, 1)), hero_hash(i + vec3(1, 0, 1)), f.x);
-	float d = mix(hero_hash(i + vec3(0, 1, 1)), hero_hash(i + vec3(1, 1, 1)), f.x);
+	float a = mix(hero_hash(i), hero_hash(i + vec3(1.0, 0.0, 0.0)), f.x);
+	float b = mix(hero_hash(i + vec3(0.0, 1.0, 0.0)), hero_hash(i + vec3(1.0, 1.0, 0.0)), f.x);
+	float c = mix(hero_hash(i + vec3(0.0, 0.0, 1.0)), hero_hash(i + vec3(1.0, 0.0, 1.0)), f.x);
+	float d = mix(hero_hash(i + vec3(0.0, 1.0, 1.0)), hero_hash(i + vec3(1.0, 1.0, 1.0)), f.x);
 	return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
 }
 

@@ -771,7 +771,7 @@ def pose_run(t):
         pos, R, _ = feet[s]
         leg_ik(pose, s, pos, R)
     # The staff swings with the right arm (forward when the left arm goes back).
-    _right_hand_carry(pose, lift=0.07 + 0.02 * math.cos(TAU * 2 * ph), fwd=-0.05 + 0.11 * sw, tilt=28.0 + 5.0 * sw, out=0.035)
+    _right_hand_carry(pose, lift=0.15 + 0.02 * math.cos(TAU * 2 * ph), fwd=-0.04 + 0.10 * sw, tilt=30.0 + 4.0 * sw, out=0.04)
     return pose
 
 
