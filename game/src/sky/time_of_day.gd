@@ -201,6 +201,9 @@ func _apply_light_quality(e: float) -> void:
 ## The mist: Godot's volumetric fog runs only when the preset has it, the camera is low enough to see it
 ## and it is near dawn or night at the focus (otherwise it would cost a few milliseconds for nothing).
 var _mist_on := false
+## The loading screen's warm-up turns the mist on for a few frames whatever the hour, so its pipelines are
+## compiled before play (PerfWarmup; the first dawn would otherwise hitch, on Metal above all).
+var warm_mist := false
 
 
 func _update_mist(e: float, p: Dictionary) -> void:
@@ -208,7 +211,7 @@ func _update_mist(e: float, p: Dictionary) -> void:
 		return
 	if height_map and _mist_mat.get_shader_parameter("height_map") != height_map:
 		_mist_mat.set_shader_parameter("height_map", height_map)
-	var want: bool = p.fog and focus_altitude < (300.0 if _mist_on else 280.0) and e < (0.5 if _mist_on else 0.46)
+	var want: bool = p.fog and (warm_mist or focus_altitude < (300.0 if _mist_on else 280.0) and e < (0.5 if _mist_on else 0.46))
 	if want != _mist_on:
 		_mist_on = want
 		environment.volumetric_fog_enabled = want

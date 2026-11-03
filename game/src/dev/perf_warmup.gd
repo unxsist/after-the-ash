@@ -8,6 +8,7 @@ extends RefCounted
 ##   - every vegetation kind, near and far meshes, opaque and mid-fade (the visibility-range cross-fades
 ##     draw in the transparent pass, another pipeline), with their shadows
 ##   - the places the camera goes first: the village close up and from above, the plaza, the sacred site
+##   - the valley mist (Godot's volumetric fog and its fog shader), which otherwise first runs at dawn
 ## Main awaits run() before LoadingScreen.finish(); it costs a few frames (seconds on a software GPU).
 
 const FRAMES := 2
@@ -37,12 +38,17 @@ static func run(main: Node) -> void:
 	camera.snap()
 	var spot := center * (data.radius + maxf(data.height_at(center), 0.0))
 	var made: Array = []
+	var sky: Node = main.get("sky")
+	if sky and "warm_mist" in sky:
+		sky.set("warm_mist", true)
 	made.append_array(_effects(main, spot, center))
 	var scatter: Node = main.get("_scatter")
 	if scatter and scatter.has_method("warm_meshes"):
 		made.append_array(scatter.call("warm_meshes", main, spot, center))
 	for i in FRAMES + 2:
 		await tree.process_frame
+	if sky and "warm_mist" in sky:
+		sky.set("warm_mist", false)
 	for n in made:
 		if is_instance_valid(n):
 			_hold(n)

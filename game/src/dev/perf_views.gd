@@ -6,7 +6,8 @@ extends Node
 ##   --views-out=DIR     where the PNGs go (relative paths: the repo root), as <prefix>_<view>_<hour>_q<q>.png
 ##   --views-prefix=P    file name prefix (default "view")
 ## Needs --shot=ANY (it only makes the offscreen viewport; this script saves the pictures and quits) and
-## --timescale=0 (the hour holds still while the frames render).
+## --timescale=0 (the hour holds still while the frames render). It kills itself after --views-timeout
+## seconds (default 1800) whatever happens.
 
 const VIEWS := {
 	"orbit": [1900.0, 0.0],
@@ -25,6 +26,10 @@ var main: Node
 
 func _ready() -> void:
 	Shot.hold()
+	# Watchdog: a harness that hangs holds the heavy-job lock for everyone (--views-timeout, seconds).
+	get_tree().create_timer(float(Shot.arg("views-timeout", "1800")), true, false, true).timeout.connect(func() -> void:
+		push_error("perf-views: timed out")
+		OS.kill(OS.get_process_id()))
 	_run()
 
 
@@ -50,7 +55,7 @@ func _run() -> void:
 		var hour := float(vh[1]) if vh.size() > 1 else 8.5
 		var q := int(parts[1]) if parts.size() > 1 else -1
 		var frames := int(parts[2]) if parts.size() > 2 else int(Shot.arg("shot-frames", "18"))
-		if q >= 0 and GameSettings.has_method("set_quality"):
+		if q >= 0:
 			GameSettings.set_quality(q)
 			GameSettings.apply()
 		var preset: Array = VIEWS.get(view, [42.0, -22.0])

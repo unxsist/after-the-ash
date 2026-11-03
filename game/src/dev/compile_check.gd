@@ -10,7 +10,11 @@ func _ready() -> void:
 			"res://src/camera/planet_camera.gd", "res://src/sim/world_sim.gd", "res://src/planet/scatter.gd",
 			# M7 dynamics
 			"res://src/sim/spell_physics.gd", "res://src/sim/world_reactions.gd", "res://src/sim/dyn_demo.gd",
-			"res://src/sim/sim_lab.gd", "res://src/sky/weather.gd"]:
+			"res://src/sim/sim_lab.gd", "res://src/sky/weather.gd",
+			# M7 light
+			"res://src/ui/game_settings.gd", "res://src/sky/time_of_day.gd", "res://src/sky/atmosphere_effect.gd",
+			"res://src/dev/perf_views.gd", "res://src/dev/perf_warmup.gd", "res://src/dev/perf_sky_test.gd",
+			"res://src/dev/perf_run.gd"]:
 		var s: Script = load(p)
 		if s == null or not s.can_instantiate():
 			print("compile_check: FAIL ", p)
