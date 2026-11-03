@@ -185,6 +185,35 @@ func land_water(s: Dictionary) -> Dictionary:
 	return {visible = vis, deepest = deep, volume = vol}
 
 
+## Where the extremes are in a disk around `c`: the deepest water and the deepest cut, each with the ground
+## around it before (lowest texel 1 and 3 texels away) and its slope, to tell pits from cliffs and channels.
+func extremes(s: Dictionary, s0: Dictionary, c: Vector3, r_m: float) -> void:
+	var deep := [0.0, c]
+	var cut := [0.0, c]
+	for d in disk(c, r_m, 6000):
+		var w := at(s, "water", d)
+		if w > deep[0]:
+			deep = [w, d]
+		var dh := at(s, "height", d) - at(s0, "height", d)
+		if dh < cut[0]:
+			cut = [dh, d]
+	for e: Array in [["deepest water", deep], ["deepest cut", cut]]:
+		var d: Vector3 = e[1][1]
+		var i := idx(d)
+		var hs0: PackedFloat32Array = s0.height[i.x]
+		var hs: PackedFloat32Array = s.height[i.x]
+		var x := i.y % N
+		var y := i.y / N
+		var lo := [INF, INF]
+		for k in 2:
+			var o := 1 + 2 * k
+			for v: Vector2i in [Vector2i(o, 0), Vector2i(-o, 0), Vector2i(0, o), Vector2i(0, -o)]:
+				var q := clampi(y + v.y, 0, N - 1) * N + clampi(x + v.x, 0, N - 1)
+				lo[k] = minf(lo[k], hs0[q])
+		print("    %s %.3f m at %.0f m from the centre: ground %.2f -> %.2f m (lowest 1 texel away %.2f, 3 away %.2f), slope %.2f, water %.3f" % [
+			e[0], e[1][0], c.angle_to(d) * data.radius, hs0[i.y], hs[i.y], lo[0], lo[1], slope_at(d), at(s, "water", d)])
+
+
 func check(ok: bool, what: String) -> void:
 	if ok:
 		_passes += 1
@@ -304,6 +333,7 @@ func _lab_rain() -> void:
 	var ash := mean(s, "eco", inner, 0)
 	print("  15 s later: moist %.2f, deepest puddle %.3f m, water beyond 1.5r %.3f m, ash %.2f -> %.2f (%.0f%%)" % [
 		moist, deep, beyond, ash0, ash, 100.0 * (ash - ash0) / maxf(ash0, 0.01)])
+	extremes(s, s0, c, r * 1.5)
 	check(moist >= 0.6 and moist <= 0.85, "soil moisture 0.6-0.8 (%.2f)" % moist)
 	check(deep < 0.10, "deepest puddle under 10 cm (%.3f)" % deep)
 	check(beyond < 0.01, "no water beyond 1.5x the radius (%.3f)" % beyond)
@@ -328,6 +358,7 @@ func _lab_rain3() -> void:
 	await run(20.0)
 	var s := await snap(["water", "eco", "height", "velocity", "flow"])
 	var st2 := _stream_report(s, s0, c, r, "20 s later")
+	extremes(s, s0, c, r * 3.0)
 	check(st2.flooded < 0.03, "no flood: under 3%% of the area under 10+ cm of water (%.1f%%)" % (100.0 * st2.flooded))
 
 
@@ -440,36 +471,29 @@ func _lab_wetland() -> void:
 	check(area1 >= area0 and area1 < area0 * 2.0, "it spreads a little (x%.2f)" % (area1 / maxf(area0, 0.001)))
 
 
-## Rootbind: the same heavy runoff over two similar slopes, one rooted: the rooted one loses much less soil.
+## Rootbind: the same heavy runoff over the same slope twice, bare and then rooted: the rooted run loses much
+## less soil.
 func _lab_rootbind() -> void:
 	var a := hillside()
-	var best := a
-	var best_s := INF
-	var sa := slope_at(a)
-	var t := a.cross(Vector3.UP).normalized()
-	for i in 200:
-		var d := a.rotated(t.rotated(a, i * 0.618 * TAU), (40.0 + 60.0 * fmod(i * 0.381, 1.0)) / data.radius)
-		var sc := absf(slope_at(d) - sa) * 20.0 + absf(data.height_at(d) - data.height_at(a)) * 0.2
-		if sc < best_s:
-			best_s = sc
-			best = d
-	print("  rooted slope h=%.1f s=%.2f, bare slope h=%.1f s=%.2f" % [data.height_at(a), sa, data.height_at(best), slope_at(best)])
-	await begin([a, best])
-	var s0 := await snap()
-	cast("rootbind", a, 16.0)
-	await run(8.0)
-	for d: Vector3 in [a, best]:
-		world.add_effect(WorldSim.Brush.WATER, d, 10.0, 0.006, 20.0)
-	await run(40.0)
-	var s := await snap()
+	print("  slope h=%.1f s=%.2f" % [data.height_at(a), slope_at(a)])
 	var lost := []
-	for d: Vector3 in [a, best]:
+	for rooted: bool in [false, true]:
+		if rooted:
+			await _reset()
+		await begin([a])
+		var s0 := await snap()
+		if rooted:
+			cast("rootbind", a, 16.0)
+		await run(8.0)
+		world.add_effect(WorldSim.Brush.WATER, a, 10.0, 0.006, 20.0)
+		await run(40.0)
+		var s := await snap()
 		var sum := 0.0
-		for q in disk(d, 30.0, 2000):
+		for q in disk(a, 30.0, 2000):
 			sum += maxf(at(s0, "height", q) - at(s, "height", q), 0.0)
 		lost.append(sum)
-	print("  soil lost (sum of drops): rooted %.2f, bare %.2f (%.0f%%)" % [lost[0], lost[1], 100.0 * lost[0] / maxf(lost[1], 0.001)])
-	check(lost[1] > 0.05 and lost[0] < lost[1] * 0.4, "roots bind the soil (rooted loses %.0f%% of bare)" % (100.0 * lost[0] / maxf(lost[1], 0.001)))
+	print("  soil lost (sum of drops over 30 m): bare %.2f, rooted %.2f (%.0f%%)" % [lost[0], lost[1], 100.0 * lost[1] / maxf(lost[0], 0.001)])
+	check(lost[0] > 0.05 and lost[1] < lost[0] * 0.4, "roots bind the soil (rooted loses %.0f%% of bare)" % (100.0 * lost[1] / maxf(lost[0], 0.001)))
 
 
 ## A root bridge from the shore out over the sea: a strip of rooted land about 0.5 m above the water.

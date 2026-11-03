@@ -23,6 +23,7 @@ layout(push_constant, std430) uniform Params {
 } p;
 
 #include "common.glslinc"
+#include "sim_common.glslinc"
 #include "sim_window.glslinc"
 
 const int WATER = 0;    // springs: metres of water per second at the centre
@@ -81,7 +82,7 @@ void main() {
 			h += amt * f;
 		} else if (type == WETLAND) {
 			// Marsh with a ragged edge; the soil and the ground water fill, and the ground settles a little into
-			// hollows where pools gather (p0 = metres of settling per second).
+			// hollows (p0 = metres of settling per second) where the ground water wells up as pools (eco.glsl).
 			float edge = snoise(d * 30.0) * 0.18;
 			float f = 1.0 - smoothstep(0.55, 1.0, t + edge);
 			cv.r = min(cv.r + amt * f, 1.0);
@@ -89,9 +90,8 @@ void main() {
 			eco.b = max(eco.b, 0.95 * f);
 			eco.g = max(eco.g, 0.25 * f);
 			eco.r -= amt * f * 0.8 * eco.r;
-			float hollow = smoothstep(0.0, 0.55, snoise(d * 95.0) * 0.6 + snoise(d * 210.0) * 0.4);
+			float hollow = marsh_hollow(d);
 			if (h > 0.3) h -= p.dt * b.z * f * hollow * (1.0 - cv.r * 0.5);
-			w += p.dt * 0.003 * f * hollow;
 		} else if (type == ROOTBIND) {
 			float edge = snoise(d * 26.0) * 0.15;
 			float f = 1.0 - smoothstep(0.5, 1.0, t + edge);

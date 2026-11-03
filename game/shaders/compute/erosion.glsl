@@ -150,8 +150,19 @@ void main() {
 		vec4 nf;
 		for (int k = 0; k < 4; k++) {
 			ivec3 nb = nb_texel(nbs[k]);
-			float dh = surf - (imageLoad(height_img, nb).r + imageLoad(water_img, nb).r);
-			nf[k] = max(0.0, comp(f, k) * 0.995 + p.dt * G * dh / p.cell);
+			float wn = imageLoad(water_img, nb).r;
+			float dh = surf - (imageLoad(height_img, nb).r + wn);
+			if (p.live > 0.5) {
+				// Live (M7): the pipe is as deep as the water in it (the classic model's fixed 1 m^2 pipe throws
+				// a film of rain a cell per step), with Manning friction (n = 0.035), so a sheet of runoff creeps,
+				// soaks in and gathers, while streams run and water on steep slopes races (waterfalls).
+				float depth = clamp(max(w, 0.5 * (w + wn)), 1e-4, 2.0);
+				float v = comp(f, k) / (p.cell * depth);
+				v = (v * 0.995 + p.dt * G * dh / p.cell) / (1.0 + p.dt * G * 0.0012 * v / pow(depth, 1.3333));
+				nf[k] = clamp(v, 0.0, 12.0) * p.cell * depth;
+			} else {
+				nf[k] = max(0.0, comp(f, k) * 0.995 + p.dt * G * dh / p.cell);
+			}
 		}
 		nf *= 1.0 - p.marsh_hold * imageLoad(cover_img, id).r;
 		float total = nf.x + nf.y + nf.z + nf.w;
@@ -195,16 +206,26 @@ void main() {
 		float speed = length(v.xyz);
 		float erode_speed = speed;
 		float floor_room = 1e9;
+		float slope = v.w;
 		if (p.live > 0.5) {
-			// Live: a sheet of water a few mm deep has friction (Manning, n ~ 0.03), so thin runoff after rain
-			// barely erodes while streams do; and no texel is dug below its lowest neighbour, so channels deepen
-			// from downstream instead of pitting.
-			erode_speed = min(speed, 33.0 * pow(max(w, 0.0), 0.6667) * sqrt(max(v.w, 0.01)));
+			// Live: the water's own slope drives it (over a pool or a spring's basin the surface is flat, so they
+			// silt up instead of digging craters; over a thin run it is the ground's slope), a sheet of water a
+			// few mm deep has friction (Manning, n ~ 0.03), so thin runoff after rain barely erodes while streams
+			// do; and no texel is dug below its lowest neighbour, so channels deepen from downstream, not as pits.
 			float lowest = h;
-			for (int k = 0; k < 4; k++) lowest = min(lowest, imageLoad(height_img, nb_texel(nbs[k])).r);
+			vec4 sn;
+			for (int k = 0; k < 4; k++) {
+				ivec3 t = nb_texel(nbs[k]);
+				float hn = imageLoad(height_img, t).r;
+				lowest = min(lowest, hn);
+				sn[k] = hn + imageLoad(water_img, t).r;
+			}
+			float sg = length(vec2(sn.x - sn.y, sn.z - sn.w)) / (2.0 * p.cell);
+			slope = min(v.w, sg / sqrt(1.0 + sg * sg));
+			erode_speed = min(speed, 33.0 * pow(max(w, 0.0), 0.6667) * sqrt(max(slope, 0.01)));
 			floor_room = max(h - lowest, 0.0) * 0.3;
 		}
-		float cap = p.capacity * max(v.w, 0.03) * erode_speed * clamp(w, 0.0, 1.0);
+		float cap = p.capacity * max(slope, 0.03) * erode_speed * clamp(w, 0.0, 1.0);
 		if (cap > s) {
 			float bind = 1.0 - p.root_bind * imageLoad(cover_img, id).g;
 			float amt = min(min(p.dissolve * bind * (cap - s) * p.dt, 0.05), floor_room);
@@ -243,7 +264,8 @@ void main() {
 		// Each texel gives away a share of its excess over steeper-than-talus neighbours and takes
 		// back from steeper higher neighbours. Every pair uses the same factor (wetness, roots), so
 		// material is conserved; reading old heights and writing the scratch keeps it free of races.
-		float wet = smoothstep(0.003, 0.03, w);
+		// Banks of streams and pools give way, not hillsides under a film of rain.
+		float wet = smoothstep(0.02, 0.1, w);
 		float roots = imageLoad(cover_img, id).g;
 		float delta = 0.0;
 		for (int k = 0; k < 4; k++) {
@@ -251,7 +273,7 @@ void main() {
 			float hn = imageLoad(height_img, t).r;
 			float pair = 1.0;
 			if (p.slump_wet > 0.5) {
-				pair = max(wet, smoothstep(0.003, 0.03, imageLoad(water_img, t).r));
+				pair = max(wet, smoothstep(0.02, 0.1, imageLoad(water_img, t).r));
 				pair *= 1.0 - 0.8 * max(roots, imageLoad(cover_img, t).g);
 			}
 			float diff = h - hn;

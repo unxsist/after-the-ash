@@ -43,3 +43,9 @@ void report_event(ivec3 id, int n, int kind, float intensity) {
 	atomicMax(events[kind * 6 * EV_CELLS * EV_CELLS + (id.z * EV_CELLS + c.y) * EV_CELLS + c.x], v);
 }
 #endif
+
+// Wetland (M7): where a marsh's hollows lie (0..1). The brush settles the ground there and the marsh's ground
+// water wells up into them as shallow pools (eco.glsl). Needs snoise (common.glslinc).
+float marsh_hollow(vec3 d) {
+	return smoothstep(0.0, 0.55, snoise(d * 95.0) * 0.6 + snoise(d * 210.0) * 0.4);
+}

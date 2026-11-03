@@ -152,15 +152,15 @@ void main() {
 		// Moisture wicks sideways into drier ground (banks of rivers and lakes); the rest is local (pass 2).
 		e.b += p.dt * (nb_moist - e.b) * 0.06;
 
-		// Life: grows on damp ground, from living neighbours (a front that creeps outward) or on its own where
-		// it is very damp; marsh grows it fast. Ash slows it unless the soil is wet; deep water drowns it
+		// Life: grows on damp ground (soil moisture above about 0.4: a seed on dry ash withers), from living
+		// neighbours (a front that creeps outward) or on its own where it is very damp; marsh grows it fast. Ash slows it unless the soil is wet; deep water drowns it
 		// (marsh plants stand in the shallows).
 		float ash_block = smoothstep(0.35, 0.85, e.r) * (1.0 - 0.6 * smoothstep(0.3, 0.7, e.b));
 		float drown = smoothstep(0.8 + 0.6 * cv.r, 2.5, w);
-		float suit = smoothstep(0.2, 0.55, e.b) * (1.0 - ash_block) * (1.0 - drown);
+		float suit = smoothstep(0.38, 0.62, e.b) * (1.0 - ash_block) * (1.0 - drown);
 		float source = max(e.g, nb_life * 0.6) + 0.03 * smoothstep(0.7, 0.95, e.b) * (1.0 - e.r) + 0.3 * cv.r;
 		e.g += p.dt * p.growth * (1.0 + 1.5 * cv.r) * suit * source * (1.0 - e.g);
-		float stress = smoothstep(0.2, 0.06, e.b) * (1.0 - 0.5 * cv.g) + 0.6 * smoothstep(0.6, 0.95, e.r)
+		float stress = smoothstep(0.36, 0.14, e.b) * (1.0 - 0.5 * cv.g) + 0.6 * smoothstep(0.6, 0.95, e.r)
 			+ smoothstep(1.5, 4.0, w) * (1.0 - 0.5 * cv.r);
 		e.g -= p.dt * p.wilt * stress * e.g;
 
@@ -198,6 +198,8 @@ void main() {
 		// Ground water flows slowly beneath the land and drains away deep; by the coast it sits at sea level.
 		cv.a += p.dt * (p.gw_flow * (nb_gw - cv.a) - 2e-6 * cv.a);
 		cv.a = max(cv.a, 1.0 - smoothstep(0.3, 3.0, h));
+		// A marsh is spring-fed: its ground water stays near full (it feeds the pools, pass 2).
+		cv.a = max(cv.a, 0.92 * smoothstep(0.2, 0.7, cv.r));
 		if (h < 0.0) {
 			e = vec4(e.r * 0.5, 0.0, 1.0, 0.0);
 			cv = vec4(0.0, 0.0, 0.0, 1.0);
@@ -231,8 +233,11 @@ void main() {
 			float rise = min(p.dt * p.capil * max(0.8 * cv.a - e.b, 0.0), cv.a * p.gw / p.soil);
 			e.b += rise;
 			cv.a -= rise * p.soil / p.gw;
-			// Marshes sit on full ground water: it wells up into their pools.
-			float well = min(p.dt * 4e-4 * cv.r * smoothstep(0.8, 1.0, cv.a) * (1.0 - smoothstep(0.05, 0.25, w)), cv.a * p.gw);
+			// Marshes sit on full ground water: it wells up into the hollows between the tussocks as shallow
+			// pools (up to about 12 cm, where the Wetland brush settled the ground), never above them, so a marsh
+			// holds its water instead of feeding a stream.
+			float pool = 0.12 * smoothstep(0.3, 0.8, cv.r) * marsh_hollow(d);
+			float well = min(min(max(pool - w, 0.0), p.dt * 2e-4 * cv.r * smoothstep(0.5, 0.9, cv.a)), cv.a * p.gw);
 			w += well;
 			cv.a -= well / p.gw;
 			// The sun dries soil and evaporates open water, faster in heat (fresh lava, fire); life shades the
