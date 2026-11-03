@@ -712,11 +712,19 @@ class ViewsDriver:
 			var o: Vector4 = main.data.oases[mini(int(Shot.arg("wild-oasis", "1")), main.data.oases.size() - 1)]
 			focus = Vector3(o.x, o.y, o.z).normalized()
 		if view == "meadow" and main.village:
-			# M7 nature: a low look across the meadow (the grass field up close), --meadow-out metres out
-			# from the village centre toward --meadow-dir degrees.
+			# M7 nature: a low look across a meadow (the grass field up close): the most living spot on
+			# land 20-50 m outside the village's houses.
 			var vc := (main.village.get("center") as Vector3).normalized()
-			var side := vc.cross(Vector3.UP).normalized().rotated(vc, deg_to_rad(float(Shot.arg("meadow-dir", "200"))))
-			focus = (vc + side * float(Shot.arg("meadow-out", "45")) / main.data.radius).normalized()
+			var side := vc.cross(Vector3.UP).normalized()
+			var best := -1.0
+			for r in [20.0, 28.0, 36.0, 44.0, 52.0]:
+				for a in range(0, 360, 15):
+					var d: Vector3 = (vc + side.rotated(vc, deg_to_rad(a)) * r / main.data.radius).normalized()
+					var life: float = main.data.surface_at(d).g
+					if main.data.height_at(d) > 1.5 and life > best:
+						best = life
+						focus = d
+			print("meadow view: life %.2f" % best)
 		var off := focus.cross(Vector3.UP).normalized() * (0.05 if preset[0] < 300.0 and not village_view and not wild else 0.0)
 		var heading := deg_to_rad(float(Shot.arg("heading", "25")))
 		main.camera.look_from((focus + off).normalized(), preset[0], heading, preset[1])
