@@ -33,7 +33,7 @@
     "roughness": 0.86,
     "albedo": "soil_albedo.png",
     "normal": "soil_nrm.png",
-    "notes": "Dark fertile earth with pebbles and rootlets: the ground under new life and fields."
+    "notes": "Dark fertile loam (v2, M7) with crumbs, pebbles, rootlets, leaf bits and a few seedlings: the ground under new life and fields."
   },
   {
     "name": "sand",
@@ -141,7 +141,7 @@
     "roughness": 0.78,
     "albedo": "meadow_albedo.png",
     "normal": "meadow_nrm.png",
-    "notes": "Flowering meadow: grass with clover patches and small daisies, buttercups and violets."
+    "notes": "Flowering meadow (v2, M7): the grass layer's turf with daisies, buttercups, violets and clover heads."
   },
   {
     "name": "burnt",
