@@ -5,8 +5,8 @@ extends Node3D
 ## (a) Turntable on a patch of a 400 m sphere at (0, 400, 0) (up = +Y, like the gallery):
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- \
 ##       --shot=the working notes --shot-size=1280x720 \
-##       [--anim=idle|look|walk|cast|channel] [--time=day|dusk|night]
-##       [--cam=portrait|face|bust|staff|feet|close|side|mid|far|vfar|arc, a comma list]
+##       [--anim=idle|look|walk|run|glide|cast|channel] [--time=day|dusk|night]
+##       [--cam=portrait|face|bust|staff|feet|close|side|mid|far|vfar|arc|glide|land, a comma list]
 ##       [--turn=0,120,240] [--at=1.2,1.8] [--fps=4] [--step=0.1]
 ##   --sets="day:idle:portrait,close:-25,160:0.6;dusk:cast:arc:-20:0.8,1.1" renders several groups in one
 ##   run (time:anim:cams:turns:ats per group).
@@ -18,10 +18,17 @@ extends Node3D
 ##       --shot=the working notes --shot-size=1280x720 [--dists=20,60,150]
 ##       [--hours=16.5,18.6] [--cast] [--heading=DEG] [--cine]
 ##   --cine: frame like the cinematic's opening shot (--dists are then camera heights, e.g. 16).
+##   M7: --glide (see below) and --run (a run back past the spot, captured at --run-at=1.6 seconds).
 ##   She faces out over the ash from the edge of the oasis; --cast adds a cast at the first distance.
 ##
 ## Pass --fixed-fps 4 (before --): every frame then advances the clock by --step seconds (slowed with
 ## Engine.time_scale), so animation times and particles are exact.
+##
+## Milestone 7 (liora): --anim=run sends her 80 m ahead (she speeds up into the run; the camera keeps its
+## offset to her, as for walk); --anim=glide is the spirit glide to --target (default 0,-40; cam `glide`
+## frames the whole flight from the side). In --planet mode, --glide adds a glide out over the ash after
+## the shots (captured at --glide-at=0.4,1.2,2.4 seconds, with the camera following her). Live keys while
+## the window is open (no --shot): G glides 40 m ahead, R runs 30 m ahead, W walks 8 m ahead.
 
 const R := 400.0
 const GALLERY := preload("res://src/dev/gallery.gd")
@@ -86,7 +93,7 @@ func _turntable() -> void:
 	add_child(cam)
 	cam.current = true
 	await _run_turntable()
-	get_tree().quit()
+	_quit()
 
 
 func _run_turntable() -> void:
@@ -108,9 +115,9 @@ func _run_turntable() -> void:
 func _run_group(anim: String, cams: String, turns: Array[float], ats: Array[float], tag: String) -> void:
 	for cam_name in cams.split(","):
 		for turn in turns:
-			_place_camera(cam_name, turn)
 			for at in ats:
 				await _start(anim)
+				_place_camera(cam_name, turn)
 				await _wait_until(at)
 				await _capture("%s_%s%s_%s_%03d_%04.2f.jpg" % [_base, tag, anim, cam_name, int(turn), at])
 
@@ -132,6 +139,8 @@ func _set_lights(time_of_day: String) -> void:
 
 
 func _start(anim: String) -> void:
+	_anim_name = anim
+	_cam_anchor = Vector3(0, R, 0)
 	for n in get_children():
 		if n is HeroineStreak:
 			n.queue_free()
@@ -144,6 +153,11 @@ func _start(anim: String) -> void:
 			hero.play_cast(Vector3(tg[0], R, tg[1]).normalized() * R, Color(0.45, 0.78, 0.98))
 		"walk":
 			hero.walk_to(Vector3(0.0, R, -60.0).normalized())
+		"run":
+			hero.walk_to(Vector3(0.0, R, -80.0).normalized())
+		"glide":
+			hero._glide_cool = 0.0
+			hero.glide_to(_glide_target().normalized())
 		"channel":
 			hero.set_channeling(true)
 		"look":
@@ -166,6 +180,26 @@ func _place_camera(cam_name: String, turn: float) -> void:
 		"far": [38.0, 0.9, 28.0, 0.0],
 		"vfar": [90.0, 0.9, 100.0, 0.0],
 	}
+	if cam_name == "land":
+		# Close on where the glide comes down (she re-forms there).
+		var lt := _glide_target().normalized() * R  # on the sphere, where she lands
+		var lup := lt.normalized()
+		var la := deg_to_rad(turn)
+		var lback := Vector3(0, R, 0) - lt
+		lback = (lback - lup * lback.dot(lup)).normalized()
+		var lside := lback.cross(lup).normalized()
+		var ldir := (lback * cos(la) + lside * sin(la)).normalized()
+		cam.look_at_from_position(lt + ldir * 4.6 + lup * 1.7, lt + lup * 0.95, lup)
+		return
+	if cam_name == "glide":
+		# From the side of the whole flight, a little above it.
+		var g3 := _glide_target() - Vector3(0, R, 0)
+		var gmid := g3 * 0.5
+		var gside := Vector3(-g3.z, 0.0, g3.x).normalized().rotated(Vector3.UP, deg_to_rad(turn))
+		var gd := g3.length()
+		cam.look_at_from_position(Vector3(0, R, 0) + gmid + gside * gd * 0.85 + Vector3.UP * gd * 0.16,
+			Vector3(0, R + 1.6, 0) + gmid, Vector3.UP)
+		return
 	if cam_name == "arc":
 		# Across the cast's arc: her and the target both in frame.
 		var tg := _floats(String(Shot.arg("target", "-7,-13")))
@@ -187,10 +221,34 @@ func _place_camera(cam_name: String, turn: float) -> void:
 	cam.look_at_from_position(eye, target, Vector3.UP)
 
 
+func _glide_target() -> Vector3:
+	var tg := _floats(String(Shot.arg("target", "0,-40")))
+	return Vector3(tg[0], R, tg[1])
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	# Dev keys (the window open, no --shot): G glides, R runs, W walks.
+	var k := event as InputEventKey
+	if hero == null or not k.pressed or k.echo:
+		return
+	var up := hero.dir
+	var ahead := func(m: float) -> Vector3: return (up + hero.facing * m / R).normalized()
+	match k.physical_keycode:
+		KEY_G:
+			print("heroine_test: glide ", hero.glide_to(ahead.call(40.0)))
+		KEY_R:
+			hero.walk_to(ahead.call(30.0))
+		KEY_W:
+			hero.walk_to(ahead.call(8.0))
+
+
+var _anim_name := ""
+
+
 func _process(delta: float) -> void:
 	_clock += delta
-	# Keep the turntable camera on her as she walks (it follows at the same offset).
-	if hero and cam and Shot.arg("anim", "") == "walk" and not Shot.args.has("planet"):
+	# Keep the turntable camera on her as she walks or runs (it follows at the same offset).
+	if hero and cam and _anim_name in ["walk", "run"] and not Shot.args.has("planet"):
 		var off := cam.global_position - _cam_anchor
 		_cam_anchor = hero.global_position
 		cam.global_position = _cam_anchor + off
@@ -329,6 +387,76 @@ func _on_generated() -> void:
 				await _frames(int(Shot.arg("frames", "6")))
 			_hide_ui()
 			await _capture("%s_%04.1fh_%03dm%s.jpg" % [_base, hour, int(d), "_cine" if _cine else ""])
+	if Shot.args.has("glide"):
+		await _planet_glide(spot, face)
+	if Shot.args.has("run"):
+		await _planet_run(spot, face)
+	_quit()
+
+
+## M7 liora: a run back past the spot (she speeds up into the run), the god's-eye camera following,
+## captured at --run-at seconds.
+func _planet_run(spot: Vector3, face: Vector3) -> void:
+	var cam_dist := float(Shot.arg("glide-cam", "30"))
+	var back := -face
+	hero.place((spot + face * 12.0 / data.radius).normalized(), back)
+	await _frames(2)
+	_clock = 0.0
+	hero.walk_to((spot - face * 30.0 / data.radius).normalized())
+	for t in _floats(String(Shot.arg("run-at", "1.6"))):
+		var step := float(Shot.arg("step", "0.1"))
+		while _clock + step * 2.0 < t - 0.001:
+			_frame_follow(back, cam_dist * 0.6)
+			await get_tree().process_frame
+		_frame_follow(back, cam_dist * 0.6)
+		_hide_ui()
+		await _capture("%s_run_%04.2f.jpg" % [_base, t])
+
+
+func _frame_follow(face: Vector3, cam_dist: float) -> void:
+	var up := hero.global_position.normalized()
+	var side := face.cross(up).normalized()
+	var at := hero.global_position + up * 1.0
+	var off := (face * 0.55 - side * 0.85).normalized()
+	cam.look_at_from_position(at + off * cam_dist * 0.8 + up * cam_dist * 0.6, at, up)
+
+
+## M7 liora: the spirit glide out over the ash (GLIDE_DIST m along her facing), the camera beside her
+## following the light, captured at --glide-at seconds after it starts.
+func _planet_glide(spot: Vector3, face: Vector3) -> void:
+	var dist := float(Shot.arg("glide-dist", "45"))
+	var to := (spot + face * dist / data.radius).normalized()
+	var cam_dist := float(Shot.arg("glide-cam", "30"))
+	hero.place(spot, face)
+	await _frames(2)
+	hero._glide_cool = 0.0
+	_clock = 0.0
+	print("heroine_test: glide ", hero.glide_to(to), " (%.0f m)" % dist)
+	# A god's-eye view like the player's: behind her and to the side, looking down at about 40 degrees.
+	var follow := func() -> void:
+		var up := hero.global_position.normalized()
+		var side := face.cross(up).normalized()
+		var at := hero.global_position + up * 1.2
+		var back := (-face * 0.75 - side * 0.65).normalized()
+		cam.look_at_from_position(at + back * cam_dist * 0.77 + up * cam_dist * 0.64, at, up)
+	for t in _floats(String(Shot.arg("glide-at", "0.4,1.2,2.4"))):
+		var step := float(Shot.arg("step", "0.1"))
+		while _clock + step * 2.0 < t - 0.001:
+			follow.call()
+			await get_tree().process_frame
+		follow.call()
+		_hide_ui()
+		await _capture("%s_glide_%04.2f.jpg" % [_base, t])
+
+
+## Quits; freeing the planet under lavapipe has hung for many minutes after the last capture (holding the
+## heavy lock), so a watchdog thread ends the process 15 s later if it is still alive.
+func _quit() -> void:
+	var t := Thread.new()
+	t.start(func() -> void:
+		OS.delay_msec(15000)
+		print("heroine_test: still quitting after 15 s, ending the process")
+		OS.kill(OS.get_process_id()))
 	get_tree().quit()
 
 
@@ -403,6 +531,8 @@ func _wait_until(t: float) -> void:
 
 
 func _capture(path: String) -> void:
+	# M7 liora: the loading screen (M6) covers the Shot viewport until hidden; the turntable never hid it.
+	_hide_ui()
 	await RenderingServer.frame_post_draw
 	var img: Image = Shot._vp.get_texture().get_image()
 	var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()

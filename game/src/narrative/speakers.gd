@@ -8,7 +8,9 @@ extends RefCounted
 ## &"" = silent) and `portrait` (the file name in PORTRAITS, made by the HUD part).
 ##
 ## The voices (ElevenLabs, see art/audio/voices.py and voices_echo.py):
-##   echo      sound effects: crystal chimes, a glassy hum, a distant breathy choir (no words)
+##   echo      Milestone 7: Alma, "Mystical Serenity", speaking the Old Tongue (invented, like the Bloom tongue
+##             but older and more sung) over a faint shimmer of the M5 crystal chimes and a little reverb
+##             (art/audio/voices_echo_tongue.py); the M5 chimes alone are the fallback
 ##   keeper    Maria Moody, "Grandmotherly Storykeeper": an old woman, kind and wise
 ##   elder     Spuds Oxley, "Grandpa": a warm baritone, grumbly when he likes
 ##   child     Candy, "Young and Sweet": a bright, giggly girl

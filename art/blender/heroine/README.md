@@ -45,7 +45,14 @@ Materials (by name): skin, eye, robe, over, mantle, sash, leather, wrap, wood, h
 amber, thread, ember; Godot replaces them with the shaders in `game/shaders/heroine/`
 (`src/heroine/heroine_looks.gd`).
 
-Animations (30 fps): `idle` (4 s), `look` (6 s), `walk` (1.1 s, 0.727 m/s), `cast` (1.6 s, the
-light leaves the staff at 0.86 s), `channel` (2 s). Loops end on a copy of their first frame. The cloth
+Animations (30 fps): `idle` (4 s), `look` (6 s), `walk` (Milestone 7: 28 frames, two 0.70 m steps,
+1.5 m/s, a brisk stride), `run` (M7: 18 frames, two 1.25 m steps, 4.17 m/s, with a flight phase, the heel
+kicked up, the left arm pumping and the staff carried tilted forward; the mantle and braids stream back in
+its headwind), `cast` (1.6 s, the light leaves the staff at 0.86 s), `channel` (2 s). Loops end on a copy
+of their first frame. Both gaits strike the right foot at phase 0 and the left at 0.5, so Godot cross-fades
+them at the same point of the stride (`heroine.gd`, `_switch_gait`). `_gait_feet()` plants each foot for its
+stance and slides it back at the clip's speed, so it stays put on the ground at WALK_SPEED / RUN_SPEED;
+`gait_check.py` measures it (`blender -b --python art/blender/heroine/gait_check.py`, a few seconds: the
+contact point slides 0.4 cm in the walk and 0 in the run, the leg IK misses its target by at most 1 cm). The cloth
 sim runs looping wind gusts in `idle` and `look`; 16 skirt chains collide (joints and segments) with
 the legs.

@@ -36,6 +36,7 @@ void fragment() {
 	float ao = COLOR.g;
 	AO = ao;
 	EMISSION = hero_ambient(base * 0.75, NORMAL, VIEW, INV_VIEW_MATRIX, ao);
+	HERO_DISSOLVE
 }
 
 void light() {

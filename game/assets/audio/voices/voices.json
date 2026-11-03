@@ -659,6 +659,772 @@
 		"kind": "echo",
 		"voice": "ElevenLabs sound effects (eleven_text_to_sound_v2): crystal chimes, glassy hum, breathy choir"
 	},
+	"echo_voice": {
+		"clips": [
+			{
+				"duration": 3.88,
+				"emotion": "stir",
+				"file": "echo_voice/arrival_1.ogg",
+				"key": "arrival.1",
+				"line": "\u2026you hear me, little flame?",
+				"lufs": -19.1,
+				"peak": -4.1,
+				"size": "",
+				"speech": 3.04,
+				"stems": {
+					"chimes": -21.9,
+					"reverb": -14.9
+				},
+				"text": "\u2026Aaa\u2026 naeli? Eo olae ema?"
+			},
+			{
+				"duration": 6.99,
+				"emotion": "sorrow",
+				"file": "echo_voice/arrival_2.ogg",
+				"key": "arrival.2",
+				"line": "This world was green once. Then the sky broke, and ash fell like snow.",
+				"lufs": -19.1,
+				"peak": -1.9,
+				"size": "",
+				"speech": 6.45,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.5
+				},
+				"text": "Veia nalua, auru\u2026 ela sae liruu. Shaela, shaela."
+			},
+			{
+				"duration": 5.9,
+				"emotion": "calm",
+				"file": "echo_voice/arrival_3.ogg",
+				"key": "arrival.3",
+				"line": "Nothing grows in the ash. The water sleeps, and your people wait.",
+				"lufs": -19.1,
+				"peak": -4.3,
+				"size": "",
+				"speech": 5.28,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.4
+				},
+				"text": "Na nalua, ela shaela. Isua sumae\u2026 vaneia oma."
+			},
+			{
+				"duration": 4.92,
+				"emotion": "warm",
+				"file": "echo_voice/arrival_4.ogg",
+				"key": "arrival.4",
+				"line": "But you carry the Bloom. Where you walk, life remembers itself.",
+				"lufs": -19.1,
+				"peak": -2.0,
+				"size": "",
+				"speech": 4.28,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.3
+				},
+				"text": "Eo mila nalua. Eo heia\u2026 ela veia aun."
+			},
+			{
+				"duration": 5.33,
+				"emotion": "question",
+				"file": "echo_voice/arrival_5.ogg",
+				"key": "arrival.5",
+				"line": "Your people have gathered at the shrine by the sacred tree. Will you go to them?",
+				"lufs": -19.1,
+				"peak": -6.8,
+				"size": "",
+				"speech": 4.36,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.6
+				},
+				"text": "Vaneia oma, ela iloe aora. Eo heia, nei?"
+			},
+			{
+				"duration": 3.72,
+				"emotion": "calm",
+				"file": "echo_voice/shrine_go_1.ogg",
+				"key": "shrine.go.1",
+				"line": "Click on the ground to walk there. Follow the column of light to the shrine.",
+				"lufs": -19.0,
+				"peak": -3.3,
+				"size": "",
+				"speech": 3.08,
+				"stems": {
+					"chimes": -21.9,
+					"reverb": -15.1
+				},
+				"text": "Heia, naeli. Ela aora."
+			},
+			{
+				"duration": 2.79,
+				"emotion": "calm",
+				"file": "echo_voice/rain_intro_1.ogg",
+				"key": "rain.intro.1",
+				"line": "Your gifts hang on the vine at the bottom of the screen. The first of them is Rain.",
+				"lufs": -19.1,
+				"peak": -6.7,
+				"size": "",
+				"speech": 2.31,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Omae eo\u2026 ela isua."
+			},
+			{
+				"duration": 3.46,
+				"emotion": "calm",
+				"file": "echo_voice/rain_intro_2.ogg",
+				"key": "rain.intro.2",
+				"line": "Choose Rain from the vine below, or press 1. Then click on the dry fields, where the light stands.",
+				"lufs": -19.1,
+				"peak": -4.7,
+				"size": "",
+				"speech": 2.82,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Isua\u2026 ela fenae, aora."
+			},
+			{
+				"duration": 3.57,
+				"emotion": "warm",
+				"file": "echo_voice/rain_cast_1.ogg",
+				"key": "rain.cast.1",
+				"line": "Yes, like that. Now watch the water. It always knows the way down.",
+				"lufs": -19.3,
+				"peak": -5.4,
+				"size": "",
+				"speech": 2.84,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.4
+				},
+				"text": "Vaa, vaa\u2026 ela isua aun."
+			},
+			{
+				"duration": 3.81,
+				"emotion": "calm",
+				"file": "echo_voice/seed_intro_1.ogg",
+				"key": "seed.intro.1",
+				"line": "Wet ground is waiting ground. Give it something to hold on to.",
+				"lufs": -19.0,
+				"peak": -7.0,
+				"size": "",
+				"speech": 3.2,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.5
+				},
+				"text": "Isua oma\u2026 eluna, naeli."
+			},
+			{
+				"duration": 3.02,
+				"emotion": "calm",
+				"file": "echo_voice/seed_intro_2.ogg",
+				"key": "seed.intro.2",
+				"line": "Choose Seed from the vine, or press 3. Then click the damp earth near the fields.",
+				"lufs": -19.1,
+				"peak": -5.8,
+				"size": "",
+				"speech": 2.77,
+				"stems": {
+					"chimes": -22.7,
+					"reverb": -15.8
+				},
+				"text": "Eluna\u2026 ela isua-veia."
+			},
+			{
+				"duration": 5.47,
+				"emotion": "sorrow",
+				"file": "echo_voice/hill_intro_1.ogg",
+				"key": "hill.intro.1",
+				"line": "Look up, past the village. On that hill sleeps a great stone face. Something of me sleeps with it.",
+				"lufs": -19.1,
+				"peak": -3.5,
+				"size": "",
+				"speech": 4.72,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.6
+				},
+				"text": "Aelo\u2026 haelu sumae. Ema sumae, ema\u2026"
+			},
+			{
+				"duration": 4.24,
+				"emotion": "calm",
+				"file": "echo_voice/hill_intro_3.ogg",
+				"key": "hill.intro.3",
+				"line": "Lead life up the hill to the ring of stones. Rain on the slopes, then sow Seed where the ground is wet.",
+				"lufs": -19.1,
+				"peak": -6.3,
+				"size": "",
+				"speech": 3.63,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.6
+				},
+				"text": "Nalua heia aelo\u2026 isua, eluna."
+			},
+			{
+				"duration": 3.04,
+				"emotion": "warm",
+				"file": "echo_voice/hill_spring_1.ogg",
+				"key": "hill.spring.1",
+				"line": "A spring never runs dry. Choose Spring, or press 2, and open one high on the hill. Its water will find the way down.",
+				"lufs": -19.2,
+				"peak": -6.8,
+				"size": "",
+				"speech": 2.48,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.5
+				},
+				"text": "Isua auru\u2026 na sumae."
+			},
+			{
+				"duration": 3.04,
+				"emotion": "warm",
+				"file": "echo_voice/hill_life2_1.ogg",
+				"key": "hill.life2.1",
+				"line": "Closer. I can feel the roots reaching for me.",
+				"lufs": -18.9,
+				"peak": -5.7,
+				"size": "",
+				"speech": 2.51,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Aia\u2026 ema olae iloe."
+			},
+			{
+				"duration": 3.68,
+				"emotion": "stir",
+				"file": "echo_voice/awakening_1.ogg",
+				"key": "awakening.1",
+				"line": "\u2026ah. I remember the light.",
+				"lufs": -19.1,
+				"peak": -3.9,
+				"size": "",
+				"speech": 3.03,
+				"stems": {
+					"chimes": -22.0,
+					"reverb": -15.1
+				},
+				"text": "\u2026Aaah. Ema aun\u2026 aora."
+			},
+			{
+				"duration": 4.79,
+				"emotion": "warm",
+				"file": "echo_voice/awakening_2.ogg",
+				"key": "awakening.2",
+				"line": "I was a gardener once. I sang rain onto small worlds and watched them bloom.",
+				"lufs": -19.2,
+				"peak": -5.9,
+				"size": "",
+				"speech": 4.25,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.3
+				},
+				"text": "Ema auru\u2026 hama isua, hama nalua veia."
+			},
+			{
+				"duration": 4.66,
+				"emotion": "sorrow",
+				"file": "echo_voice/awakening_3.ogg",
+				"key": "awakening.3",
+				"line": "Then I fell. Everything I had grown was buried in what was left of me.",
+				"lufs": -19.0,
+				"peak": -6.1,
+				"size": "",
+				"speech": 4.06,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.7
+				},
+				"text": "Ema liruu\u2026 nalua shaela, shaela ema."
+			},
+			{
+				"duration": 4.09,
+				"emotion": "sorrow",
+				"file": "echo_voice/awakening_4.ogg",
+				"key": "awakening.4",
+				"line": "The ash on this world is my ash. I am sorry, little flame.",
+				"lufs": -19.1,
+				"peak": -2.1,
+				"size": "",
+				"speech": 3.31,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.3
+				},
+				"text": "Shaela ema\u2026 surae, naeli."
+			},
+			{
+				"duration": 4.49,
+				"emotion": "warm",
+				"file": "echo_voice/awakening_5.ogg",
+				"key": "awakening.5",
+				"line": "When I fell, I held one spark close. Perhaps that is why you can hear me.",
+				"lufs": -19.1,
+				"peak": -2.3,
+				"size": "",
+				"speech": 3.84,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Ema mila nae\u2026 eo olae. Eo nae."
+			},
+			{
+				"duration": 4.07,
+				"emotion": "warm",
+				"file": "echo_voice/awakening_6.ogg",
+				"key": "awakening.6",
+				"line": "Liora. Your people named you \"my light\". They named you well.",
+				"lufs": -19.1,
+				"peak": -5.4,
+				"size": "",
+				"speech": 3.46,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.5
+				},
+				"text": "Liora\u2026 aora-ema. Vaa, vaa."
+			},
+			{
+				"duration": 5.0,
+				"emotion": "calm",
+				"file": "echo_voice/awakening_7.ogg",
+				"key": "awakening.7",
+				"line": "There is more of me, asleep in other places. Wake me, and I will remember the rest.",
+				"lufs": -19.1,
+				"peak": -2.8,
+				"size": "",
+				"speech": 4.3,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.7
+				},
+				"text": "Ema sumae, veia, veia\u2026 aun ema."
+			},
+			{
+				"duration": 2.73,
+				"emotion": "calm",
+				"file": "echo_voice/hint_shrine_1.ogg",
+				"key": "hint.shrine.1",
+				"line": "Click anywhere on the land, and you will walk there. The shrine waits in the light.",
+				"lufs": -19.1,
+				"peak": -4.6,
+				"size": "",
+				"speech": 2.16,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.6
+				},
+				"text": "Heia\u2026 ela aora."
+			},
+			{
+				"duration": 2.75,
+				"emotion": "calm",
+				"file": "echo_voice/hint_shrine_2.ogg",
+				"key": "hint.shrine.2",
+				"line": "Lost? Look for the arrow at the edge of the screen. It points the way.",
+				"lufs": -19.1,
+				"peak": -5.3,
+				"size": "",
+				"speech": 2.21,
+				"stems": {
+					"chimes": -22.1,
+					"reverb": -15.1
+				},
+				"text": "Aia\u2026 aora heia."
+			},
+			{
+				"duration": 2.48,
+				"emotion": "calm",
+				"file": "echo_voice/hint_camera_1.ogg",
+				"key": "hint.camera.1",
+				"line": "Drag the land to turn the world, and use the wheel to come closer or rise higher.",
+				"lufs": -18.4,
+				"peak": -4.6,
+				"size": "",
+				"speech": 1.83,
+				"stems": {
+					"chimes": -23.0,
+					"reverb": -16.2
+				},
+				"text": "Ela veia, naeli."
+			},
+			{
+				"duration": 2.3,
+				"emotion": "calm",
+				"file": "echo_voice/hint_rain_1.ogg",
+				"key": "hint.rain.1",
+				"line": "Your gifts hang on the vine at the bottom of the screen. Rain is the first. Press 1 to choose it.",
+				"lufs": -19.1,
+				"peak": -7.0,
+				"size": "",
+				"speech": 1.63,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.5
+				},
+				"text": "Isua, naeli."
+			},
+			{
+				"duration": 2.67,
+				"emotion": "calm",
+				"file": "echo_voice/hint_rain_2.ogg",
+				"key": "hint.rain.2",
+				"line": "With Rain chosen, click on the dry fields beside the village. The column of light marks them.",
+				"lufs": -18.9,
+				"peak": -4.7,
+				"size": "",
+				"speech": 2.1,
+				"stems": {
+					"chimes": -22.1,
+					"reverb": -15.3
+				},
+				"text": "Ela fenae\u2026 isua."
+			},
+			{
+				"duration": 2.82,
+				"emotion": "calm",
+				"file": "echo_voice/hint_rain_3.ogg",
+				"key": "hint.rain.3",
+				"line": "To let go of a gift, right-click or press Esc.",
+				"lufs": -19.1,
+				"peak": -5.8,
+				"size": "",
+				"speech": 2.14,
+				"stems": {
+					"chimes": -22.1,
+					"reverb": -15.7
+				},
+				"text": "Na, na\u2026 sumae."
+			},
+			{
+				"duration": 2.69,
+				"emotion": "calm",
+				"file": "echo_voice/hint_seed_1.ogg",
+				"key": "hint.seed.1",
+				"line": "Seeds take root only on damp ground, free of ash. Plant where the rain has fallen.",
+				"lufs": -19.1,
+				"peak": -7.7,
+				"size": "",
+				"speech": 2.16,
+				"stems": {
+					"chimes": -22.1,
+					"reverb": -15.3
+				},
+				"text": "Eluna\u2026 isua veia."
+			},
+			{
+				"duration": 2.41,
+				"emotion": "calm",
+				"file": "echo_voice/hint_seed_2.ogg",
+				"key": "hint.seed.2",
+				"line": "Seed is the third gift on the vine. Press 3, then click near the wet fields.",
+				"lufs": -19.0,
+				"peak": -6.5,
+				"size": "",
+				"speech": 1.79,
+				"stems": {
+					"chimes": -22.7,
+					"reverb": -15.9
+				},
+				"text": "Eluna, naeli."
+			},
+			{
+				"duration": 3.68,
+				"emotion": "worried",
+				"file": "echo_voice/hint_seed_3.ogg",
+				"key": "hint.seed.3",
+				"line": "On dry ash, seeds wither. If the ground has dried, bring the rain again first.",
+				"lufs": -19.1,
+				"peak": -5.4,
+				"size": "",
+				"speech": 3.01,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Aia\u2026 shaela. Na eluna."
+			},
+			{
+				"duration": 3.07,
+				"emotion": "calm",
+				"file": "echo_voice/hint_hill_1.ogg",
+				"key": "hint.hill.1",
+				"line": "The more life grows around the ring of stones, the closer it comes to waking. Your goals show how far.",
+				"lufs": -19.0,
+				"peak": -4.6,
+				"size": "",
+				"speech": 2.48,
+				"stems": {
+					"chimes": -22.1,
+					"reverb": -15.2
+				},
+				"text": "Haelu olae\u2026 nalua."
+			},
+			{
+				"duration": 2.86,
+				"emotion": "calm",
+				"file": "echo_voice/hint_hill_2.ogg",
+				"key": "hint.hill.2",
+				"line": "Water runs downhill. Rain high on the slope, and it will carry life down with it.",
+				"lufs": -18.9,
+				"peak": -5.0,
+				"size": "",
+				"speech": 2.33,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.8
+				},
+				"text": "Isua heia\u2026 ela aelo."
+			},
+			{
+				"duration": 3.53,
+				"emotion": "worried",
+				"file": "echo_voice/hint_hill_3.ogg",
+				"key": "hint.hill.3",
+				"line": "Seeds wither on dry ash. Rain first, then sow where the ground is dark and wet.",
+				"lufs": -19.1,
+				"peak": -7.5,
+				"size": "",
+				"speech": 2.67,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.5
+				},
+				"text": "Shaela\u2026 isua, eluna."
+			},
+			{
+				"duration": 2.73,
+				"emotion": "warm",
+				"file": "echo_voice/hint_hill_4.ogg",
+				"key": "hint.hill.4",
+				"line": "A spring keeps the ground wet for good. Press 2 and open one near the top of the hill.",
+				"lufs": -19.2,
+				"peak": -6.7,
+				"size": "",
+				"speech": 2.07,
+				"stems": {
+					"chimes": -22.7,
+					"reverb": -15.7
+				},
+				"text": "Isua auru, naeli."
+			},
+			{
+				"duration": 2.42,
+				"emotion": "calm",
+				"file": "echo_voice/hint_mana_1.ogg",
+				"key": "hint.mana.1",
+				"line": "Not enough mana yet. The orb at the end of the vine fills again while you wait.",
+				"lufs": -18.7,
+				"peak": -4.0,
+				"size": "",
+				"speech": 1.8,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.8
+				},
+				"text": "Oma\u2026 lumae."
+			},
+			{
+				"duration": 3.36,
+				"emotion": "warm",
+				"file": "echo_voice/hint_mana_2.ogg",
+				"key": "hint.mana.2",
+				"line": "Your people's prayers become your mana. Stay near them while they pray, and the light finds you faster.",
+				"lufs": -19.1,
+				"peak": -4.9,
+				"size": "",
+				"speech": 2.81,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.4
+				},
+				"text": "Vaneia hama\u2026 lumae aora."
+			},
+			{
+				"duration": 2.54,
+				"emotion": "calm",
+				"file": "echo_voice/any_calm_s1.ogg",
+				"lufs": -19.1,
+				"peak": -4.4,
+				"size": "s",
+				"speech": 1.89,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.6
+				},
+				"text": "Ela aora, naeli."
+			},
+			{
+				"duration": 2.48,
+				"emotion": "calm",
+				"file": "echo_voice/any_calm_s2.ogg",
+				"lufs": -19.1,
+				"peak": -4.6,
+				"size": "s",
+				"speech": 1.85,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Vaa\u2026 heia."
+			},
+			{
+				"duration": 2.32,
+				"emotion": "calm",
+				"file": "echo_voice/any_calm_s3.ogg",
+				"lufs": -19.1,
+				"peak": -6.6,
+				"size": "s",
+				"speech": 2.03,
+				"stems": {
+					"chimes": -23.0,
+					"reverb": -16.3
+				},
+				"text": "Isua, lumae."
+			},
+			{
+				"duration": 3.7,
+				"emotion": "calm",
+				"file": "echo_voice/any_calm_m4.ogg",
+				"lufs": -19.0,
+				"peak": -6.0,
+				"size": "m",
+				"speech": 3.03,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.7
+				},
+				"text": "Ela veia aun\u2026 heia, naeli."
+			},
+			{
+				"duration": 3.98,
+				"emotion": "calm",
+				"file": "echo_voice/any_calm_m5.ogg",
+				"lufs": -18.9,
+				"peak": -3.7,
+				"size": "m",
+				"speech": 3.33,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.5
+				},
+				"text": "Oma, oma\u2026 ela aora mila."
+			},
+			{
+				"duration": 2.33,
+				"emotion": "warm",
+				"file": "echo_voice/any_warm_s6.ogg",
+				"lufs": -18.8,
+				"peak": -6.7,
+				"size": "s",
+				"speech": 1.76,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.5
+				},
+				"text": "Vaa, naeli."
+			},
+			{
+				"duration": 3.51,
+				"emotion": "warm",
+				"file": "echo_voice/any_warm_m7.ogg",
+				"lufs": -19.1,
+				"peak": -4.7,
+				"size": "m",
+				"speech": 2.93,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.7
+				},
+				"text": "Aia\u2026 nalua heia, vaa."
+			},
+			{
+				"duration": 2.7,
+				"emotion": "worried",
+				"file": "echo_voice/any_worried_s8.ogg",
+				"lufs": -19.0,
+				"peak": -7.8,
+				"size": "s",
+				"speech": 1.92,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.3
+				},
+				"text": "Aia\u2026 na, na."
+			},
+			{
+				"duration": 3.83,
+				"emotion": "worried",
+				"file": "echo_voice/any_worried_m9.ogg",
+				"lufs": -19.1,
+				"peak": -6.9,
+				"size": "m",
+				"speech": 3.06,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.6
+				},
+				"text": "Shaela\u2026 na nalua, naeli."
+			},
+			{
+				"duration": 2.81,
+				"emotion": "question",
+				"file": "echo_voice/any_question_s10.ogg",
+				"lufs": -19.0,
+				"peak": -4.8,
+				"size": "s",
+				"speech": 1.96,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.6
+				},
+				"text": "Eo olae, nei?"
+			},
+			{
+				"duration": 3.62,
+				"emotion": "sorrow",
+				"file": "echo_voice/any_sorrow_m11.ogg",
+				"lufs": -19.1,
+				"peak": -5.9,
+				"size": "m",
+				"speech": 2.93,
+				"stems": {
+					"chimes": -22.1,
+					"reverb": -15.2
+				},
+				"text": "Surae\u2026 ela veia sumae."
+			},
+			{
+				"duration": 2.81,
+				"emotion": "urgent",
+				"file": "echo_voice/any_urgent_s12.ogg",
+				"lufs": -19.0,
+				"peak": -6.5,
+				"size": "s",
+				"speech": 2.21,
+				"stems": {
+					"chimes": -24.0,
+					"reverb": -15.3
+				},
+				"text": "Naeli! Heia, heia."
+			}
+		],
+		"kind": "echo_voice",
+		"voice": "Alma - Mystical Serenity (shared library), eleven_v4 'fi' accent; the Old Tongue"
+	},
 	"elder": {
 		"clips": [
 			{

@@ -12,6 +12,7 @@ const Speakers := preload("res://src/narrative/speakers.gd")
 const PATH := "res://assets/narrative/lines.json"
 
 var _lines := {}      # key -> {speaker: StringName, text: String}
+var _by_text := {}    # text (with and without its tag) -> key, for voices made per line (the echo's)
 var _last := {}       # group -> last key picked
 var _hint_next := {}  # group -> index of the next hint
 
@@ -30,6 +31,11 @@ func _init(path := PATH) -> void:
 			_lines[key] = {"speaker": _speaker_from_key(key), "text": e}
 		elif e is Dictionary:
 			_lines[key] = {"speaker": StringName(e.get("speaker", _speaker_from_key(key))), "text": String(e.get("text", ""))}
+		else:
+			continue
+		var t: String = _lines[key].text
+		_by_text[t] = key
+		_by_text[split_tag(t)[0]] = key
 
 
 static func _speaker_from_key(key: String) -> StringName:
@@ -41,6 +47,11 @@ static func _speaker_from_key(key: String) -> StringName:
 			return StringName(parts[1])
 		return &"villager"
 	return &"system"
+
+
+## The key of a line by its text (with or without its {emotion} tag); "" when it isn't in the script.
+func key_of(text: String) -> String:
+	return _by_text.get(text, _by_text.get(split_tag(text)[0], ""))
 
 
 func has(key: String) -> bool:

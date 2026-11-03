@@ -41,6 +41,7 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;
 	EMISSION = hero_ambient(albedo, NORMAL, VIEW, INV_VIEW_MATRIX, ao);
+	HERO_DISSOLVE
 }
 
 float kk(vec3 t, vec3 h, float gloss) {
