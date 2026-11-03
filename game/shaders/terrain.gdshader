@@ -368,8 +368,7 @@ void fragment() {
 	// M7: a root bridge's deck (Rootbind's full roots, cover.g, on low ground by the water; it stands 0.5 m
 	// above the sea) is land: no beach, surf, tide rock or seabed on it, and its sides are bark, not rock.
 	// The cover include draws the woven root mat over it.
-	// (down to -1.5 m: the deck can settle below the sea, which then leaves it to the terrain, see ocean.gdshader)
-	float bridge = smoothstep(0.6, 0.9, cov.g) * (1.0 - smoothstep(1.4, 2.6, h)) * smoothstep(-1.6, -1.2, h);
+	float bridge = smoothstep(0.6, 0.9, cov.g) * (1.0 - smoothstep(1.4, 2.6, h)) * smoothstep(-0.8, 0.1, h);
 	rock *= 1.0 - bridge;
 	sheer *= 1.0 - bridge;
 	float beach_x = 5.0 + bn * 8.0;
