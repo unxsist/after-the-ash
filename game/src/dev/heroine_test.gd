@@ -18,6 +18,7 @@ extends Node3D
 ##       --shot=the working notes --shot-size=1280x720 [--dists=20,60,150]
 ##       [--hours=16.5,18.6] [--cast] [--heading=DEG] [--cine]
 ##   --cine: frame like the cinematic's opening shot (--dists are then camera heights, e.g. 16).
+##   M7: --glide (see below) and --run (a run back past the spot, captured at --run-at=1.6 seconds).
 ##   She faces out over the ash from the edge of the oasis; --cast adds a cast at the first distance.
 ##
 ## Pass --fixed-fps 4 (before --): every frame then advances the clock by --step seconds (slowed with
@@ -377,7 +378,36 @@ func _on_generated() -> void:
 			await _capture("%s_%04.1fh_%03dm%s.jpg" % [_base, hour, int(d), "_cine" if _cine else ""])
 	if Shot.args.has("glide"):
 		await _planet_glide(spot, face)
+	if Shot.args.has("run"):
+		await _planet_run(spot, face)
 	get_tree().quit()
+
+
+## M7 liora: a run back past the spot (she speeds up into the run), the god's-eye camera following,
+## captured at --run-at seconds.
+func _planet_run(spot: Vector3, face: Vector3) -> void:
+	var cam_dist := float(Shot.arg("glide-cam", "30"))
+	var back := -face
+	hero.place((spot + face * 12.0 / data.radius).normalized(), back)
+	await _frames(2)
+	_clock = 0.0
+	hero.walk_to((spot - face * 30.0 / data.radius).normalized())
+	for t in _floats(String(Shot.arg("run-at", "1.6"))):
+		var step := float(Shot.arg("step", "0.1"))
+		while _clock + step * 2.0 < t - 0.001:
+			_frame_follow(back, cam_dist * 0.6)
+			await get_tree().process_frame
+		_frame_follow(back, cam_dist * 0.6)
+		_hide_ui()
+		await _capture("%s_run_%04.2f.jpg" % [_base, t])
+
+
+func _frame_follow(face: Vector3, cam_dist: float) -> void:
+	var up := hero.global_position.normalized()
+	var side := face.cross(up).normalized()
+	var at := hero.global_position + up * 1.0
+	var off := (face * 0.55 - side * 0.85).normalized()
+	cam.look_at_from_position(at + off * cam_dist * 0.8 + up * cam_dist * 0.6, at, up)
 
 
 ## M7 liora: the spirit glide out over the ash (GLIDE_DIST m along her facing), the camera beside her
@@ -385,17 +415,19 @@ func _on_generated() -> void:
 func _planet_glide(spot: Vector3, face: Vector3) -> void:
 	var dist := float(Shot.arg("glide-dist", "45"))
 	var to := (spot + face * dist / data.radius).normalized()
-	var cam_dist := float(Shot.arg("glide-cam", "24"))
+	var cam_dist := float(Shot.arg("glide-cam", "30"))
 	hero.place(spot, face)
 	await _frames(2)
 	hero._glide_cool = 0.0
 	_clock = 0.0
 	print("heroine_test: glide ", hero.glide_to(to), " (%.0f m)" % dist)
+	# A god's-eye view like the player's: behind her and to the side, looking down at about 40 degrees.
 	var follow := func() -> void:
 		var up := hero.global_position.normalized()
 		var side := face.cross(up).normalized()
-		var at := hero.global_position + up * 1.6
-		cam.look_at_from_position(at - side * cam_dist + up * cam_dist * 0.35 - face * cam_dist * 0.25, at, up)
+		var at := hero.global_position + up * 1.2
+		var back := (-face * 0.75 - side * 0.65).normalized()
+		cam.look_at_from_position(at + back * cam_dist * 0.77 + up * cam_dist * 0.64, at, up)
 	for t in _floats(String(Shot.arg("glide-at", "0.4,1.2,2.4"))):
 		var step := float(Shot.arg("step", "0.1"))
 		while _clock + step * 2.0 < t - 0.001:

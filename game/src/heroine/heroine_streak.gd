@@ -202,9 +202,10 @@ func _start_glide(path: PackedVector3Array, col: Color, time: float) -> void:
 		ts.append(_cum[i] / length)
 	_build_ribbon(length, ts)
 	# A glide is Liora herself: a wider, softer beam with a long trail.
-	_mat.set_shader_parameter("width", 0.5)
-	_mat.set_shader_parameter("tail_length", clampf(16.0 / length, 0.06, 0.75))
-	_mat.set_shader_parameter("energy", 11.0)
+	_mat.set_shader_parameter("width", 0.65)
+	_mat.set_shader_parameter("tail_length", clampf(22.0 / length, 0.08, 0.8))
+	_mat.set_shader_parameter("energy", 12.0)
+	_mat.set_shader_parameter("min_pixels", 11.0)
 	for tm in _threads:
 		tm.set_shader_parameter("helix", 0.32)
 		tm.set_shader_parameter("turns", clampf(length / 2.4, 2.0, 160.0))
