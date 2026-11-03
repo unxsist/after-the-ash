@@ -61,6 +61,16 @@ view of glb files for shape checks: `blender -b --python art/blender/preview.py 
   half width, so `grass_field.gdshader` can widen distant blades (see `src/planet/grass_field.gd`).
 - **Catalog aliases**: `rock_scree_slope` and `rock_shards_slope` reuse the scree and medium-rock scenes
   with their own ecology (steep slopes).
+- **Anti-aliasing**: the foliage is alpha-tested (opaque pass, shadows) and relies on the temporal resolve
+  the light part picks (FSR 2 native AA on High and Ultra, TAA on Medium, SMAA on Low, no MSAA), so
+  no alpha to coverage. The fast per-card flutter fades out beyond ~30-80 m (vertex animation has no
+  motion vectors, so far away it would only crawl); the slow sway stays.
+- **The village meadow** (`village.gd` `_garden`) plants its tall-grass waves with `bloom_tallgrass`: the
+  kit's straw-plume clumps read as pale, fuzzy blobs from the village camera.
+- **Checks**: `scenes/dev/nature_shader_check.tscn` (compiles the foliage and grass-field shaders),
+  `scenes/dev/nature_marsh_test.tscn` (reeds and willows on a fake marsh), `gallery.tscn --gallery=map`
+  (counts per kind, with ash dust), `--gallery=views --views=meadow` (a low camera on the most living
+  ground beside the village).
 
 ## Conventions
 
