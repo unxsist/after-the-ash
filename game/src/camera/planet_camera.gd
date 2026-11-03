@@ -50,6 +50,15 @@ var hero: Node3D
 
 var _focus_goal := focus
 var _heading_goal := 0.0
+## The view's frame (its "north", a tangent vector at the *_at point) is carried along as the focus moves
+## (parallel transport) instead of being rebuilt from the world's north every frame. That spun the view near
+## the poles and flipped it where the reference switched axis, which from orbit (one drag crosses half the
+## globe) happened a lot. look_from() headings still count from geographic north (_tangent_basis);
+## `heading` counts from the carried frame.
+var _ref := Vector3.ZERO
+var _ref_at := Vector3.ZERO
+var _ref_goal := Vector3.ZERO
+var _ref_goal_at := Vector3.ZERO
 var _altitude_goal := 140.0
 var _tilt_goal := 0.0
 ## Mouse drags: which button is down, where it went down, and whether it moved past DRAG_SLOP.
@@ -106,6 +115,8 @@ func shake(strength: float, duration := 1.0) -> void:
 func snap() -> void:
 	focus = _focus_goal
 	heading = _heading_goal
+	_ref = _goal_ref()
+	_ref_at = focus
 	altitude = _altitude_goal
 	tilt = _tilt_goal
 	_snap_next = true
@@ -116,6 +127,8 @@ func look_from(dir: Vector3, alt: float, head := 0.0, extra_tilt := 0.0) -> void
 	_focus_goal = dir.normalized()
 	_altitude_goal = clampf(alt, MIN_ALTITUDE, MAX_ALTITUDE)
 	_heading_goal = head
+	_ref_goal = _geo_north(_focus_goal)
+	_ref_goal_at = _focus_goal
 	_tilt_goal = extra_tilt
 
 
@@ -229,7 +242,7 @@ func _pan_by(rel: Vector2) -> void:
 	var vh := get_viewport().get_visible_rect().size.y
 	var meters_per_px := 2.0 * tan(deg_to_rad(fov) * 0.5) * _view_distance() / vh
 	var ang := meters_per_px / data.radius
-	var basis := _tangent_basis(_focus_goal, _heading_goal)
+	var basis := _frame(_focus_goal, _goal_ref(), _heading_goal)
 	var before := _focus_goal
 	_focus_goal = (_focus_goal - basis.x * rel.x * ang - basis.z * rel.y * ang).normalized()
 	# Velocity of the drag (rotation axis * rad/s), smoothed over the last few events.
@@ -304,7 +317,7 @@ func _process(delta: float) -> void:
 	_key_move = _key_move.lerp(move, ks)
 	_key_turn = lerpf(_key_turn, turn, ks)
 	if _key_move.length() > 0.002:
-		var basis := _tangent_basis(_focus_goal, _heading_goal)
+		var basis := _frame(_focus_goal, _goal_ref(), _heading_goal)
 		var speed := (_altitude_goal * 0.9 + 12.0) / data.radius
 		_focus_goal = (_focus_goal + (basis.x * _key_move.x + basis.z * _key_move.y) * speed * delta).normalized()
 	_heading_goal += _key_turn * 1.4 * delta
@@ -330,6 +343,16 @@ func _process(delta: float) -> void:
 
 	var k := 1.0 - exp(-delta * ease_rate)
 	focus = focus.slerp(_focus_goal, k).normalized() if focus.angle_to(_focus_goal) > 1e-5 else _focus_goal
+	# The view's frame rides along with the focus; then it is re-expressed against the goal's frame (carried
+	# back to the focus), so heading and _heading_goal count from the same north. The view doesn't turn.
+	if _ref == Vector3.ZERO:
+		_ref = _geo_north(focus)
+		_ref_at = focus
+	var carried := _transport(_ref, _ref_at, focus)
+	var target := _transport(_goal_ref(), _focus_goal, focus)
+	heading = wrapf(heading - atan2(focus.dot(carried.cross(target)), carried.dot(target)), -PI, PI)
+	_ref = target
+	_ref_at = focus
 	heading = lerp_angle(heading, _heading_goal, k)
 	altitude = exp(lerpf(log(altitude), log(_altitude_goal), k))
 	tilt = lerpf(tilt, _tilt_goal, k)
@@ -412,7 +435,8 @@ func _place(delta := 0.0) -> void:
 	var follow_rate := lerpf(3.0, 1.0, zoom_t())
 	_ground = ground_goal if snap_now else lerpf(_ground, ground_goal, 1.0 - exp(-delta * follow_rate))
 	var target := focus * (data.radius + _ground)
-	var basis := _tangent_basis(focus, heading)
+	var north := _transport(_ref, _ref_at, focus) if _ref != Vector3.ZERO else _geo_north(focus)
+	var basis := _frame(focus, north, heading)
 	var up := basis.y
 	var forward := -basis.z
 	var p := deg_to_rad(_pitch_deg())
@@ -475,11 +499,42 @@ func _area_height(dir: Vector3, radius_m: float, use_max := false) -> float:
 	return acc / 14.0
 
 
-## Tangent frame at a point: x = right, y = up (away from the center), z = backward.
+## Tangent frame at a point, heading counted from geographic north: x = right, y = up (away from the
+## center), z = backward. (The camera itself uses a carried frame, see _ref.)
 static func _tangent_basis(dir: Vector3, head: float) -> Basis:
+	return _frame(dir, _geo_north(dir.normalized()), head)
+
+
+## Tangent frame at `dir` whose forward is `north` turned by `head` around up.
+static func _frame(dir: Vector3, north: Vector3, head: float) -> Basis:
 	var up := dir.normalized()
+	var n := north.rotated(up, head)
+	var right := n.cross(up).normalized()
+	return Basis(right, up, -n)
+
+
+## North at a point: the world's +Y projected onto the tangent plane (+Z near the poles).
+static func _geo_north(up: Vector3) -> Vector3:
 	var ref := Vector3.UP if absf(up.y) < 0.98 else Vector3.FORWARD
-	var north := (ref - up * ref.dot(up)).normalized()
-	north = north.rotated(up, head)
-	var right := north.cross(up).normalized()
-	return Basis(right, up, -north)
+	return (ref - up * ref.dot(up)).normalized()
+
+
+## Carries a tangent vector from one point of the sphere to another along the shortest arc.
+static func _transport(v: Vector3, from: Vector3, to: Vector3) -> Vector3:
+	var axis := from.cross(to)
+	var s := axis.length()
+	if s > 1e-9:
+		v = v.rotated(axis / s, atan2(s, from.dot(to)))
+	var t := v - to * v.dot(to)
+	return t.normalized() if t.length_squared() > 1e-12 else _geo_north(to)
+
+
+## The goal's frame, carried to wherever the goal has moved since (pans, glides, following, keys).
+func _goal_ref() -> Vector3:
+	if _ref_goal == Vector3.ZERO:
+		_ref_goal = _geo_north(_focus_goal)
+		_ref_goal_at = _focus_goal
+	elif _ref_goal_at != _focus_goal:
+		_ref_goal = _transport(_ref_goal, _ref_goal_at, _focus_goal)
+		_ref_goal_at = _focus_goal
+	return _ref_goal

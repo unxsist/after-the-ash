@@ -2,6 +2,7 @@
 
 Newest first.
 
+- [Camera fix: no more flips from orbit](2026-11-03-camera-fix.md) — the view keeps its orientation over the poles; drags and W no longer flip or bounce
 - [Milestone 7: the land answers](2026-11-03-the-land-answers.md) — rain soaks instead of floods; spells have a reach and Liora runs into range; she runs and glides; Wetland and Rootbind; water, erosion and life that answer; rebuilt trees and a calm meadow; PC presets with native resolution; better ground and water; the echo speaks
 - [Milestone 6: the tribe lives](2026-11-02-the-tribe-lives.md) — 25 named villagers with real needs, births and losses; a village that grows where you heal, homes built in stages; worship as mana, totems; bigger casts; the Mac hitches fixed; saving and Continue
 - [The First Rain, fixed: walking Liora, and finding her](2026-11-02-first-rain-fix.md) — clicks walk Liora again; a glyph over her head and her portrait at the screen edge show where she is
