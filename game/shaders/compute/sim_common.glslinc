@@ -45,7 +45,10 @@ void report_event(ivec3 id, int n, int kind, float intensity) {
 #endif
 
 // Wetland (M7): where a marsh's hollows lie (0..1). The brush settles the ground there and the marsh's ground
-// water wells up into them as shallow pools (eco.glsl). Needs snoise (common.glslinc).
+// water wells up into them as shallow pools (eco.glsl). Shaders that include common.glslinc (snoise) first
+// define SIM_MARSH to get it.
+#ifdef SIM_MARSH
 float marsh_hollow(vec3 d) {
 	return smoothstep(0.0, 0.55, snoise(d * 95.0) * 0.6 + snoise(d * 210.0) * 0.4);
 }
+#endif

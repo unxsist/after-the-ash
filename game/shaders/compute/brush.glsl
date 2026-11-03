@@ -23,6 +23,7 @@ layout(push_constant, std430) uniform Params {
 } p;
 
 #include "common.glslinc"
+#define SIM_MARSH
 #include "sim_common.glslinc"
 #include "sim_window.glslinc"
 
