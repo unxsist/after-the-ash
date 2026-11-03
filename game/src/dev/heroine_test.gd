@@ -6,7 +6,7 @@ extends Node3D
 ##   godot --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/heroine_test.tscn -- \
 ##       --shot=the working notes --shot-size=1280x720 \
 ##       [--anim=idle|look|walk|run|glide|cast|channel] [--time=day|dusk|night]
-##       [--cam=portrait|face|bust|staff|feet|close|side|mid|far|vfar|arc|glide, a comma list]
+##       [--cam=portrait|face|bust|staff|feet|close|side|mid|far|vfar|arc|glide|land, a comma list]
 ##       [--turn=0,120,240] [--at=1.2,1.8] [--fps=4] [--step=0.1]
 ##   --sets="day:idle:portrait,close:-25,160:0.6;dusk:cast:arc:-20:0.8,1.1" renders several groups in one
 ##   run (time:anim:cams:turns:ats per group).
@@ -180,6 +180,15 @@ func _place_camera(cam_name: String, turn: float) -> void:
 		"far": [38.0, 0.9, 28.0, 0.0],
 		"vfar": [90.0, 0.9, 100.0, 0.0],
 	}
+	if cam_name == "land":
+		# Close on where the glide comes down (she re-forms there).
+		var lt := _glide_target()
+		var la := deg_to_rad(turn)
+		var lback := (Vector3(0, R, 0) - lt).normalized()
+		var lside := lback.cross(Vector3.UP).normalized()
+		var ldir := (lback * cos(la) + lside * sin(la)).normalized()
+		cam.look_at_from_position(lt + ldir * 4.6 + Vector3.UP * 1.7, lt + Vector3.UP * 0.95, Vector3.UP)
+		return
 	if cam_name == "glide":
 		# From the side of the whole flight, a little above it.
 		var g3 := _glide_target() - Vector3(0, R, 0)
