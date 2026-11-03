@@ -1176,7 +1176,12 @@ func _garden() -> void:
 	_plant("bloom_flowers", flowers, 160.0, false)
 	_plant("bloom_ferns", ferns, 130.0, false)
 	for id: String in meadow:
-		_plant_kit(id, meadow[id], 135.0 if id == "meadow_grass" else 170.0)
+		if id == "meadow_grass":
+			# M7 nature: the tall-grass waves use the painted bloom_tallgrass (green blades, coverage-kept
+			# alpha); the kit's straw plumes read as pale, fuzzy blobs from the village camera.
+			_plant("bloom_tallgrass", meadow[id], 135.0, false)
+			continue
+		_plant_kit(id, meadow[id], 170.0)
 
 	# Shrubs at the foot of the platforms, on the side away from the door.
 	var shrubs := {"bloom_bush_wide": [], "bloom_bush_round": []}

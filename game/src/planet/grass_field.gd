@@ -32,6 +32,7 @@ var _base := 0.3
 var _excl: Cubemap
 var _excl_dirty := false
 var _water_bound := false
+var _face := -1  # the cube face the lattice lives on (kept a little past its edge, see _process)
 
 
 func setup(planet_data: PlanetData, owner_scatter: Node) -> void:
@@ -141,11 +142,16 @@ func _process(_delta: float) -> void:
 	# spacing doubles with the camera's distance (powers of two keep coarser lattices a subset)
 	var level := maxi(0, int(floor(log(maxf(dist, 1.0) / 26.0) / log(2.0) + 0.5)))
 	var sp := _base * pow(2.0, level)
-	var f := PlanetData.face_st(focus)
-	var face := int(f.x)
-	var a := atan(f.y * 2.0 - 1.0)
-	var b := atan(f.z * 2.0 - 1.0)
-	_mat.set_shader_parameter("face", face)
+	# The lattice stays on its face until the focus is well past the edge (the lattice reaches across
+	# the seam fine), so a camera on a face seam doesn't flip the whole field back and forth.
+	var own := int(PlanetData.face_st(focus).x)
+	var fp := _face_ab(_face, focus) if _face >= 0 else Vector3.ZERO
+	if _face < 0 or fp.z <= 0.0 or maxf(absf(fp.x), absf(fp.y)) > 1.3 * fp.z:
+		_face = own
+		fp = _face_ab(_face, focus)
+	var a := atan(fp.x / fp.z)
+	var b := atan(fp.y / fp.z)
+	_mat.set_shader_parameter("face", _face)
 	_mat.set_shader_parameter("focus_dir", focus)
 	var inner := 0.0
 	for k in _rings.size():
@@ -163,6 +169,18 @@ func _process(_delta: float) -> void:
 		r.set_instance_shader_parameter("clump", Vector4(grow * (1.0 if k == 0 else 1.25), pow(grow, 0.35), 0, 0))
 		r.custom_aabb = AABB(ground - Vector3.ONE * (outer + 20.0), Vector3.ONE * (outer + 20.0) * 2.0)
 		inner = outer
+
+
+## A direction on face f's plane: (a, b, major) with face_dir(f, a / major, b / major) along it (the
+## inverse of the shader's face_dir; major <= 0 = the far side).
+static func _face_ab(f: int, d: Vector3) -> Vector3:
+	match f:
+		0: return Vector3(-d.z, -d.y, d.x)
+		1: return Vector3(d.z, -d.y, -d.x)
+		2: return Vector3(d.x, d.z, d.y)
+		3: return Vector3(d.x, -d.z, -d.y)
+		4: return Vector3(d.x, -d.y, d.z)
+		_: return Vector3(-d.x, -d.y, -d.z)
 
 
 func _focus(cam: Camera3D) -> Vector3:
