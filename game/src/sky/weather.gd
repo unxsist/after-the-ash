@@ -96,4 +96,5 @@ func _rain_at(s: Dictionary) -> void:
 	if ResourceLoader.exists("res://src/fx/spell_fx.gd"):
 		SpellFx.rain(fx_parent, pos, d, r, 11.0)
 	if world and data.height_at(d) > 0.0:
-		world.add_effect(WorldSim.Brush.WATER, d, r, 0.0015 * float(s.intensity), 7.5)
+		var soak := SpellPhysics.SHOWER  # M7 dynamics: showers soak in rather than flood
+		world.add_effect(soak.brush, d, r, soak.amount * float(s.intensity), soak.duration)

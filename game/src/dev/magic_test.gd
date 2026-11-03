@@ -473,7 +473,7 @@ func _logic() -> void:
 	for i in int((Caster.RAIN_GATHER + 0.5) / dt):
 		_step(dt)
 	_check(tribe.reaction_kinds().has(&"rain"), "rain: rain reaction after the clouds gather")
-	_check(world.effects.any(func(e: Array) -> bool: return e[0] == WorldSim.Brush.WATER), "rain: water brush after the gather")
+	_check(world.effects.any(func(e: Array) -> bool: return e[0] == SpellPhysics.RAIN.brush), "rain: water brush after the gather")  # M7 dynamics: RAIN soaks
 	caster.try_cast(&"volcano", spot, true)
 	for i in int((Caster.VOLCANO_WAKE + 0.5) / dt):
 		_step(dt)

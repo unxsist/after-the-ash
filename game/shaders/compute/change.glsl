@@ -11,8 +11,9 @@ layout(set = 0, binding = 1, rgba8) uniform restrict readonly imageCube surface2
 layout(set = 0, binding = 2, r32f) uniform restrict readonly imageCube height_img;
 layout(set = 0, binding = 3, rgba32f) uniform restrict imageCube snapshot_img; // life, ash, basalt+lava, height
 layout(set = 0, binding = 4, std430) restrict buffer Flags {
-	uint flags[];  // 6 * regions * regions
+	uint flags[];  // 6 * regions * regions, then "lava or its heat anywhere"
 };
+layout(set = 0, binding = 5, rgba8) uniform restrict readonly imageCube cover_img; // marsh, roots, fertile, damp
 
 layout(push_constant, std430) uniform Params {
 	float size;
@@ -21,13 +22,19 @@ layout(push_constant, std430) uniform Params {
 	float pad1;
 } p;
 
+#include "sim_window.glslinc"
+
 void main() {
-	ivec3 id = ivec3(gl_GlobalInvocationID);
+	ivec3 id = sim_id();
 	int n = int(p.size);
 	if (id.x >= n || id.y >= n) return;
 	vec4 s = imageLoad(surface_img, id);
 	vec4 s2 = imageLoad(surface2_img, id);
-	vec4 cur = vec4(s.g, s.r, max(s2.r, s2.a), imageLoad(height_img, id).r);
+	vec4 cv = imageLoad(cover_img, id);
+	// Basalt, lava and marsh (reeds) share a channel: any of them changing is worth a refresh.
+	vec4 cur = vec4(s.g, s.r, max(max(s2.r, s2.a), cv.r), imageLoad(height_img, id).r);
+	int r0 = int(p.regions);
+	if (s2.a > 0.0 || s2.b > 0.02) atomicOr(flags[6 * r0 * r0], 1u);
 	vec4 old = imageLoad(snapshot_img, id);
 	vec4 d = abs(cur - old);
 	if (d.x > 0.08 || d.y > 0.1 || d.z > 0.3 || d.w > 0.3) {

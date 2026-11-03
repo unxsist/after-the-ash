@@ -8,7 +8,12 @@
 //   3 water      update water depth from in/outflow, derive velocity and slope
 //   4 erode      dissolve or deposit sediment depending on transport capacity, evaporate
 //   5 advect     carry sediment along the velocity field (semi-Lagrangian, via the cube sampler)
-//   6 thermal    let over-steep slopes slump (keeps peaks from turning into needles)
+//   6 thermal    let over-steep slopes slump (keeps peaks from turning into needles): new heights into
+//                slump_img (race-free, M7); with slump_wet only where water runs (wet banks give way)
+//   7 settle     height <- slump_img
+// Live (M7): marsh (cover.r) holds water back, roots (cover.g) bind the soil, and `flow` becomes a running
+// average of the discharge (m^2/s, for waterfalls and foam) instead of a total. At generation the cover is
+// empty and flow_decay 0, so the pre-erosion is unchanged.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
@@ -20,6 +25,8 @@ layout(set = 0, binding = 4, rgba32f) uniform restrict imageCube flux_img;
 layout(set = 0, binding = 5, rgba32f) uniform restrict imageCube vel_img;   // xyz velocity (m/s), w = sin(slope)
 layout(set = 0, binding = 6, rgba32ui) uniform restrict uimageCube nb_img;
 layout(set = 0, binding = 7, r32f) uniform restrict imageCube flow_img;     // accumulated discharge
+layout(set = 0, binding = 8, rgba8) uniform restrict readonly imageCube cover_img; // marsh, roots, fertile, damp
+layout(set = 0, binding = 9, r32f) uniform restrict imageCube slump_img;          // thermal scratch
 
 layout(push_constant, std430) uniform Params {
 	float pass_id;
@@ -34,9 +41,18 @@ layout(push_constant, std430) uniform Params {
 	float radius;
 	float talus;       // max stable height difference per cell for thermal erosion
 	float rain_seed;
+	float flow_decay;  // 0: flow accumulates (generation); > 0: running average rate per second (live)
+	float marsh_hold;  // share of the outflow marsh holds back
+	float root_bind;   // share of the dissolving roots prevent
+	float slump_wet;   // 1: thermal slumping only on wet ground (banks), weighted by the water; 0: everywhere
+	float live;        // 1 (M7, WorldSim): friction-limited erosion that never digs pits; 0 at generation
+	float pad0;
+	float pad1;
+	float pad2;
 } p;
 
 #include "common.glslinc"
+#include "sim_window.glslinc"
 
 const float G = 9.81;
 
@@ -89,7 +105,7 @@ float comp(vec4 v, int k) {
 }
 
 void main() {
-	ivec3 id = ivec3(gl_GlobalInvocationID);
+	ivec3 id = sim_id();
 	int n = int(p.size);
 	if (id.x >= n || id.y >= n) return;
 	int pass_id = int(p.pass_id + 0.5);
@@ -134,9 +150,21 @@ void main() {
 		vec4 nf;
 		for (int k = 0; k < 4; k++) {
 			ivec3 nb = nb_texel(nbs[k]);
-			float dh = surf - (imageLoad(height_img, nb).r + imageLoad(water_img, nb).r);
-			nf[k] = max(0.0, comp(f, k) * 0.995 + p.dt * G * dh / p.cell);
+			float wn = imageLoad(water_img, nb).r;
+			float dh = surf - (imageLoad(height_img, nb).r + wn);
+			if (p.live > 0.5) {
+				// Live (M7): the pipe is as deep as the water in it (the classic model's fixed 1 m^2 pipe throws
+				// a film of rain a cell per step), with Manning friction (n = 0.035), so a sheet of runoff creeps,
+				// soaks in and gathers, while streams run and water on steep slopes races (waterfalls).
+				float depth = clamp(max(w, 0.5 * (w + wn)), 1e-4, 2.0);
+				float v = comp(f, k) / (p.cell * depth);
+				v = (v * 0.995 + p.dt * G * dh / p.cell) / (1.0 + p.dt * G * 0.0012 * v / pow(depth, 1.3333));
+				nf[k] = clamp(v, 0.0, 12.0) * p.cell * depth;
+			} else {
+				nf[k] = max(0.0, comp(f, k) * 0.995 + p.dt * G * dh / p.cell);
+			}
 		}
+		nf *= 1.0 - p.marsh_hold * imageLoad(cover_img, id).r;
 		float total = nf.x + nf.y + nf.z + nf.w;
 		float k = total > 0.0 ? min(1.0, w * p.cell * p.cell / (total * p.dt)) : 0.0;
 		imageStore(flux_img, id, nf * k);
@@ -176,9 +204,31 @@ void main() {
 		vec4 v = imageLoad(vel_img, id);
 		float s = imageLoad(sediment_img, id).r;
 		float speed = length(v.xyz);
-		float cap = p.capacity * max(v.w, 0.03) * speed * clamp(w, 0.0, 1.0);
+		float erode_speed = speed;
+		float floor_room = 1e9;
+		float slope = v.w;
+		if (p.live > 0.5) {
+			// Live: the water's own slope drives it (over a pool or a spring's basin the surface is flat, so they
+			// silt up instead of digging craters; over a thin run it is the ground's slope), a sheet of water a
+			// few mm deep has friction (Manning, n ~ 0.03), so thin runoff after rain barely erodes while streams
+			// do; and no texel is dug below its lowest neighbour, so channels deepen from downstream, not as pits.
+			float lowest = h;
+			vec4 sn;
+			for (int k = 0; k < 4; k++) {
+				ivec3 t = nb_texel(nbs[k]);
+				float hn = imageLoad(height_img, t).r;
+				lowest = min(lowest, hn);
+				sn[k] = hn + imageLoad(water_img, t).r;
+			}
+			float sg = length(vec2(sn.x - sn.y, sn.z - sn.w)) / (2.0 * p.cell);
+			slope = min(v.w, sg / sqrt(1.0 + sg * sg));
+			erode_speed = min(speed, 33.0 * pow(max(w, 0.0), 0.6667) * sqrt(max(slope, 0.01)));
+			floor_room = max(h - lowest, 0.0) * 0.3;
+		}
+		float cap = p.capacity * max(slope, 0.03) * erode_speed * clamp(w, 0.0, 1.0);
 		if (cap > s) {
-			float amt = min(p.dissolve * (cap - s) * p.dt, 0.05);
+			float bind = 1.0 - p.root_bind * imageLoad(cover_img, id).g;
+			float amt = min(min(p.dissolve * bind * (cap - s) * p.dt, 0.05), floor_room);
 			h -= amt;
 			s += amt;
 		} else {
@@ -193,7 +243,8 @@ void main() {
 		}
 		w *= 1.0 - p.evaporate * p.dt;
 		float flow = imageLoad(flow_img, id).r;
-		flow += speed * w * p.dt;
+		if (p.flow_decay > 0.0) flow = mix(flow, speed * w, min(p.flow_decay * p.dt, 1.0));
+		else flow += speed * w * p.dt;
 		imageStore(height_img, id, vec4(h));
 		imageStore(sediment_img, id, vec4(s));
 		imageStore(water_img, id, vec4(w));
@@ -211,15 +262,34 @@ void main() {
 
 	if (pass_id == 6) {
 		// Each texel gives away a share of its excess over steeper-than-talus neighbours and takes
-		// back from steeper higher neighbours. Symmetric, so material is conserved (roughly).
+		// back from steeper higher neighbours. Every pair uses the same factor (wetness, roots), so
+		// material is conserved; reading old heights and writing the scratch keeps it free of races.
+		// Banks of streams and pools give way, not hillsides under a film of rain.
+		float wet = smoothstep(0.02, 0.1, w);
+		float roots = imageLoad(cover_img, id).g;
 		float delta = 0.0;
 		for (int k = 0; k < 4; k++) {
-			float hn = imageLoad(height_img, nb_texel(nbs[k])).r;
+			ivec3 t = nb_texel(nbs[k]);
+			float hn = imageLoad(height_img, t).r;
+			float pair = 1.0;
+			float tal = p.talus;
+			if (p.slump_wet > 0.5) {
+				pair = max(wet, smoothstep(0.02, 0.1, imageLoad(water_img, t).r));
+				// Roots hold a bank: it stands much steeper (about 65 degrees when fully rooted) and gives way slowly.
+				float rk = max(roots, imageLoad(cover_img, t).g);
+				pair *= 1.0 - 0.6 * rk;
+				tal *= 1.0 + 2.5 * rk;
+			}
 			float diff = h - hn;
-			if (diff > p.talus) delta -= (diff - p.talus) * 0.12;
-			else if (-diff > p.talus) delta += (-diff - p.talus) * 0.12;
+			if (diff > tal) delta -= (diff - tal) * 0.12 * pair;
+			else if (-diff > tal) delta += (-diff - tal) * 0.12 * pair;
 		}
-		imageStore(height_img, id, vec4(h + delta));
+		imageStore(slump_img, id, vec4(h + delta));
+		return;
+	}
+
+	if (pass_id == 7) {
+		imageStore(height_img, id, vec4(imageLoad(slump_img, id).r));
 		return;
 	}
 }
