@@ -163,7 +163,10 @@ void main() {
 		// (some 8 m a game minute) over damp ground, and stops where the ground is dry.
 		// Bare ground that stays very damp (spring banks, lake shores) greens by itself within a few minutes; a
 		// passing rain alone hardly does.
-		float source = max(e.g, nb_life * 0.08) + 0.002 * smoothstep(0.7, 0.95, e.b) * (1.0 - e.r) + 0.3 * cv.r;
+		// Traces of life (under about 0.05) don't spread by themselves: dead land needs a seed, a living neighbour
+		// or marsh.
+		float source = max(e.g * smoothstep(0.02, 0.08, e.g), nb_life * smoothstep(0.02, 0.08, nb_life) * 0.08)
+			+ 0.002 * smoothstep(0.7, 0.95, e.b) * (1.0 - e.r) + 0.3 * cv.r;
 		e.g += p.dt * p.growth * (1.0 + 1.5 * cv.r) * suit * source * (1.0 - e.g);
 		float stress = smoothstep(0.36, 0.14, e.b) * (1.0 - 0.5 * cv.g) + 0.6 * smoothstep(0.6, 0.95, e.r)
 			+ smoothstep(1.5, 4.0, w) * (1.0 - 0.5 * cv.r);
