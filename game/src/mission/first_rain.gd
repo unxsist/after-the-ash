@@ -289,6 +289,8 @@ func shrine_distance() -> float:
 
 ## Liora is not walking (a walk is progress, not idleness).
 func standing() -> bool:
+	if heroine and heroine.has_method("is_moving"):
+		return not heroine.call("is_moving")  # M7: walking, running or gliding
 	return heroine == null or heroine.get("_state") != &"walk"
 
 
