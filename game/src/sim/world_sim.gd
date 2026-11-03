@@ -209,7 +209,7 @@ func effect_count(type: Brush) -> int:
 func _process(delta: float) -> void:
 	if not _ready_rt or paused:
 		return
-	_accum = minf(_accum + delta * steps_per_second, 4.0)
+	_accum = minf(_accum + delta * steps_per_second, float(GameSettings.sim_max_steps()))  # M7: per preset (Low 2 ... Ultra 4)
 	var steps := int(_accum)
 	_accum -= steps
 	if fixed_steps_per_frame > 0:
