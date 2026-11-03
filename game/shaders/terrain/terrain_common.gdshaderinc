@@ -125,4 +125,97 @@ float swash_uncover(float x, float rmax) {
 	return SWASH_RISE + (1.0 - SWASH_RISE) * (rmax - x) / max(rmax - SWASH_BASE, 1e-3);
 }
 
+// ---- Rain and wet surfaces (M7 ground) --------------------------------------------------------------
+// Where it is raining right now: the spell storms and natural showers that the atmosphere draws (at most
+// four cells). Terrain.gd copies them from AtmosphereEffect.storms + natural_storms every frame. Columns of
+// rain_cells: xyz = the cell's centre direction, w = intensity 0..1 (0 = unused); rain_radii = each cell's
+// angular radius in radians. The same falloff as Caster.rain_at / Weather.rain_at.
+global uniform mat4 rain_cells;
+global uniform vec4 rain_radii;
+
+float rain_at(vec3 up) {
+	float r = 0.0;
+	for (int i = 0; i < 4; i++) {
+		vec4 c = rain_cells[i];
+		if (c.w <= 0.001) continue;
+		float ang = acos(clamp(dot(up, c.xyz), -1.0, 1.0));
+		r = max(r, c.w * (1.0 - smoothstep(rain_radii[i] * 0.5, rain_radii[i] * 1.3, ang)));
+	}
+	return r;
+}
+
+// Rain ripples: rings spreading from drops that land at random spots and times. One drop site per cell of
+// `cell` meters; `uv` is in meters on the water plane. Returns the surface slope (rise per meter along u, v)
+// to tilt the normal with.
+vec2 ripple_layer(vec2 uv, float t, float cell, float seed) {
+	vec2 g = uv / cell;
+	vec2 id = floor(g);
+	vec2 f = fract(g) - 0.5;
+	float h1 = hash3(vec3(id, seed));
+	float h2 = hash3(vec3(id.yx + 17.0, seed + 3.0));
+	vec2 dv = f - (vec2(h1, h2) - 0.5) * 0.3;
+	float period = 0.9 + h1 * 0.7;
+	float age = fract(t / period + h2);
+	float r = length(dv);
+	float w = 0.045;
+	float x = (r - age * 0.36) / w;
+	float env = (1.0 - age) * (1.0 - age) * exp(-x * x);
+	// d/dr of sin(3x) exp(-x^2), with the envelope; cut where the ring would cross the cell's edge.
+	float dh = (3.0 * cos(3.0 * x) - 2.0 * x * sin(3.0 * x)) * env / w * (1.0 - smoothstep(0.36, 0.48, r));
+	return dv / max(r, 1e-4) * dh * 0.004 / cell;
+}
+
+// Two staggered layers of drops; `amount` 0..1 (how hard it rains).
+vec2 rain_ripples(vec2 uv, float t, float amount) {
+	vec2 s = ripple_layer(uv, t, 0.32, 1.0);
+	s += ripple_layer(uv * 1.27 + vec2(0.37, 0.61), t * 1.13, 0.32, 7.0) * step(0.35, amount);
+	return s * amount;
+}
+
+// ---- Screen-space reflections (M7 ground) ---------------------------------------------------------
+// Marches a reflected ray through the depth buffer (view space). Returns the colour it hits in rgb and a
+// confidence in a (0: no hit, use the sky). `steps` sets the cost (8 to 24); `jitter` 0..1 per pixel hides
+// banding between steps.
+vec4 ssr_trace(sampler2D depth_tex, sampler2D screen_tex, mat4 proj, mat4 inv_proj, vec3 pos_v, vec3 r_v,
+		int steps, float max_dist, float jitter) {
+	float prev_t = 0.0;
+	float t = 0.0;
+	float fs = float(steps);
+	for (int i = 0; i < 24; i++) {
+		if (i >= steps) break;
+		float k = (float(i) + jitter) / fs;
+		t = max_dist * k * k + 0.15;
+		vec3 q = pos_v + r_v * t;
+		if (q.z > -0.05) break;  // passed behind the camera
+		vec4 c = proj * vec4(q, 1.0);
+		vec2 uv = c.xy / c.w * 0.5 + 0.5;
+		if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+		float d = textureLod(depth_tex, uv, 0.0).r;
+		vec4 b = inv_proj * vec4(uv * 2.0 - 1.0, d, 1.0);
+		float scene_z = b.z / b.w;
+		float thick = max(0.6, (t - prev_t) * 1.5);
+		if (q.z < scene_z && q.z > scene_z - thick) {
+			// Refine between the last miss and this hit.
+			float lo = prev_t;
+			float hi = t;
+			for (int j = 0; j < 4; j++) {
+				float mid = (lo + hi) * 0.5;
+				vec3 qm = pos_v + r_v * mid;
+				vec4 cm = proj * vec4(qm, 1.0);
+				vec2 um = cm.xy / cm.w * 0.5 + 0.5;
+				vec4 bm = inv_proj * vec4(um * 2.0 - 1.0, textureLod(depth_tex, um, 0.0).r, 1.0);
+				if (qm.z < bm.z / bm.w) hi = mid; else lo = mid;
+			}
+			vec3 qh = pos_v + r_v * hi;
+			vec4 ch = proj * vec4(qh, 1.0);
+			vec2 uh = ch.xy / ch.w * 0.5 + 0.5;
+			vec2 edge = smoothstep(vec2(0.0), vec2(0.08), uh) * smoothstep(vec2(1.0), vec2(0.92), uh);
+			float conf = edge.x * edge.y * (1.0 - smoothstep(0.6, 1.0, t / max_dist));
+			return vec4(textureLod(screen_tex, uh, 0.0).rgb, conf);
+		}
+		prev_t = t;
+	}
+	return vec4(0.0);
+}
+
 #endif

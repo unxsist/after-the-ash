@@ -65,10 +65,10 @@ class Material:
 
 # Priority order (also the order in materials.json).
 MATERIALS = [
-    Material("ash", "ash_v2_b.png", 5.0, albedo=0.46, sat=0.35, tint=(0.97, 0.99, 1.03), contrast=0.95,
+    Material("ash", "ash_v3_a.png", 5.0, albedo=0.46, sat=0.35, tint=(0.97, 0.99, 1.03), contrast=0.95,
              bands=((0.7, 3.0, 0.25), (3.0, 14.0, 0.9), (14.0, 60.0, 1.0)), normal=1.0,
              rough=0.93, rough_var=-0.04, glints=1.0,
-             notes="Wind-sculpted powdery ash (v2): asymmetric ripples whose crests run along the image Y axis (the "
+             notes="Settled powdery ash (v3, M7): soft low wind ripples whose crests run along the image Y axis (the "
                    "wind blew along +X), so the shader turns the top-down projection with the prevailing wind. "
                    "Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."),
     Material("rock", "rock_a.png", 6.0, albedo=0.19, sat=0.62, contrast=0.85,
@@ -76,14 +76,14 @@ MATERIALS = [
              rough=0.82, rough_var=-0.08,
              notes="Layered cliff stone for steep slopes. Strata run along the image X axis: in a triplanar "
                    "blend, map texture V to the local up direction on the side projections."),
-    Material("grass", "grass_a.png", 4.0, albedo=0.12, sat=1.0, contrast=0.9,
+    Material("grass", "grass_c.png", 4.0, albedo=0.12, sat=1.0, contrast=0.9,
              bands=((0.7, 2.5, 1.0), (2.5, 10.0, 0.8), (10.0, 40.0, 0.3)), normal=0.9,
              rough=0.78, rough_var=-0.10,
              notes="Lush short meadow with clover and tiny flowers. Height is high on blades and flowers, so a "
                    "height blend lets grass poke through soil or ash at the edges."),
-    Material("soil", "soil_a.png", 4.0, albedo=0.07, sat=0.9, contrast=0.9, normal=1.1,
+    Material("soil", "soil_c.png", 4.0, albedo=0.07, sat=0.9, contrast=0.9, normal=1.1,
              rough=0.86, rough_var=-0.10,
-             notes="Dark fertile earth with pebbles and rootlets: the ground under new life and fields."),
+             notes="Dark fertile loam (v2, M7) with crumbs, pebbles, rootlets, leaf bits and a few seedlings: the ground under new life and fields."),
     Material("sand", "sand_a.png", 5.0, albedo=0.33, sat=0.85,
              bands=((0.7, 3.0, 0.7), (3.0, 14.0, 1.0), (14.0, 60.0, 0.6)), normal=0.8,
              rough=0.9, rough_var=-0.04,
@@ -93,7 +93,7 @@ MATERIALS = [
              rough=0.38, rough_var=0.18, rough_noise=0.05,
              notes="Rounded wet river pebbles in dark silt. Glossy (roughness ~0.3 in the mud, drier pebble tops "
                    "~0.5): use under and along running water."),
-    Material("moss", "moss_c.png", 3.0, albedo=0.09, sat=0.9, contrast=0.9, normal=1.0,
+    Material("moss", "moss_e.png", 3.0, albedo=0.09, sat=0.9, contrast=0.9, normal=1.0,
              bands=((0.7, 3.0, 0.8), (3.0, 12.0, 0.8), (12.0, 48.0, 0.8)),
              rough=0.85, rough_var=-0.06,
              notes="Velvety cushion moss with a little leaf litter, for forest floors, under trees and damp shade."),
@@ -101,7 +101,7 @@ MATERIALS = [
              bands=((0.7, 3.0, 0.5), (2.0, 10.0, 1.0, "abs"), (10.0, 40.0, 0.6, "inv")), normal=1.2,
              rough=0.86, rough_var=-0.05, glints=0.6,
              notes="Hardened, cracked ash plates: old blight, flats and dried basins."),
-    Material("basalt", "basalt_a.png", 5.0, albedo=0.05, sat=0.8, contrast=0.9,
+    Material("basalt", "basalt_c.png", 5.0, albedo=0.05, sat=0.8, contrast=0.9,
              bands=((0.7, 3.0, 0.8), (3.0, 16.0, 1.0), (16.0, 64.0, 0.8)), normal=1.4,
              rough=0.72, rough_var=-0.10, glints=0.3,
              notes="Dark volcanic rock for the Ember world and cooled lava."),
@@ -123,7 +123,7 @@ MATERIALS = [
              bands=((0.7, 3.0, 0.6), (3.0, 16.0, 1.0), (16.0, 64.0, 0.8)), normal=1.3,
              rough=0.45, rough_var=0.15, rough_noise=0.05,
              notes="Tide-line rock with barnacles, limpets, dark weed and small pools. Wet crevices glossy, tops drier."),
-    Material("mud", "mud_a.png", 3.0, albedo=0.06, sat=0.9, contrast=0.92,
+    Material("mud", "mud_b.png", 3.0, albedo=0.06, sat=0.9, contrast=0.92,
              bands=((0.7, 3.0, 0.5), (3.0, 14.0, 1.0), (14.0, 60.0, 0.6)), normal=0.8,
              rough=0.4, rough_var=0.2, rough_noise=0.04,
              notes="Wet riverbank mud with pocks, drying lumps and reed fragments. Glossy in the hollows."),
@@ -131,10 +131,10 @@ MATERIALS = [
              bands=((0.7, 2.5, 1.0), (2.5, 10.0, 0.9), (10.0, 40.0, 0.4)), normal=1.0,
              rough=0.85, rough_var=-0.08,
              notes="Leaf litter, twigs and moss under old trees."),
-    Material("meadow", "meadow_a.png", 4.0, albedo=0.13, sat=1.0, contrast=0.9,
+    Material("meadow", "meadow_b.png", 4.0, albedo=0.12, sat=1.0, contrast=0.9,
              bands=((0.7, 2.5, 1.0), (2.5, 10.0, 0.8), (10.0, 40.0, 0.3)), normal=0.9,
              rough=0.78, rough_var=-0.10,
-             notes="Flowering meadow: grass with clover patches and small daisies, buttercups and violets."),
+             notes="Flowering meadow (v2, M7): the grass layer's turf with daisies, buttercups, violets and clover heads."),
     Material("burnt", "burnt_a.png", 5.0, albedo=0.035, sat=0.6, contrast=0.92,
              bands=((0.7, 3.0, 0.6), (2.0, 10.0, 0.8, "abs"), (10.0, 40.0, 0.5)), normal=1.1,
              rough=0.9, rough_var=-0.04,

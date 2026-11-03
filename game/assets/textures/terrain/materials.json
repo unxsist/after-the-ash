@@ -6,7 +6,7 @@
     "roughness": 0.93,
     "albedo": "ash_albedo.png",
     "normal": "ash_nrm.png",
-    "notes": "Wind-sculpted powdery ash (v2): asymmetric ripples whose crests run along the image Y axis (the wind blew along +X), so the shader turns the top-down projection with the prevailing wind. Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."
+    "notes": "Settled powdery ash (v3, M7): soft low wind ripples whose crests run along the image Y axis (the wind blew along +X), so the shader turns the top-down projection with the prevailing wind. Bright specks are crystal glints: roughness drops to ~0.15 there, so they sparkle under a low sun."
   },
   {
     "name": "rock",
@@ -33,7 +33,7 @@
     "roughness": 0.86,
     "albedo": "soil_albedo.png",
     "normal": "soil_nrm.png",
-    "notes": "Dark fertile earth with pebbles and rootlets: the ground under new life and fields."
+    "notes": "Dark fertile loam (v2, M7) with crumbs, pebbles, rootlets, leaf bits and a few seedlings: the ground under new life and fields."
   },
   {
     "name": "sand",
@@ -141,7 +141,7 @@
     "roughness": 0.78,
     "albedo": "meadow_albedo.png",
     "normal": "meadow_nrm.png",
-    "notes": "Flowering meadow: grass with clover patches and small daisies, buttercups and violets."
+    "notes": "Flowering meadow (v2, M7): the grass layer's turf with daisies, buttercups, violets and clover heads."
   },
   {
     "name": "burnt",

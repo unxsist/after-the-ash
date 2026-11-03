@@ -14,10 +14,18 @@ var data: PlanetData
 var material: ShaderMaterial
 ## Rivers and lakes (live simulation): a second instance per chunk with the water material.
 var water_material: ShaderMaterial
+## M7: the sea's material and the atmosphere (its rain cells drive ripples and wet ground), from link_world().
+var ocean_material: ShaderMaterial
+var atmosphere: Object
 
 var _meshes: Array[ArrayMesh] = []
 var _chunks: Array[Dictionary] = []
 var _frame := 0
+var _quality := -1
+var _quality_override := -1
+## Dev: >= 0 rains (for the shaders only) over the point the camera looks at; see --ground-rain.
+var dev_rain := -1.0
+var _rain_key := ""
 
 
 func setup(planet_data: PlanetData, terrain_material: ShaderMaterial, water: ShaderMaterial = null) -> void:
@@ -59,12 +67,89 @@ func setup(planet_data: PlanetData, terrain_material: ShaderMaterial, water: Sha
 					reach = acos(clampf((data.radius - 40.0) / (data.radius + info.hmax), -1.0, 1.0)) + info.angle,
 				})
 	_update(true)
+	_apply_quality()
+
+
+## M7: gives the ground the live water (puddles, caustics, wet shores) and the rain, and the sea its quality
+## tier. Main calls it once the simulation has started.
+func link_world(world: Node, atmosphere_effect: Object, ocean: GeometryInstance3D = null) -> void:
+	atmosphere = atmosphere_effect
+	if world and world.get("water_texture"):
+		material.set_shader_parameter("water_map", world.get("water_texture"))
+		material.set_shader_parameter("has_water", true)
+	# The discharge (dynamics): rapids and edge foam only on real streams, not on a creeping rain film.
+	if world and world.get("flow_texture") and water_material:
+		water_material.set_shader_parameter("flow_map", world.get("flow_texture"))
+		water_material.set_shader_parameter("has_flow", true)
+	if ocean and ocean.material_override is ShaderMaterial:
+		ocean_material = ocean.material_override
+	_quality = -1
+	_apply_quality()
 
 
 func _process(_delta: float) -> void:
 	_frame += 1
 	# A third of the chunks every frame (each chunk every third frame), so the cost is even.
 	_update(false, _frame % 3)
+	if _frame % 30 == 0:
+		_apply_quality()
+	_update_rain()
+
+
+## The shaders' cost tier follows the quality preset (GameSettings.quality 0..3): layers blended per pixel,
+## projections, detail normals, caustics, reflections. See terrain.gdshader for the sample budget.
+func _apply_quality() -> void:
+	var q := clampi(int(Shot.arg("quality", str(GameSettings.quality))), 0, 3)
+	if _quality_override >= 0:
+		q = _quality_override
+	if q == _quality:
+		return
+	_quality = q
+	for m in [material, water_material, ocean_material]:
+		if m:
+			(m as ShaderMaterial).set_shader_parameter("quality", q)
+
+
+## Dev (terrain_test): forces a quality tier for the ground shaders (-1: follow the settings).
+func set_quality_override(q: int) -> void:
+	_quality_override = q
+	_quality = -1
+	_apply_quality()
+
+
+## Copies the rain cells (spell storms and natural showers) into the `rain_cells` / `rain_radii` shader
+## globals (project.godot), at most four, as the atmosphere draws them.
+func _update_rain() -> void:
+	var cells: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+	var radii := Vector4.ZERO
+	if atmosphere:
+		var all: Array = atmosphere.get("storms") + atmosphere.get("natural_storms")
+		for i in mini(all.size(), 4):
+			var st: Dictionary = all[i]
+			var d: Vector3 = st.dir
+			cells[i] = Vector4(d.x, d.y, d.z, float(st.get("intensity", 0.0)))
+			radii[i] = float(st.get("radius", 0.0))
+	# Dev: --ground-rain=I rains (for the shaders only) over the point the camera looks down on.
+	if dev_rain < 0.0 and Shot.args.has("ground-rain"):
+		dev_rain = float(Shot.arg("ground-rain", "1"))
+	if dev_rain > 0.0:
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var f := cam.global_position.normalized()
+			var hit := cam.project_ray_normal(get_viewport().get_visible_rect().size * 0.5)
+			var o := cam.global_position
+			var bq := o.dot(hit)
+			var c := o.dot(o) - data.radius * data.radius
+			if bq * bq - c > 0.0:
+				f = (o + hit * (-bq - sqrt(bq * bq - c))).normalized()
+			cells[3] = Vector4(f.x, f.y, f.z, dev_rain)
+			radii[3] = 0.25
+	var key := str(cells) + str(radii)
+	if key == _rain_key:
+		return
+	_rain_key = key
+	RenderingServer.global_shader_parameter_set("rain_cells", Projection(cells[0], cells[1], cells[2], cells[3]))
+	RenderingServer.global_shader_parameter_set("rain_radii", radii)
 
 
 ## Shows, hides and switches the level of detail of the chunks (all of them, or those with index % 3 ==

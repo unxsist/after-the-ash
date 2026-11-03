@@ -2,6 +2,8 @@
 // depth buffer), the seabed shows through with refraction, and the surface reflects a sky estimate.
 // Near the coast, swells roll in along the depth contours, steepen, break into a white line and run up
 // the beach as swash (drawn by terrain.gdshader on the same surf clock); foam lace drifts behind them.
+// Milestone 7 (ground): rain rings while it rains, screen-space reflections of the coast (high and ultra),
+// a cheaper wave and foam path on low and medium.
 shader_type spatial;
 render_mode cull_back, depth_draw_always, specular_schlick_ggx;
 
@@ -22,6 +24,9 @@ uniform vec3 ash_water_color : source_color = vec3(0.30, 0.34, 0.34);
 uniform vec3 absorption = vec3(0.45, 0.11, 0.07);
 uniform float wave_scale = 18.0;
 uniform float wave_strength = 0.35;
+// M7: GameSettings.quality (Terrain.gd sets it). Low and medium: waves from one projection, cheaper foam.
+// High: lace foam, 8-step screen-space reflections near the coast. Ultra: 14 steps.
+uniform int quality = 2;
 
 // Shoals: the turquoise of shallow water over pale sand, strongest between SHOAL_MIN and SHOAL_MAX meters.
 const vec3 SHOAL_COLOR = vec3(0.025, 0.24, 0.25);
@@ -32,11 +37,13 @@ varying float v_cloud;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_cloud = cloud_shadow(v_world);
 }
 
-vec3 sample_waves(vec3 p, vec3 up) {
-	// Two scrolling layers, mapped from the two most aligned axis planes.
-	vec3 w = pow(abs(up), vec3(4.0));
+vec3 sample_waves(vec3 p, vec3 up, bool cheap) {
+	// Two scrolling layers, mapped from the most aligned axis planes (on low and medium only the most
+	// aligned one away from the cube diagonals).
+	vec3 w = pow(abs(up), vec3(cheap ? 12.0 : 4.0));
 	w /= w.x + w.y + w.z;
 	vec2 drift = vec2(TIME * 0.012, TIME * 0.007);
 	vec3 n = vec3(0.0);
@@ -55,7 +62,7 @@ vec3 sample_waves(vec3 p, vec3 up) {
 
 void fragment() {
 	vec3 up = normalize(v_world);
-	vec3 n = sample_waves(v_world, up);
+	vec3 n = sample_waves(v_world, up, quality < 2);
 	vec3 V = normalize(CAMERA_POSITION_WORLD - v_world);
 	float dist = length(CAMERA_POSITION_WORLD - v_world);
 	// Waves flatten out with distance (and from orbit) so the sea doesn't sparkle into noise.
@@ -100,7 +107,7 @@ void fragment() {
 		n = normalize(n - slope_v * (1.0 - far_k * 0.4));
 		// Breaking: in shallow water the crest spills into a white line, then a foamy bore runs on behind it.
 		float breaking = smoothstep(1.8, 0.8, column + (fn - 0.25) * 0.8) * smoothstep(0.0, 0.02, gl);
-		float lace = dist < 160.0 ? foam_lace(v_world, TIME) : fbm2o(v_world * 0.9 + vec3(TIME * 0.05));
+		float lace = (dist < 160.0 && quality >= 2) ? foam_lace(v_world, TIME) : fbm2o(v_world * 0.9 + vec3(TIME * 0.05));
 		float lip = smoothstep(0.9, 0.995, u) + exp(-u * 30.0);
 		float bore = exp(-u * 4.5) * lace;
 		foam = breaking * clamp(lip * (0.7 + 0.3 * lace) + bore * 0.8, 0.0, 1.0);
@@ -111,6 +118,16 @@ void fragment() {
 		foam *= surf_far;
 	}
 	foam = clamp(foam, 0.0, 1.0) * 0.9;
+	// Rain rings on the sea while it rains here.
+	float rain = rain_at(up);
+	if (rain > 0.02 && dist < 70.0) {
+		vec3 au = abs(up);
+		int ax = au.x > au.y ? (au.x > au.z ? 0 : 2) : (au.y > au.z ? 1 : 2);
+		vec3 ta = ax == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		vec3 tb = ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+		vec2 rs = rain_ripples(vec2(dot(v_world, ta), dot(v_world, tb)), TIME, rain) * (1.0 - smoothstep(40.0, 70.0, dist));
+		n = normalize(n - (ta * rs.x + tb * rs.y) * 0.7);
+	}
 
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec2 refr_uv = SCREEN_UV + vn.xy * 0.03 * smoothstep(0.0, 4.0, path) / max(dist * 0.02, 1.0);
@@ -122,7 +139,6 @@ void fragment() {
 	vec3 scene = textureLod(screen_tex, refr_uv, 0.0).rgb;
 
 	float day = daylight(v_world);
-	v_cloud = cloud_shadow(v_world);
 	float ash = texture(surface_map, up).r;
 	// Water colour by depth: clear in the first meter, turquoise over the shoals, deep blue offshore.
 	float shoal = smoothstep(0.3, 1.6, column) * (1.0 - smoothstep(3.0, 9.0, column));
@@ -135,7 +151,15 @@ void fragment() {
 
 	float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
 	fres *= mix(1.0, 0.7, far_k);
-	vec3 refl = sky_estimate(reflect(-V, n), up, sun_direction) * mix(0.75, 1.0, v_cloud);
+	vec3 refl = sky_estimate(reflect(-V, n), up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
+	// Screen-space reflections of the coast: hills, cliffs and trees mirrored in the calm water near shore.
+	if (quality >= 2 && dist < 300.0) {
+		vec3 rv = normalize((VIEW_MATRIX * vec4(reflect(-V, n), 0.0)).xyz);
+		float jit = hash3(vec3(FRAGCOORD.xy, TIME * 60.0));
+		vec4 ssr = ssr_trace(depth_tex, screen_tex, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, VERTEX, rv,
+			quality >= 3 ? 14 : 8, quality >= 3 ? 120.0 : 70.0, jit);
+		refl = mix(refl, ssr.rgb, ssr.a * (1.0 - smoothstep(200.0, 300.0, dist)));
+	}
 
 	// Beyond the surf's range the coast keeps a soft pale fringe, fading out toward orbit (foam lines
 	// would outline every coast from space).
@@ -148,7 +172,7 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.5 * (1.0 - foam);
 	NORMAL = vn;
-	EMISSION = mix(water + refl * fres * (0.25 + 0.75 * day), vec3(0.0), foam) + foam_col * foam * sky_ambient(v_world, up);
+	EMISSION = mix(water + refl * fres, vec3(0.0), foam) + foam_col * foam * sky_ambient(v_world, up);
 }
 
 void light() {
