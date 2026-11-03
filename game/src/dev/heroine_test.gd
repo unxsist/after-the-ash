@@ -477,6 +477,8 @@ func _wait_until(t: float) -> void:
 
 
 func _capture(path: String) -> void:
+	# M7 liora: the loading screen (M6) covers the Shot viewport until hidden; the turntable never hid it.
+	_hide_ui()
 	await RenderingServer.frame_post_draw
 	var img: Image = Shot._vp.get_texture().get_image()
 	var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
