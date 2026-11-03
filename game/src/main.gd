@@ -63,6 +63,10 @@ func _ready() -> void:
 		var run: Node = load("res://src/dev/perf_run.gd").new()
 		run.set("main", self)
 		add_child(run)
+	if Shot.args.has("perf-views"):  # M7 light: several screenshots from one run (src/dev/perf_views.gd)
+		var views: Node = load("res://src/dev/perf_views.gd").new()
+		views.set("main", self)
+		add_child(views)
 	data.seed = float(Shot.arg("seed", "7"))
 	# M6 engine: Continue starts from the save: its seed now, its world once generated, its systems once built.
 	SaveGame.attach(self)
@@ -73,6 +77,8 @@ func _ready() -> void:
 	_build_environment()
 	sky = TimeOfDay.new()
 	sky.atmosphere = atmosphere
+	sky.environment = environment  # M7 light: the valley mist (volumetric fog)
+	sky.height_map = data.height_texture
 	sky.speed = float(Shot.arg("timescale", "1"))
 	sky.season = float(Shot.arg("season", "0.3"))
 	add_child(sky)
@@ -118,9 +124,20 @@ func _build_environment() -> void:
 	environment.set_glow_level(1, 0.0)
 	environment.set_glow_level(3, 1.0)
 	environment.set_glow_level(5, 1.0)
+	# M7 light: the planet's sky light is emission (planet_light.gdshaderinc), which Godot's SSAO can't
+	# darken, so the atmosphere pass applies the SSAO buffer itself (AtmosphereEffect.ao_strength); Godot's
+	# own use of it stays off. SSIL adds bounce light. Both follow the quality preset (GameSettings).
 	environment.ssao_enabled = true
-	environment.ssao_radius = 2.0
-	environment.ssao_intensity = 1.6
+	environment.ssao_radius = 2.2
+	environment.ssao_intensity = 2.2
+	environment.ssao_power = 1.4
+	environment.ssao_detail = 0.6
+	environment.ssao_light_affect = 0.0
+	environment.ssao_ao_channel_affect = 0.0
+	environment.ssil_radius = 6.0
+	environment.ssil_intensity = 1.1
+	environment.ssil_sharpness = 0.98
+	environment.ssil_normal_rejection = 1.0
 	environment.adjustment_enabled = true
 	environment.adjustment_saturation = 1.08
 	environment.adjustment_contrast = 1.1
@@ -130,6 +147,7 @@ func _build_environment() -> void:
 	comp.compositor_effects = [atmosphere]
 	we.compositor = comp
 	add_child(we)
+	GameSettings.register_environment(environment)  # M7 light: SSAO, SSIL and fog follow the preset
 
 	atmosphere.debug_view = int(Shot.arg("atmo-debug", "0"))
 	if Shot.arg("atmo", "1") == "0":
@@ -960,7 +978,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					cinematic.start()
 					get_viewport().set_input_as_handled()
 		KEY_F2:
-			GameSettings.cloud_quality = (GameSettings.cloud_quality + 1) % 3
+			GameSettings.cloud_quality = (GameSettings.cloud_quality + 1) % 4  # M7 light: four levels
 			print("cloud steps: ", GameSettings.cloud_steps())
 		KEY_F12:
 			var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("After the Ash")
