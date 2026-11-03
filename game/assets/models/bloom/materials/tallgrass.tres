@@ -1,7 +1,7 @@
 [gd_resource type="ShaderMaterial" load_steps=3 format=3]
 
 [ext_resource type="Shader" path="res://shaders/foliage.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://assets/textures/vegetation/tallgrass_clump.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/tallgrass7.png" id="2"]
 
 [resource]
 shader = ExtResource("1")
@@ -11,5 +11,5 @@ shader_parameter/flutter = 0.02
 shader_parameter/alpha_cut = 0.38
 shader_parameter/translucency = 0.9
 shader_parameter/deciduous = 0.6
-shader_parameter/tint = Color(0.92, 0.96, 0.82, 1.0)
 shader_parameter/autumn_pick = 0.8
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.9973, 1.0681, 1.1383, 1.3476, 1.4926, 1.3839, 1.4023, 2.3331, 3.96, 3.96)

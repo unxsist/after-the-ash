@@ -6,6 +6,14 @@
 // flat card normal and ignores back-face flipping.
 // INSTANCE_CUSTOM.x = growth seconds + variation seed (fraction), .y = ash dusting 0..1, .z = birth time,
 // .w = withering start (see "Growth and withering"; zeros are fine).
+//
+// M7 nature, anti-shimmer: the cutout's alpha is a soft distance-like ramp (art/tools/veg_process.py), and
+// alpha_mip_scale holds per-mip multipliers measured on the texture's own mip chain so every mip keeps
+// the coverage of mip 0 at the cut (leaves neither thin out nor swell far away). The cut is a plain
+// alpha test at alpha_cut + alpha_edge (the ramp's edge), the same every frame, which TAA's jitter
+// resolves into smooth, stable edges. No alpha to coverage: in Godot 4.7 a material that writes
+// ALPHA_ANTIALIASING_EDGE goes to the transparent pass (no shadows, no depth prepass), see
+// scene_shader_forward_clustered.cpp (has_base_alpha includes uses_alpha_antialiasing).
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, specular_disabled;
 
@@ -13,17 +21,26 @@ render_mode cull_disabled, depth_draw_opaque, specular_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 tint : source_color = vec4(1.0);
-uniform float alpha_cut : hint_range(0.05, 0.95) = 0.45;
-// Keeps distant (mipmapped) cards from thinning out: raises alpha with the mip level.
+uniform float alpha_cut : hint_range(0.05, 0.95) = 0.4;
+// The cut sits at alpha_cut + alpha_edge: 0.5 is the silhouette of the ramp alpha (veg_process.py ISO).
+uniform float alpha_edge : hint_range(0.0, 0.4) = 0.1;
+// Coverage-preserving mips: alpha multiplier per mip level (veg_process.py measures them). All zero =
+// unmeasured: fall back to raising alpha with the mip level by alpha_mip_boost.
+uniform float alpha_mip_scale[12];
 uniform float alpha_mip_boost : hint_range(0.0, 1.0) = 0.22;
+// Colour mip bias (positive = calmer, softer leaves far away; the alpha keeps its own coverage).
+uniform float mip_bias : hint_range(-1.0, 2.0) = 0.0;
 uniform vec4 translucency_color : source_color = vec4(0.62, 0.78, 0.18, 1.0);
 uniform float translucency : hint_range(0.0, 3.0) = 1.4;
 uniform float wrap : hint_range(0.0, 1.0) = 0.3;
-uniform float sheen : hint_range(0.0, 1.0) = 0.12;
+uniform float sheen : hint_range(0.0, 1.0) = 0.06;
 uniform float ambient_strength : hint_range(0.0, 2.0) = 1.0;
 // Per-instance and per-card variation.
 uniform float hue_variation : hint_range(0.0, 0.5) = 0.12;
 uniform float card_variation : hint_range(0.0, 0.5) = 0.12;
+// Per-card variation and texture contrast settle with distance (calmer far crowns, less crawl).
+uniform float calm_begin = 25.0;
+uniform float calm_end = 140.0;
 uniform vec4 dry_color : source_color = vec4(0.78, 0.74, 0.32, 1.0);
 // Wind: displacement in meters at bend weight 1 and |wind| = 1.
 uniform float wind_bend = 0.35;
@@ -118,15 +135,22 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 tex = texture(albedo_tex, UV);
-	vec2 texel = UV * vec2(textureSize(albedo_tex, 0));
-	vec2 dx = dFdx(texel);
-	vec2 dy = dFdy(texel);
-	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-	ALPHA = tex.a * (1.0 + mip * alpha_mip_boost);
-	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	vec4 tex = texture(albedo_tex, UV, mip_bias);
+	float dist = length(VERTEX);
+	// Coverage-preserving alpha (see the header).
+	float lod = clamp(textureQueryLod(albedo_tex, UV).y, 0.0, 11.0);
+	float cover;
+	if (alpha_mip_scale[0] > 0.0) {
+		int l0 = int(floor(lod));
+		cover = mix(alpha_mip_scale[l0], alpha_mip_scale[min(l0 + 1, 11)], fract(lod));
+	} else {
+		cover = 1.0 + lod * alpha_mip_boost;
+	}
+	ALPHA = tex.a * cover;
+	ALPHA_SCISSOR_THRESHOLD = alpha_cut + alpha_edge;
 	// Leaves right in front of the camera dissolve, so a low camera never sees only a wall of foliage.
-	ALPHA *= smoothstep(2.5, 7.0, length(VERTEX));
+	ALPHA *= smoothstep(2.5, 7.0, dist);
+	float calm = smoothstep(calm_begin, calm_end, dist);
 	// Growing, the cards fill in from their opaque cores (on trees after the wood, in a varied order);
 	// withering, they drop one by one.
 	float card = COLOR.g;
@@ -141,6 +165,10 @@ void fragment() {
 	ALPHA *= 1.0 - deciduous * smoothstep(0.15 + card * 0.7, 0.3 + card * 0.7, s_win * (0.8 + v_seed * 0.35));
 
 	vec3 col = tex.rgb * tint.rgb;
+	// Far away the texture's leaf-to-leaf contrast and the per-card variation settle toward the mean, so
+	// distant crowns read as calm masses lit by their bent normals instead of crawling speckle.
+	vec3 mean = textureLod(albedo_tex, UV, 6.0).rgb * tint.rgb;
+	col = mix(col, mean, 0.45 * calm);
 	float tex_l = dot(col, vec3(0.3, 0.59, 0.11));
 	// Each tree picks its own autumn: deep red, burnt orange or gold (and leaves vary a little), or
 	// follows its species (autumn_pick).
@@ -160,7 +188,7 @@ void fragment() {
 	col = mix(col, autumn, turn);
 	col = mix(col, col * vec3(1.05, 1.12, 0.8), s_spr * 0.5 * deciduous);  // fresh spring green
 	// Variation: per card (vertex G) and per instance (seed) toward dry yellow-green or deeper green.
-	float v = (COLOR.g - 0.5) * card_variation + (v_seed - 0.5) * hue_variation * 2.0;
+	float v = (COLOR.g - 0.5) * card_variation * (1.0 - 0.7 * calm) + (v_seed - 0.5) * hue_variation * 2.0;
 	col = mix(col, col * dry_color.rgb * 1.6, clamp(v, 0.0, 1.0));
 	col *= 1.0 + min(v, 0.0) * 1.2;
 	// Fresh growth is lighter and yellower; withering leaves dry to brown, then grey.

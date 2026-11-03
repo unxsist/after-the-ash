@@ -398,3 +398,168 @@ def build_roots(geo, mat, trunk_r, count, rng, reach=(2.2, 3.4), thick=(0.4, 0.5
 def far_crown_nodes(order, keep):
     """A subset of twig nodes for a far LOD crown: every node with at most `keep` tips."""
     return [n for n in order if n.tips <= keep and n.parent is not None]
+
+
+# ------------------------------------------------------------------ M7 nature: spray cards
+# A spray card is one quadrant of a 2 x 2 atlas (art/tools/veg_process.py writes the quadrants' stalk
+# points to atlas.json): a leafy twig painted flat, its stalk entering at the bottom. The card hangs from
+# a twig node by that stalk, points outward from its clump, faces up and out (toward the light and the
+# god's-eye camera), droops a little under its own weight and is folded along its midrib, so a crown of
+# them reads as layered foliage on real twigs instead of a heap of discs.
+
+import json as _json
+import os as _os
+
+_ATLAS = None
+
+
+def atlas_info(name):
+    """{"grid": 2, "anchor": ..., "stalk": [[u, v], ...]} for a texture in atlas.json, or a default."""
+    global _ATLAS
+    if _ATLAS is None:
+        path = _os.path.join(_os.path.dirname(__file__), "..", "..", "game", "assets", "textures",
+                             "vegetation", "atlas.json")
+        _ATLAS = _json.load(open(path)) if _os.path.exists(path) else {}
+    return _ATLAS.get(name, {"grid": 2, "anchor": "bottom", "stalk": [[0.5, 0.98]] * 4})
+
+
+def spray_card(geo, base, d, f, length, width, mat, quad, stalk, mirror, col_fn, nrm_fn, droop=0.18,
+               fold=0.12, grid=2):
+    """One spray: stalk at `base`, axis `d` (unit, toward the tip), facing `f` (roughly perpendicular).
+    quad = atlas quadrant index (row-major from the top left); stalk = [u, v_from_top] in the quadrant.
+    3 x 3 vertices (base, middle, tip rows; left, midrib, right columns), 8 triangles."""
+    d = d.normalized()
+    s = f.cross(d)
+    if s.length < 1e-5:
+        s = any_perp(d)
+    s.normalize()
+    n = d.cross(s).normalized()  # the card's face normal (close to f)
+    qx, qy = quad % grid, quad // grid
+    su, sv = stalk
+    if mirror:
+        su = 1.0 - su
+    rows = []
+    for r, t in enumerate((0.0, 0.5, 1.0)):  # along the spray, from the stalk end of the quadrant
+        # quadrant v from the top: the stalk row (sv) at t = 0 ... the top edge at t = 1
+        v_loc = sv * (1.0 - t) if sv > 0.5 else sv + (1.0 - sv) * t  # hanging (top-anchored) sprays run down
+        along = length * t
+        sag = droop * length * t * t
+        row = []
+        for c, u_loc in enumerate((0.0, su, 1.0)):
+            lateral = (u_loc - su) * width
+            lift = fold * width * (1.0 - abs(u_loc - su) / max(su, 1.0 - su)) * (0.35 + 0.65 * t)
+            p = base + d * along + s * lateral + n * (lift - sag)
+            uu = 1.0 - u_loc if mirror else u_loc
+            uv = ((qx + uu) / grid, 1.0 - (qy + v_loc) / grid)
+            edge = min(1.0, t * 0.9 + abs(u_loc - su) * 0.4)
+            row.append(geo.vert(p, nrm_fn(p, n), uv, col_fn(p, edge)))
+        rows.append(row)
+    for r in range(2):
+        for c in range(2):
+            a, b = rows[r][c], rows[r][c + 1]
+            cc, dd = rows[r + 1][c + 1], rows[r + 1][c]
+            geo.face((a, b, cc), mat)
+            geo.face((a, cc, dd), mat)
+
+
+def build_sprays(geo, nodes, crown, mats, n_cards, size_range, height, reach, rng, atlases,
+                 twig_tips=3, mat_weights=None, ao_floor=0.25, crown_normal_mix=0.45, clump_crown=None,
+                 clump_ao=0.7, up_bias=0.35, max_rise=0.55, facing_up=0.55, droop=0.18, fold=0.12,
+                 aspect=1.0, hang=False, weights_fn=None):
+    """Spray cards on twig nodes (see the section comment). mats/atlases: material slot and atlas name per
+    leaf material (chosen by mat_weights). `crown` gives the big-scale normals and AO, `clump_crown` the
+    foliage clumps (sprays gather on their surfaces and shade like small clouds). hang: sprays hang down
+    (weeping crowns)."""
+    cand = [n for n in nodes if n.tips <= twig_tips and n.parent is not None]
+    if weights_fn:
+        weights = [weights_fn(n) for n in cand]
+    elif hang:
+        # weeping crowns: sprays hang from the top of the dome (and cover the limbs under it)
+        weights = [smoothstep(0.5, 1.0, crown.depth(n.p)) * smoothstep(-0.2, 0.6, crown.normal(n.p).z) + 0.02
+                   for n in cand]
+    elif clump_crown:
+        weights = [smoothstep(0.35, 0.95, clump_crown.depth(n.p)) * (1.0 - smoothstep(0.95, 1.3, clump_crown.depth(n.p)))
+                   + 0.03 for n in cand]
+    else:
+        weights = [smoothstep(0.0, 1.0, crown.depth(n.p)) + 0.05 for n in cand]
+    cum = []
+    acc = 0.0
+    for w in weights:
+        acc += w
+        cum.append(acc)
+    chosen = [cand[min(bisect.bisect_left(cum, rng.uniform(0, acc)), len(cand) - 1)] for _ in range(n_cards)]
+    cents = [l.c for l in clump_crown.lobes] if clump_crown else kmeans([n.p for n in chosen], 14, rng)
+    up = Vector((0, 0, 1))
+
+    def nrm_fn_for(cc):
+        def f(p, card_n):
+            a = crown.normal(p)
+            b = p - cc
+            b = b.normalized() if b.length > 1e-6 else a
+            v = a * crown_normal_mix + b * (1 - crown_normal_mix) * 0.9 + card_n * 0.12
+            return v.normalized()
+        return f
+
+    for n in chosen:
+        cc = min(cents, key=lambda c: (c - n.p).length_squared)
+        out = (crown.normal(n.p) + (n.p - cc).normalized() * 1.2).normalized()
+        branch = (n.p - n.parent.p)
+        branch = branch.normalized() if branch.length > 1e-6 else out
+        d = (branch * 0.5 + out * 0.8 + up * up_bias + rand_unit(rng) * 0.35)
+        if hang:
+            d = (out * 0.35 + rand_unit(rng) * 0.15 - up * 1.0)
+        d.normalize()
+        # sprays reach outward, never straight up (seen from above they would be edge-on)
+        if not hang and d.z > max_rise:
+            h = Vector((d.x, d.y, 0))
+            h = h.normalized() if h.length > 1e-4 else rand_unit(rng) * Vector((1, 1, 0))
+            d = (h * math.sqrt(1 - max_rise ** 2) + up * max_rise).normalized()
+        f = (out * (1.0 - facing_up) + up * facing_up + rand_unit(rng) * 0.3)
+        f = f - d * f.dot(d)
+        if f.length < 1e-4:
+            f = any_perp(d)
+        f.normalize()
+        # a little roll around the spray's axis
+        f = rot_about(f, d, rng.uniform(-0.45, 0.45))
+        size = rng.uniform(*size_range)
+        m = 0
+        if mat_weights:
+            r = rng.random()
+            a = 0
+            for mi, w in enumerate(mat_weights):
+                a += w
+                if r <= a:
+                    m = mi
+                    break
+        info = atlas_info(atlases[m])
+        quad = rng.randrange(info["grid"] ** 2)
+        stalk = info["stalk"][quad]
+        massy = info.get("anchor") == "centre"
+        if massy:
+            # Far-crown masses: cards hug the clump surface, facing out, painted "up" pointing up.
+            f = (out + up * 0.35).normalized()
+            d = up - f * up.dot(f)
+            d = d.normalized() if d.length > 1e-4 else any_perp(f)
+            d = rot_about(d, f, rng.uniform(-0.6, 0.6))
+            stalk = [0.5, 1.0]
+        phase = rng.random()
+        w0 = bend_weight(n, height, reach)
+
+        def col(p, edge, w0=w0, phase=phase, cc=cc):
+            dd = crown.depth(p)
+            ao = lerp(ao_floor, 1.0, smoothstep(0.3, 1.05, dd))
+            ao *= lerp(0.72, 1.0, smoothstep(-0.6, 0.5, crown.normal(p).z))
+            rel = p - cc
+            if rel.length > 1e-4:
+                ao *= lerp(clump_ao, 1.0, smoothstep(-0.7, 0.45, rel.normalized().z))
+            return (min(1.0, w0 + 0.1 * edge), phase, ao, edge)
+
+        if massy:
+            base = n.p - d * size * 0.5 + f * size * 0.1
+            spray_card(geo, base, d, f, size, size, mats[m], quad, stalk, rng.random() < 0.5, col,
+                       nrm_fn_for(cc), droop=0.0, fold=0.1)
+            continue
+        base = n.p - d * size * 0.08
+        spray_card(geo, base, d, f, size * aspect, size, mats[m], quad, stalk, rng.random() < 0.5, col,
+                   nrm_fn_for(cc), droop=droop * (0.6 + 0.8 * rng.random()), fold=fold)
+    return len(chosen)

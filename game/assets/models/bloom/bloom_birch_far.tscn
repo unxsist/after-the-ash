@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/bloom/bloom_birch_far.glb" id="1"]
 [ext_resource type="Material" path="res://assets/models/bloom/materials/bark_birch.tres" id="2"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_birch.tres" id="3"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_birch7.tres" id="3"]
 
 [node name="bloom_birch_far" instance=ExtResource("1")]
 

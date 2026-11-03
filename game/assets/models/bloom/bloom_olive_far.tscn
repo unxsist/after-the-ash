@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/bloom/bloom_olive_far.glb" id="1"]
 [ext_resource type="Material" path="res://assets/models/bloom/materials/bark_olive.tres" id="2"]
-[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_olive.tres" id="3"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_olive7.tres" id="3"]
 
 [node name="bloom_olive_far" instance=ExtResource("1")]
 
