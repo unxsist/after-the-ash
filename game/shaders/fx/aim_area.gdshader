@@ -7,10 +7,10 @@
 // mode 0: the area, a disc of `radius_m` around `center_dir`: the painted ring (GPT-image art, its centre
 //         line on the exact edge), a faint wash and fill inside, a slow ripple running out to the edge.
 // mode 1: a faint dotted path along the surface from `path_from` to `path_to` (where Liora will walk first),
-//         the dots drifting toward the target.
+//         a glimmer running along it toward the target.
 // mode 2: a band `path_width` wide from `path_from` to `path_to` (a root bridge growing across water).
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, depth_draw_never, depth_test_disabled, cull_front, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, depth_test_disabled, cull_front, shadows_disabled, fog_disabled;
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform samplerCube height_map : filter_linear, repeat_disable;
@@ -43,8 +43,8 @@ uniform vec3 path_from = vec3(0.0, 1.0, 0.0);
 uniform vec3 path_to = vec3(0.0, 1.0, 0.0);
 uniform float path_width = 1.0;
 
-const float SPACING = 2.2;
-const float DOT = 0.9;
+const float SPACING = 2.8;
+const float DOT = 1.15;
 
 float lum(vec4 c) {
 	return max(c.r, max(c.g, c.b));
@@ -123,8 +123,12 @@ void fragment() {
 		float k = dist / radius_m;
 		float rip = exp(-pow((k - ph) / 0.075, 2.0)) * (1.0 - ph) * smoothstep(0.0, 0.12, ph) * fill;
 		float breath = 1.0 + 0.14 * sin(clock * 2.1) * life;
-		col = tint.rgb * energy * (ring * 1.15 * breath + wash * 0.3 + fill * 0.16 + rip * 0.55 * life);
-		cover = clamp(ring * 0.55 + wash * 0.12 + fill * 0.14, 0.0, 1.0);
+		// A coat of the element's colour over the ground (so it reads on pale ash too), and light on top:
+		// the ring, the wash and the ripple.
+		float paint = clamp(ring * 0.5 + wash * 0.16 + fill * 0.26, 0.0, 1.0);
+		vec3 glow = tint.rgb * energy * (ring * 0.95 * breath + wash * 0.12 + rip * 0.45 * life);
+		col = tint.rgb * 0.55 * paint + glow;
+		cover = paint;
 	} else {
 		vec3 a = normalize(path_from);
 		vec3 bdir = normalize(path_to);
@@ -142,17 +146,20 @@ void fragment() {
 			discard;
 		}
 		if (mode == 1) {
-			// Soft dots along the way, drifting toward the target, fading in near Liora and out at the end.
-			float sm = s - clock * 1.1;
-			float f = fract(sm / SPACING) - 0.5;
+			// Soft dots along the way, still (temporal AA would smear moving ones), with a glimmer running
+			// along them toward the target; they fade in near Liora and out at the end.
+			float f = fract(s / SPACING) - 0.5;
 			vec2 uv = vec2(f * SPACING, lat) / DOT + 0.5;
 			if (abs(lat) > DOT) {
 				discard;
 			}
-			float d = lum(texture(dot_tex, uv));
+			// A round dot: the soft glow art, cut to a circle so neighbours never run together.
+			float d = lum(texture(dot_tex, clamp(uv, 0.0, 1.0))) * (1.0 - smoothstep(0.34, 0.5, length(uv - 0.5)));
 			float ends = smoothstep(0.8, 3.0, s) * (1.0 - smoothstep(len - 2.0, len, s));
-			col = tint.rgb * energy * d * ends * 1.2;
-			cover = d * ends * 0.25;
+			float run = fract((s - clock * 9.0) / max(len + 12.0, 1.0));
+			float glimmer = 0.65 + 0.7 * exp(-pow((run - 0.5) / 0.06, 2.0)) * life;
+			col = tint.rgb * energy * d * ends * glimmer;
+			cover = d * ends * 0.45;
 		} else {
 			// The bridge: a soft band with a bright line down its middle and light flowing outward.
 			float w = path_width * 0.5;

@@ -50,6 +50,8 @@ var _shake := 0.0
 
 func _ready() -> void:
 	Shot.hold()
+	# The boot splash covers everything until someone says the world is ready.
+	LoadingScreen.finish()
 	kind = String(Shot.arg("fx", "volcano"))
 	SpellFx.ground_collision = Shot.arg("collide", "1") != "0"
 	time_of_day = String(Shot.arg("time", "day"))

@@ -30,7 +30,7 @@ const MIN_RADIUS := 3.0
 const INVALID := Color(0.62, 0.34, 0.3)
 ## Brightness; kept low enough that the tint survives the tonemapper by day.
 const ENERGY := 1.15
-const PATH_ENERGY := 0.9
+const PATH_ENERGY := 1.3
 ## Height of the projection boxes above and below the aim point (m): enough for the hills inside an area.
 const DEPTH := 30.0
 
@@ -137,12 +137,17 @@ func set_spell(id: StringName) -> void:
 		clear_walk()
 		clear_bridge()
 		return
-	_target_tint = SpellDefs.color_of(id)
+	_target_tint = _vivid(SpellDefs.color_of(id))
 	if _tint == Color.WHITE or changed:
 		_tint = _target_tint
 	set_radius(float(SpellDefs.def_of(id)["radius_m"]))
 	if changed:
 		_life = 0.0
+
+
+## The element's colour, a little more saturated: on pale ash a soft tint would read as white.
+static func _vivid(c: Color) -> Color:
+	return Color.from_hsv(c.h, minf(c.s * 1.35, 1.0), c.v)
 
 
 func set_radius(m: float) -> void:
@@ -255,7 +260,7 @@ func _process(delta: float) -> void:
 	if _path.visible:
 		_path_mat.set_shader_parameter("tint", _tint.lerp(Color(1.0, 0.92, 0.75), 0.35))
 		_path_mat.set_shader_parameter("energy", PATH_ENERGY)
-		_path_mat.set_shader_parameter("opacity", _walk_a * appear * dim * 0.75)
+		_path_mat.set_shader_parameter("opacity", _walk_a * appear * dim * 0.85)
 		_path_mat.set_shader_parameter("clock", _clock)
 		_path_mat.set_shader_parameter("life", _still)
 	_band_a = move_toward(_band_a, 1.0 if _band_on else 0.0, delta * 4.0)

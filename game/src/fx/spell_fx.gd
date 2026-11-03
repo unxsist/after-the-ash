@@ -588,7 +588,7 @@ static func spring(parent: Node, pos: Vector3, up: Vector3) -> FxEffect:
 		opacity = 0.45, erode = 0.6, density_gamma = 0.9, forward_scatter = 0.9, sun_wrap = 0.7, ambient = 1.25,
 		soft_distance = 0.8, bump = 1.5,
 	}), box, true)
-	_lift(mist, 1.2)
+	_lift(mist, 0.6)
 	fx.add_emitter(mist)
 
 	var gp := _pm(Vector3.UP, 30.0, 0.1, 0.4)
@@ -1449,14 +1449,14 @@ static func wetland(parent: Node, pos: Vector3, up: Vector3, radius: float, dura
 	rp.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
 	rp.collision_bounce = 0.0
 	rp.collision_friction = 1.0
-	rp.scale_min = 1.4
-	rp.scale_max = 3.0
+	rp.scale_min = 1.8
+	rp.scale_max = 3.8
 	rp.scale_curve = _curve([[0.0, 0.2], [0.15, 0.25], [1.0, 1.0]])
 	rp.color = Color(0.78, 0.93, 1.0)
 	rp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.12, Color(1, 1, 1, 0)], [0.2, Color(1, 1, 1, 0.85)], [1.0, Color(1, 1, 1, 0)]])
 	var ripples := _particles(fx, "Ripples", int(clampf(radius * 4.0, 30.0, 120.0) * q), 2.4, rp, _mat(GLOW, {
-		tex = _tex("ripple.png"), frames = Vector2(1, 1), orient = 2, lift = 0.0, emissive = 0.3, lit_sun = 0.8,
-		lit_sky = 1.3, energy = 1.1, min_pixels = 0.0, soft_distance = 0.0,
+		tex = _tex("ripple.png"), frames = Vector2(1, 1), orient = 2, lift = 0.0, emissive = 0.5, lit_sun = 0.9,
+		lit_sky = 1.4, energy = 1.8, min_pixels = 0.0, soft_distance = 0.0,
 	}), box)
 	ripples.collision_base_size = 0.02
 	_lift(ripples, 18.0)
@@ -1485,15 +1485,15 @@ static func wetland(parent: Node, pos: Vector3, up: Vector3, radius: float, dura
 	mp.gravity = drift * 0.15
 	mp.angular_velocity_min = -5.0
 	mp.angular_velocity_max = 5.0
-	mp.scale_min = radius * 0.35
-	mp.scale_max = radius * 0.6
-	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.3, Color(1, 1, 1, 1)], [0.7, Color(1, 1, 1, 0.9)], [1.0, Color(1, 1, 1, 0)]])
-	var mist_c := Color(0.82, 0.88, 0.88)
-	var mist := _particles(fx, "Mist", int(clampf(radius * 1.2, 10.0, 30.0) * q), 7.0, mp, _mat(PUFF, {
-		puff_tex = _tex("smoke.png"), albedo = mist_c, albedo_base = mist_c, opacity = 0.22, erode = 0.3,
+	mp.scale_min = radius * 0.3
+	mp.scale_max = radius * 0.5
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.35, Color(1, 1, 1, 0.8)], [0.7, Color(1, 1, 1, 0.7)], [1.0, Color(1, 1, 1, 0)]])
+	var mist_c := Color(0.8, 0.88, 0.87)
+	var mist := _particles(fx, "Mist", int(clampf(radius * 0.8, 8.0, 20.0) * q), 7.0, mp, _mat(PUFF, {
+		puff_tex = _tex("smoke.png"), albedo = mist_c, albedo_base = mist_c, opacity = 0.1, erode = 0.45,
 		forward_scatter = 0.5, sun_wrap = 0.8, ambient = 1.2, soft_distance = 2.0, density_gamma = 0.7, bump = 1.0,
 	}), box, true)
-	_lift(mist, 1.2)
+	_lift(mist, 0.6)
 	fx.add_emitter(mist)
 
 	# Reed-green motes and leaves rising slowly out of the marsh.
