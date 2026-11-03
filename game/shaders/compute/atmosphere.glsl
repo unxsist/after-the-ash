@@ -1,5 +1,6 @@
 #[versions]
 
+transmittance = "#define MODE_TRANSMITTANCE";
 clouds = "#define MODE_CLOUDS";
 composite = "#define MODE_COMPOSITE";
 
@@ -9,7 +10,9 @@ composite = "#define MODE_COMPOSITE";
 #VERSION_DEFINES
 
 // Atmosphere + volumetric clouds, applied to the rendered frame (AtmosphereEffect, post-transparent).
-// Two passes (M7 light):
+// Three passes (M7 light):
+//   transmittance  a small table of the air's transmittance toward the sun by altitude and sun angle
+//              (128 x 64, every frame), so the scattering steps fetch it instead of marching to the sun
 //   clouds     march the cloud shell at a reduced resolution (P.quality.x = 1, 2 or 4) into a texture:
 //              luminance, transmittance, the clouds' mean distance and the depth the texel used
 //   composite  per pixel: ambient occlusion and contact shadows on the lit scene, the clouds upsampled with
@@ -20,7 +23,6 @@ composite = "#define MODE_COMPOSITE";
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
-layout(set = 0, binding = 1) uniform sampler2D depth_tex;
 layout(set = 0, binding = 2, std140) uniform Params {
 	mat4 inv_proj;
 	mat4 cam_xform;
@@ -43,7 +45,10 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 sun_light;  // rgb = the sun's light on the ground (colour x energy, 0 when it casts no shadow), w = AO strength
 	vec4 cloud_size; // xy = size of the cloud texture
 } P;
+#ifndef MODE_TRANSMITTANCE
+layout(set = 0, binding = 1) uniform sampler2D depth_tex;
 layout(set = 0, binding = 3) uniform sampler3D shape_tex;
+#endif
 
 const float PI = 3.14159265;
 
@@ -76,7 +81,7 @@ vec2 sun_optical_depth(vec3 pos, vec3 sd) {
 	vec2 ph = sphere_hit(pos, sd, R);
 	if (ph.x > 0.0 && ph.x < 1e8) return vec2(-1.0);
 	float t1 = sphere_hit(pos, sd, P.radii.y).y;
-	const int N = 4;
+	const int N = 8;
 	float dt = t1 / float(N);
 	vec2 od = vec2(0.0);
 	for (int i = 0; i < N; i++) {
@@ -89,6 +94,22 @@ vec2 sun_optical_depth(vec3 pos, vec3 sd) {
 vec3 transmittance_of(vec2 od) {
 	return exp(-(P.rayleigh.rgb * od.x + P.mie.x * P.mie.w * od.y));
 }
+
+const vec2 LUT_SIZE = vec2(128.0, 64.0);
+
+#ifndef MODE_TRANSMITTANCE
+layout(set = 0, binding = 13) uniform sampler2D transmittance_lut;
+
+// The air's transmittance from a point to the sun (black where the planet hides the sun), from the table.
+vec3 sun_transmittance(vec3 pos) {
+	float r = length(pos);
+	float mu = dot(pos / r, P.sun.xyz);
+	float h = clamp((r - P.radii.x) / (P.radii.y - P.radii.x), 0.0, 1.0);
+	vec2 uv = vec2(mu * 0.5 + 0.5, sqrt(h));
+	uv = (uv * (LUT_SIZE - 1.0) + 0.5) / LUT_SIZE;
+	return textureLod(transmittance_lut, uv, 0.0).rgb;
+}
+#endif
 
 // Physical scattering on a planet this small barely reddens the light, so warm it by hand as the
 // local sun nears the horizon (and a touch of rose just before it sets).
@@ -121,6 +142,24 @@ vec3 view_ray(vec2 uv, float depth, out vec3 view_pos) {
 	vec3 view_dir = normalize(far.xyz / far.w);
 	return normalize((P.cam_xform * vec4(view_dir, 0.0)).xyz);
 }
+
+#ifdef MODE_TRANSMITTANCE
+// --- Transmittance table -----------------------------------------------------------------------
+
+layout(rgba16f, set = 0, binding = 13) uniform restrict writeonly image2D lut_img;
+
+void main() {
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (p.x >= int(LUT_SIZE.x) || p.y >= int(LUT_SIZE.y)) return;
+	vec2 uv = vec2(p) / (LUT_SIZE - 1.0);
+	float mu = uv.x * 2.0 - 1.0;
+	float r = P.radii.x + uv.y * uv.y * (P.radii.y - P.radii.x);
+	vec3 pos = vec3(0.0, r, 0.0);
+	vec3 sd = vec3(sqrt(max(1.0 - mu * mu, 0.0)), mu, 0.0);
+	vec2 od = sun_optical_depth(pos, sd);
+	imageStore(lut_img, p, vec4(od.x < 0.0 ? vec3(0.0) : transmittance_of(od), 1.0));
+}
+#endif
 
 #ifdef MODE_CLOUDS
 // --- Clouds (reduced resolution) ---------------------------------------------------------------
@@ -265,9 +304,9 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 		if (dens > 0.001) {
 			vec3 up = normalize(pos);
 			// Light: march toward the sun through the cloud, then through the air.
-			vec2 od = sun_optical_depth(pos, P.sun.xyz);
+			vec3 sun_t = sun_transmittance(pos);
 			vec3 sun_light = vec3(0.0);
-			if (od.x >= 0.0) {
+			if (sun_t.g > 1e-4) {
 				float ld = 0.0;
 				float ls = (P.radii.w - P.radii.z) * 0.12;
 				vec3 lp = pos;
@@ -288,7 +327,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 					if (octaves > 2) scatter += 0.25 * exp(-tau * 0.0625) * ph2;
 				}
 				float powder = 1.0 - exp(-dens * sigma * 12.0);
-				sun_light = P.sun.w * transmittance_of(od) * golden_hour(pos) * scatter * mix(1.0, powder, 0.5) * 1.7;
+				sun_light = P.sun.w * sun_t * golden_hour(pos) * scatter * mix(1.0, powder, 0.5) * 1.7;
 			}
 			float hf = cloud_height_frac(pos);
 			float day = smoothstep(-0.15, 0.3, dot(up, P.sun.xyz));
@@ -605,18 +644,13 @@ void main() {
 			float h = max(length(pos) - R, 0.0);
 			vec2 d = exp(-h / vec2(P.rayleigh.w, P.mie.y)) * dt;
 			od += d;
-			vec2 sod = sun_optical_depth(pos, P.sun.xyz);
-			if (sod.x >= 0.0) {
-				vec3 a = transmittance_of(od + sod) * golden_hour(pos);
-				sum_r += d.x * a;
-				sum_m += d.y * a;
-			}
+			vec3 tv = transmittance_of(od);
+			vec3 a = tv * sun_transmittance(pos) * golden_hour(pos);
+			sum_r += d.x * a;
+			sum_m += d.y * a;
 			float mvis = smoothstep(-0.08, 0.12, dot(up, P.moon.xyz)) * (1.0 - smoothstep(-0.2, 0.05, dot(up, P.sun.xyz)));
-			if (mvis > 0.0) {
-				vec3 a = transmittance_of(od) * mvis;
-				sum_moon_r += d.x * a;
-				sum_moon_m += d.y * a;
-			}
+			sum_moon_r += d.x * tv * mvis;
+			sum_moon_m += d.y * tv * mvis;
 		}
 		S = P.sun.w * (sum_r * P.rayleigh.rgb * pr + sum_m * P.mie.x * pm)
 			+ P.moon.w * MOON_COLOR * (sum_moon_r * P.rayleigh.rgb * pr_m + sum_moon_m * P.mie.x * pm_m);

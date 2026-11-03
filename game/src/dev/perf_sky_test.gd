@@ -3,6 +3,11 @@ extends Node3D
 ## with a few boxes, without the planet (seconds instead of minutes on lavapipe, a few hundred MB).
 ##   godot --rendering-driver vulkan res://scenes/dev/sky_test.tscn -- --shot=build/shots/sky.png
 ##     --shot-size=640x360 --shot-frames=8 [--quality=0..3] [--hour=H] [--alt=M] [--pitch=DEG]
+##   --measure=N   print the viewport's mean GPU time over N frames (after 4 warm-up frames), then quit
+##   --m6          the M6 atmosphere's cost: clouds at full resolution, 96 steps, one octave, no AO/contact
+##   --ab=N        A/B in one process: the M6 atmosphere, the preset's and none alternate in blocks of 6
+##                 frames, N times; prints the median frame GPU time of each (load on the machine hits all
+##                 three alike)
 
 var atmosphere := AtmosphereEffect.new()
 var environment: Environment
@@ -101,6 +106,72 @@ func _ready() -> void:
 	Shot.release()
 
 
+var _measured: Array[float] = []
+var _frame := 0
+var _ab_times := {}  # "m6"/"new" -> {pass name: [ms]}
+
+
+func _ab() -> void:
+	# Three configurations in turn, 6 frames each: the M6 atmosphere, this preset's, and none.
+	var block := _frame / 6
+	var mode: String = ["m6", "new", "off"][block % 3]
+	atmosphere.enabled = mode != "off"
+	if mode == "m6":
+		atmosphere.cloud_div = 1
+		atmosphere.cloud_steps = 96
+		atmosphere.cloud_light_steps = 5
+		atmosphere.cloud_octaves = 1
+		atmosphere.contact_steps = 0
+		atmosphere.ao_strength = 0.0
+		atmosphere.atmosphere_steps = 14
+		atmosphere.shaft_samples = 48
+	else:
+		sky._apply(0.0)
+	var vp := Shot.ui_parent() as Viewport
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	# Skip the first frames of a block: the measurement trails the frame.
+	if _frame % 6 >= 3:
+		var arr: Array = _ab_times.get(mode, [])
+		arr.append(RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid()))
+		_ab_times[mode] = arr
+	_frame += 1
+	if block >= int(Shot.arg("ab", "6")) * 3:
+		var line := "ab q%d:" % GameSettings.quality
+		for key in ["m6", "new", "off"]:
+			var arr: Array = _ab_times[key]
+			arr.sort()
+			line += "  %s %.1f ms" % [key, arr[arr.size() / 2]]
+		print(line)
+		get_tree().quit()
+
+
 func _process(_delta: float) -> void:
 	atmosphere.cloud_steps = GameSettings.cloud_steps()
 	atmosphere.focus_point = sky.focus * 400.0
+	if Shot.args.has("ab"):
+		_ab()
+		return
+	if Shot.args.has("m6"):
+		atmosphere.cloud_div = 1
+		atmosphere.cloud_steps = 96
+		atmosphere.cloud_light_steps = 5
+		atmosphere.cloud_octaves = 1
+		atmosphere.contact_steps = 0
+		atmosphere.ao_strength = 0.0
+		atmosphere.atmosphere_steps = 14
+		atmosphere.shaft_samples = 48
+	if not Shot.args.has("measure"):
+		return
+	var vp := Shot.ui_parent() as Viewport
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	_frame += 1
+	if _frame > 4:
+		_measured.append(RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid()))
+	if _measured.size() >= int(Shot.arg("measure", "10")):
+		_measured.sort()
+		var mean := 0.0
+		for v in _measured:
+			mean += v / _measured.size()
+		print("measure: q%d %s gpu mean %.1f ms, median %.1f ms" % [GameSettings.quality,
+			"m6" if Shot.args.has("m6") else "", mean, _measured[_measured.size() / 2]])
+		get_tree().quit()

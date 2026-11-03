@@ -43,6 +43,8 @@ var shaft_samples := 40
 var sun_light := Vector3(1.3, 1.26, 1.2)
 ## The moonlit sky's brightness (the sun's is sun_intensity).
 var moon_sky_intensity := 0.055
+## Dev: GPU timestamps around the passes (read with RenderingDevice.get_captured_timestamp_*).
+var measure := false
 var star_veil := 25.0
 var debug_view := 0
 ## The point the camera looks at, and how much clouds clear in front of it (0..1).
@@ -70,6 +72,10 @@ var _cloud_tex: RID
 var _cloud_aux: RID
 var _cloud_size := Vector2i.ZERO
 var _white: RID
+var _lut_shader: RID
+var _lut_pipeline: RID
+var _lut: RID
+var _clamp: RID
 var _ubo: RID
 var _shape: RID
 var _detail: RID
@@ -91,6 +97,7 @@ func _init() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd:
 		for rid in [_pipeline, _shader, _cloud_pipeline, _cloud_shader, _cloud_tex, _cloud_aux, _white, _ubo,
+				_lut_pipeline, _lut_shader, _lut, _clamp,
 				_shape, _detail, _weather, _linear, _nearest, _shaft_pipeline, _shaft_shader, _shaft_tex]:
 			if rid.is_valid():
 				_rd.free_rid(rid)
@@ -103,10 +110,23 @@ func _initialize() -> void:
 	var file: RDShaderFile = load("res://shaders/compute/atmosphere.glsl")
 	var spirv := file.get_spirv(&"composite")
 	var cspirv := file.get_spirv(&"clouds")
-	if spirv == null or cspirv == null or spirv.compile_error_compute != "" or cspirv.compile_error_compute != "":
-		push_error("atmosphere.glsl: %s %s" % [spirv.compile_error_compute if spirv else "no composite",
-			cspirv.compile_error_compute if cspirv else "no clouds"])
-		return
+	var tspirv := file.get_spirv(&"transmittance")
+	for sp in [spirv, cspirv, tspirv]:
+		if sp == null or sp.compile_error_compute != "":
+			push_error("atmosphere.glsl: " + (sp.compile_error_compute if sp else "a version is missing"))
+			return
+	_lut_shader = _rd.shader_create_from_spirv(tspirv, "atmosphere_transmittance")
+	_lut_pipeline = _rd.compute_pipeline_create(_lut_shader)
+	var lf := RDTextureFormat.new()
+	lf.width = 128
+	lf.height = 64
+	lf.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+	lf.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+	_lut = _rd.texture_create(lf, RDTextureView.new())
+	var sc := RDSamplerState.new()
+	sc.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+	sc.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+	_clamp = _rd.sampler_create(sc)
 	_shader = _rd.shader_create_from_spirv(spirv, "atmosphere")
 	_pipeline = _rd.compute_pipeline_create(_shader)
 	_cloud_shader = _rd.shader_create_from_spirv(cspirv, "atmosphere_clouds")
@@ -240,6 +260,9 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 		if buffers.has_texture(&"forward_clustered", &"normal_roughness") else RID()
 	var ao := ao_strength if ssao.is_valid() and normals.is_valid() else 0.0
 	var contact := contact_steps if normals.is_valid() else 0
+	var lut := _sampler(13, _clamp, _lut)
+	if measure:
+		_rd.capture_timestamp("atmo_begin")
 	for view in buffers.get_view_count():
 		var proj := scene.get_view_projection(view)
 		var bytes := _params(proj, scene.get_cam_transform(), size, div, csize, ao, contact)
@@ -250,25 +273,39 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 		ubo.binding = 2
 		ubo.add_id(_ubo)
 		var shape := _sampler(3, _linear, _shape)
+		# The transmittance table (tiny: 128 x 64).
+		if view == 0:
+			var tset := UniformSetCacheRD.get_cache(_lut_shader, 0, [ubo, _image(13, _lut)])
+			var tl := _rd.compute_list_begin()
+			_rd.compute_list_bind_compute_pipeline(tl, _lut_pipeline)
+			_rd.compute_list_bind_uniform_set(tl, tset, 0)
+			_rd.compute_list_dispatch(tl, 16, 8, 1)
+			_rd.compute_list_end()
 		# The clouds, at 1/div resolution.
 		var cset := UniformSetCacheRD.get_cache(_cloud_shader, 0, [depth, ubo, shape, _sampler(4, _linear, _detail),
-			_sampler(5, _linear, _weather), _image(7, _cloud_tex), _image(8, _cloud_aux)])
+			_sampler(5, _linear, _weather), _image(7, _cloud_tex), _image(8, _cloud_aux), lut])
 		var cl := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(cl, _cloud_pipeline)
 		_rd.compute_list_bind_uniform_set(cl, cset, 0)
 		_rd.compute_list_dispatch(cl, (csize.x + 7) / 8, (csize.y + 7) / 8, 1)
 		_rd.compute_list_end()
+		if measure:
+			_rd.capture_timestamp("atmo_clouds")
 		# The composite, at full resolution.
 		var uset := UniformSetCacheRD.get_cache(_shader, 0, [_image(0, buffers.get_color_layer(view)), depth, ubo, shape,
 			_image(6, _shaft_tex), _image(9, _cloud_tex), _image(10, _cloud_aux),
 			_sampler(11, _linear, ssao if ssao.is_valid() else _white),
-			_sampler(12, _nearest, normals if normals.is_valid() else _white)])
+			_sampler(12, _nearest, normals if normals.is_valid() else _white), lut])
 		cl = _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(cl, _pipeline)
 		_rd.compute_list_bind_uniform_set(cl, uset, 0)
 		_rd.compute_list_dispatch(cl, (size.x + 7) / 8, (size.y + 7) / 8, 1)
 		_rd.compute_list_end()
+		if measure:
+			_rd.capture_timestamp("atmo_composite")
 		_light_shafts(buffers, scene, view, size)
+		if measure:
+			_rd.capture_timestamp("atmo_shafts")
 
 
 static func _image(binding: int, tex: RID) -> RDUniform:
