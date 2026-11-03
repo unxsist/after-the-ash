@@ -689,6 +689,25 @@ func _lab_ash() -> void:
 	check(a > a0 + 0.003 and a < a0 + 0.12, "ash drifts back slowly over 6 minutes (%+.3f)" % (a - a0))
 
 
+## Dev: where does life on washed dead land come from? Life, moisture, ash and marsh every 15 s after 2 rains.
+func _lab_trace() -> void:
+	var c := _dry_ash_spot()
+	await begin([c])
+	var inner := disk(c, 10.0)
+	var names := ["water", "eco", "height", "velocity", "cover_f"]
+	var s := await snap(names)
+	print("  start: life mean %.3f max %.3f, moist %.2f, ash %.2f" % [mean(s, "eco", inner, 1), maxv(s, "eco", inner, 1), mean(s, "eco", inner, 2), mean(s, "eco", inner, 0)])
+	for k in 2:
+		cast("rain", c, 20.0, 15.0)
+		await run(15.0)
+	for k in 5:
+		s = await snap(names)
+		print("  +%2d s: life mean %.3f max %.3f, moist %.2f, ash %.2f, marsh max %.2f, roots max %.2f, water max %.3f" % [15 * k,
+			mean(s, "eco", inner, 1), maxv(s, "eco", inner, 1), mean(s, "eco", inner, 2), mean(s, "eco", inner, 0),
+			maxv(s, "cover_f", inner, 0), maxv(s, "cover_f", inner, 1), maxv(s, "water", inner)])
+		await run(15.0)
+
+
 ## Fire: lava next to a dry grove and a wet grove. The dry one burns, the wet one holds, nothing beyond.
 func _lab_fire() -> void:
 	var dry := _dry_ash_spot()

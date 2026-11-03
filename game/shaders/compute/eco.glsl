@@ -153,20 +153,17 @@ void main() {
 		// Moisture wicks sideways into drier ground (banks of rivers and lakes); the rest is local (pass 2).
 		e.b += p.dt * (nb_moist - e.b) * 0.06;
 
-		// Life: grows on damp ground (soil moisture above about 0.4: a seed on dry ash withers), from living
-		// neighbours (a front that creeps outward) or on its own where it is very damp; marsh grows it fast. Ash slows it unless the soil is wet; deep water drowns it
-		// (marsh plants stand in the shallows).
+		// Life: grows on damp ground (soil moisture above about 0.4: a seed on dry ash withers) from a seed, from
+		// living neighbours or from marsh. A living neighbour seeds only a little (0.08), so a front creeps out
+		// about 4-8 m a game minute over damp ground and stops where it is dry. Traces of life (under about 0.05)
+		// don't spread by themselves, and bare ground only sprouts by itself over full ground water (spring banks,
+		// lake shores), within a few minutes; a passing rain alone doesn't green dead ash. Ash slows growth unless
+		// the soil is wet; deep water drowns it (marsh plants stand in the shallows).
 		float ash_block = smoothstep(0.35, 0.85, e.r) * (1.0 - 0.6 * smoothstep(0.3, 0.7, e.b));
 		float drown = smoothstep(0.8 + 0.6 * cv.r, 2.5, w);
 		float suit = smoothstep(0.38, 0.62, e.b) * (1.0 - ash_block) * (1.0 - drown);
-		// A living neighbour seeds only a little (0.08): the front advances about a texel every 9 game seconds
-		// (some 8 m a game minute) over damp ground, and stops where the ground is dry.
-		// Bare ground that stays very damp (spring banks, lake shores) greens by itself within a few minutes; a
-		// passing rain alone hardly does.
-		// Traces of life (under about 0.05) don't spread by themselves: dead land needs a seed, a living neighbour
-		// or marsh.
 		float source = max(e.g * smoothstep(0.02, 0.08, e.g), nb_life * smoothstep(0.02, 0.08, nb_life) * 0.08)
-			+ 0.002 * smoothstep(0.7, 0.95, e.b) * (1.0 - e.r) + 0.3 * cv.r;
+			+ 0.002 * smoothstep(0.75, 0.95, cv.a) * smoothstep(0.6, 0.9, e.b) * (1.0 - e.r) + 0.3 * cv.r;
 		e.g += p.dt * p.growth * (1.0 + 1.5 * cv.r) * suit * source * (1.0 - e.g);
 		float stress = smoothstep(0.36, 0.14, e.b) * (1.0 - 0.5 * cv.g) + 0.6 * smoothstep(0.6, 0.95, e.r)
 			+ smoothstep(1.5, 4.0, w) * (1.0 - 0.5 * cv.r);
