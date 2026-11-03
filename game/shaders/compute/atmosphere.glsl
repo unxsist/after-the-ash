@@ -121,7 +121,7 @@ vec3 golden_hour(vec3 pos) {
 }
 
 // The moon's light (a cool silver blue), relative to its sky intensity.
-const vec3 MOON_COLOR = vec3(0.6, 0.71, 1.0);
+const vec3 MOON_COLOR = vec3(0.55, 0.67, 1.0);
 
 // Storm clouds gathered by Rain spells: 0..1 at a point.
 float storm_at(vec3 p) {

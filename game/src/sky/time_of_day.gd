@@ -53,8 +53,10 @@ func _ready() -> void:
 	moon = DirectionalLight3D.new()
 	moon.name = "Moon"
 	# M7 light: a cool silver-blue moon that casts soft shadows of its own at night (High and Ultra).
-	moon.light_color = Color(0.6, 0.71, 1.0)
-	moon.light_energy = 0.2
+	# The eyes adapt at night (Main raises the exposure about 2.7x), so the moon itself stays dim: the night
+	# should read blue and quiet, not as a grey day.
+	moon.light_color = Color(0.55, 0.67, 1.0)
+	moon.light_energy = 0.16
 	moon.light_specular = 0.35
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	moon.directional_shadow_blend_splits = true
@@ -132,7 +134,7 @@ func _apply(delta: float) -> void:
 	sun.light_color = Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
 	sun.light_energy = 1.3 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
 	var night := 1.0 - smoothstep(-0.05, 0.2, e)
-	moon.light_energy = 0.2 * night
+	moon.light_energy = 0.16 * night
 	_apply_light_quality(e)
 
 	_cloud_drift += wind * delta * speed * 0.0025
@@ -183,7 +185,7 @@ func _apply_light_quality(e: float) -> void:
 	# Light shafts in the mist: only while the light is above the local horizon (Godot's fog doesn't know
 	# the planet's shadow, and the far side's terrain never reaches the shadow map).
 	sun.light_volumetric_fog_energy = 1.8 * smoothstep(-0.04, 0.06, e)
-	moon.light_volumetric_fog_energy = 1.2 * (1.0 - smoothstep(-0.1, 0.0, e))
+	moon.light_volumetric_fog_energy = 0.6 * (1.0 - smoothstep(-0.1, 0.0, e))
 	_update_mist(e, p)
 	if atmosphere:
 		var cs := GameSettings.cloud_settings()

@@ -35,7 +35,7 @@ void fog() {
 	// The sun rises where it moves toward the zenith: the morning side of the planet.
 	float rising = dot(up, normalize(vec3(-sun_direction.z, 0.0, sun_direction.x) + vec3(1e-5)));
 	float dawn = smoothstep(-0.32, -0.04, e) * (1.0 - smoothstep(0.14, 0.42, e)) * smoothstep(-0.15, 0.3, rising);
-	float night = (1.0 - smoothstep(-0.25, 0.02, e)) * 0.35;
+	float night = (1.0 - smoothstep(-0.25, 0.02, e)) * 0.2;
 	float amount = max(dawn, night);
 	float layer = 1.0 - smoothstep(layer_top - layer_soft, layer_top, ground + above * 0.5);
 	float hugging = exp(-max(above, 0.0) / hug) * step(-0.5, above);
