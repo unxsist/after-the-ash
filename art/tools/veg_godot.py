@@ -427,10 +427,10 @@ ASSETS["rock_shards_slope"] = dict(
 
 # M7 nature: painted meadow ground cover , where the textures exist.
 for _mat, _tex in (("wildflowers", "wildflowers7"), ("tallgrass", "tallgrass7"), ("flowers", "flowers7"),
-                   ("fern", "fern7"), ("reeds", "reeds7")):
+                   ("fern", "fern7"), ("reeds", "reeds7"), ("grass", "grass7"), ("leaves_broom", "broom7")):
     if os.path.exists(os.path.join(GAME, "assets", "textures", "vegetation", _tex + ".png")):
         MATERIALS[_mat][2]["albedo_tex"] = f"tex:{_tex}.png"
-        MATERIALS[_mat][2].pop("tint", None) if _mat in ("tallgrass", "reeds") else None
+        MATERIALS[_mat][2].pop("tint", None) if _mat in ("tallgrass", "reeds", "grass", "leaves_broom") else None
         CUTOUT_TEXTURES_M7.add(_tex)
 
 

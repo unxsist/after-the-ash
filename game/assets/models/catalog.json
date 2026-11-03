@@ -254,8 +254,8 @@
     "id": "bloom_broom",
     "scene": "res://assets/models/bloom/bloom_broom.tscn",
     "category": "bloom",
-    "height_m": 2.24,
-    "radius_m": 1.22,
+    "height_m": 2.36,
+    "radius_m": 1.53,
     "density_hint": 0.03,
     "slope_max_deg": 38,
     "notes": "Golden flowering broom shrub. Dry sunny slopes and hill flanks. Scale 0.7-1.3."

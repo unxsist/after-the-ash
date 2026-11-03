@@ -204,7 +204,7 @@ def bloom_broom():
     bush("bloom_broom", 67,
          [((0.45, 0.1, 1.25), (0.5, 0.45, 0.6)), ((-0.3, 0.4, 1.15), (0.45, 0.5, 0.55)),
           ((-0.2, -0.45, 1.3), (0.5, 0.45, 0.6)), ((0.1, 0.0, 1.75), (0.55, 0.55, 0.3))],
-         n_cards=190, card_size=(0.38, 0.55), leaf_mats=["leaves"])
+         n_cards=170, card_size=(0.45, 0.7), leaf_mats=["leaves"], atlases=["broom7"])
 
 
 def bloom_moss():
