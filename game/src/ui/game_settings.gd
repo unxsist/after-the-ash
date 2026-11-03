@@ -24,6 +24,12 @@ extends RefCounted
 ##   SMAA (no temporal smear, some shimmer on foliage).
 ## - No MSAA: with dense alpha-tested foliage it is costly in Forward+, FSR 2 doesn't take it, and the
 ##   atmosphere pass reads the single-sample depth. Foliage stability comes from the temporal resolve.
+## Indirect light (decided in M7): SSIL (High: low, Ultra: medium), not SDFGI. SDFGI voxelizes the meshes
+## once per cascade move and treats them as static, but the land here is the terrain shader displacing a
+## flat chunk from the height cubemap, which spells change every second (uplift, lava, erosion): its GI
+## would lag the world. Its sky term would be black space (the sky light is emission, planet_light), and
+## the camera's jumps from the ground to orbit re-voxelize every cascade (a hitch). SSIL bounces the lit
+## frame, so it follows every change, and the sky light (emission) bounces with it.
 ## - A render scale below 100% upscales with FSR 2 (Medium and up) or FSR 1 (Low). On macOS with Metal,
 ##   MetalFX temporal upscaling replaces FSR 2 and the native-scale presets use TAA.
 

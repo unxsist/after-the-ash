@@ -1,10 +1,11 @@
 class_name AtmosphereEffect
 extends CompositorEffect
 ## Atmospheric scattering and volumetric clouds over the rendered frame (shaders/compute/atmosphere.glsl).
-## It needs the depth buffer, so it runs after transparent geometry. M7 light: two compute passes, the
-## clouds at a reduced resolution (`cloud_div`) and a full-resolution composite that also applies Godot's
-## SSAO to the planet's emission-based sky light, contact shadows and the moonlit sky. The quality preset
-## sets the costs (TimeOfDay, from GameSettings).
+## It needs the depth buffer, so it runs after transparent geometry. M7 light: three compute passes, a
+## small transmittance table (the air's transmittance toward the sun by altitude and sun angle, so no step
+## marches to the sun through the air), the clouds at a reduced resolution (`cloud_div`), and a
+## full-resolution composite that also applies Godot's SSAO to the planet's emission-based sky light,
+## contact shadows and the moonlit sky. The quality preset sets the costs (TimeOfDay, from GameSettings).
 
 ## Planet geometry (meters).
 var planet_radius := 400.0
