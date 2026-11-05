@@ -1,0 +1,6 @@
+# Keep LF line endings in every checkout, Windows included. Godot shaders use multi-line #define macros
+# with "\" continuations (shaders/village/village_common.gdshaderinc), which break when git turns LF into
+# CRLF (core.autocrlf=true, the Windows default): the "\" is then followed by "\r" and the shader fails.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
