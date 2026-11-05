@@ -203,6 +203,13 @@ func _apply_toggles() -> void:
 	var site: Node3D = main.get("site")
 	if site:
 		site.visible = not "nosite" in t
+		# (site-KEY hides one of the site's particle emitters; printed once, to see which are running)
+		var emit: Dictionary = site.get("_emit")
+		for key in emit:
+			var p: GPUParticles3D = emit[key]
+			p.visible = not ("site-" + String(key)) in t
+			if p.emitting and t.is_empty():
+				print("perf-matrix: site emitter ", key, " is emitting, ratio ", p.amount_ratio)
 	if ocean:
 		ocean.visible = not "noocean" in t
 	for c in terrain._chunks:

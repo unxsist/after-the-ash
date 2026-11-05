@@ -497,6 +497,8 @@ func _process(_d: float) -> void:
 ## Moves slowly and compares each frame with the last: a pop shows as a spike against the frames around it.
 func _pops() -> void:
 	sky.paused = true
+	GameUI.set_hud_visible(false)  # (its pulsing orb and portrait would count as pops)
+	await _frames(60)
 	var start := _focus_of("village")
 	sky.set_local_hour(start, 10.0)
 	var heading := deg_to_rad(25.0)
@@ -516,7 +518,9 @@ func _pop_path(label: String, frames: int, move: Callable) -> void:
 	var h := 180
 	var prev := PackedByteArray()
 	var prev_full: Image = null
-	var diffs: Array[float] = []
+	const CELLS_X := 16
+	const CELLS_Y := 9
+	var hist: Array = []  # per frame, the 16 x 9 cells' differences
 	var saved := 0
 	var spikes := 0
 	move.call(0.0)
@@ -530,21 +534,41 @@ func _pop_path(label: String, frames: int, move: Callable) -> void:
 		small.resize(w, h, Image.INTERPOLATE_BILINEAR)
 		var a := small.get_data()
 		if not prev.is_empty():
-			var sum := 0
-			for i in range(0, a.size(), 3):
-				sum += absi(a[i + 1] - prev[i + 1])
-			var d := float(sum) / (w * h)
-			var recent := diffs.slice(maxi(diffs.size() - 12, 0))
-			recent.sort()
-			var base: float = recent[recent.size() / 2] if not recent.is_empty() else d
-			if recent.size() >= 8 and d > base * 1.8 + 0.25:
+			var cells := PackedFloat32Array()
+			cells.resize(CELLS_X * CELLS_Y)
+			for y in h:
+				var row := y * w * 3
+				var cy := y * CELLS_Y / h
+				for x in w:
+					var i := row + x * 3
+					cells[cy * CELLS_X + x * CELLS_X / w] += absi(a[i + 1] - prev[i + 1])
+			var area := float(w * h) / (CELLS_X * CELLS_Y)
+			var worst := -1
+			var worst_d := 0.0
+			var worst_base := 0.0
+			if hist.size() >= 8:
+				for c in cells.size():
+					var d := cells[c] / area
+					var recent: Array[float] = []
+					for k in range(hist.size() - 1, maxi(hist.size() - 13, -1), -1):
+						recent.append((hist[k] as PackedFloat32Array)[c] / area)
+					recent.sort()
+					var base: float = recent[recent.size() / 2]
+					if d > base * 2.6 + 2.5 and d - base > worst_d - worst_base:
+						worst = c
+						worst_d = d
+						worst_base = base
+			if worst >= 0:
 				spikes += 1
-				print("playtest: pop %s frame %d: diff %.2f against %.2f" % [label, f, d, base])
-				if saved < 8 and prev_full:
+				print("playtest: pop %s frame %d cell %d,%d: diff %.1f against %.1f" % [label, f, worst % CELLS_X, worst / CELLS_X, worst_d, worst_base])
+				var want := String(Shot.arg("pop-frames", ""))
+				if (want == "" or str(f) in want.split(",")) and saved < 8 and prev_full:
 					prev_full.save_jpg(_out.path_join("pop_%s_%04d_a.jpg" % [label, f]), 0.85)
 					img.save_jpg(_out.path_join("pop_%s_%04d_b.jpg" % [label, f]), 0.85)
 					saved += 1
-			diffs.append(d)
+			hist.append(cells)
+			if hist.size() > 16:
+				hist.pop_front()
 		prev = a
 		prev_full = img
 	print("playtest: pops %s: %d spikes in %d frames" % [label, spikes, frames])

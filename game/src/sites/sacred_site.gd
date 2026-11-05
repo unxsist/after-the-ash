@@ -321,6 +321,10 @@ func _rate(key: String, r: float) -> void:
 		return
 	p.amount_ratio = clampf(r, 0.0, 1.0)
 	var on := r > 0.003
+	# The swirl's own particle shader keeps its motes alive at ratio 0: hidden until its moment, or they hang around
+	# the sleeping site as a cloud of gold dots over the land and the sea.
+	if key == "swirl":
+		p.visible = on
 	if p.emitting != on:
 		p.emitting = on
 
@@ -996,6 +1000,7 @@ func _emitter(key: String, amount: int, lifetime: float, process: Material, mat:
 	p.position = local_pos
 	p.emitting = false
 	p.amount_ratio = 0.0
+	p.visible = key != "swirl"  # (see _rate)
 	_fx.add_child(p)
 	_fx.add_emitter(p, 1.0, false)
 	_emit[key] = p
