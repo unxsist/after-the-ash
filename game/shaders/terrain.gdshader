@@ -835,11 +835,14 @@ void fragment() {
 			// Plates of skin ride even on fresh lava; the glow shows in the seams between them.
 			float plates = smoothstep(0.42, 0.62, fbm3(p * 0.8 - flow_n * 1.5));
 			crust = max(crust, plates * 0.7);
-			vec3 hot = mix(vec3(0.85, 0.1, 0.02), vec3(1.0, 0.45, 0.1), smoothstep(0.5, 1.0, heat));
-			float glow = mix(1.0, crack, crust) * smoothstep(0.08, 0.5, heat);
+			// Saturated reds and oranges, and not too bright: past about 1.5 AgX bleaches any colour to a flat peach. The
+			// crust's dark plates and the channels' slow pulse carry the detail; bloom adds the glow around it.
+			vec3 hot = mix(vec3(0.9, 0.05, 0.005), vec3(1.0, 0.27, 0.02), smoothstep(0.45, 1.0, heat));
+			float channel_k = smoothstep(0.42, 0.62, fbm3(p * 0.28 + flow_n * 0.8));
+			float glow = mix(1.0, crack, max(crust, 0.45 + 0.4 * (1.0 - channel_k))) * smoothstep(0.08, 0.5, heat);
 			albedo = mix(albedo, vec3(0.035, 0.03, 0.03), max(cover, smoothstep(0.0, 0.3, heat)) * 0.9);
 			rough = mix(rough, mix(0.35, 0.8, crust), cover);
-			lava_glow = hot * glow * (0.6 + 1.6 * heat * heat);
+			lava_glow = hot * glow * (0.45 + 1.15 * heat * heat * mix(0.55, 1.0, channel_k));
 		}
 	}
 	// M7 cover (dynamics): marsh, roots, burn scars and the damp soil's darkening, on the finished ground.
@@ -946,16 +949,14 @@ void fragment() {
 	float sea_k = h < 0.0 ? smoothstep(0.0, -0.6, h) * (1.0 - smoothstep(-2.0, -9.0, h)) * (1.0 - bridge) : 0.0;
 	float pool_k = smoothstep(0.04, 0.3, film) * (1.0 - smoothstep(2.0, 6.0, film));
 	float depth_k = max(sea_k, pool_k);
-	if (depth_k > 0.01 && quality > 0 && view_d < 260.0) {
-		vec3 cq = p * 0.42;
-		float c1 = caustic(cq + vec3(TIME * 0.11, 0.0, TIME * 0.07));
-		float c = c1 * c1 * c1 * 2.5;
-		if (quality >= 2) {
-			float c2 = caustic(cq * 1.37 + vec3(-TIME * 0.08, 3.1, TIME * 0.05));
-			c = pow(min(c1, c2), 3.0) * 6.0;
-		}
+	// (Fine filaments: they fade by 130 m, where they would only read as a pattern.)
+	float caustic_far = 1.0 - smoothstep(45.0, 130.0, view_d);
+	if (depth_k > 0.01 && quality > 0 && caustic_far > 0.0) {
+		int cax = au.x > au.y ? (au.x > au.z ? 0 : 2) : (au.y > au.z ? 1 : 2);
+		vec2 cuv = cax == 0 ? p.zy : (cax == 1 ? p.xz : p.xy);
+		float c = caustic_net(cuv / 13.0, TIME * 0.42, quality >= 2 ? 5 : 3);
 		float lit = max(dot(up, sun_direction), 0.0) * v_cloud;
-		EMISSION += vec3(0.55, 0.9, 1.0) * c * depth_k * lit * 0.6 * (1.0 - smoothstep(160.0, 260.0, view_d));
+		EMISSION += vec3(0.62, 0.92, 0.95) * c * depth_k * lit * 0.32 * caustic_far;
 	}
 }
 

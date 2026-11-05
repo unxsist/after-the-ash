@@ -25,7 +25,7 @@ func _ready() -> void:
 
 
 func _on_reacted(events: Array) -> void:
-	if Shot.args.has("sim-test") or not is_inside_tree() or get_viewport().disable_3d:
+	if Shot.args.has("sim-test") or not is_inside_tree() or (get_viewport().disable_3d and not Shot.active()):
 		return
 	var data: PlanetData = world.get("data")
 	if data == null:

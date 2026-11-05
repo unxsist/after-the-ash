@@ -231,13 +231,26 @@ void fragment() {
 		float streak;
 		if (quality >= 1) {
 			// (streaks about 0.4 m across and 2 m long: finer ones average to grey from the village camera)
-			vec2 sq = vec2(dot(pm, vec2(-fd.y, fd.x)) * 0.35, dot(pm, fd) * 0.06);
+			// Each pixel reads the noise in a frame turned along the local flow. Turned around the world's origin,
+			// hundreds of meters away, a small change of direction shears the pattern into swirls and commas, so
+			// the frames turn around the cells of a 6 m grid instead, and two offset grids cross-fade between cells.
+			vec2 fn_n = vec2(-fd.y, fd.x);
+			vec2 ca = pm / 6.0;
+			vec2 fa = fract(ca) - 0.5;
+			vec2 fb = fract(ca + 0.5) - 0.5;
+			vec2 ga = abs(fa) * 2.0;
+			float wa = clamp(1.0 - max(ga.x, ga.y), 0.0, 1.0);
+			wa = smoothstep(0.25, 0.75, wa);
 			float pf = TIME * 0.6;
 			float pa = fract(pf);
 			float pb = fract(pf + 0.5);
 			float run = min(speed, 8.0) * 0.06 / 0.6;   // noise units travelled per phase cycle
-			float sa = texture(foam_noise, sq - vec2(0.0, pa * run)).r;
-			float sb = texture(foam_noise, sq + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r;
+			vec2 ra = floor(ca) * vec2(0.37, 0.59);
+			vec2 rb = floor(ca + 0.5) * vec2(0.71, 0.23) + 0.5;
+			vec2 qa = vec2(dot(fa, fn_n) * 6.0 * 0.35, dot(fa, fd) * 6.0 * 0.06) + ra;
+			vec2 qb = vec2(dot(fb, fn_n) * 6.0 * 0.35, dot(fb, fd) * 6.0 * 0.06) + rb;
+			float sa = mix(texture(foam_noise, qb - vec2(0.0, pa * run)).r, texture(foam_noise, qa - vec2(0.0, pa * run)).r, wa);
+			float sb = mix(texture(foam_noise, qb + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r, texture(foam_noise, qa + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r, wa);
 			streak = mix(sa, sb, abs(pa - 0.5) * 2.0);
 		} else {
 			streak = fn * 1.6;

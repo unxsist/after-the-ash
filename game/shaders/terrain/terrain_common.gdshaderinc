@@ -48,10 +48,22 @@ vec2 voronoi(vec3 x) {
 	return sqrt(vec2(d1, d2));
 }
 
-// Caustic web: bright where the cell borders of a drifting Voronoi pattern meet.
-float caustic(vec3 x) {
-	vec2 v = voronoi(x);
-	return 1.0 - smoothstep(0.0, 0.25, v.y - v.x);
+// Caustics: the net of light that waves focus on a shallow bed. An iterated domain warp (after Dave Hoskins), which
+// gives the thin, curved, uneven filaments of real caustics at a fraction of a Voronoi web's cost (it replaced
+// one that read as cracked glass from the player's cameras). uv is in tiles; `iterations` 3 or 5. 0..1.
+float caustic_net(vec2 uv, float t, int iterations) {
+	vec2 p = mod(uv * 6.28318531, 6.28318531) - 250.0;
+	vec2 i = p;
+	float c = 1.0;
+	const float INTEN = 0.005;
+	for (int n = 0; n < iterations; n++) {
+		float tt = t * (1.0 - 3.5 / float(n + 1));
+		i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+		c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / INTEN), p.y / (cos(i.y + tt) / INTEN)));
+	}
+	c /= float(iterations);
+	c = 1.17 - pow(c, 1.4);
+	return clamp(pow(abs(c), 8.0), 0.0, 1.0);
 }
 
 // Sea foam: a lacy web of bubbles (Voronoi cell borders) broken up by noise. 0..1.

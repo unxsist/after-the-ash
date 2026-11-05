@@ -149,9 +149,13 @@ void fragment() {
 	vec3 trans = exp(-absorption * path * 0.6);
 	vec3 water = scene * trans + lit * (1.0 - trans);
 
+	// A real sea is not a mirror at grazing angles: wave faces turn toward the viewer, so its reflectance tops out
+	// well below 1 and it mirrors the sky higher up than the flat surface would. On this tiny planet the horizon is
+	// near, so without this every far sea at low sun turned into a milky white sheet.
 	float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-	fres *= mix(1.0, 0.7, far_k);
-	vec3 refl = sky_estimate(reflect(-V, n), up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
+	fres = min(fres, mix(0.7, 0.4, far_k));
+	vec3 refl_dir = normalize(reflect(-V, n) + up * mix(0.12, 0.42, far_k));
+	vec3 refl = sky_estimate(refl_dir, up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
 	// Screen-space reflections of the coast: hills, cliffs and trees mirrored in the calm water near shore.
 	if (quality >= 2 && dist < 300.0) {
 		vec3 rv = normalize((VIEW_MATRIX * vec4(reflect(-V, n), 0.0)).xyz);
@@ -163,8 +167,8 @@ void fragment() {
 
 	// Beyond the surf's range the coast keeps a soft pale fringe, fading out toward orbit (foam lines
 	// would outline every coast from space).
-	float fringe = (1.0 - smoothstep(0.0, 0.5, min(column, path * 0.5))) * smoothstep(0.12, 0.4, fn * 1.6) * 0.5;
-	foam = max(foam, fringe * (1.0 - surf_far) * (1.0 - smoothstep(600.0, 1100.0, dist)));
+	float fringe = (1.0 - smoothstep(0.0, 0.35, min(column, path * 0.5))) * smoothstep(0.12, 0.4, fn * 1.6) * 0.22;
+	foam = max(foam, fringe * (1.0 - surf_far) * (1.0 - smoothstep(520.0, 800.0, dist)));
 
 	vec3 foam_col = mix(vec3(0.85, 0.88, 0.88), vec3(0.66, 0.65, 0.6), smoothstep(0.3, 0.7, ash));
 	ALBEDO = foam_col * foam;

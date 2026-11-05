@@ -497,9 +497,11 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 		float lon = atan(d.z, d.x);
 		float oval = exp(-pow((abs(lat) - 1.12 - 0.05 * sin(lon * 3.0 + time * 0.05)) / 0.07, 2.0));
 		if (oval < 0.01) continue;
-		float n = textureLod(shape_tex, vec3(lon * 0.9 + time * 0.004, lat * 2.0, time * 0.003), 0.0).r;
-		float n2 = textureLod(shape_tex, vec3(lon * 2.7 - time * 0.006, lat * 4.0 + 0.3, 0.5), 0.0).g;
-		float curtain = pow(clamp(n * 1.25 - 0.2, 0.0, 1.0), 3.0) * (0.6 + 0.8 * n2);
+		// Curtains: tall folds along the oval. Finer than the shape noise's big blobs, or from orbit they merge
+		// into one smooth neon band.
+		float n = textureLod(shape_tex, vec3(lon * 3.1 + time * 0.004, lat * 1.5, time * 0.003), 0.0).r;
+		float n2 = textureLod(shape_tex, vec3(lon * 11.0 - time * 0.009, lat * 0.8 + 0.3, 0.5), 0.0).g;
+		float curtain = pow(clamp(n * 1.35 - 0.35, 0.0, 1.0), 3.0) * pow(clamp(n2 * 1.5 - 0.2, 0.0, 1.0), 2.0);
 		float hf = clamp((r - R - 92.0) / 58.0, 0.0, 1.0);
 		vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.6, 0.25, 0.9), smoothstep(0.35, 0.95, hf));
 		acc += c * curtain * oval * night * pow(1.0 - hf, 1.2) * smoothstep(0.0, 0.08, hf);
@@ -508,7 +510,7 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 	float inside = 1.0 - smoothstep(R + 60.0, R + 160.0, length(ro));
 	// From the ground only on a dark night sky (never in a twilight or day sky).
 	float cam_night = smoothstep(-0.1, -0.35, dot(normalize(ro), P.sun.xyz));
-	return acc * dt * 0.02 * mix(1.0, 0.3 * cam_night, inside);
+	return acc * dt * 0.011 * mix(1.0, 0.5 * cam_night, inside);
 }
 
 vec3 hue_rgb(float h) {

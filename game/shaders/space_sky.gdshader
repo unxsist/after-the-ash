@@ -108,7 +108,8 @@ void sky() {
 	// Inside a sunlit atmosphere the sky outshines the stars and the galaxy.
 	float alt = length(POSITION) - planet_radius;
 	float inside = 1.0 - smoothstep(atmosphere_height * 0.6, atmosphere_height * 1.4, alt);
-	float day = smoothstep(-0.18, 0.12, dot(normalize(POSITION), sun_direction));
+	// (The first stars come out once the sun is well below the horizon.)
+	float day = smoothstep(-0.3, -0.03, dot(normalize(POSITION), sun_direction));
 	col *= 1.0 - inside * day * 0.97;
 
 	// The sun: a blinding disc with a soft corona (bloom does the rest).

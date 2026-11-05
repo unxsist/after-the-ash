@@ -172,10 +172,10 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 	cp.scale_curve = _curve([[0.0, 0.25], [0.25, 0.55], [1.0, 1.0]])
 	cp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.04, Color(1, 1, 1, 1)], [0.65, Color(1, 1, 1, 0.95)], [1.0, Color(1, 1, 1, 0)]])
 	var column_mat := _mat(PUFF, {
-		puff_tex = _tex(_ash_sheet()), albedo = Color(0.5, 0.47, 0.44), albedo_base = Color(0.1, 0.095, 0.09),
-		base_height = 50.0, origin = pos, axis = (up + drift * 0.25).normalized(), column = 0.75,
-		glow_color = LAVA, glow_energy = 1.2, glow_height = 12.0, erode = 0.45, bump = 5.0, sun_wrap = 0.1,
-		sun_strength = 1.9, forward_scatter = 0.3, density_gamma = 0.85, ambient = 0.7, soft_distance = 4.0,
+		puff_tex = _tex(_ash_sheet()), albedo = Color(0.58, 0.55, 0.52), albedo_base = Color(0.2, 0.185, 0.17),
+		base_height = 45.0, origin = pos, axis = (up + drift * 0.25).normalized(), column = 0.75,
+		glow_color = LAVA, glow_energy = 1.2, glow_height = 12.0, erode = 0.6, bump = 5.0, sun_wrap = 0.25,
+		sun_strength = 1.7, forward_scatter = 0.3, density_gamma = 1.35, ambient = 1.05, soft_distance = 4.0,
 	})
 	var column := _particles(fx, "Column", 230, 16.0, cp, column_mat, box, true)
 	_lift(column, 2.0)
@@ -200,9 +200,9 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 	bp.scale_curve = _curve([[0.0, 0.35], [1.0, 1.0]])
 	bp.color_ramp = cp.color_ramp
 	var base_mat := _mat(PUFF, {
-		puff_tex = _tex(_ash_sheet()), albedo = Color(0.24, 0.22, 0.21), albedo_base = Color(0.1, 0.095, 0.09),
+		puff_tex = _tex(_ash_sheet()), albedo = Color(0.3, 0.28, 0.26), albedo_base = Color(0.17, 0.16, 0.15),
 		base_height = 12.0, origin = pos, axis = up, glow_color = LAVA, glow_energy = 1.2, glow_height = 5.0,
-		erode = 0.6, bump = 5.0, sun_wrap = 0.2, forward_scatter = 0.1, ambient = 0.9, density_gamma = 0.85,
+		erode = 0.7, bump = 5.0, sun_wrap = 0.3, forward_scatter = 0.1, ambient = 1.0, density_gamma = 1.25,
 		soft_distance = 1.5,
 	})
 	var billows := _particles(fx, "Billows", 44, 8.0, bp, base_mat, box, true)
@@ -501,10 +501,11 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	var drift := _wind(up)
 	var box := AABB(Vector3(-radius - 25.0, -20.0, -radius - 25.0), Vector3(radius * 2.0 + 50.0, 60.0, radius * 2.0 + 50.0))
 	_ground(fx, radius + 12.0, 30.0, 30.0, -1.0)
-	var dusty := Color(0.66, 0.6, 0.53)
+	var at_sea := pos.length() <= SEA_LEVEL + 0.25
+	var dusty := Color(0.82, 0.87, 0.9) if at_sea else Color(0.66, 0.6, 0.53)
 
 	var dp := _pm(Vector3.UP, 50.0, 0.8, 2.5)
-	_ring(dp, radius * 1.02, radius * 0.75, 2.0)
+	_ring(dp, radius * (0.55 if at_sea else 1.02), radius * (0.3 if at_sea else 0.75), 2.0)
 	dp.radial_velocity_min = 0.5
 	dp.radial_velocity_max = 2.5
 	dp.damping_min = 0.2
@@ -512,14 +513,14 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	dp.gravity = -up * 0.05 + drift * 0.3
 	dp.angular_velocity_min = -8.0
 	dp.angular_velocity_max = 8.0
-	dp.scale_min = 13.0
-	dp.scale_max = 22.0
+	dp.scale_min = 6.0 if at_sea else 13.0
+	dp.scale_max = 11.0 if at_sea else 22.0
 	dp.scale_curve = _curve([[0.0, 0.45], [1.0, 1.0]])
 	dp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 1)], [0.6, Color(1, 1, 1, 0.7)], [1.0, Color(1, 1, 1, 0)]])
 	var dust_mat := _mat(PUFF, {
 		puff_tex = _tex("smoke.png"), albedo = dusty, albedo_base = dusty * 0.75, base_height = 8.0, origin = pos,
-		axis = up, erode = 0.6, density_gamma = 0.9, forward_scatter = 0.25, sun_wrap = 0.5, opacity = 0.9,
-		soft_distance = 1.5, bump = 3.0,
+		axis = up, erode = 0.6, density_gamma = 1.3 if at_sea else 0.9, forward_scatter = 0.25, sun_wrap = 0.5,
+		opacity = 0.42 if at_sea else 0.9, soft_distance = 1.5, bump = 3.0,
 	})
 	var fine_mat := dust_mat.duplicate() as ShaderMaterial
 	fine_mat.set_shader_parameter("puff_tex", _tex("dust.png"))
