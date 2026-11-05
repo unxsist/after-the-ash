@@ -36,6 +36,10 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 ## Settings files older than this get the M7 defaults for the video settings (quality, render scale).
 const VIDEO_VERSION := 7
+## RCAS strength for FSR 2 at native scale. Measured with the wind frozen on an RX 9070 XT (share of pixels still
+## changing on a still camera): no AA 2.1%, TAA 0.04%, FSR 2 at 0.3 6.5%, at 1.0 4.3%, at 2.0 2.8%. Sharpening makes
+## FSR 2's own jitter crawl; 1.0 keeps nearly all the crispness of 0.3 in side-by-side crops.
+const SHARP_NATIVE := 1.0
 
 const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
 const CLOUD_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
@@ -246,9 +250,8 @@ static func fit_render_scale(vp: Viewport) -> void:
 	var ssaa := Viewport.SCREEN_SPACE_AA_SMAA if smaa else Viewport.SCREEN_SPACE_AA_DISABLED
 	if vp.screen_space_aa != ssaa:
 		vp.screen_space_aa = ssaa
-	# RCAS: 0 is the sharpest, each whole step halves it. Light at native (FSR 2's resolve softens a little;
-	# more would make foliage edges crawl), Godot's default when upscaling.
-	var sharp := 0.3 if scale >= 1.0 else 0.2
+	# RCAS: 0 is the sharpest, each whole step halves it. Godot's default when upscaling; lighter at native (SHARP_NATIVE).
+	var sharp := SHARP_NATIVE if scale >= 1.0 else 0.2
 	if not is_equal_approx(vp.fsr_sharpness, sharp):
 		vp.fsr_sharpness = sharp
 	if vp.anisotropic_filtering_level != p.aniso:

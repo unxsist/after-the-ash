@@ -365,6 +365,9 @@ func _flight() -> void:
 ## flicker, and saves a heat map (white = flickering).
 func _shimmer() -> void:
 	sky.paused = true
+	# --pt-freeze: shader TIME stands still (no wind), so what still changes is the anti-aliasing and the noise.
+	if Shot.args.has("pt-freeze"):
+		Engine.time_scale = 0.0001
 	for spec in _shimmer_cells():
 		var view: String = spec[0]
 		_shimmer_variant(spec[1])
@@ -403,10 +406,10 @@ func _shimmer() -> void:
 			for x in w:
 				var l := heat.get_pixel(x, y).r
 				heat_rgb.set_pixel(x, y, Color(l, l, l))
-		heat_rgb.save_jpg(_out.path_join("%s_q%d_%s_%s_heat.jpg" % [_prefix, GameSettings.quality, view, spec[1]]), 0.85)
+		heat_rgb.save_jpg(_out.path_join("%s_q%d_%s_%s_heat.jpg" % [_prefix, GameSettings.quality, view, String(spec[1]).replace(":", "_")]), 0.85)
 		print("playtest: shimmer q%d %-12s %-10s mean %.2f /255, flickering %.2f%% of pixels" % [GameSettings.quality, view, spec[1], total / (w * h),
 			100.0 * flick / (w * h)])
-		await _shot("q%d_%s_%s" % [GameSettings.quality, view, spec[1]])
+		await _shot("q%d_%s_%s" % [GameSettings.quality, view, String(spec[1]).replace(":", "_")])
 	sky.paused = false
 
 
@@ -468,6 +471,14 @@ func _shimmer_variant(v: String) -> void:
 		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 		_vp.use_taa = false
 		_vp.fsr_sharpness = 2.0
+	elif v.begins_with("fsr2:"):
+		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		_vp.use_taa = false
+		_vp.fsr_sharpness = float(v.substr(5))
+	elif v.begins_with("taa:"):
+		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		_vp.use_taa = true
+		_vp.texture_mipmap_bias = float(v.substr(4))
 	elif v == "noaa":
 		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		_vp.use_taa = false

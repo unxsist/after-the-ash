@@ -829,7 +829,7 @@ void fragment() {
 		if (heat > 0.01) {
 			float flow_n = fbm3(p * 0.45 + vec3(TIME * 0.06, 0.0, TIME * 0.04));
 			float cells = fbm3(p * 1.3 + flow_n * 2.0);
-			float crack = 1.0 - smoothstep(0.0, 0.06 + heat * 0.25, abs(cells - 0.5));
+			float crack = 1.0 - smoothstep(0.0, 0.035 + heat * 0.09, abs(cells - 0.5));
 			// Even fresh lava carries dark crust plates; only cracks and the hottest channels glow.
 			float crust = smoothstep(0.97, 0.55, heat + (flow_n - 0.5) * 0.5);
 			// Plates of skin ride even on fresh lava; the glow shows in the seams between them.
@@ -838,8 +838,8 @@ void fragment() {
 			// Saturated reds and oranges, and not too bright: past about 1.5 AgX bleaches any colour to a flat peach. The
 			// crust's dark plates and the channels' slow pulse carry the detail; bloom adds the glow around it.
 			vec3 hot = mix(vec3(0.9, 0.05, 0.005), vec3(1.0, 0.27, 0.02), smoothstep(0.45, 1.0, heat));
-			float channel_k = smoothstep(0.42, 0.62, fbm3(p * 0.28 + flow_n * 0.8));
-			float glow = mix(1.0, crack, max(crust, 0.45 + 0.4 * (1.0 - channel_k))) * smoothstep(0.08, 0.5, heat);
+			float channel_k = smoothstep(0.46, 0.6, fbm3(p * 0.22 + flow_n * 0.9));
+			float glow = mix(1.0, crack, max(crust, mix(0.92, 0.42, channel_k))) * smoothstep(0.08, 0.5, heat);
 			albedo = mix(albedo, vec3(0.035, 0.03, 0.03), max(cover, smoothstep(0.0, 0.3, heat)) * 0.9);
 			rough = mix(rough, mix(0.35, 0.8, crust), cover);
 			lava_glow = hot * glow * (0.45 + 1.15 * heat * heat * mix(0.55, 1.0, channel_k));
@@ -925,7 +925,8 @@ void fragment() {
 
 	// Ash crystals: cold glints by day, a faint pale glow at night.
 	float glint_cell = hash3(floor(p * 3.0));
-	float glints = step(0.985, glint_cell) * crystal;
+	// (Not on the seabed, where they read as stars lying on the water, and only near enough to be a grain.)
+	float glints = step(0.985, glint_cell) * crystal * smoothstep(-0.2, 0.2, h) * (1.0 - smoothstep(45.0, 110.0, view_d));
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
 	float dry = 1.0 - wetness;
 	// M7: close up (high and ultra), single crystal grains a few centimeters apart, each with its own

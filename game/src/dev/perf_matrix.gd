@@ -174,6 +174,9 @@ func _apply_toggles() -> void:
 	var tribe: Node3D = main.get("tribe")
 	if tribe:
 		tribe.visible = not "notribe" in t
+	var site: Node3D = main.get("site")
+	if site:
+		site.visible = not "nosite" in t
 	if ocean:
 		ocean.visible = not "noocean" in t
 	for c in terrain._chunks:

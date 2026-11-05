@@ -7,8 +7,8 @@ extends Node3D
 ## The WorldSim this listens to.
 var world: Node
 
-const MAX_PER_READBACK := 3
-const MAX_LIVE := 10
+const MAX_PER_READBACK := 2
+const MAX_LIVE := 6
 ## One plume per spot this wide (m).
 const SPACING := 11.0
 ## A plume lasts about this long (ms); a spot still reacting gets a fresh one after it.
@@ -57,7 +57,7 @@ func _on_reacted(events: Array) -> void:
 
 func _steam(pos: Vector3, up: Vector3, intensity: float) -> void:
 	if ResourceLoader.exists("res://src/fx/spell_fx.gd"):
-		SpellFx.steam(self, pos, up, 0.35 + 1.1 * intensity)
+		SpellFx.steam(self, pos, up, 0.18 + 0.55 * intensity)
 	else:
 		_puffs(pos, up, Color(0.95, 0.96, 0.98, 0.8), 24, 4.0, 3.5)
 	Sfx.play(&"steam_hiss" if randf() < 0.7 else &"lava_hiss", pos, -6.0 + 4.0 * intensity)
