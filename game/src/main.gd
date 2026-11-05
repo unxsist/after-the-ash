@@ -71,6 +71,10 @@ func _ready() -> void:
 		var matrix: Node = load("res://src/dev/perf_matrix.gd").new()
 		matrix.set("main", self)
 		add_child(matrix)
+	if Shot.args.has("playtest"):  # scripted sessions on the real planet (src/dev/playtest_run.gd)
+		var pt: Node = load("res://src/dev/playtest_run.gd").new()
+		pt.set("main", self)
+		add_child(pt)
 	data.seed = float(Shot.arg("seed", "7"))
 	# M6 engine: Continue starts from the save: its seed now, its world once generated, its systems once built.
 	SaveGame.attach(self)

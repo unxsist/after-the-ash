@@ -40,6 +40,7 @@ var data: PlanetData
 
 
 func _ready() -> void:
+	process_priority = 100000  # after TimeOfDay, which rewrites the contact steps every frame
 	Shot.hold()
 	get_tree().create_timer(float(Shot.arg("pt-timeout", "3000")), true, false, true).timeout.connect(func() -> void:
 		push_error("playtest: timed out")
@@ -162,6 +163,7 @@ func _spells() -> void:
 		camera.look_from(dir, s.alt, deg_to_rad(heading), s.tilt)
 		camera.snap()
 		sky.set_local_hour(dir, hour)
+		_stand_near(dir)
 		await _frames(30)
 		await _shot("%s_0_before" % key)
 		caster.mana = SpellDefs.MANA_MAX
@@ -179,8 +181,27 @@ func _spells() -> void:
 	sky.paused = false
 
 
+## Puts Liora on dry land near a target, so the cast happens at once (the walk into range is tested elsewhere).
+func _stand_near(dir: Vector3) -> void:
+	var hero: Node = main.get("heroine")
+	if hero == null:
+		return
+	var t := dir.cross(Vector3.UP).normalized()
+	var b := dir.cross(t)
+	for r: float in [10.0, 14.0, 18.0, 24.0, 30.0, 38.0]:
+		for k in 16:
+			var a := k * TAU / 16.0
+			var d := (dir + (t * cos(a) + b * sin(a)) * r / data.radius).normalized()
+			if data.height_at(d) > 0.8:
+				hero.call("place", d, Vector3.ZERO)
+				hero.call("set_idle_spot", d)
+				return
+
+
 ## Picks a place around the oasis for a kind of spot; each call moves on, so casts don't land on each other.
 var _used: Array[Vector3] = []
+var _t_prev := 0
+var _contact_off := false
 
 func _spot_for(kind: StringName) -> Vector3:
 	var oasis: Vector3 = main.oasis_dir
@@ -291,11 +312,11 @@ func _flight() -> void:
 	sky.set_local_hour(start, 10.0)
 	var worst: Array = []
 	var frame_ms: Array = []
-	var t_prev := Time.get_ticks_usec()
+	_t_prev = Time.get_ticks_usec()
 	var track := func(label: String) -> void:
 		var now := Time.get_ticks_usec()
-		var ms := (now - t_prev) / 1000.0
-		t_prev = now
+		var ms := (now - _t_prev) / 1000.0
+		_t_prev = now
 		frame_ms.append(ms)
 		worst.append([ms, label])
 	# Ground to orbit, in one smooth climb, with stops for pictures.
@@ -311,7 +332,7 @@ func _flight() -> void:
 		track.call("climb %d m" % int(alt))
 		if stops.has(i):
 			await _shot("climb_" + String(stops[i]))
-			t_prev = Time.get_ticks_usec()
+			_t_prev = Time.get_ticks_usec()
 	# Over the north pole at three heights (the fix from the last session).
 	for alt: float in [2000.0, 300.0, 40.0]:
 		var dir := start
@@ -325,11 +346,11 @@ func _flight() -> void:
 			track.call("pole %d m" % int(alt))
 			if i % 125 == 124:
 				await _shot("pole_%d_%d" % [int(alt), i])
-				t_prev = Time.get_ticks_usec()
+				_t_prev = Time.get_ticks_usec()
 		camera.look_from(start, alt, heading, 0.0)
 		camera.snap()
 		await _frames(10)
-		t_prev = Time.get_ticks_usec()
+		_t_prev = Time.get_ticks_usec()
 	worst.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	frame_ms.sort()
 	print("playtest: flight frames %d, p50 %.1f ms, p95 %.1f, p99 %.1f, max %.1f" % [frame_ms.size(), frame_ms[frame_ms.size() / 2],
@@ -344,7 +365,9 @@ func _flight() -> void:
 ## flicker, and saves a heat map (white = flickering).
 func _shimmer() -> void:
 	sky.paused = true
-	for view in String(Shot.arg("pt-views", "village,village-far,ground,low")).split(",", false):
+	for spec in _shimmer_cells():
+		var view: String = spec[0]
+		_shimmer_variant(spec[1])
 		_look(view, 10.0)
 		await _frames(90)
 		var prev: Image = null
@@ -380,10 +403,10 @@ func _shimmer() -> void:
 			for x in w:
 				var l := heat.get_pixel(x, y).r
 				heat_rgb.set_pixel(x, y, Color(l, l, l))
-		heat_rgb.save_jpg(_out.path_join("%s_q%d_%s_heat.jpg" % [_prefix, GameSettings.quality, view]), 0.85)
-		print("playtest: shimmer q%d %-12s mean %.2f /255, flickering %.2f%% of pixels" % [GameSettings.quality, view, total / (w * h),
+		heat_rgb.save_jpg(_out.path_join("%s_q%d_%s_%s_heat.jpg" % [_prefix, GameSettings.quality, view, spec[1]]), 0.85)
+		print("playtest: shimmer q%d %-12s %-10s mean %.2f /255, flickering %.2f%% of pixels" % [GameSettings.quality, view, spec[1], total / (w * h),
 			100.0 * flick / (w * h)])
-		await _shot("q%d_%s" % [GameSettings.quality, view])
+		await _shot("q%d_%s_%s" % [GameSettings.quality, view, spec[1]])
 	sky.paused = false
 
 
@@ -414,3 +437,42 @@ func _save() -> void:
 	if ok:
 		await SaveGame.saved
 	print("playtest: saved; info ", SaveGame.save_info())
+
+
+func _shimmer_cells() -> Array:
+	var cells: Array = []
+	for view in String(Shot.arg("pt-views", "village,village-far,ground,low")).split(",", false):
+		for v in String(Shot.arg("pt-variants", "base")).split(",", false):
+			cells.append([view, v])
+	return cells
+
+
+## One thing off (or swapped) at a time, to find what flickers. Everything else back to the preset.
+func _shimmer_variant(v: String) -> void:
+	var env: Environment = main.environment
+	var p := GameSettings.preset()
+	GameSettings.apply()
+	env.ssao_enabled = p.ssao >= 0 and v != "noao" and v != "nossao"
+	env.ssil_enabled = p.ssil >= 0 and v != "nossil"
+	_contact_off = v == "nocontact"
+	var atmo: AtmosphereEffect = main.atmosphere
+	atmo.enabled = v != "noatmo"
+	atmo.clouds_enabled = v != "noclouds"
+	if v == "taa":
+		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		_vp.use_taa = true
+	elif v == "fsr2":
+		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		_vp.use_taa = false
+	elif v == "fsr2soft":
+		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		_vp.use_taa = false
+		_vp.fsr_sharpness = 2.0
+	elif v == "noaa":
+		_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		_vp.use_taa = false
+
+
+func _process(_d: float) -> void:
+	if _contact_off and main:
+		(main.atmosphere as AtmosphereEffect).contact_steps = 0
