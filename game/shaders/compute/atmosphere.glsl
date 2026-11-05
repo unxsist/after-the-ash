@@ -227,7 +227,7 @@ float cloud_density(vec3 p, bool detail) {
 	}
 	float dmod = mix(dfbm, 1.0 - dfbm, clamp(hf * 5.0, 0.0, 1.0));
 	// Strong edge erosion: wispy, torn edges instead of cotton balls; dense cores stay.
-	float eroded_d = clamp(remap(base, dmod * 0.75, 1.0, 0.0, 1.0), 0.0, 1.0);
+	float eroded_d = clamp(remap(base, dmod * 0.92, 1.0, 0.0, 1.0), 0.0, 1.0);
 	return eroded_d * eroded_d * 1.6;
 }
 
@@ -327,11 +327,12 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 					if (octaves > 2) scatter += 0.25 * exp(-tau * 0.0625) * ph2;
 				}
 				float powder = 1.0 - exp(-dens * sigma * 12.0);
-				sun_light = P.sun.w * sun_t * golden_hour(pos) * scatter * mix(1.0, powder, 0.5) * 1.7;
+				// (Below the point where tops burn out to flat white, so the shading between sun and shade stays visible.)
+				sun_light = P.sun.w * sun_t * golden_hour(pos) * scatter * mix(1.0, powder, 0.5) * 1.3;
 			}
 			float hf = cloud_height_frac(pos);
 			float day = smoothstep(-0.15, 0.3, dot(up, P.sun.xyz));
-			vec3 ambient = mix(vec3(0.16, 0.20, 0.28), vec3(0.50, 0.60, 0.78), hf) * day * 0.38 + vec3(0.006, 0.009, 0.016);
+			vec3 ambient = mix(vec3(0.13, 0.17, 0.25), vec3(0.50, 0.60, 0.78), hf * hf) * day * 0.38 + vec3(0.006, 0.009, 0.016);
 			// Moonlit tops at night: silver above, dark below.
 			float moon_vis = smoothstep(-0.05, 0.2, dot(up, P.moon.xyz)) * (1.0 - day);
 			ambient += MOON_COLOR * moon_vis * mix(0.012, 0.05, hf);

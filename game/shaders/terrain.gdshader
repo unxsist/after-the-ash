@@ -707,7 +707,7 @@ void fragment() {
 	if (h < 2.8 && h > -2.5) {
 		// Dead shores are ash: pale grey dry sand above a band of dark, wet ash sand.
 		float lum = dot(albedo, vec3(0.3, 0.59, 0.11));
-		albedo = mix(albedo, vec3(lum) * vec3(0.86, 0.87, 0.9) * 1.1, w[4] * dead * 0.8);
+		albedo = mix(albedo, vec3(lum) * vec3(0.86, 0.87, 0.9) * mix(1.1, 0.72, smoothstep(120.0, 420.0, view_d)), w[4] * dead * 0.8);
 		albedo = mix(albedo, vec3(lum) * vec3(0.6, 0.61, 0.64), (w[10] + w[11] * 0.5) * dead * 0.8 * (1.0 - under * 0.7));
 		// A wrack line of dark drift at the top of the wet sand.
 		float wrack = (1.0 - smoothstep(0.0, 0.25 + xs_px, abs(xs - damp_x - 0.4))) * smoothstep(0.45, 0.7, bn2) * (w[4] + w[10]);
@@ -766,7 +766,8 @@ void fragment() {
 			float trail = water * (1.0 - smoothstep(0.0, 1.3, film));
 			float lace = view_d < 140.0 ? foam_lace(p, TIME) : fbm2o(p * 1.7 + vec3(TIME * 0.1));
 			float strength = 1.0 - smoothstep(SWASH_RISE, 0.9, u) * 0.7;
-			float foam = clamp(front_line * (0.55 + 0.65 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength;
+			// (The line keeps a pixel's width at any range, so from high up it would outline every coast in thick white.)
+			float foam = clamp(front_line * (0.55 + 0.65 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength * (1.0 - smoothstep(170.0, 430.0, view_d));
 			vec3 foam_col = mix(vec3(0.86, 0.88, 0.86), vec3(0.76, 0.76, 0.73), dead);
 			albedo = mix(albedo, foam_col, foam);
 			rough = mix(rough, 0.6, foam);

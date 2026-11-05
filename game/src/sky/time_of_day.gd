@@ -184,7 +184,7 @@ func _apply_light_quality(e: float) -> void:
 	sun.light_angular_distance = float(p.sun_size)
 	# Light shafts in the mist: only while the light is above the local horizon (Godot's fog doesn't know
 	# the planet's shadow, and the far side's terrain never reaches the shadow map).
-	sun.light_volumetric_fog_energy = 1.8 * smoothstep(-0.04, 0.06, e)
+	sun.light_volumetric_fog_energy = 1.25 * smoothstep(-0.04, 0.06, e)
 	moon.light_volumetric_fog_energy = 0.6 * (1.0 - smoothstep(-0.1, 0.0, e))
 	_update_mist(e, p)
 	if atmosphere:
