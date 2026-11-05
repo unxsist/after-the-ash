@@ -62,8 +62,11 @@ func _wait_world() -> void:
 		if main.terrain:
 			main.terrain.process_mode = Node.PROCESS_MODE_DISABLED
 	else:
-		# Render only around captures.
-		(Shot.get("_vp") as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
+		# Render only around captures (a software GPU), or all the time with --realtime (a real one).
+		if not Shot.args.has("realtime"):
+			(Shot.get("_vp") as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
+		else:
+			_realtime_stats()
 	print("[test] world ready at speed %.1f" % Engine.time_scale)
 	if Shot.args.has("probe"):
 		_probe(String(Shot.arg("probe", "A")))
@@ -420,6 +423,9 @@ func _look(dir: Vector3, alt: float) -> void:
 func _capture(moment: String, focus := Vector3.ZERO, alt := 0.0) -> void:
 	if not Shot.active():
 		return
+	if Shot.args.has("realtime"):
+		await _capture_live(moment, focus, alt)
+		return
 	var vp := Shot.get("_vp") as SubViewport
 	var cam: PlanetCamera = main.camera
 	if focus != Vector3.ZERO and not cam.locked:
@@ -442,3 +448,51 @@ func _capture(moment: String, focus := Vector3.ZERO, alt := 0.0) -> void:
 	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	main.world.paused = false
 	Engine.time_scale = scale
+
+
+## --realtime: the world never stops for a picture, and the frame times are reported every 20 s.
+func _capture_live(moment: String, focus: Vector3, alt: float) -> void:
+	var cam: PlanetCamera = main.camera
+	if focus != Vector3.ZERO and not cam.locked:
+		_look(focus, alt)
+		cam.snap()
+		for i in int(Shot.arg("capture-frames", "10")):
+			await RenderingServer.frame_post_draw
+	_live_save(moment)
+
+
+func _live_save(moment: String) -> void:
+	var path := String(Shot.arg("shot"))
+	if not path.is_absolute_path():
+		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	path = "%s_%03d_%s.jpg" % [path, _shots, moment]
+	_shots += 1
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var img := (Shot.get("_vp") as SubViewport).get_texture().get_image()
+	img.convert(Image.FORMAT_RGB8)
+	img.save_jpg(path, 0.88)
+	print("[test] t=%6.1f captured %s" % [t, path.get_file()])
+
+
+func _realtime_stats() -> void:
+	var every := float(Shot.arg("shot-every", "15"))
+	var next_shot := every
+	RenderingServer.viewport_set_measure_render_time((Shot.get("_vp") as SubViewport).get_viewport_rid(), true)
+	while true:
+		await _wait(5.0)
+		var recs := Perf.recent(300)
+		var fs: Array = []
+		var gpu := 0.0
+		var proc := 0.0
+		for r in recs:
+			fs.append(r.frame)
+			proc += r.process
+		fs.sort()
+		gpu = RenderingServer.viewport_get_measured_render_time_gpu((Shot.get("_vp") as SubViewport).get_viewport_rid())
+		if not fs.is_empty():
+			print("[perf] t=%6.1f frame p50 %.1f ms, p95 %.1f, max %.1f; gpu %.1f; process %.1f; alt %.0f, step %s" % [t, fs[fs.size() / 2],
+				fs[int(fs.size() * 0.95)], fs[-1], gpu, proc / fs.size(), main.camera.altitude,
+				director.current.id if director and director.current else &"-"])
+		if t >= next_shot and director:
+			next_shot = t + every
+			_live_save("t%d" % int(t))

@@ -79,6 +79,13 @@ instance uniform vec4 lod_info;
 varying vec3 v_dir;
 varying vec3 v_world;
 varying float v_cloud;
+// The lit normal and roughness, handed from fragment() to light(). NORMAL and ROUGHNESS stay cheap: with SSAO or
+// SSIL on, Forward+ runs fragment() in the depth prepass too, for NORMAL and ROUGHNESS only, and everything
+// they depend on. This way the prepass needs only the height taps (about 2 ms saved at 1440p on an RX 9070 XT,
+// a fifth of the frame on High), and the screen-space effects get the ground's true shape without the noise of
+// the detail normals.
+varying vec3 v_lit_normal;
+varying float v_lit_rough;
 
 vec3 cube_dir(int face, vec2 st) {
 	float a = st.x * 2.0 - 1.0;
@@ -902,9 +909,11 @@ void fragment() {
 	if (debug_view == 6) albedo = vec3(lw[1] > 0.0 ? 1.0 : 0.6, lw[2] > 0.0 ? 1.0 : 0.0, lw[3] > 0.0 ? 1.0 : 0.0) * 0.5;
 	if (debug_view == 7) albedo = vec3(cov.r, cov.g, h > 0.0 ? 0.7 : 0.0) * 0.8 + vec3(bridge * 0.2);
 	ALBEDO = albedo;
-	ROUGHNESS = rough;
+	ROUGHNESS = 0.8;  // (read only by screen-space reflections, which don't look at the ground; see v_lit_rough)
 	SPECULAR = 0.4;
-	NORMAL = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	v_lit_normal = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
+	v_lit_rough = rough;
 	float cavity = mix(0.75, 1.0, smoothstep(0.0, 0.6, dot(nrm, up))) * cav_extra;
 	// Gullies and hollows collect shade; crests catch the sky.
 	cavity *= clamp(1.0 - lap3 * 0.12, 0.8, 1.05);
@@ -955,5 +964,5 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
 	}
-	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
+	planet_light(v_lit_normal, LIGHT, VIEW, LIGHT_COLOR, shade, v_lit_rough, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 }

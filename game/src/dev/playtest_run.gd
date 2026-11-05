@@ -1,0 +1,416 @@
+extends Node
+## Dev (`--playtest=SUITE[,SUITE...]`, the first playtest on a real GPU): scripted sessions on the real planet in
+## main.tscn, with the world running at real speed. Pictures go to --pt-out (default build/pt/run, relative to
+## the repo root) as <prefix>_<name>.jpg. Run with: --view=village --shot=x --no-mission --pt-out=DIR.
+##
+##   spells   every spell on the real planet: framed, a before shot, then shots while it plays out and after
+##   day      the village, from high up and from orbit through a full day and night
+##   seasons  the four seasons at the village and from high up
+##   grow     --pt-days=N game days at --pt-speed=X with the world, the tribe and life running; a picture and a
+##            status line per game day (population, buildings, life)
+##   flight   ground to orbit and back, over the poles, frame by frame: hitches, and a contact sheet of stops
+##   shimmer  the camera held still: per-pixel frame-to-frame difference (what flickers under the AA), as a
+##            number and a heat map, per preset
+##   rain     a natural shower: --weather, the shower over the camera, at several distances
+##   save     saves the world (use --save too); a later run with --continue carries on from it
+##
+## --pt-only=name,name limits spells to those ids. It quits by itself; --pt-timeout seconds is the watchdog.
+
+const VIEWS := {
+	"orbit": [1900.0, 0.0],
+	"high": [520.0, 0.0],
+	"mid": [170.0, 0.0],
+	"low": [55.0, 6.0],
+	"ground": [14.0, 10.0],
+	"village": [42.0, -22.0],
+	"plaza": [16.0, -42.0],
+	"site": [30.0, -14.0],
+	"village-far": [95.0, -14.0],
+}
+
+var main: Node
+var _vp: SubViewport
+var _out := ""
+var _prefix := "pt"
+var camera: PlanetCamera
+var sky: TimeOfDay
+var world: WorldSim
+var caster: Caster
+var data: PlanetData
+
+
+func _ready() -> void:
+	Shot.hold()
+	get_tree().create_timer(float(Shot.arg("pt-timeout", "3000")), true, false, true).timeout.connect(func() -> void:
+		push_error("playtest: timed out")
+		OS.kill(OS.get_process_id()))
+	_run()
+
+
+func _run() -> void:
+	while main.get("caster") == null or main.get("camera") == null:
+		await get_tree().process_frame
+	var tribe: Node = main.get("tribe")
+	while tribe != null and tribe.get("crowd") == null:
+		await get_tree().process_frame
+	await _frames(30)
+	_vp = Shot.ui_parent() as SubViewport
+	RenderingServer.viewport_set_measure_render_time(_vp.get_viewport_rid(), true)
+	camera = main.camera
+	sky = main.sky
+	world = main.world
+	caster = main.caster
+	data = main.data
+	_out = _abs(String(Shot.arg("pt-out", "build/pt/run")))
+	DirAccess.make_dir_recursive_absolute(_out)
+	for suite in String(Shot.arg("playtest", "day")).split(",", false):
+		_prefix = suite
+		print("playtest: --- ", suite)
+		match suite:
+			"spells":
+				await _spells()
+			"day":
+				await _day()
+			"seasons":
+				await _seasons()
+			"grow":
+				await _grow()
+			"flight":
+				await _flight()
+			"shimmer":
+				await _shimmer()
+			"rain":
+				await _rain()
+			"save":
+				await _save()
+	print("playtest: done")
+	OS.kill(OS.get_process_id())
+
+
+func _abs(p: String) -> String:
+	if p.is_absolute_path():
+		return p
+	return ProjectSettings.globalize_path("res://").path_join("..").path_join(p).simplify_path()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _seconds(s: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	while (Time.get_ticks_msec() - t0) / 1000.0 < s / Engine.time_scale:
+		await get_tree().process_frame
+
+
+func _shot(name_: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := _vp.get_texture().get_image()
+	img.convert(Image.FORMAT_RGB8)
+	var path := _out.path_join("%s_%s.jpg" % [_prefix, name_])
+	img.save_jpg(path, 0.9)
+	print("playtest: saved %s (gpu %.1f ms)" % [path.get_file(), RenderingServer.viewport_get_measured_render_time_gpu(_vp.get_viewport_rid())])
+
+
+func _focus_of(view: String) -> Vector3:
+	var village: Node3D = main.get("village")
+	if view in ["village", "village-far", "plaza"] and village:
+		return (village.get("center") as Vector3).normalized()
+	if view == "site" and main.get("site"):
+		return main.get("site_dir")
+	return main.get("oasis_dir")
+
+
+func _look(view: String, hour := -1.0, heading := 25.0) -> void:
+	var preset: Array = VIEWS.get(view, [42.0, -22.0])
+	var focus := _focus_of(view)
+	camera.look_from(focus, preset[0], deg_to_rad(heading), preset[1])
+	camera.snap()
+	if hour >= 0.0:
+		sky.set_local_hour(focus, hour)
+
+
+# --- Spells -----------------------------------------------------------------------------------------
+
+## Each spell: where, the camera's altitude and tilt, and when to take pictures (game seconds after the cast).
+const SPELLS := {
+	&"rain": {at = &"rain", alt = 45.0, tilt = -14.0, shots = [1.5, 5.0, 12.0, 25.0, 60.0]},
+	&"spring": {at = &"spring", alt = 45.0, tilt = -14.0, shots = [1.5, 6.0, 25.0, 60.0, 120.0]},
+	&"wetland": {at = &"rain", alt = 40.0, tilt = -14.0, shots = [1.5, 6.0, 20.0, 60.0]},
+	&"seed": {at = &"seed", alt = 30.0, tilt = -14.0, shots = [1.5, 6.0, 25.0, 60.0]},
+	&"rootbind": {at = &"rain", alt = 35.0, tilt = -14.0, shots = [1.5, 6.0, 20.0]},
+	&"rootbind_water": {at = &"shore", alt = 40.0, tilt = -18.0, shots = [1.5, 6.0, 20.0, 40.0]},
+	&"uplift": {at = &"uplift", alt = 55.0, tilt = -10.0, shots = [1.5, 6.0, 20.0, 45.0]},
+	&"volcano": {at = &"volcano", alt = 60.0, tilt = -10.0, shots = [1.5, 6.0, 20.0, 45.0, 90.0]},
+	&"volcano_shore": {at = &"lava_shore", alt = 55.0, tilt = -12.0, shots = [6.0, 25.0, 60.0, 120.0]},
+}
+
+
+func _spells() -> void:
+	var only := String(Shot.arg("pt-only", "")).split(",", false)
+	sky.paused = true
+	var hour := float(Shot.arg("hour", "10"))
+	var heading := float(Shot.arg("heading", "25"))
+	for key: StringName in SPELLS:
+		if not only.is_empty() and not String(key) in only:
+			continue
+		var s: Dictionary = SPELLS[key]
+		var spot := _spot_for(s.at)
+		var id := StringName(String(key).split("_")[0])
+		var dir := spot.normalized()
+		camera.look_from(dir, s.alt, deg_to_rad(heading), s.tilt)
+		camera.snap()
+		sky.set_local_hour(dir, hour)
+		await _frames(30)
+		await _shot("%s_0_before" % key)
+		caster.mana = SpellDefs.MANA_MAX
+		var ok := caster.try_cast(id, spot, true)
+		print("playtest: cast %s at h=%.1f: %s" % [id, data.height_at(dir), ok])
+		var t := 0.0
+		var i := 1
+		for at: float in s.shots:
+			await _seconds(at - t)
+			t = at
+			await _shot("%s_%d_%ds" % [key, i, int(at)])
+			i += 1
+		# A clean slate is not possible without a reload; spots are apart, so spells barely meet.
+		await _seconds(1.0)
+	sky.paused = false
+
+
+## Picks a place around the oasis for a kind of spot; each call moves on, so casts don't land on each other.
+var _used: Array[Vector3] = []
+
+func _spot_for(kind: StringName) -> Vector3:
+	var oasis: Vector3 = main.oasis_dir
+	var t := oasis.cross(Vector3.UP).normalized()
+	var b := oasis.cross(t)
+	var best := oasis
+	var best_score := -INF
+	for i in 600:
+		var a := i * 0.618 * TAU
+		var r := 0.05 + 0.25 * fmod(i * 0.381, 1.0)
+		var d := (oasis + (t * cos(a) + b * sin(a)) * r).normalized()
+		var h := data.height_at(d)
+		var life := data.surface_at(d).g
+		var score := -INF
+		match kind:
+			&"rain":
+				score = -absf(h - 14.0) - life * 8.0 if h > 5.0 else -INF
+			&"spring":
+				score = -absf(h - 24.0) - life * 10.0 - absf(r - 0.2) * 40.0 if h > 8.0 else -INF
+			&"seed":
+				score = -absf(life - 0.25) * 20.0 - absf(r - 0.12) * 20.0 if h > 1.0 else -INF
+			&"volcano":
+				score = -absf(h - 6.0) - life * 30.0 - absf(r - 0.17) * 30.0 if h > 1.0 else -INF
+			&"uplift":
+				score = -absf(h + 3.0) - absf(r - 0.12) * 10.0
+			&"shore":
+				score = -absf(h + 1.5) * 3.0 - absf(r - 0.1) * 10.0 if h < 0.0 else -INF
+			&"lava_shore":
+				score = -absf(h - 3.0) * 2.0 - life * 20.0 - _sea_distance(d) * 0.25 if h > 1.0 else -INF
+		for u in _used:
+			if u.angle_to(d) * data.radius < 45.0:
+				score -= 1000.0
+		if score > best_score:
+			best_score = score
+			best = d
+	_used.append(best)
+	return best * (data.radius + maxf(data.height_at(best), 0.0))
+
+
+func _sea_distance(d: Vector3) -> float:
+	var t := d.cross(Vector3.UP).normalized()
+	var b := d.cross(t)
+	for r in [6.0, 12.0, 20.0, 30.0, 45.0]:
+		for k in 8:
+			var a := k * TAU / 8.0
+			if data.height_at((d + (t * cos(a) + b * sin(a)) * r / data.radius).normalized()) < -0.5:
+				return r
+	return 60.0
+
+
+# --- The day -----------------------------------------------------------------------------------------
+
+func _day() -> void:
+	sky.paused = true
+	for view in String(Shot.arg("pt-views", "village,high,orbit")).split(",", false):
+		for hour: float in [4.5, 5.4, 6.0, 6.5, 7.2, 8.4, 10.0, 12.0, 15.0, 17.0, 17.6, 18.0, 18.5, 19.0, 20.0, 22.5, 1.0]:
+			_look(view, hour)
+			await _frames(20)
+			await _shot("%s_%05.2f" % [view, hour])
+	sky.paused = false
+
+
+func _seasons() -> void:
+	sky.paused = true
+	for season: float in [0.05, 0.3, 0.55, 0.8]:
+		sky.season = season
+		for view in ["village", "high"]:
+			_look(view, 10.0)
+			await _frames(30)
+			await _shot("%s_season_%.2f" % [view, season])
+	sky.paused = false
+
+
+# --- Time passing ------------------------------------------------------------------------------------
+
+func _grow() -> void:
+	var days := int(Shot.arg("pt-days", "6"))
+	var speed := float(Shot.arg("pt-speed", "8"))
+	var tribe: Node = main.get("tribe")
+	_look("village-far", 8.0)
+	sky.speed = 1.0
+	Engine.time_scale = speed
+	var day_s := sky.day_length
+	world.fixed_steps_per_frame = 0
+	for day in days + 1:
+		var hour := sky.local_hour(main.oasis_dir)
+		var s: Dictionary = tribe.call("summary") if tribe and tribe.has_method("summary") else {}
+		print("playtest: day %d hour %.1f life %.3f people %d %s" % [day, hour, data.life_fraction,
+			(tribe.get("_agents") as Array).size() if tribe else 0, str(s)])
+		Engine.time_scale = 1.0
+		await _shot("day%02d_far" % day)
+		_look("high")
+		await _frames(10)
+		await _shot("day%02d_high" % day)
+		_look("village-far")
+		await _frames(4)
+		Engine.time_scale = speed
+		if day < days:
+			await _seconds(day_s)
+	Engine.time_scale = 1.0
+
+
+# --- The camera ---------------------------------------------------------------------------------------
+
+func _flight() -> void:
+	sky.paused = true
+	var start := _focus_of("village")
+	sky.set_local_hour(start, 10.0)
+	var worst: Array = []
+	var frame_ms: Array = []
+	var t_prev := Time.get_ticks_usec()
+	var track := func(label: String) -> void:
+		var now := Time.get_ticks_usec()
+		var ms := (now - t_prev) / 1000.0
+		t_prev = now
+		frame_ms.append(ms)
+		worst.append([ms, label])
+	# Ground to orbit, in one smooth climb, with stops for pictures.
+	var heading := deg_to_rad(25.0)
+	var n := 600
+	var stops := {0: "alt_14", 120: "alt_30", 240: "alt_90", 360: "alt_250", 480: "alt_800", 599: "alt_2000"}
+	for i in n:
+		var k := float(i) / (n - 1)
+		var alt := 14.0 * pow(2000.0 / 14.0, k)
+		camera.look_from(start, alt, heading, lerpf(10.0, 0.0, smoothstep(0.0, 0.3, k)))
+		camera.snap()
+		await get_tree().process_frame
+		track.call("climb %d m" % int(alt))
+		if stops.has(i):
+			await _shot("climb_" + String(stops[i]))
+			t_prev = Time.get_ticks_usec()
+	# Over the north pole at three heights (the fix from the last session).
+	for alt: float in [2000.0, 300.0, 40.0]:
+		var dir := start
+		var axis := start.cross(Vector3.UP).normalized()
+		var steps := 500
+		var delta := start.angle_to(Vector3.UP) + 0.4
+		for i in steps:
+			dir = start.rotated(axis, delta * float(i) / steps).normalized()
+			camera.look_from(dir, alt, heading, 0.0)
+			await get_tree().process_frame
+			track.call("pole %d m" % int(alt))
+			if i % 125 == 124:
+				await _shot("pole_%d_%d" % [int(alt), i])
+				t_prev = Time.get_ticks_usec()
+		camera.look_from(start, alt, heading, 0.0)
+		camera.snap()
+		await _frames(10)
+		t_prev = Time.get_ticks_usec()
+	worst.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	frame_ms.sort()
+	print("playtest: flight frames %d, p50 %.1f ms, p95 %.1f, p99 %.1f, max %.1f" % [frame_ms.size(), frame_ms[frame_ms.size() / 2],
+		frame_ms[int(frame_ms.size() * 0.95)], frame_ms[int(frame_ms.size() * 0.99)], frame_ms[-1]])
+	for w in worst.slice(0, 12):
+		print("playtest:   slow frame %.1f ms during %s" % [w[0], w[1]])
+	sky.paused = false
+
+
+## The camera holds still: how much does each pixel change from frame to frame? Temporal AA and FSR 2 should
+## settle; foliage that flutters or aliases keeps changing. Prints the mean and the share of pixels that
+## flicker, and saves a heat map (white = flickering).
+func _shimmer() -> void:
+	sky.paused = true
+	for view in String(Shot.arg("pt-views", "village,village-far,ground,low")).split(",", false):
+		_look(view, 10.0)
+		await _frames(90)
+		var prev: Image = null
+		var acc := PackedFloat32Array()
+		var w := 1280
+		var h := 720
+		acc.resize(w * h)
+		var n := 16
+		for f in n:
+			await RenderingServer.frame_post_draw
+			var img := _vp.get_texture().get_image()
+			img.convert(Image.FORMAT_RGB8)
+			img.resize(w, h, Image.INTERPOLATE_NEAREST)
+			if prev:
+				var a := img.get_data()
+				var b := prev.get_data()
+				for i in w * h:
+					var j := i * 3
+					acc[i] += absf(a[j] - b[j]) + absf(a[j + 1] - b[j + 1]) + absf(a[j + 2] - b[j + 2])
+			prev = img
+		var total := 0.0
+		var flick := 0
+		var heat := Image.create(w, h, false, Image.FORMAT_L8)
+		for y in h:
+			for x in w:
+				var v := acc[y * w + x] / (3.0 * (n - 1))
+				total += v
+				if v > 6.0:
+					flick += 1
+				heat.set_pixel(x, y, Color(minf(v / 24.0, 1.0), 0, 0))
+		var heat_rgb := Image.create(w, h, false, Image.FORMAT_RGB8)
+		for y in h:
+			for x in w:
+				var l := heat.get_pixel(x, y).r
+				heat_rgb.set_pixel(x, y, Color(l, l, l))
+		heat_rgb.save_jpg(_out.path_join("%s_q%d_%s_heat.jpg" % [_prefix, GameSettings.quality, view]), 0.85)
+		print("playtest: shimmer q%d %-12s mean %.2f /255, flickering %.2f%% of pixels" % [GameSettings.quality, view, total / (w * h),
+			100.0 * flick / (w * h)])
+		await _shot("q%d_%s" % [GameSettings.quality, view])
+	sky.paused = false
+
+
+# --- Weather ------------------------------------------------------------------------------------------
+
+func _rain() -> void:
+	sky.paused = true
+	var spot := _focus_of("village")
+	sky.set_local_hour(spot, 11.0)
+	var atmo: AtmosphereEffect = main.atmosphere
+	atmo.natural_storms = [{dir = spot, radius = 0.22, intensity = 0.8, flash = 0.0}]
+	for view in ["ground", "low", "village", "village-far", "high"]:
+		_look(view)
+		await _seconds(4.0)
+		await _shot("storm_" + view)
+	atmo.natural_storms = []
+	sky.paused = false
+
+
+# --- Saving -------------------------------------------------------------------------------------------
+
+func _save() -> void:
+	_look("village-far", 10.0)
+	await _seconds(2.0)
+	await _shot("before_save")
+	var ok := SaveGame.autosave()
+	print("playtest: autosave started: ", ok)
+	if ok:
+		await SaveGame.saved
+	print("playtest: saved; info ", SaveGame.save_info())
