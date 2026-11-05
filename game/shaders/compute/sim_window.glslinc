@@ -1,14 +1,14 @@
 // The texel a simulation invocation works on. Normally the whole cube (dispatch size/8 x size/8 x 6). The
 // dynamics lab (src/sim/sim_lab.gd) can run the simulation on one window of one face instead, through
 // specialization constants (dispatch w/8 x w/8 x 1): texels outside stay as they are.
-layout(constant_id = 0) const int SIM_WIN_X = 0;
-layout(constant_id = 1) const int SIM_WIN_Y = 0;
-layout(constant_id = 2) const int SIM_WIN_FACE = 0;
+layout(constant_id = 0) const uint SIM_WIN_X = 0u;
+layout(constant_id = 1) const uint SIM_WIN_Y = 0u;
+layout(constant_id = 2) const uint SIM_WIN_FACE = 0u;
 
 ivec3 sim_id() {
 	ivec3 id = ivec3(gl_GlobalInvocationID);
-	id.x += SIM_WIN_X;
-	id.y += SIM_WIN_Y;
-	id.z += SIM_WIN_FACE;
+	id.x += int(SIM_WIN_X);
+	id.y += int(SIM_WIN_Y);
+	id.z += int(SIM_WIN_FACE);
 	return id;
 }

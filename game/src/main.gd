@@ -67,6 +67,10 @@ func _ready() -> void:
 		var views: Node = load("res://src/dev/perf_views.gd").new()
 		views.set("main", self)
 		add_child(views)
+	if Shot.args.has("perf-matrix"):  # measured GPU cost per view, hour and feature (src/dev/perf_matrix.gd)
+		var matrix: Node = load("res://src/dev/perf_matrix.gd").new()
+		matrix.set("main", self)
+		add_child(matrix)
 	data.seed = float(Shot.arg("seed", "7"))
 	# M6 engine: Continue starts from the save: its seed now, its world once generated, its systems once built.
 	SaveGame.attach(self)
