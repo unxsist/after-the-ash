@@ -275,6 +275,10 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 	float ph2 = mix(phase_hg(mu, 0.19), phase_hg(mu, -0.06), 0.35);
 	float sigma = P.cloud.y;
 	float t = seg.x + dt * jitter;
+	// A camera up in the cloud layer would otherwise look through a wall of fog (a storm most of all).
+	float rc_cam = length(ro);
+	float in_shell = smoothstep(P.radii.z - 14.0, P.radii.z + 2.0, rc_cam) * (1.0 - smoothstep(P.radii.w + 8.0, P.radii.w + 34.0, rc_cam));
+	float near_clear = mix(80.0, 190.0, in_shell);
 	float wsum = 0.0;
 	float tsum = 0.0;
 	for (int i = 0; i < steps; i++) {
@@ -290,7 +294,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 		dens *= 1.0 + storm * 2.5;
 		// Clouds never press against the lens, and they part between the camera and what it looks
 		// at, so the player can always see the ground they are working on.
-		dens *= smoothstep(18.0, 80.0, t);
+		dens *= smoothstep(18.0, near_clear, t);
 		if (P.focus.w > 0.0) {
 			vec3 to_focus = P.focus.xyz - ro;
 			float fd = length(to_focus);
@@ -624,7 +628,8 @@ void main() {
 		float dt = (t1 - t0) / float(steps);
 		float mu = dot(rd, P.sun.xyz);
 		float pr = phase_rayleigh(mu);
-		float pm = phase_hg(mu, P.mie.z);
+		// (The ground gets a broader, weaker forward lobe than the sky: toward a low sun it would drown in a milky glare.)
+		float pm = phase_hg(mu, sky ? P.mie.z : 0.6);
 		float mu_m = dot(rd, P.moon.xyz);
 		float pr_m = phase_rayleigh(mu_m);
 		float pm_m = phase_hg(mu_m, 0.6);

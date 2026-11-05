@@ -33,6 +33,7 @@ float comp4(vec4 v, int k) {
 const int EV_CELLS = 32;
 const int EV_STEAM = 0;
 const int EV_FIRE = 1;
+const int EV_SPRAY = 2;
 
 #ifdef SIM_EVENTS
 void report_event(ivec3 id, int n, int kind, float intensity) {

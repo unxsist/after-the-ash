@@ -22,9 +22,9 @@ const READBACK_INTERVAL := 2.0
 ## Lava keeps flowing and cooling a while after its brush ends: the lava passes run this much longer (and
 ## as long as the readbacks still find lava or its heat).
 const LAVA_LINGER := 180.0
-## World reaction cells (sim_common.glslinc: EV_CELLS^2 per face, steam then fire).
+## World reaction cells (sim_common.glslinc: EV_CELLS^2 per face: steam, fire, spray).
 const EV_CELLS := 32
-const EVENT_SLOTS := 2 * 6 * EV_CELLS * EV_CELLS
+const EVENT_SLOTS := 3 * 6 * EV_CELLS * EV_CELLS
 
 ## Simulation steps per real second (each advances STEP_DT simulated seconds), at most 4 per frame.
 @export var steps_per_second := 60.0
@@ -534,7 +534,7 @@ static func decode_events(bytes: PackedByteArray) -> Array:
 		var cx := c % EV_CELLS
 		var x := cx * span + ((v >> 8) & 255)
 		var y := cy * span + (v & 255)
-		out.append({kind = &"steam" if kind == 0 else &"fire", intensity = ((v >> 16) & 255) / 255.0,
+		out.append({kind = [&"steam", &"fire", &"spray"][kind], intensity = ((v >> 16) & 255) / 255.0,
 			dir = PlanetData.cube_dir(face, (x + 0.5) / n, (y + 0.5) / n).normalized()})
 	return out
 

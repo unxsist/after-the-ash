@@ -12,6 +12,7 @@ extends Node
 ##   shimmer  the camera held still: per-pixel frame-to-frame difference (what flickers under the AA), as a
 ##            number and a heat map, per preset
 ##   rain     a natural shower: --weather, the shower over the camera, at several distances
+##   pops     a slow climb and flights across the cube-face seams, looking for frames that jump (LOD pops, seams)
 ##   save     saves the world (use --save too); a later run with --continue carries on from it
 ##
 ## --pt-only=name,name limits spells to those ids. It quits by itself; --pt-timeout seconds is the watchdog.
@@ -84,6 +85,8 @@ func _run() -> void:
 				await _rain()
 			"save":
 				await _save()
+			"pops":
+				await _pops()
 	print("playtest: done")
 	OS.kill(OS.get_process_id())
 
@@ -487,3 +490,61 @@ func _shimmer_variant(v: String) -> void:
 func _process(_d: float) -> void:
 	if _contact_off and main:
 		(main.atmosphere as AtmosphereEffect).contact_steps = 0
+
+
+# --- Pops: frames that jump ---------------------------------------------------------------------------
+
+## Moves slowly and compares each frame with the last: a pop shows as a spike against the frames around it.
+func _pops() -> void:
+	sky.paused = true
+	var start := _focus_of("village")
+	sky.set_local_hour(start, 10.0)
+	var heading := deg_to_rad(25.0)
+	await _pop_path("climb", 900, func(k: float) -> void:
+		camera.look_from(start, 14.0 * pow(1500.0 / 14.0, k), heading, 0.0)
+		camera.snap())
+	for alt: float in [30.0, 90.0]:
+		var axis := start.cross(Vector3.UP).normalized()
+		await _pop_path("arc%d" % int(alt), 1000, func(k: float) -> void:
+			camera.look_from(start.rotated(axis, PI * 0.5 * k).normalized(), alt, heading, 0.0)
+			camera.snap())
+	sky.paused = false
+
+
+func _pop_path(label: String, frames: int, move: Callable) -> void:
+	var w := 320
+	var h := 180
+	var prev := PackedByteArray()
+	var prev_full: Image = null
+	var diffs: Array[float] = []
+	var saved := 0
+	var spikes := 0
+	move.call(0.0)
+	await _frames(30)
+	for f in frames:
+		move.call(float(f) / (frames - 1))
+		await RenderingServer.frame_post_draw
+		var img := _vp.get_texture().get_image()
+		img.convert(Image.FORMAT_RGB8)
+		var small := img.duplicate() as Image
+		small.resize(w, h, Image.INTERPOLATE_BILINEAR)
+		var a := small.get_data()
+		if not prev.is_empty():
+			var sum := 0
+			for i in range(0, a.size(), 3):
+				sum += absi(a[i + 1] - prev[i + 1])
+			var d := float(sum) / (w * h)
+			var recent := diffs.slice(maxi(diffs.size() - 12, 0))
+			recent.sort()
+			var base: float = recent[recent.size() / 2] if not recent.is_empty() else d
+			if recent.size() >= 8 and d > base * 1.8 + 0.25:
+				spikes += 1
+				print("playtest: pop %s frame %d: diff %.2f against %.2f" % [label, f, d, base])
+				if saved < 8 and prev_full:
+					prev_full.save_jpg(_out.path_join("pop_%s_%04d_a.jpg" % [label, f]), 0.85)
+					img.save_jpg(_out.path_join("pop_%s_%04d_b.jpg" % [label, f]), 0.85)
+					saved += 1
+			diffs.append(d)
+		prev = a
+		prev_full = img
+	print("playtest: pops %s: %d spikes in %d frames" % [label, spikes, frames])

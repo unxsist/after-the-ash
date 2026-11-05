@@ -281,6 +281,12 @@ void main() {
 
 		// World reactions: where it burns (WorldReactions spawns smoke and flames from these).
 		if (e.a > 0.3) report_event(id, n, EV_FIRE, e.a);
+		// ...and where a stream races down a fall or lands at its foot (spray).
+		if (w > 0.008 && h > 0.3) {
+			vec4 fv = imageLoad(vel_img, id);
+			float fsp = length(fv.xyz);
+			if (fsp > 1.15) report_event(id, n, EV_SPRAY, smoothstep(1.15, 3.0, fsp) * smoothstep(0.008, 0.05, w));
+		}
 		return;
 	}
 }

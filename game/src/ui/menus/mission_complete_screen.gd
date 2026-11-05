@@ -149,7 +149,8 @@ void fragment() {
 	center.add_child(_rule)
 	_subtitle = M.label("", M.SERIF_ITALIC, 36, Color(0.24, 0.17, 0.1), false)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.size = Vector2(1400, 50)
+	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # (it stays on the light plate)
+	_subtitle.size = Vector2(980, 50)
 	center.add_child(_subtitle)
 	_rows = Control.new()
 	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -226,7 +227,7 @@ func _layout() -> void:
 	y += 42.0
 	if _subtitle.visible:
 		_subtitle.position = Vector2(960 - _subtitle.size.x * 0.5, y)
-		y += 76.0
+		y += 34.0 + _subtitle.get_line_count() * _subtitle.get_line_height()
 	else:
 		y += 20.0
 	_rows.position = Vector2(960 - _rows.size.x * 0.5, y)

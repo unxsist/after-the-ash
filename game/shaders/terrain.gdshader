@@ -691,13 +691,19 @@ void fragment() {
 	if (winter > 0.01) {
 		float snowline = mix(70.0, 18.0, winter) + (fbm3(p * 0.05) - 0.5) * 10.0;
 		float snow = smoothstep(snowline, snowline + 6.0, h) * smoothstep(0.55, 0.2, slope) * winter;
-		snow = max(snow, winter * 0.35 * lush * smoothstep(0.45, 0.7, fbm3(p * 0.4)));  // frost
+		// The meadows die back to straw, and frost lies on them in patches.
+		float straw_l = dot(albedo, vec3(0.3, 0.59, 0.11));
+		albedo = mix(albedo, vec3(straw_l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * lush * 0.82);
+		snow = max(snow, winter * 0.6 * lush * smoothstep(0.42, 0.66, fbm3(p * 0.4)));  // frost
 		vec3 snow_col = mix(vec3(0.82, 0.86, 0.92), vec3(0.95, 0.96, 0.98), fbm3(p * 1.7));
 		albedo = mix(albedo, snow_col, snow);
 		rough = mix(rough, 0.55, snow);
 		nrm = normalize(mix(nrm, up, snow * 0.5));
 	}
 	albedo = mix(albedo, albedo * vec3(1.15, 0.95, 0.6), autumn_g * lush * 0.35);
+	// Spring: fresh, lighter green.
+	float spring_g = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
+	albedo = mix(albedo, albedo * vec3(1.04, 1.16, 0.82), spring_g * lush * 0.6);
 
 	// Ash settles on the upward faces of rock.
 	float dust = ash * smoothstep(0.55, 0.9, dot(nrm, up)) * rock * 0.6;

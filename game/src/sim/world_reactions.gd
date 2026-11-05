@@ -9,6 +9,9 @@ var world: Node
 
 const MAX_PER_READBACK := 2
 const MAX_LIVE := 6
+## White water: how many spray plumes at once, and how far from the camera they are worth it (meters).
+const MAX_SPRAY := 3
+const SPRAY_RANGE := 240.0
 ## One plume per spot this wide (m).
 const SPACING := 11.0
 ## A plume lasts about this long (ms); a spot still reacting gets a fresh one after it.
@@ -33,6 +36,13 @@ func _on_reacted(events: Array) -> void:
 	var now := Time.get_ticks_msec()
 	_live = _live.filter(func(l: Dictionary) -> bool: return l.until > now)
 	var strong := events.filter(func(e: Dictionary) -> bool: return e.intensity > 0.12)
+	# Spray is a detail: only near the view, and after what the player caused directly.
+	var cam := get_viewport().get_camera_3d()
+	if Shot.active():
+		cam = Shot.view_camera()
+	var spray_live := 0
+	for l in _live:
+		spray_live += 1 if l.kind == &"spray" else 0
 	strong.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.intensity > b.intensity)
 	var spawned := 0
 	for e: Dictionary in strong:
@@ -47,6 +57,14 @@ func _on_reacted(events: Array) -> void:
 		if busy:
 			continue
 		var pos := d * (data.radius + maxf(data.height_at(d), 0.0) + 0.2)
+		if e.kind == &"spray":
+			if spray_live >= MAX_SPRAY or cam == null or cam.global_position.distance_to(pos) > SPRAY_RANGE:
+				continue
+			spray_live += 1
+			SpellFx.spray(self, pos, d, float(e.intensity))
+			_live.append({kind = e.kind, dir = d, until = now + LIFETIME_MS})
+			spawned += 1
+			continue
 		if e.kind == &"steam":
 			_steam(pos, d, float(e.intensity))
 		else:

@@ -19,6 +19,8 @@ uniform bool has_water = false;
 uniform samplerCube exclusion_map : filter_nearest, repeat_disable;
 uniform bool has_exclusion = false;
 uniform sampler2D blade_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+// Season (0 = early spring, 0.25 summer, 0.5 autumn, 0.75 winter), set by TimeOfDay.
+global uniform float season;
 uniform vec4 lush_tint : source_color = vec4(0.82, 0.86, 0.66, 1.0);
 uniform vec4 dry_tint : source_color = vec4(1.02, 0.9, 0.55, 1.0);
 uniform float translucency : hint_range(0.0, 2.0) = 0.7;
@@ -151,6 +153,13 @@ void fragment() {
 	vec3 tex = texture(blade_tex, UV).rgb;
 	vec3 col = tex * mix(lush_tint.rgb, dry_tint.rgb, v_dry * 0.6);
 	col *= 0.9 + 0.2 * v_var;
+	// The same seasons as the ground under it (terrain.gdshader): fresh in spring, turning in autumn, straw in winter.
+	float s_win = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));
+	float s_aut = smoothstep(0.45, 0.6, season) * (1.0 - smoothstep(0.85, 0.95, season));
+	float s_spr = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
+	col = mix(col, col * vec3(1.04, 1.16, 0.82), s_spr * 0.6);
+	col = mix(col, col * vec3(1.15, 0.95, 0.6), s_aut * 0.35);
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), s_win * 0.82);
 	ALBEDO = col;
 	ROUGHNESS = 0.85;
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

@@ -23,6 +23,8 @@ const VIEWS := {
 	"mid": [170.0, 0.0],
 	"low": [55.0, 6.0],
 	"ground": [14.0, 10.0],
+	"close": [5.0, 12.0],
+	"cliff": [24.0, 4.0],
 	"village": [42.0, -22.0],
 	"plaza": [16.0, -42.0],
 	"site": [30.0, -14.0],
@@ -129,11 +131,35 @@ func _place(view: String, hour: float) -> void:
 		focus = (village.get("center") as Vector3).normalized()
 	elif view == "site" and main.get("site"):
 		focus = main.get("site_dir")
+	elif view == "cliff":
+		focus = _steepest(focus)
+	elif view == "close":
+		pass
 	else:
 		focus = (focus + focus.cross(Vector3.UP).normalized() * 0.05).normalized()
 	camera.look_from(focus, preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
 	camera.snap()
 	sky.set_local_hour(focus, hour)
+
+
+## The steepest ground within about 150 m.
+func _steepest(c: Vector3) -> Vector3:
+	var data: PlanetData = main.data
+	var t := c.cross(Vector3.UP).normalized()
+	var b := c.cross(t)
+	var best := c
+	var best_s := -1.0
+	for i in 500:
+		var a := i * 2.399963
+		var r: float = 150.0 * sqrt(float(i) / 500.0) / data.radius
+		var d := (c + (t * cos(a) + b * sin(a)) * r).normalized()
+		var dd := (d + t * 3.0 / data.radius).normalized()
+		var ee := (d + b * 3.0 / data.radius).normalized()
+		var s := absf(data.height_at(dd) - data.height_at(d)) + absf(data.height_at(ee) - data.height_at(d))
+		if s > best_s and data.height_at(d) > 2.0:
+			best_s = s
+			best = d
+	return best
 
 
 ## Everything back on, then this cell's toggles off.

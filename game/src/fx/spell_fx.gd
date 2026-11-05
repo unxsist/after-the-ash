@@ -369,6 +369,33 @@ static func steam(parent: Node, pos: Vector3, up: Vector3, amount: float) -> FxE
 	return fx
 
 
+## Spray where a stream falls: a thin, quick drift of pale vapour low over the water (WorldReactions).
+static func spray(parent: Node, pos: Vector3, up: Vector3, amount: float) -> FxEffect:
+	var a := clampf(amount, 0.1, 1.0)
+	var fx := _effect(parent, "Spray", pos, up, 3.2, 0.4, 1.5)
+	var drift := _wind(up)
+	var box := AABB(Vector3(-14.0, -3.0, -14.0), Vector3(28.0, 20.0, 28.0))
+	var sp := _pm(Vector3.UP, 35.0, 0.8, 2.0)
+	_disc(sp, 1.0 + a, 1.0)
+	sp.damping_min = 0.4
+	sp.damping_max = 0.8
+	sp.gravity = up * 0.15 + drift * 0.5
+	sp.angular_velocity_min = -20.0
+	sp.angular_velocity_max = 20.0
+	sp.scale_min = 1.8
+	sp.scale_max = 3.2 + 1.8 * a
+	sp.scale_curve = _curve([[0.0, 0.35], [1.0, 1.0]])
+	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 0.8)], [0.55, Color(1, 1, 1, 0.45)], [1.0, Color(1, 1, 1, 0)]])
+	var veil := _particles(fx, "Veil", int(10 + 12 * a), 2.6, sp, _mat(PUFF, {
+		puff_tex = _tex("steam.png"), albedo = Color(0.96, 0.98, 1.0), albedo_base = Color(0.96, 0.98, 1.0), erode = 0.5,
+		density_gamma = 1.1, forward_scatter = 1.0, sun_wrap = 0.8, ambient = 1.3, opacity = 0.32 + 0.22 * a,
+		soft_distance = 0.8, bump = 1.5,
+	}), box, true)
+	_lift(veil, 0.5)
+	fx.add_emitter(veil)
+	return fx
+
+
 ## A gentle rising sparkle of green and gold motes with a few drifting leaves and petals, and a soft
 ## green glow on the ground, where life takes root. `radius` is the patch it rises from.
 static func sprout(parent: Node, pos: Vector3, up: Vector3, radius := 6.0) -> FxEffect:
