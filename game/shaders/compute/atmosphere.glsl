@@ -2,6 +2,7 @@
 
 transmittance = "#define MODE_TRANSMITTANCE";
 clouds = "#define MODE_CLOUDS";
+cloud_resolve = "#define MODE_CLOUD_RESOLVE";
 composite = "#define MODE_COMPOSITE";
 
 #[compute]
@@ -15,6 +16,8 @@ composite = "#define MODE_COMPOSITE";
 //              (128 x 64, every frame), so the scattering steps fetch it instead of marching to the sun
 //   clouds     march the cloud shell at a reduced resolution (P.quality.x = 1, 2 or 4) into a texture:
 //              luminance, transmittance, the clouds' mean distance and the depth the texel used
+//   resolve    blends the march with its own reprojected history, clamped to the neighbourhood: at half resolution
+//              the march's per-frame jitter would otherwise show as a diagonal mesh, and crawl under FSR 2
 //   composite  per pixel: ambient occlusion and contact shadows on the lit scene, the clouds upsampled with
 //              depth-aware weights, then single-scattered Rayleigh/Mie light (sun and moon) along the view
 //              ray up to the scene depth:
@@ -44,8 +47,10 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 quality;    // x = cloud resolution divisor, y = light steps, z = scattering octaves, w = contact steps
 	vec4 sun_light;  // rgb = the sun's light on the ground (colour x energy, 0 when it casts no shadow), w = AO strength
 	vec4 cloud_size; // xy = size of the cloud texture
+	mat4 prev_view_proj; // last frame's world to clip, for the clouds' history
+	vec4 resolve;    // x = the history is valid, y = its weight
 } P;
-#ifndef MODE_TRANSMITTANCE
+#if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
 layout(set = 0, binding = 3) uniform sampler3D shape_tex;
 #endif
@@ -97,7 +102,7 @@ vec3 transmittance_of(vec2 od) {
 
 const vec2 LUT_SIZE = vec2(128.0, 64.0);
 
-#ifndef MODE_TRANSMITTANCE
+#if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 13) uniform sampler2D transmittance_lut;
 
 // The air's transmittance from a point to the sun (black where the planet hides the sun), from the table.
@@ -209,8 +214,8 @@ float cloud_density(vec3 p, bool detail) {
 	float cov = clamp(wm.r + (P.cloud.x - 0.5) * 0.8, 0.0, 1.0);
 	if (cov <= 0.02) return 0.0;
 	// Cumulus profile: flat bottoms, rounded tops, taller where the weather says so.
-	float top = mix(0.35, 1.0, wm.g);
-	float profile = smoothstep(0.0, 0.08, hf) * (1.0 - smoothstep(top * 0.4, top, hf));
+	float top = mix(0.42, 1.0, wm.g);
+	float profile = smoothstep(0.0, 0.06, hf) * (1.0 - smoothstep(top * 0.55, top, hf));
 	vec3 q = p * P.cloud.z + P.cloud_wind.xyz;
 	vec4 s = textureLod(shape_tex, q, 0.0);
 	float fbm_w = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
@@ -228,7 +233,8 @@ float cloud_density(vec3 p, bool detail) {
 	float dmod = mix(dfbm, 1.0 - dfbm, clamp(hf * 5.0, 0.0, 1.0));
 	// Strong edge erosion: wispy, torn edges instead of cotton balls; dense cores stay.
 	float eroded_d = clamp(remap(base, dmod * 0.92, 1.0, 0.0, 1.0), 0.0, 1.0);
-	return eroded_d * eroded_d * 1.6;
+	// (Dense hearts, not thin veils: an optically thin cloud has no shaded side, it reads as a flat pale blob.)
+	return eroded_d * (0.55 + 2.6 * eroded_d);
 }
 
 // Cloud shell segment along a ray, clipped to the scene.
@@ -327,8 +333,8 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 				} else {
 					// Octaves of multiple scattering: light that bounced inside the cloud reaches deeper
 					// and spreads wider, so interiors glow and the sunward edges keep their silver.
-					scatter = exp(-tau) * ph + 0.5 * exp(-tau * 0.25) * ph1;
-					if (octaves > 2) scatter += 0.25 * exp(-tau * 0.0625) * ph2;
+					scatter = exp(-tau) * ph * 1.5 + 0.3 * exp(-tau * 0.25) * ph1;
+					if (octaves > 2) scatter += 0.12 * exp(-tau * 0.0625) * ph2;
 				}
 				float powder = 1.0 - exp(-dens * sigma * 12.0);
 				// (Below the point where tops burn out to flat white, so the shading between sun and shade stays visible.)
@@ -336,7 +342,9 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			}
 			float hf = cloud_height_frac(pos);
 			float day = smoothstep(-0.15, 0.3, dot(up, P.sun.xyz));
-			vec3 ambient = mix(vec3(0.13, 0.17, 0.25), vec3(0.50, 0.60, 0.78), hf * hf) * day * 0.38 + vec3(0.006, 0.009, 0.016);
+			// The base of a real cloud is dark: what light gets that deep has been scattered away.
+			sun_light *= mix(0.45, 1.0, smoothstep(0.02, 0.5, hf));
+			vec3 ambient = mix(vec3(0.10, 0.13, 0.20), vec3(0.50, 0.60, 0.78), hf * hf) * day * 0.34 + vec3(0.006, 0.009, 0.016);
 			// Moonlit tops at night: silver above, dark below.
 			float moon_vis = smoothstep(-0.05, 0.2, dot(up, P.moon.xyz)) * (1.0 - day);
 			ambient += MOON_COLOR * moon_vis * mix(0.012, 0.05, hf);
@@ -386,6 +394,58 @@ void main() {
 	march_clouds(ro, rd, scene_t, jitter, cl, tc, tmean);
 	imageStore(cloud_img, cp, vec4(cl, tc));
 	imageStore(cloud_aux, cp, vec4(tmean, scene_t, 0.0, 0.0));
+}
+#endif
+
+#ifdef MODE_CLOUD_RESOLVE
+// --- Clouds: temporal resolve ------------------------------------------------------------------
+
+layout(rgba16f, set = 0, binding = 7) uniform restrict readonly image2D march_img;
+layout(rg32f, set = 0, binding = 8) uniform restrict readonly image2D aux_img;
+layout(set = 0, binding = 14) uniform sampler2D history_tex;
+layout(rgba16f, set = 0, binding = 15) uniform restrict writeonly image2D resolved_img;
+
+void main() {
+	ivec2 cp = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 csize = ivec2(P.cloud_size.xy);
+	if (cp.x >= csize.x || cp.y >= csize.y) return;
+	// The neighbourhood: its range bounds the history, its tent filter takes out most of the jitter.
+	vec4 cur = imageLoad(march_img, cp);
+	vec4 mn = cur;
+	vec4 mx = cur;
+	vec4 sum = cur * 4.0;
+	float sw = 4.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			if (x == 0 && y == 0) continue;
+			vec4 c = imageLoad(march_img, clamp(cp + ivec2(x, y), ivec2(0), csize - 1));
+			float w = (x == 0 || y == 0) ? 2.0 : 1.0;
+			mn = min(mn, c);
+			mx = max(mx, c);
+			sum += c * w;
+			sw += w;
+		}
+	}
+	vec4 blurred = sum / sw;
+	vec4 out_c = blurred;
+	if (P.resolve.x > 0.5) {
+		vec2 aux = imageLoad(aux_img, cp).xy;
+		vec2 uv = (vec2(cp) + 0.5) / vec2(csize);
+		vec3 view_pos;
+		vec3 rd = view_ray(uv, 0.5, view_pos);
+		// Where this texel's clouds are, or (no clouds) what it sees, up to the cloud shell's distance.
+		float t = aux.x < 1e8 ? aux.x : min(aux.y, 700.0);
+		vec4 clip = P.prev_view_proj * vec4(P.cam_pos.xyz + rd * t, 1.0);
+		if (clip.w > 0.0) {
+			vec2 prev = clip.xy / clip.w * 0.5 + 0.5;
+			if (all(greaterThanEqual(prev, vec2(0.0))) && all(lessThanEqual(prev, vec2(1.0)))) {
+				vec4 h = textureLod(history_tex, prev, 0.0);
+				vec4 ext = (mx - mn) * 0.2;
+				out_c = mix(mix(cur, blurred, 0.3), clamp(h, mn - ext, mx + ext), P.resolve.y);
+			}
+		}
+	}
+	imageStore(resolved_img, cp, out_c);
 }
 #endif
 
