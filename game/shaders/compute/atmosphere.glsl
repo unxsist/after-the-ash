@@ -470,7 +470,7 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
 	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55;
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
-	return mix(vec3(0.26, 0.23, 0.20) * day * 0.3, sky, hemi);
+	return mix(vec3(0.26, 0.23, 0.20) * day * 0.48, sky, hemi);
 }
 
 // Screen-space contact shadows: a short march toward the sun through the depth buffer catches what the

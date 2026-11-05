@@ -931,9 +931,12 @@ void fragment() {
 	EMISSION = albedo * sky_ambient(p, nrm) * cavity + wet_sheen * (0.25 + 0.75 * daylight(p)) * v_cloud;
 
 	// Ash crystals: cold glints by day, a faint pale glow at night.
-	float glint_cell = hash3(floor(p * 3.0));
+	vec3 glint_q = p * 3.0;
+	float glint_cell = hash3(floor(glint_q));
+	// (Round, around each cell's centre: whole grid cells cut by the ground read as square white specks.)
+	float glint_round = 1.0 - smoothstep(0.08, 0.3, length(fract(glint_q) - 0.5));
 	// (Not on the seabed, where they read as stars lying on the water, and only near enough to be a grain.)
-	float glints = step(0.985, glint_cell) * crystal * smoothstep(-0.2, 0.2, h) * (1.0 - smoothstep(45.0, 110.0, view_d));
+	float glints = step(0.965, glint_cell) * glint_round * crystal * smoothstep(-0.2, 0.2, h) * (1.0 - smoothstep(45.0, 110.0, view_d));
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
 	float dry = 1.0 - wetness;
 	// M7: close up (high and ultra), single crystal grains a few centimeters apart, each with its own
@@ -942,7 +945,7 @@ void fragment() {
 	if (grain_k > 0.01) {
 		vec3 gc = floor(p * 14.0);
 		float gh = hash3(gc);
-		float grain = step(1.0 - (0.025 + crystal * 0.2), gh);
+		float grain = step(1.0 - (0.05 + crystal * 0.3), gh) * (1.0 - smoothstep(0.12, 0.42, length(fract(p * 14.0) - 0.5)));
 		vec3 facet = normalize(up + (vec3(hash3(gc + 11.0), hash3(gc + 23.0), hash3(gc + 37.0)) - 0.5) * 0.7);
 		float flash = pow(max(dot(reflect(-sun_direction, facet), V), 0.0), 300.0);
 		EMISSION += vec3(0.85, 0.93, 1.0) * grain * flash * grain_k * daylight(p) * v_cloud * 40.0 * dry;

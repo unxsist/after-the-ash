@@ -177,8 +177,8 @@ void fragment() {
 	n = normalize(n + (t * nm.x + b * nm.y) * rip * (1.0 - fall * 0.5));
 	// Rain rings on the water while it rains here.
 	float rain = rain_at(up);
-	if (rain > 0.02 && dist < 60.0) {
-		vec2 rs = rain_ripples(pm, TIME, rain) * (1.0 - smoothstep(35.0, 60.0, dist)) * (1.0 - fall);
+	if (rain > 0.02 && dist < 110.0) {
+		vec2 rs = rain_ripples(pm, TIME, rain) * (1.0 - smoothstep(65.0, 110.0, dist)) * (1.0 - fall);
 		n = normalize(n - (t * rs.x + b * rs.y) * 0.8);
 	}
 

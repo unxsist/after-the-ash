@@ -131,12 +131,12 @@ void fragment() {
 	foam = clamp(foam, 0.0, 1.0) * 0.9;
 	// Rain rings on the sea while it rains here.
 	float rain = rain_at(up);
-	if (rain > 0.02 && dist < 70.0) {
+	if (rain > 0.02 && dist < 115.0) {
 		vec3 au = abs(up);
 		int ax = au.x > au.y ? (au.x > au.z ? 0 : 2) : (au.y > au.z ? 1 : 2);
 		vec3 ta = ax == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 		vec3 tb = ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-		vec2 rs = rain_ripples(vec2(dot(v_world, ta), dot(v_world, tb)), TIME, rain) * (1.0 - smoothstep(40.0, 70.0, dist));
+		vec2 rs = rain_ripples(vec2(dot(v_world, ta), dot(v_world, tb)), TIME, rain) * (1.0 - smoothstep(70.0, 115.0, dist));
 		n = normalize(n - (ta * rs.x + tb * rs.y) * 0.7);
 	}
 

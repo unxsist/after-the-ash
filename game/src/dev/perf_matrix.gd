@@ -24,6 +24,10 @@ const VIEWS := {
 	"low": [55.0, 6.0],
 	"ground": [14.0, 10.0],
 	"close": [5.0, 12.0],
+	"eye": [2.6, 14.0],
+	"ash-eye": [2.6, 10.0],
+	"ash-close": [7.0, -25.0],
+	"shore": [9.0, -12.0],
 	"cliff": [24.0, 4.0],
 	"village": [42.0, -22.0],
 	"plaza": [16.0, -42.0],
@@ -135,11 +139,56 @@ func _place(view: String, hour: float) -> void:
 		focus = _steepest(focus)
 	elif view == "close":
 		pass
+	elif view == "eye":
+		focus = (main.get("heroine") as Node3D).global_position.normalized()
+	elif view in ["ash-eye", "ash-close"]:
+		focus = _ashiest(focus)
+	elif view == "shore":
+		focus = _shore(focus)
 	else:
 		focus = (focus + focus.cross(Vector3.UP).normalized() * 0.05).normalized()
 	camera.look_from(focus, preset[0], deg_to_rad(float(Shot.arg("heading", "25"))), preset[1])
 	camera.snap()
 	sky.set_local_hour(focus, hour)
+
+
+## Open ash on gentle ground, away from the village.
+func _ashiest(c: Vector3) -> Vector3:
+	var data: PlanetData = main.data
+	var t := c.cross(Vector3.UP).normalized()
+	var b := c.cross(t)
+	var best := c
+	var best_s := -INF
+	for i in 400:
+		var a := i * 2.399963
+		var r: float = (70.0 + 130.0 * sqrt(float(i) / 400.0)) / data.radius
+		var d := (c + (t * cos(a) + b * sin(a)) * r).normalized()
+		var h := data.height_at(d)
+		var su := data.surface_at(d)
+		var flat := absf(data.height_at((d + t * 2.0 / data.radius).normalized()) - h)
+		var s := su.r * 2.0 + su.a * 2.0 - su.g * 3.0 - flat
+		if s > best_s and h > 3.0:
+			best_s = s
+			best = d
+	return best
+
+
+## A beach near the village.
+func _shore(c: Vector3) -> Vector3:
+	var data: PlanetData = main.data
+	var t := c.cross(Vector3.UP).normalized()
+	var b := c.cross(t)
+	var best := c
+	var best_s := INF
+	for i in 400:
+		var a := i * 2.399963
+		var r: float = (40.0 + 90.0 * sqrt(float(i) / 400.0)) / data.radius
+		var d := (c + (t * cos(a) + b * sin(a)) * r).normalized()
+		var s := absf(data.height_at(d) - 0.6) + r
+		if s < best_s:
+			best_s = s
+			best = d
+	return best
 
 
 ## The steepest ground within about 150 m.
