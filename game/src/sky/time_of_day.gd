@@ -178,8 +178,8 @@ func _apply_grade(e: float, low: float, storm := 0.0) -> void:
 	var dusk := (1.0 - smoothstep(-0.05, 0.1, e)) * smoothstep(-0.32, -0.12, e)
 	var dark := 1.0 - smoothstep(-0.32, -0.12, e)
 	var day := clampf(1.0 - golden - dusk - dark, 0.0, 1.0)
-	var shadow := Color(0.96, 0.985, 1.04) * day + Color(0.88, 0.92, 1.1) * golden + Color(0.95, 0.88, 1.08) * dusk + Color(0.84, 0.94, 1.16) * dark
-	var light := Color(1.015, 1.0, 0.975) * day + Color(1.06, 0.99, 0.88) * golden + Color(1.04, 0.95, 0.92) * dusk + Color(1.0, 1.0, 1.0) * dark
+	var shadow := Color(0.96, 0.985, 1.04) * day + Color(0.88, 0.92, 1.1) * golden + Color(0.95, 0.88, 1.08) * dusk + Color(0.93, 0.97, 1.07) * dark
+	var light := Color(1.015, 1.0, 0.975) * day + Color(1.06, 0.99, 0.88) * golden + Color(1.04, 0.95, 0.92) * dusk + Color(1.03, 1.0, 0.97) * dark
 	# A storm cools and mutes everything (and the wet ground gets to shine against it).
 	shadow = shadow.lerp(Color(0.92, 0.97, 1.06), storm)
 	light = light.lerp(Color(0.97, 0.99, 1.02), storm)
@@ -187,7 +187,8 @@ func _apply_grade(e: float, low: float, storm := 0.0) -> void:
 	atmosphere.grade_shadow = Color(1, 1, 1).lerp(shadow, low)
 	atmosphere.grade_light = Color(1, 1, 1).lerp(light, low)
 	if environment:
-		var sat := 1.04 * day + 1.1 * golden + 1.1 * dusk + 0.84 * dark  # (the eye loses colour by moonlight)
+		# (Night keeps its saturation: desaturating it greyed the firelight, the one thing that must glow.)
+		var sat := 1.04 * day + 1.1 * golden + 1.04 * dusk + 1.08 * dark
 		environment.adjustment_saturation = lerpf(1.08, lerpf(sat, 0.92, storm), low)
 		environment.adjustment_contrast = lerpf(1.1, 1.1 * day + 1.16 * golden + 1.12 * dusk + 1.1 * dark, low)
 

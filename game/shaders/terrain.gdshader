@@ -271,7 +271,8 @@ void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, ivec
 	alb = vec4(a.rgb * albedo_scale[layer], a.a);
 	// Soft powder: the ash keeps its ripples but at a third less contrast than the source.
 	if (layer == 0) alb.rgb = mix(vec3(0.46 * albedo_scale[0]), alb.rgb, 0.68);
-	if (layer == 0 || layer == 7) alb.rgb *= vec3(1.0, 0.97, 0.92); // ash is warm grey, never snow
+	// (M8 world: the new ash images are warm mauve; under a warm sun that went flesh pink. Mostly grey, a breath of cool.)
+	if (layer == 0 || layer == 7) alb.rgb = mix(vec3(dot(alb.rgb, vec3(0.3, 0.59, 0.11))), alb.rgb, 0.45) * vec3(0.985, 0.99, 1.0);
 	nrm = normalize(n + nx);
 	rough = r;
 }
@@ -685,7 +686,9 @@ void fragment() {
 			mnx += (mA * n1.x - mB * n1.y) * mw;
 		}
 		// (The macro image's mean is 0.37 in linear light; a bit above 1/mean: pale.)
-		albedo *= mix(vec3(1.0), mcol * 3.0, macro_k);
+		// (Mostly its light and dark, the drifts and cinder streaks; only a third of its mauve and rust.)
+		mcol = mix(vec3(dot(mcol, vec3(0.3, 0.59, 0.11))), mcol, 0.34);
+		albedo *= mix(vec3(1.0), mcol * 2.75, macro_k);
 		float m_near = 1.0 - smoothstep(260.0, 700.0, view_d);
 		nrm = normalize(nrm + mnx * (0.32 + 0.28 * m_near) * macro_k * (1.0 - rock * 0.5));
 	}

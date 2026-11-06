@@ -409,7 +409,7 @@ func _process(delta: float) -> void:
 	if _flames:
 		# (banked at night: a few low tongues over the embers)
 		_flames.amount_ratio = clampf(0.12 + flame * 0.88, 0.0, 1.0)
-		_flame_mat.set_shader_parameter("energy", 0.6 + 1.5 * flame)  # (M8 world: from 0.7 + 2.3: bleached to white at night)
+		_flame_mat.set_shader_parameter("energy", 0.7 + 1.9 * flame)  # (M8 world: from 0.7 + 2.3: bleached to white at night)
 		_sparks.amount_ratio = clampf((flame - 0.35) * 1.6, 0.0, 1.0)
 		_sparks.emitting = flame > 0.36
 		_fire_smoke.amount_ratio = clampf(0.35 + smoke * 0.65, 0.0, 1.0)
@@ -441,7 +441,7 @@ func _process(delta: float) -> void:
 					c.r = lit
 					mm.set_instance_custom_data(i, c)
 	if _halos:
-		_halo_mat.set_shader_parameter("energy", 3.0 * glow)
+		_halo_mat.set_shader_parameter("energy", 3.8 * glow)  # (M8 world: from 3.0)
 		_halos.visible = glow > 0.01
 	for d in _lights:
 		var l: OmniLight3D = d.light

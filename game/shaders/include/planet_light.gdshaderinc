@@ -92,7 +92,7 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	vec3 night_sky = vec3(0.026, 0.038, 0.076);
 	vec3 sky = mix(night_sky, day_sky, day) + dusk_sky * dusk * 0.55;
 	// M8 world: the blue hour. After sunset the whole sky still glows, and the land keeps its shape in it.
-	sky += vec3(0.13, 0.17, 0.32) * smoothstep(-0.42, -0.14, e) * (1.0 - smoothstep(-0.08, 0.1, e));
+	sky += vec3(0.1, 0.135, 0.27) * smoothstep(-0.42, -0.14, e) * (1.0 - smoothstep(-0.08, 0.1, e));
 	float moon = smoothstep(-0.1, 0.4, dot(up, moon_direction));
 	sky += vec3(0.044, 0.066, 0.122) * moon * (1.0 - day);
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);

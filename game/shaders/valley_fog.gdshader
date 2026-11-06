@@ -57,7 +57,7 @@ void fog() {
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
 	vec3 sky = mix(vec3(0.026, 0.038, 0.076), vec3(0.33, 0.42, 0.58), day) + vec3(0.44, 0.30, 0.38) * dusk * 0.55;
-	sky += vec3(0.13, 0.17, 0.32) * smoothstep(-0.42, -0.14, e) * (1.0 - smoothstep(-0.08, 0.1, e));
+	sky += vec3(0.1, 0.135, 0.27) * smoothstep(-0.42, -0.14, e) * (1.0 - smoothstep(-0.08, 0.1, e));
 	sky += vec3(0.044, 0.066, 0.122) * smoothstep(-0.1, 0.4, dot(up, moon_direction)) * (1.0 - day);
 	EMISSION = sky * ambient;
 }
