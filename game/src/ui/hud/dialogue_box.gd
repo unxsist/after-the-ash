@@ -112,7 +112,7 @@ func show_line(speaker: String, text: String, portrait: Texture2D, style: String
 		_style_echo_text(echo)
 		_face.texture = portrait if portrait and echo else Kit.tex(Kit.PORTRAITS + "echo.png")
 		# M8 sacred: when the god's own face of light hangs over its head on camera, the words stand alone.
-		var show_face := echo and not SacredSite.echo_in_view
+		var show_face := echo and not SacredSite.echo_in_view and not Opening.words_alone
 		_face.visible = show_face
 		_face_glow.visible = show_face
 		_motes.emitting = show_face and not Kit.quick()

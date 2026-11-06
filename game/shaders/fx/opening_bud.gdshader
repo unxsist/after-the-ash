@@ -10,5 +10,5 @@ void fragment() {
 	ROUGHNESS = 0.55;
 	BACKLIGHT = COLOR.rgb * 0.6;
 	// Never black in shade (the planet's sky light is emission, which this material doesn't get), and the glow.
-	EMISSION = COLOR.rgb * (0.1 + glow * 0.4) + vec3(1.0, 0.86, 0.5) * glow * 0.06;
+	EMISSION = COLOR.rgb * (0.12 + glow * 0.16) + vec3(1.0, 0.86, 0.5) * glow * 0.035;
 }

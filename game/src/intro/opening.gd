@@ -38,13 +38,16 @@ const LINES := [[3.0, "opening.1"], [25.0, "opening.2"], [32.5, "opening.3"], [8
 ## A line counts as said (and the First Rain leaves it out) once it has played this long before a skip.
 const SAID_AFTER := 1.0
 ## Sounds (assets/audio/sfx/<id>.ogg): [time, id, dB]. No music yet: chimes, wind and a swell at the fall.
-const SOUNDS := [[2.0, "intro_chime", 0.0], [21.5, "intro_memory", -1.0], [29.6, "intro_swell", 0.0],
-	[35.5, "intro_ash_snow", 0.0], [45.5, "intro_descent", -1.0], [74.6, "intro_leaf_ash", -2.0], [77.6, "intro_bud", -4.0]]
+## Balanced on measured levels (src/dev/audio_levels.gd; the echo's lines: RMS -23.6 dB, loudest 0.4 s -18.7): nothing
+## is louder than the voice, and under a line everything ducks by VOICE_DUCK dB.
+const SOUNDS := [[2.0, "intro_chime", 0.0], [21.5, "intro_memory", 0.0], [29.6, "intro_swell", -3.5],
+	[35.5, "intro_ash_snow", 1.0], [45.5, "intro_descent", -3.5], [74.6, "intro_leaf_ash", 0.0], [77.6, "intro_bud", -1.0]]
+const VOICE_DUCK := 8.0
 ## The HUD fades in this long before the end.
 const HUD_AT := 86.5
 
 ## Liora: eyes shut until EYES_OPEN (a sleepy flutter to EYES_AWAKE); she lowers her hand and looks up at LOOK_UP.
-const EYES_OPEN := 68.2
+const EYES_OPEN := 68.5
 const EYES_AWAKE := 69.5
 const LOOK_UP := 81.6
 ## The hour: it runs from END_HOUR - LENGTH * HOUR_RATE to END_HOUR (the plain descent's golden morning, 8.4).
@@ -66,6 +69,20 @@ const MOON_GAP := 25.0
 ## The descent: from this high above the village (m), turning this much around the shrine as it comes down.
 const DESCENT_ALT := 1300.0
 const DESCENT_TURN := 70.0
+## Its height over time: fast from orbit, slow through the cloud layer (82-124 m), down to the village shot's height.
+const DESCENT_KEYS := [[46.0, 1300.0], [51.0, 185.0], [55.5, 68.0], [59.0, 9.0]]
+## The cloud layer it flies through: the clouds thicken and may press against the lens between these times.
+const CLOUDS_IN := [47.5, 50.5]
+const CLOUDS_OUT := [55.2, 57.0]
+const CLOUD_BOOST := 0.32
+## ... and a bank of cloud over the village, so there is always one to fly through: angular radius (rad), coverage.
+const CLOUD_BANK := Vector2(0.3, 0.86)
+## Liora's waking (the `wake` clip, art/blender/heroine/hero_rig.py pose_wake): its first frame is this clock, she holds
+## it from the start, and it ends here (idle takes over).
+const WAKE_FROM := 66.0
+const WAKE_END := 83.0
+## How far the sacred tree has declined in the opening and the First Rain's arrival; the First Rain heals it step by step.
+const TREE_DECLINE := 0.88
 ## The village shot: the camera stands this far in front of Liora (m), this far to her side, at these heights.
 const VILLAGE_BACK := 14.0
 const VILLAGE_SIDE := 3.0
@@ -82,6 +99,10 @@ const HAND_BACK := 0.3
 const HAND_DROP := 0.12
 const HAND_FOV := 5.0
 const HAND_AIM := 0.42
+
+## The echo's words stand alone, without the 2D face (DialogueBox): over the panels and the close-up (the opening's own
+## pictures hold the eye); its first words, over the black, keep the face.
+static var words_alone := false
 
 var main: Node
 var data: PlanetData
@@ -127,6 +148,9 @@ var _ending := false
 var _skip_t := -1.0
 var _held_buttons: Array[int] = []  # mouse buttons pressed during the opening (their releases are swallowed)
 var _streams := {}  # sound id -> AudioStream
+## The title's picture, held while it fades to black: {xf, fov, focus, alt, heading, hour}; empty = nothing to hold.
+var _title_view := {}
+var _duck := 0.0
 
 
 ## Whether Begin plays the opening (a new journey into the First Rain, with Liora and her village built).
@@ -157,6 +181,9 @@ func start(m: Node) -> void:
 	camera.pitch_override = 0.0
 	if sky:
 		sky.paused = true
+	if main.get("_title") != null and heroine:
+		_title_view = {xf = camera.global_transform, fov = camera.fov, focus = camera.focus, alt = camera.altitude,
+			heading = camera.heading, hour = sky.local_hour(heroine.global_position.normalized()) if sky else 0.0}
 	_places()
 	overlay = OpeningOverlay.new()
 	overlay.opening = self
@@ -165,8 +192,14 @@ func start(m: Node) -> void:
 	fx.opening = self
 	main.add_child(fx)
 	heroine.call("place", _hero_dir, away)
-	heroine.call("set_channeling", true)
-	_clip = &"channel"
+	if not (heroine.has_method("hold_clip") and heroine.call("hold_clip", &"wake", 0.0)):
+		heroine.call("set_channeling", true)
+		_clip = &"channel"
+	else:
+		_clip = &"wake"
+	var village: Node = main.get("village")
+	if village and village.has_method("set_tree_decline"):
+		village.call("set_tree_decline", TREE_DECLINE)
 	var tribe: Node = main.get("tribe")
 	if tribe and tribe.has_method("call_to_prayer"):
 		tribe.call("call_to_prayer", _shrine_point, LENGTH + PRAYER_AFTER)
@@ -258,18 +291,32 @@ func _process(delta: float) -> void:
 		t = minf(t + delta, LENGTH)
 	_events(before, t)
 	apply_at(t)
+	_duck = move_toward(_duck, VOICE_DUCK if Dialogue.busy else 0.0, delta * VOICE_DUCK / 0.6)
+	if not _ending:
+		for p in _players:
+			if p.playing:
+				p.volume_db = float(p.get_meta(&"db", 0.0)) - _duck
 	if t >= LENGTH and not frozen and not _ending:
 		finish(false)
 
 
 ## The state of everything on screen at time `at` (no lines or sounds: those are events).
 func apply_at(at: float) -> void:
-	_set_hour(hour_at(at))
-	var pose := camera_at(at)
-	camera.look_from(pose.focus, pose.alt, _game_heading, 0.0)
-	camera.snap()
-	camera.global_transform = pose.xf
-	camera.fov = pose.fov
+	if at < OpeningOverlay.TO_BLACK and not _title_view.is_empty():
+		# The title's picture stays while it fades to black (no pop to the telephoto view under the logo).
+		_set_hour(_title_view.hour)
+		camera.look_from(_title_view.focus, _title_view.alt, _title_view.heading, 0.0)
+		camera.snap()
+		camera.global_transform = _title_view.xf
+		camera.fov = _title_view.fov
+	else:
+		_set_hour(hour_at(at))
+		var pose := camera_at(at)
+		camera.look_from(pose.focus, pose.alt, _game_heading, 0.0)
+		camera.snap()
+		camera.global_transform = pose.xf
+		camera.fov = pose.fov
+		RenderingServer.global_shader_parameter_set(&"sky_zoom", maxf(SPACE_FOV[1] / pose.fov, 1.0) if at < 34.0 else 1.0)
 	if overlay:
 		overlay.apply_at(at)
 	if fx:
@@ -280,10 +327,14 @@ func apply_at(at: float) -> void:
 	if ss and "music_duck" in ss:
 		ss.set("music_duck", 0.0)
 		ss.set("ambience_duck", ambience_at(at))
-	# Down through the clouds: no parting over the shrine until the camera is under them.
+	# Down through the clouds: more of them, no parting over the shrine, and they may press against the lens.
 	var atmo: Variant = main.get("atmosphere")
-	if atmo and at >= _shot(&"descent").x - 1.0 and at < _shot(&"village").x:
-		atmo.focus_clear *= smoothstep(150.0, 60.0, pose.alt)
+	if atmo:
+		var k := clouds_at(at)
+		atmo.cloud_press = k
+		atmo.focus_clear *= 1.0 - k
+		atmo.cloud_coverage += CLOUD_BOOST * k
+		atmo.cloud_bank = Vector2(CLOUD_BANK.x, CLOUD_BANK.y * k)
 
 
 func _events(from: float, to: float) -> void:
@@ -301,6 +352,7 @@ func _events(from: float, to: float) -> void:
 
 func _say(key: String) -> void:
 	_lines_at[key] = t
+	Opening.words_alone = t >= _shot(&"space").x
 	var e: Dictionary = Dialogue.entry(key)
 	if e.is_empty():
 		return
@@ -313,9 +365,35 @@ func _sound(id: String, db: float) -> void:
 	for p in _players:
 		if not p.playing:
 			p.stream = _streams[id]
-			p.volume_db = db
+			p.set_meta(&"db", db)
+			p.volume_db = db - _duck
 			p.play()
 			return
+
+
+## How strongly the descent flies through clouds at `at` (0..1).
+static func clouds_at(at: float) -> float:
+	return smoothstep(CLOUDS_IN[0], CLOUDS_IN[1], at) * (1.0 - smoothstep(CLOUDS_OUT[0], CLOUDS_OUT[1], at))
+
+
+## The descent's height at `at`: a smooth curve through DESCENT_KEYS in log height, level at its end.
+static func descent_alt(at: float) -> float:
+	var n := DESCENT_KEYS.size()
+	var x: PackedFloat32Array = []
+	var y: PackedFloat32Array = []
+	for k in DESCENT_KEYS:
+		x.append(k[0])
+		y.append(log(float(k[1])))
+	var i := 0
+	while i < n - 2 and at > x[i + 1]:
+		i += 1
+	var h := x[i + 1] - x[i]
+	var m0 := (y[i + 1] - y[maxi(i - 1, 0)]) / (x[i + 1] - x[maxi(i - 1, 0)])
+	var m1 := 0.0 if i + 2 >= n else (y[i + 2] - y[i]) / (x[i + 2] - x[i])
+	var u := clampf((at - x[i]) / h, 0.0, 1.0)
+	var u2 := u * u
+	var u3 := u2 * u
+	return exp((2.0 * u3 - 3.0 * u2 + 1.0) * y[i] + (u3 - 2.0 * u2 + u) * h * m0 + (-2.0 * u3 + 3.0 * u2) * y[i + 1] + (u3 - u2) * h * m1)
 
 
 ## How much of the soundscape's ambience plays at `at`: almost none in the black, a hush under the memory.
@@ -369,7 +447,7 @@ func camera_at(at: float) -> Dictionary:
 		var u := clampf((at - descent.x) / (descent.y - descent.x), 0.0, 1.0)
 		var e := 1.0 - pow(1.0 - u, 2.2)
 		var dir := _village_dir.rotated(_shrine_dir, deg_to_rad(lerpf(DESCENT_TURN, 0.0, smoothstep(0.0, 1.0, u))))
-		var alt := exp(lerpf(log(DESCENT_ALT), log(VILLAGE_ALT[0]), e))
+		var alt := descent_alt(maxf(at, descent.x))
 		var pos := dir * (r + _ground(dir) + alt)
 		return {xf = _look(pos, _shrine_point, dir), fov = lerpf(42.0, VILLAGE_FOV, e), focus = _shrine_dir, alt = alt}
 	var village := _shot(&"village")
@@ -451,10 +529,18 @@ func _ground(dir: Vector3) -> float:
 # --- Liora ---------------------------------------------------------------------------------------
 
 func _liora_at(at: float) -> void:
-	var want := &"channel" if at < LOOK_UP else &"idle"
-	if want != _clip:
-		_clip = want
-		heroine.call("set_channeling", want == &"channel")
+	if _clip == &"wake" or (_clip == &"idle" and heroine.has_method("hold_clip") and at < WAKE_END):
+		if at < WAKE_END:
+			_clip = &"wake"
+			heroine.call("hold_clip", &"wake", clampf(at - WAKE_FROM, 0.0, WAKE_END - WAKE_FROM))
+		else:
+			_clip = &"idle"
+			heroine.call("release_clip", 1.2)
+	else:
+		var want := &"channel" if at < LOOK_UP else &"idle"
+		if want != _clip:
+			_clip = want
+			heroine.call("set_channeling", want == &"channel")
 	var blink := _eyes(at)
 	if blink >= 0.0:
 		_set_blink(blink)
@@ -569,8 +655,16 @@ func finish(was_skipped: bool) -> void:
 	if overlay:
 		overlay.finish()
 	heroine.call("place", _hero_dir, away)
+	if heroine.has_method("release_clip"):
+		heroine.call("release_clip", 0.4)
 	heroine.call("set_channeling", false)
 	heroine.call("set_idle_spot", _hero_dir)
+	Opening.words_alone = false
+	RenderingServer.global_shader_parameter_set(&"sky_zoom", 1.0)
+	var atmo: Variant = main.get("atmosphere")
+	if atmo:
+		atmo.cloud_press = 0.0
+		atmo.cloud_bank = Vector2.ZERO
 	_clip = &"idle"
 	_set_blink(0.0)
 	_eyes_held = false
@@ -603,8 +697,10 @@ func t_skip() -> float:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and _eyes_held and is_instance_valid(heroine):
-		_set_blink(0.0)
+	if what == NOTIFICATION_PREDELETE:
+		Opening.words_alone = false
+		if _eyes_held and is_instance_valid(heroine):
+			_set_blink(0.0)
 
 
 # --- Dev ----------------------------------------------------------------------------------------
