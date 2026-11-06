@@ -66,6 +66,10 @@ moon_direction={
 "type": "vec3",
 "value": Vector3(0, -0.5, -1)
 }
+sky_zoom={
+"type": "float",
+"value": 1.0
+}
 planet_radius={
 "type": "float",
 "value": 400.0

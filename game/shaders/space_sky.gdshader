@@ -6,6 +6,8 @@ global uniform vec3 sun_direction;
 global uniform vec3 moon_direction;
 global uniform float planet_radius;
 global uniform float atmosphere_height;
+// M8 integration: how far a lens zooms in (1 = a game view). Stars stay points through a telephoto lens.
+global uniform float sky_zoom;
 
 uniform float star_brightness = 0.85;
 uniform vec3 galaxy_normal = vec3(0.35, 0.82, 0.45);
@@ -18,6 +20,10 @@ uniform float galaxy_brightness = 0.32;
 uniform float nebula_brightness = 0.2;
 // Latitude (radians) covered by the band image from its top to its bottom edge.
 uniform float galaxy_width = 1.1;
+// M8 integration: the moon's face (GPT image: an even, flat-lit albedo disc filling the square).
+uniform sampler2D moon_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform float moon_exposure = 1.75;
+uniform float moon_relief = 2.2;
 
 // A painted image placed on the sky: centred on `c`, `size` = angular half-width (radians).
 vec3 sky_decal(sampler2D tex, vec3 dir, vec3 c, float size, float spin) {
@@ -103,7 +109,8 @@ void sky() {
 	col += sky_decal(nebula_b, dir, normalize(vec3(0.75, -0.2, -0.62)), 0.36, 1.9) * nebula_brightness;
 	col += sky_decal(nebula_c, dir, normalize(vec3(-0.2, -0.85, -0.45)), 0.3, 3.1) * nebula_brightness * 0.8;
 
-	vec3 stars = star_layer(dir, 70.0, 0.035, 0.09) + star_layer(dir, 160.0, 0.025 + band * 0.07, 0.11) * 0.5;
+	float star_k = 1.0 / max(sky_zoom, 1.0);
+	vec3 stars = star_layer(dir, 70.0, 0.035, 0.09 * star_k) + star_layer(dir, 160.0, 0.025 + band * 0.07, 0.11 * star_k) * 0.5;
 	col += stars * star_brightness * (0.7 + band * 0.6);
 	// Inside a sunlit atmosphere the sky outshines the stars and the galaxy.
 	float alt = length(POSITION) - planet_radius;
@@ -129,10 +136,18 @@ void sky() {
 		float z = sqrt(max(1.0 - dot(q, q), 0.0));
 		// The disc's visible side faces back toward the planet.
 		vec3 nrm = normalize(t * q.x + b * q.y - m * z);
-		float lit = max(dot(nrm, sun_direction), 0.0);
-		float craters = 0.75 + 0.25 * fbm(vec3(q * 5.0, 1.0));
-		float edge = smoothstep(1.0, 0.96, length(q));
-		col = mix(col, vec3(0.95, 0.93, 0.9) * craters * (lit * 2.2 + 0.015), edge);
+		vec2 muv = q * 0.497 + 0.5;
+		vec3 albedo = texture(moon_tex, muv).rgb;
+		// Relief from its own markings, and a gibbous light (the true phase, about 150 degrees from the sun, is nearly
+		// full and flat): the craters stand out toward the terminator.
+		const float MOON_STEP = 1.5 / 1024.0;
+		const vec3 LUM = vec3(0.3, 0.59, 0.11);
+		float hx = dot(texture(moon_tex, muv + vec2(MOON_STEP, 0.0)).rgb - texture(moon_tex, muv - vec2(MOON_STEP, 0.0)).rgb, LUM);
+		float hy = dot(texture(moon_tex, muv + vec2(0.0, MOON_STEP)).rgb - texture(moon_tex, muv - vec2(0.0, MOON_STEP)).rgb, LUM);
+		nrm = normalize(nrm - (t * hx + b * hy) * moon_relief);
+		float lit = max(dot(nrm, normalize(sun_direction + m * 0.6)), 0.0);
+		float edge = smoothstep(1.0, 0.985, length(q));
+		col = mix(col, albedo * (pow(lit, 0.85) * moon_exposure + 0.012), edge);
 	}
 
 	COLOR = col;
