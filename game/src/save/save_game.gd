@@ -368,7 +368,7 @@ func _can_save() -> bool:
 
 ## Dev runs (screenshots, presets, tests) neither load nor save unless asked to.
 static func _dev_run() -> bool:
-	for a in ["shot", "view", "perf-run", "sim-test", "demo", "camera-test", "save-test"]:
+	for a in ["shot", "view", "perf-run", "sim-test", "demo", "camera-test", "save-test", "intro"]:  # M8 opening: --intro
 		if Shot.args.has(a):
 			return true
 	return false

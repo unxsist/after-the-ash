@@ -22,6 +22,8 @@ const GOLD := Color(1.0, 0.84, 0.52)
 ## Where the sun sits around the planet on screen (degrees, 0 = left, 90 = up); matches Main.
 var sun_screen_deg := 38.0
 var planet_radius := 400.0
+## Seconds after Begin before the controls ribbon shows; < 0: Main shows it (show_hint) after the opening (M8).
+var hint_after := 7.0
 
 var _fx: CanvasLayer
 var _ui: CanvasLayer
@@ -324,7 +326,8 @@ func _on_begin() -> void:
 	t.tween_property(_credits, "modulate:a", 0.0, 1.6)
 	t.tween_property(_fx.get_child(0), "modulate:a", 0.0, 3.0).set_trans(Tween.TRANS_SINE)
 	begin_requested.emit()
-	get_tree().create_timer(7.0).timeout.connect(_show_hint)
+	if hint_after >= 0.0:
+		get_tree().create_timer(hint_after).timeout.connect(_show_hint)
 
 
 ## New Journey replaces the saved world: ask first, in the menu's place.
@@ -395,6 +398,11 @@ func _on_quit() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and (event as InputEventKey).physical_keycode == KEY_H and not _active:
 		_show_hint()
+
+
+## The controls ribbon (Main calls it after the opening).
+func show_hint() -> void:
+	_show_hint()
 
 
 func _show_hint() -> void:

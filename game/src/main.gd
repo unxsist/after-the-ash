@@ -236,6 +236,9 @@ func _on_generated() -> void:
 		await _warm_up()
 		if SaveGame.consume_new_journey() and _title:
 			_title.begin_now.call_deferred()  # New Journey was chosen: straight into the descent
+		elif Shot.args.has("intro") or Shot.args.has("intro-shot"):
+			# M8 opening (dev): --intro plays it at once, --intro-shot=T grabs a frame of it.
+			(_title.begin_now if _title else begin_descent).call_deferred()
 		LoadingScreen.finish()
 		Shot.release()
 		return
@@ -468,6 +471,8 @@ func _heroine_wander(delta: float) -> void:
 		return
 	if is_instance_valid(mission) and mission.get("hold_heroine"):
 		return  # the mission is walking her somewhere
+	if is_instance_valid(opening) and opening.active:
+		return  # M8 opening: she wakes where the opening found her
 	_wander_timer -= delta
 	if _wander_timer > 0.0:
 		return
@@ -777,11 +782,15 @@ func _title_pose(snap: bool) -> void:
 		camera.snap()
 
 
-## Leave the title: fly down to the oasis at a slow, eased pace and hand over control.
+## Leave the title: fly down to the oasis at a slow, eased pace and hand over control. M8 opening: a new journey
+## plays the opening cutscene instead (src/intro/opening.gd), which hands over at its end or when skipped.
 func begin_descent() -> void:
 	if not title_mode:
 		return
 	title_mode = false
+	if Opening.should_play(self):
+		_play_opening()
+		return
 	sky.speed = GameSettings.time_speed
 	GameUI.set_hud_visible(true)
 	# Arrive in the golden morning light.
@@ -799,12 +808,41 @@ func begin_descent() -> void:
 		var off := oasis_dir.cross(Vector3.UP).normalized() * 0.05
 		camera.look_from((oasis_dir + off).normalized(), 160.0, deg_to_rad(25.0), 0.0)
 	await get_tree().create_timer(6.5).timeout
+	_hand_over()
+
+
+## Control passes to the player: the camera is theirs, spells and the pause menu wake, the mission begins.
+func _hand_over() -> void:
 	camera.ease_rate = 7.0
 	camera.locked = false
 	if caster:
 		caster.enabled = true
 	PauseMenu.enabled = true
 	_start_mission()
+
+
+## M8 opening (docs/story.md "The opening"): the cutscene, then the same hand-over as the descent. The lines it said
+## stay in `opening_said` (the First Rain's arrival leaves them out).
+var opening: Opening
+var opening_said: PackedStringArray = []
+
+
+func _play_opening() -> void:
+	if _title:
+		_title.hint_after = -1.0  # the controls ribbon waits for the game view
+	opening = Opening.new()
+	add_child(opening)
+	opening.finished.connect(func(skipped: bool) -> void:
+		opening_said = opening.said
+		print("opening: %s at %.1f s, said %s" % ["skipped" if skipped else "watched", opening.t_skip(), ", ".join(opening.said)])
+		_hand_over()
+		if _title:
+			get_tree().create_timer(4.0).timeout.connect(_title.show_hint)
+		var done := opening
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if is_instance_valid(done):
+				done.queue_free()))
+	opening.start(self)
 
 
 func _build_ocean() -> void:

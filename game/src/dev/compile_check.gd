@@ -17,7 +17,10 @@ func _ready() -> void:
 			"res://src/dev/perf_run.gd",
 			# M8 missions
 			"res://src/mission/roots_wind.gd", "res://src/mission/mission_places.gd", "res://src/sim/ash_wind.gd",
-			"res://src/fx/ash_wind_fx.gd", "res://src/narrative/speakers.gd"]:
+			"res://src/fx/ash_wind_fx.gd", "res://src/narrative/speakers.gd",
+			# M8 opening
+			"res://src/intro/opening.gd", "res://src/intro/opening_overlay.gd", "res://src/intro/opening_fx.gd",
+			"res://src/ui/title_screen.gd"]:
 		var s: Script = load(p)
 		if s == null or not s.can_instantiate():
 			print("compile_check: FAIL ", p)
