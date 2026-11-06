@@ -59,7 +59,8 @@ construction, folds through itself: the strand's curve is tighter than its own r
 **The skirt in motion.** 16 chains simulate and collide with the legs one by one, but the cloth is the surface between the
 chains, so `_skirt_ring` also treats each height as a ring around the body and opens it wherever a leg would leave it.
 The thigh's collision radius is close to the real leg: 0.125 m blew the robes up into a balloon at the knees. The sash's
-hanging ends use the robe's weights, so they ride on it; the `SashEnd` bones stay in the rig but have no weights.
+hanging ends take the robe's weights at each row's centre, so they ride on it without fanning out across the chains; the
+`SashEnd` bones stay in the rig but have no weights.
 
 Vertex colour: R = sway (shader wind flutter), G = baked AO, B = ash dust (hems), glow (embers) or lock tone (hair),
 A = face projection mask (skin) or trim visibility (wool). UV2 = face projection or trim band.

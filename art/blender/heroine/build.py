@@ -1,7 +1,7 @@
 """Builds the heroine: skin, clothes, hair and staff, the rig, weights and animations; exports
 game/assets/models/heroine/heroine.glb.
 
-    uv run --with numpy --with scipy --with scikit-image python art/blender/heroine/sdf_body.py
+    python art/blender/heroine/sdf_body.py     (numpy only; on Windows see rebuild.ps1)
     blender -b --python art/blender/heroine/build.py [-- --blend art/work/heroine/heroine.blend] [--no-anim]
     blender -b --python art/blender/heroine/build.py -- --proc-only mantle   (decimate one part, low memory)
 

@@ -480,7 +480,7 @@ def hem_o(phi):
 
 def clip_u(p):
     phi = azim(p)
-    return _keep(p[:, 2] - 1.49, neck_hole(p, 0.064, 1.37), v_neck(p, 1.272, 0.36), armholes(p, 0.153),
+    return _keep(p[:, 2] - 1.49, neck_hole(p, 0.092, 1.37), v_neck(p, 1.272, 0.36), armholes(p, 0.153),
                  hem_u(phi) - p[:, 2])
 
 
@@ -488,7 +488,7 @@ def clip_o(p):
     phi = azim(p)
     z = p[:, 2]
     front = np.minimum((open_o(z) - np.abs(phi)) * 0.2, 1.04 - z)
-    return _keep(z - 1.50, neck_hole(p, 0.074, 1.37), v_neck(p, 1.105, 0.25), armholes(p, 0.158),
+    return _keep(z - 1.50, neck_hole(p, 0.100, 1.37), v_neck(p, 1.105, 0.25), armholes(p, 0.158),
                  hem_o(phi) + teeth(phi, 30, 0.030, 2.1) - z, front)
 
 
@@ -583,9 +583,9 @@ def _cowl_rest(path, rad):
 
 # M8: the cowl is three soft folds of wool lying on each other around the neck. Each: extra distance from the
 # neck, how far below the top fold, its radius at the clasp and at the back, its lumps' seed.
-COWL_ROLLS = ((0.000, 0.000, 0.0125, 0.0250, 0.4),
-              (0.026, 0.016, 0.0080, 0.0235, 1.9),
-              (0.052, 0.034, 0.0030, 0.0200, 3.3))
+COWL_ROLLS = ((0.000, 0.000, 0.0125, 0.0215, 0.4),
+              (0.026, 0.016, 0.0080, 0.0215, 1.9),
+              (0.052, 0.034, 0.0030, 0.0190, 3.3))
 
 
 def cowl_path(roll=0):
@@ -696,7 +696,7 @@ def clip_m(p):
     # The cowl survives the front opening and the neck hole, with a margin of cloth around it (so no
     # gap opens between the roll and the shoulders).
     keep_cowl = sd_cowl(p) - 0.009
-    return _keep(z - 1.50, np.minimum(neck_hole(p, 0.064, 1.38), keep_cowl), hem_m(phi) - z,
+    return _keep(z - 1.58, np.minimum(neck_hole(p, 0.064, 1.38), keep_cowl), hem_m(phi) - z,
                  np.minimum(front, sd_cowl(p) - 0.016))
 
 
@@ -762,7 +762,7 @@ PARTS = {
     "robe": (sd_robe, (-0.290, -0.250, 0.040), (0.290, 0.240, 1.500), 0.0030),
     "over": (sd_over, (-0.300, -0.260, 0.180), (0.300, 0.250, 1.510), 0.0030),
     "sash": (sd_sash, (-0.200, -0.170, 0.970), (0.200, 0.170, 1.120), 0.0020),
-    "mantle": (sd_mantle, (-0.385, -0.335, 0.200), (0.385, 0.200, 1.500), 0.0032),
+    "mantle": (sd_mantle, (-0.385, -0.335, 0.200), (0.385, 0.200, 1.580), 0.0032),
     "hair": (sd_hair, (-0.100, -0.140, 1.460), (0.100, 0.110, 1.735), 0.0016),
 }
 

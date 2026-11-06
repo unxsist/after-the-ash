@@ -386,7 +386,7 @@ def sash_knot():
     pk = _on_surface(S.s_raw, phi0, 1.045, 0.005)
     p = M.Part("sash_knot", "sash")
     fwd = D.norm(np.array([math.sin(phi0), math.cos(phi0), 0.0]))
-    side = np.cross(np.array([0, 0, 1.0]), fwd)
+    side = np.cross(fwd, np.array([0, 0, 1.0]))
     Rk = np.stack([side, fwd, np.array([0, 0, 1.0])], 1)
     # A knot of two lobes and the wrap that binds them.
     for c, r, sc in (((0.0, 0.003, -0.002), 0.017, (1.0, 0.56, 1.3)), ((-0.026, -0.001, 0.005), 0.020, (1.35, 0.42, 0.82)),
@@ -426,7 +426,11 @@ def sash_knot():
         p.add(verts, M.grid_faces(rows, cols), np.array(uvs), None, _cols(len(verts), sway=np.array(sway), ao=0.85))
         # M8: they ride on the robes (the same weights as the cloth under them), so they never sink into it; the shader's
         # flutter keeps them alive.
-        R.weights_garment(p, "over")
+        rows_c = np.repeat(verts.reshape(rows, cols, 3).mean(1), cols, axis=0)
+        tmp = M.Part("tmp", "sash")
+        tmp.add(rows_c, [])
+        R.weights_garment(tmp, "over")
+        p.weights = tmp.weights
         out.append(p)
     return out
 
@@ -656,7 +660,7 @@ def bracers():
         verts = np.array(verts)
         length = np.linalg.norm(w - e) * 0.56
         uv = np.array([[k / sides * 1.5, r / (rows - 1) * length / 0.075] for r in range(rows) for k in range(sides + 1)])
-        faces = [tuple(reversed(f)) for f in M.grid_faces(rows, sides + 1)]
+        faces = M.grid_faces(rows, sides + 1)
         p = M.Part(f"bracer_{side}", "wrap")
         p.add(verts, faces, uv, None, _cols(len(verts), ao=0.9))
         R.weights_arm(p, side)
@@ -700,8 +704,7 @@ def strap_ribbon(pts, fn, half_w, thick=0.0016):
         for k, (cn, cb) in enumerate(corners):
             verts.append(pts[i] + n[i] * cn + b[i] * cb)
             uv.append([(0.5 + cb / max(half_w, 1e-6) * 0.5) * 0.25, seg[i] / 0.08])
-    faces = [tuple(reversed(f)) for f in M.grid_faces(len(pts), 5)]
-    return np.array(verts), faces, np.array(uv)
+    return np.array(verts), M.grid_faces(len(pts), 5), np.array(uv)
 
 
 def sandals():
@@ -742,7 +745,7 @@ def sandals():
         faces = []
         for k in range(n_out):
             k1 = (k + 1) % n_out
-            if side > 0:
+            if side < 0:
                 faces.append((top_c, k, k1))
                 faces.append((k, n_out + k, n_out + k1, k1))
                 faces.append((n_out + k, 2 * n_out + k, 2 * n_out + k1, n_out + k1))
@@ -825,16 +828,6 @@ def braid_path(side):
     return resample(path, 110)
 
 
-_ROLL = None
-
-
-def collar_path_cache():
-    global _ROLL
-    if _ROLL is None:
-        _ROLL = S.cowl_path()
-    return _ROLL
-
-
 def braid_lobes(path, r0, r1, rings=(9, 6), sides=(7, 4), seed=0):
     """M8: a plait built from its visible parts: overlapping lobes of hair, slanting left and right in turn around the
     braid, one column on its outer face and one on its inner face. (A tube along each strand folds through itself:
@@ -902,36 +895,8 @@ def braid_lobes(path, r0, r1, rings=(9, 6), sides=(7, 4), seed=0):
     return lobes
 
 
-def braid_strands(path, r0, r1, period=0.054, sides=5):
-    """Three interleaved strands around a centre path. Returns (verts, faces, uv, s, ao) per strand: `ao` darkens
-    a strand where it dives under the others and on its side facing them, so the plait reads from afar."""
-    t, n1, n2 = M.frames_along(path, (0, 0, 1))
-    seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
-    L = seg[-1]
-    s = seg / L
-    R_ = r0 + (r1 - r0) * s
-    out = []
-    for i in range(3):
-        th = TAU * seg / period + TAU * i / 3
-        c = path + n1 * (0.46 * R_ * np.sin(th))[:, None] + n2 * (0.30 * R_ * np.sin(2 * th))[:, None]
-        # Each strand swells where it crosses over the others and pinches where it dives under.
-        rad = 0.66 * R_ * (1.0 + 0.10 * np.cos(2 * th))
-        verts, faces, uv = M.tube(c, rad, sides, v_scale=1 / 0.09)
-        # 0 where the strand faces the braid's axis, 1 on the outside.
-        centre = np.repeat(path, sides + 1, axis=0)
-        strand = np.repeat(c, sides + 1, axis=0)
-        out_d = verts - strand
-        to_axis = centre - strand
-        facing = np.einsum("ij,ij->i", out_d, to_axis) / np.maximum(
-            np.linalg.norm(out_d, axis=1) * np.linalg.norm(to_axis, axis=1), 1e-9)
-        depth = np.repeat(0.5 + 0.5 * np.sin(2 * th), sides + 1)
-        ao = (0.42 + 0.58 * ss(0.65, -0.35, facing)) * (0.62 + 0.38 * depth)
-        out.append((verts, faces, uv, np.repeat(s, sides + 1), ao))
-    return out
-
-
-# Hair-card atlas (heroine_hair_cards.png after art/tools/heroine_textures.py): 8 locks in columns of
-# 1/8 of the width, root at the top (v = 1), tips toward v = 0.05. Columns 0-4 dense, 5-7 wisps.
+# Hair-card atlas (hair_locks.png after art/tools/heroine_beauty.py): 8 locks in columns of 1/8 of the width, root at the
+# top (v = 1), tips toward v = 0.05.
 HAIR_GATHER = np.array([0.0, -0.066, 1.548])
 
 
@@ -965,43 +930,9 @@ def _field_normal(fn, p, eps=0.0012):
     return g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-12)
 
 
-def trace_lock(root, length, clearance, fn, step=0.008, target=HAIR_GATHER, droop=0.0, wave=0.0, seed=0.0, part=0.0):
-    """Follows the scalp from `root` toward `target` (the gather at the back), `clearance` (a value or
-    a function of s) above the surface field `fn`. Returns the path and the surface normals."""
-    n = max(int(length / step), 3)
-    pts = [np.asarray(root, float)]
-    for i in range(1, n):
-        p0 = pts[-1]
-        nr = _field_normal(fn, p0[None, :])[0]
-        # Combed straight back over the crown first (the gather is almost opposite the hairline, so
-        # aiming at it from the front would run down the forehead), then toward the gather.
-        to_t = D.norm(target - p0)
-        k = float(ss(0.03, -0.03, p0[1] - target[1] - 0.04))
-        d = np.array([0.0, -1.0, -0.12]) * (1.0 - k) + to_t * k
-        d = d + np.array([0.0, 0.0, -droop])
-        # The centre part: near the front of the crown the hair first falls away to its side.
-        if part:
-            d = d + np.array([part * 0.9 * float(ss(0.045, 0.0, abs(p0[0]))) * float(ss(-0.03, 0.04, p0[1]))
-                              * float(ss(1.63, 1.665, p0[2])), 0.0, 0.0])
-        d = d - nr * np.dot(d, nr)
-        d /= max(np.linalg.norm(d), 1e-9)
-        side = np.cross(nr, d)
-        d = D.norm(d + side * wave * math.sin(i * 0.9 + seed))
-        q = p0 + d * step
-        cl = clearance(i / (n - 1)) if callable(clearance) else clearance
-        q = push_out(q[None, :], fn, cl)[0]
-        # Pull back down to the clearance shell (push_out only pushes outward).
-        val = fn(q[None, :])[0]
-        q = q - _field_normal(fn, q[None, :])[0] * max(val - cl, 0.0)
-        pts.append(q)
-        if np.linalg.norm(target - q) < 0.022:
-            break
-    path = np.array(pts)
-    return path, _field_normal(fn, path)
-
-
 # M8: the atlas's columns (hair_locks.png, 8 columns, root at the top): 0-2 dense, 3-4 S-waved, 5 a curl, 6-7 wisps.
 BRAID_ROOT = {sd: np.array([sd * 0.054, -0.058, 1.552]) for sd in (1, -1)}
+ATLAS_LEN = 0.36     # metres of hair one atlas height stands for, about what its column width gives at a lock's width
 
 
 def flow_lock(root, side, max_len, clearance, fn, step=0.011, wave=0.0, seed=0.0, part=1.0):
@@ -1064,6 +995,8 @@ def hair_cards(cap_v):
         if len(path) < 3:
             return
         width = np.linspace(width0, width1, len(path)) * rng.uniform(0.85, 1.15)
+        ln = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
+        v_span = (min(v_span[1] + ln / ATLAS_LEN, v_span[0]), v_span[1])
         verts, faces, uv, sl = hair_ribbon(path, nrm, width, col, lift_curl=lift_curl, cols=cols, v_span=v_span)
         tone = float(rng.uniform(0.0, 1.0))
         c = _cols(len(verts), sway=sway * sl, ao=ao0 + (ao1 - ao0) * sl, b=tone)
@@ -1278,9 +1211,9 @@ def braid_ornaments(path, side, tag):
         d = D.norm(d * math.cos(a) + np.cross(t[i], d) * math.sin(a))
         c = path[i] + d * ((0.0215 + (0.0145 - 0.0215) * u) * 1.0 + r * 0.72)
         scale = (1.0, 1.0, 0.82) if kind != "clay" else (1.0, 1.0, 1.25)
-        verts, faces = sphere(np.zeros(3), r, 10, 6, scale=scale)
+        verts, faces = sphere(np.zeros(3), r, 12, 8, scale=scale)
         # Bead axis along the braid.
-        Rb = np.stack([np.cross(t[i], d), d, t[i]], 1)
+        Rb = np.stack([np.cross(d, t[i]), d, t[i]], 1)
         verts = verts @ Rb.T + c
         part = {"amber": amber, "wood": beads_wood, "clay": clay}[kind]
         uv = np.stack([verts[:, 0] / 0.03, verts[:, 2] / 0.03], 1)
@@ -1403,22 +1336,6 @@ def crystal(c, axis, r, h_down, h_up, sides):
         faces.append((b0, b1, c0))
         faces.append((b1, c1, c0))
         faces.append((c0, c1, 1))
-    return np.array(verts), faces
-
-
-def bipyramid(c, axis, r, h_down, h_up, sides):
-    axis = D.norm(axis)
-    e1 = D.norm(np.cross(axis, (1, 0, 0) if abs(axis[0]) < 0.9 else (0, 1, 0)))
-    e2 = np.cross(axis, e1)
-    verts = [c - axis * h_down, c + axis * h_up]
-    for k in range(sides):
-        a = TAU * k / sides
-        verts.append(c + r * (e1 * math.cos(a) + e2 * math.sin(a)))
-    faces = []
-    for k in range(sides):
-        a, b = 2 + k, 2 + (k + 1) % sides
-        faces.append((1, a, b))
-        faces.append((0, b, a))
     return np.array(verts), faces
 
 

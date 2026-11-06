@@ -104,10 +104,10 @@ def tube(path, radii, sides, cap0=False, cap1=False, scale_xy=None, twist=None, 
     verts = (path[:, None, :] + ring).reshape(-1, 3)
     seg = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
     uv = np.stack(np.meshgrid(np.linspace(0, 1, sides + 1), seg * v_scale), -1).reshape(-1, 2)
+    # grid_faces orders around then along: normal = around x along, outward for this ring orientation (n1 x n2 = t).
+    # (M8: this used to flip them, leaving every tube inside-out: invisible on two-sided cloth apart from its darker lining,
+    # but the old braids, the only tubes with back-face culling, showed their insides.)
     faces = grid_faces(len(path), sides + 1)
-    # grid_faces orders around then along: normal = around x along, which points inward for this
-    # ring orientation (n1 x n2 = t), so flip.
-    faces = [tuple(reversed(f)) for f in faces]
     extra_v = []
     if cap0 or cap1:
         nv = len(verts)

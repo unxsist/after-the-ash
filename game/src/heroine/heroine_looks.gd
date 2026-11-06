@@ -56,12 +56,12 @@ static func materials() -> Dictionary:
 		}),
 		"leather": cloth.call({
 			albedo_tex = _t("leather"), normal_tex = _t("leather_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(0.82, 0.68, 0.58), normal_depth = 1.2, roughness = 0.6, specular = 0.4, sheen = 0.2,
+			tint = Color(0.62, 0.51, 0.44), normal_depth = 1.2, roughness = 0.6, specular = 0.4, sheen = 0.2,
 			flutter = 0.02, rim_strength = 0.3,
 		}),
 		"wrap": cloth.call({
 			albedo_tex = _t("bracer"), normal_tex = _t("bracer_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(1.06, 0.98, 0.9), normal_depth = 1.3, roughness = 0.62, specular = 0.3, sheen = 0.15,
+			tint = Color(0.8, 0.74, 0.68), normal_depth = 1.3, roughness = 0.62, specular = 0.3, sheen = 0.15,
 			flutter = 0.0, rim_strength = 0.3,
 		}),
 		"clasp": cloth.call({
@@ -71,12 +71,12 @@ static func materials() -> Dictionary:
 		}),
 		"carving": cloth.call({
 			albedo_tex = _t("wood_carving"), normal_tex = _t("wood_carving_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(0.84, 0.84, 0.76), normal_depth = 1.8, roughness = 0.46, specular = 0.35, sheen = 0.1,
+			tint = Color(0.63, 0.63, 0.57), normal_depth = 1.8, roughness = 0.46, specular = 0.35, sheen = 0.1,
 			wrap = 0.15, flutter = 0.0, rim_strength = 0.3,
 		}),
 		"wood": cloth.call({
 			albedo_tex = _t("wood2"), normal_tex = _t("wood2_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(0.84, 0.84, 0.76), normal_depth = 1.4, roughness = 0.5, specular = 0.35, sheen = 0.1,
+			tint = Color(0.63, 0.63, 0.57), normal_depth = 1.4, roughness = 0.5, specular = 0.35, sheen = 0.1,
 			wrap = 0.15, flutter = 0.0, rim_strength = 0.3,
 		}),
 		"hair": _mat("heroine_hair", {
