@@ -137,6 +137,7 @@ func _particles(tex_path: String, amount: int, life: float, tint: Color, add: bo
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if add else BaseMaterial3D.BLEND_MODE_MIX
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true  # (else every particle is the full 1 m quad, whatever its scale)
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = MenuStyle.tex(tex_path)
 	mat.albedo_color = tint

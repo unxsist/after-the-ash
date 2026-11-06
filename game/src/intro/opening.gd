@@ -183,6 +183,14 @@ func start(m: Node) -> void:
 	t = 0.0
 	if Shot.args.has("intro-shot"):
 		_seek_for_shot(float(Shot.arg("intro-shot", "0")))
+	if Shot.args.has("intro-rec"):  # dev: watch it in real time, as frames
+		var rec: Node = (load("res://src/dev/opening_rec.gd") as Script).new()
+		rec.set("opening", self)
+		main.add_child(rec)
+	if Shot.args.has("intro-from"):
+		t = float(Shot.arg("intro-from", "0"))
+		if fx:
+			fx.seek(t)
 	apply_at(t)
 
 
