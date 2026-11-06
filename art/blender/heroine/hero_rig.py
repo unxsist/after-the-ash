@@ -1108,13 +1108,20 @@ def animate(rig):
         write_action(rig, name, poses)
         print(f"  anim {name}: {len(poses)} frames")
     rig.animation_data.action = bpy.data.actions["idle"]
+    rig.animation_data.action_slot = bpy.data.actions["idle"].slots[0]
 
 
 def write_action(rig, name, poses):
     import bpy
     act = bpy.data.actions.get(name) or bpy.data.actions.new(name)
     act.use_fake_user = True
+    # Blender 4.4+ keeps F-curves in a slot's channel bag (Action.fcurves is gone in 5.x).
+    slot = act.slots[0] if len(act.slots) else act.slots.new("OBJECT", rig.name)
+    layer = act.layers[0] if len(act.layers) else act.layers.new("Layer")
+    strip = layer.strips[0] if len(layer.strips) else layer.strips.new(type="KEYFRAME")
+    bag = strip.channelbag(slot, ensure=True)
     rig.animation_data.action = act
+    rig.animation_data.action_slot = slot
     sk = SKEL
     n = len(poses)
     frames = np.arange(n, dtype=float) + 1.0
@@ -1132,7 +1139,7 @@ def write_action(rig, name, poses):
             prev = q
         path = f'pose.bones["{b}"].rotation_quaternion'
         for k in range(4):
-            fc = act.fcurves.new(path, index=k, action_group=b)
+            fc = bag.fcurves.new(path, index=k, group_name=b)
             fc.keyframe_points.add(n)
             fc.keyframe_points.foreach_set("co", np.stack([frames, qs[:, k]], 1).ravel())
             for kp in fc.keyframe_points:
@@ -1141,7 +1148,7 @@ def write_action(rig, name, poses):
             locs = np.array([R0.T @ pose.hips for pose in poses])
             path = f'pose.bones["{b}"].location'
             for k in range(3):
-                fc = act.fcurves.new(path, index=k, action_group=b)
+                fc = bag.fcurves.new(path, index=k, group_name=b)
                 fc.keyframe_points.add(n)
                 fc.keyframe_points.foreach_set("co", np.stack([frames, locs[:, k]], 1).ravel())
                 for kp in fc.keyframe_points:
@@ -1149,8 +1156,6 @@ def write_action(rig, name, poses):
     act.use_frame_range = True
     act.frame_start = 1
     act.frame_end = n
-    if hasattr(act, "slots") and len(act.slots) and rig.animation_data.action_slot is None:
-        rig.animation_data.action_slot = act.slots[0]
 
 
 def _quat(m):
@@ -1178,6 +1183,7 @@ def export(path, rig, body):
     body.select_set(True)
     bpy.context.view_layer.objects.active = rig
     rig.animation_data.action = bpy.data.actions["idle"]
+    rig.animation_data.action_slot = bpy.data.actions["idle"].slots[0]
     bpy.context.scene.frame_set(1)
     bpy.ops.export_scene.gltf(
         filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=False,

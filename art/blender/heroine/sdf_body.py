@@ -1,7 +1,7 @@
 """The heroine's skin as signed distance fields, meshed with marching cubes.
 
-Run with uv (numpy, scipy, scikit-image), from the repo root:
-    uv run --with numpy --with scipy --with scikit-image python art/blender/heroine/sdf_body.py [part ...]
+Run with any Python that has numpy, from the repo root (Blender's own works, numpy is all it needs):
+    python art/blender/heroine/sdf_body.py [part ...]
 Parts: head (head, neck, chest and shoulders), arm_r, arm_l, foot_r, foot_l. Writes
 art/work/heroine/<part>.npz (verts, faces) in Blender space (see hero_dims.py). build.py decimates,
 rigs and textures them.
@@ -700,20 +700,85 @@ PARTS = {
 }
 
 
-def sample(fn, lo, hi, h, coarse=4):
-    from scipy import ndimage
-    from skimage import measure
+def _upsample(dc, coarse):
+    """Trilinear upsample by an integer factor (fine index i sits at coarse coordinate i / coarse)."""
+    out = dc
+    for ax in range(3):
+        n = (out.shape[ax] - 1) * coarse + 1
+        t = np.arange(n, dtype=np.float32) / coarse
+        i0 = np.minimum(t.astype(np.int64), out.shape[ax] - 2)
+        t = (t - i0).reshape([-1 if k == ax else 1 for k in range(3)])
+        out = np.take(out, i0, axis=ax) * (1.0 - t) + np.take(out, i0 + 1, axis=ax) * t
+    return out
 
+
+def surface_nets(vol, h):
+    """Naive surface nets on a grid (negative inside), numpy only (the build PC has no scikit-image): one vertex
+    per cell the surface crosses, at the mean of its edge crossings, and a quad per crossed grid edge.
+    Returns verts (grid spacing h, origin at the grid's first sample) and triangles, outward facing."""
+    inside = vol < 0.0
+    shape = np.array(vol.shape)
+    cells = shape - 1
+    acc = np.zeros((*cells, 3), dtype=np.float32)
+    cnt = np.zeros(cells, dtype=np.uint8)
+    crossings = []
+    for a in range(3):
+        o1, o2 = (a + 1) % 3, (a + 2) % 3
+        s0 = [slice(None)] * 3
+        s1 = [slice(None)] * 3
+        s0[a] = slice(0, -1)
+        s1[a] = slice(1, None)
+        idx = np.nonzero(inside[tuple(s0)] != inside[tuple(s1)])
+        i0 = np.stack(idx, 1)
+        v0 = vol[tuple(i0.T)]
+        i1 = i0.copy()
+        i1[:, a] += 1
+        v1 = vol[tuple(i1.T)]
+        pos = i0.astype(np.float32)
+        pos[:, a] += v0 / (v0 - v1)
+        crossings.append((a, o1, o2, i0, inside[tuple(i0.T)]))
+        # Each edge touches the (up to) four cells around it.
+        for d1 in (0, 1):
+            for d2 in (0, 1):
+                c = i0.copy()
+                c[:, o1] -= d1
+                c[:, o2] -= d2
+                ok = (c >= 0).all(1) & (c < cells).all(1)
+                ci = tuple(c[ok].T)
+                np.add.at(acc, ci, pos[ok])
+                np.add.at(cnt, ci, 1)
+    used = np.nonzero(cnt)
+    index = np.full(cells, -1, dtype=np.int64)
+    index[used] = np.arange(len(used[0]))
+    verts = acc[used] / cnt[used][:, None] * h
+    tris = []
+    for a, o1, o2, i0, flip in crossings:
+        ok = (i0[:, o1] >= 1) & (i0[:, o2] >= 1) & (i0[:, o1] < cells[o1]) & (i0[:, o2] < cells[o2]) & (i0[:, a] < cells[a])
+        i0 = i0[ok]
+        flip = flip[ok]
+        q = []
+        for d1, d2 in ((1, 1), (0, 1), (0, 0), (1, 0)):
+            c = i0.copy()
+            c[:, o1] -= d1
+            c[:, o2] -= d2
+            q.append(index[tuple(c.T)])
+        q = np.stack(q, 1)
+        q[~flip] = q[~flip][:, ::-1]
+        tris.append(q[:, [0, 1, 2]])
+        tris.append(q[:, [0, 2, 3]])
+    return verts, np.concatenate(tris)
+
+
+def sample(fn, lo, hi, h, coarse=4):
     lo = np.asarray(lo)
     hc = h * coarse
     nc = np.ceil((np.asarray(hi) - lo) / hc).astype(int) + 1
     n = (nc - 1) * coarse + 1
     axes = [lo[i] + np.arange(nc[i]) * hc for i in range(3)]
     g = np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3)
-    dc = fn(g).reshape(nc).astype(np.float32)
-    # Trilinear upsample (fine index i sits at coarse coordinate i / coarse), then exact values in a
-    # band around the surface.
-    fine = ndimage.zoom(dc, [n[i] / nc[i] for i in range(3)], order=1, grid_mode=False)
+    dc = np.concatenate([fn(g[i:i + 400_000]) for i in range(0, len(g), 400_000)]).reshape(nc).astype(np.float32)
+    # Trilinear upsample, then exact values in a band around the surface.
+    fine = _upsample(dc, coarse)
     assert fine.shape == tuple(n), (fine.shape, n)
     idx = np.nonzero(np.abs(fine) < hc * 2.0)
     pts = np.stack([lo[i] + idx[i] * h for i in range(3)], -1)
@@ -723,7 +788,7 @@ def sample(fn, lo, hi, h, coarse=4):
         vals[i:i + step] = fn(pts[i:i + step])
     fine[idx] = vals
     print(f"  grid {tuple(n)}, band {len(pts) / fine.size * 100:.1f}% ({len(pts)} samples)")
-    verts, faces, _, _ = measure.marching_cubes(fine, 0.0, spacing=(h, h, h), allow_degenerate=False)
+    verts, faces = surface_nets(fine, h)
     verts += lo
     return verts, faces
 
