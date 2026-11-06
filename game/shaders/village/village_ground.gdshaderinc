@@ -18,6 +18,9 @@ uniform float raggedness = 0.6;
 uniform float opacity = 1.0;
 uniform float normal_strength = 0.8;
 uniform float roughness_value = 0.95;
+// M8 world: the lawn follows the year like the ground and grass around it (terrain.gdshader's formulas).
+uniform float seasonal = 0.0;
+global uniform float season;
 
 varying vec3 v_world;
 varying float v_cloud;
@@ -37,6 +40,18 @@ void fragment() {
 	float a = smoothstep(0.0, edge_soft, COLOR.r + rag * raggedness * (1.0 - COLOR.r) - 0.12);
 	vec3 c = mix(vec3(dot(t.rgb, vec3(0.3, 0.59, 0.11))), t.rgb, saturation) * tint.rgb;
 	c = mix(c, c * wear_tint.rgb, COLOR.g * (0.6 + 0.4 * n2));
+	if (seasonal > 0.0) {
+		float winter = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));
+		float autumn = smoothstep(0.45, 0.6, season) * (1.0 - smoothstep(0.85, 0.95, season));
+		float spring = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
+		c = mix(c, c * vec3(1.15, 0.95, 0.6), autumn * 0.35 * seasonal);
+		c = mix(c, c * vec3(1.04, 1.16, 0.82), spring * 0.6 * seasonal);
+		float l = dot(c, vec3(0.3, 0.59, 0.11));
+		c = mix(c, vec3(l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * 0.82 * seasonal);
+		// Frost in patches.
+		float frost = winter * 0.6 * smoothstep(0.42, 0.62, n1 * 0.9 + n2 * 0.25) * seasonal;
+		c = mix(c, vec3(0.82, 0.86, 0.92), frost);
+	}
 	ALBEDO = c;
 #ifndef VILLAGE_GROUND_SOLID
 	ALPHA = clamp(a * opacity, 0.0, 1.0);

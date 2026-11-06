@@ -131,10 +131,12 @@ func _apply(delta: float) -> void:
 	var e := focus.dot(sun_dir)
 	var low := clampf(1.0 - focus_altitude / 900.0, 0.0, 1.0)
 	var warm := (1.0 - smoothstep(0.02, 0.45, e)) * low
-	sun.light_color = Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
+	# M8 world: a deeper gold low down (it used to stop at a pale peach, and the golden hour looked washed out).
+	sun.light_color = Color(1.0, 0.965, 0.9).lerp(Color(1.0, 0.56, 0.27), warm)
 	sun.light_energy = 1.3 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
 	var night := 1.0 - smoothstep(-0.05, 0.2, e)
-	moon.light_energy = 0.16 * night
+	moon.light_energy = 0.22 * night
+	_apply_grade(e, low)
 	_apply_light_quality(e)
 
 	_cloud_drift += wind * delta * speed * 0.0025
@@ -152,6 +154,29 @@ func _apply(delta: float) -> void:
 		atmosphere.moon_direction = moon_dir
 		atmosphere.cloud_wind = _cloud_drift
 		atmosphere.weather_rotation = _weather_rotation
+
+
+## M8 world: the final look, one palette through the day. `e` = sine of the sun's height at the focus, `low` = how
+## close to the ground the camera is. Key frames (shadow tint, light tint, saturation, contrast):
+##   day     shadows a touch cool, lights a touch warm: clean and rich
+##   golden  blue-violet shadows against amber lights: the complementary contrast of a low sun
+##   dusk    rose-violet: the land sinks into the blue hour while the sky still burns
+##   night   moonlit blue shadows; the lights stay neutral, so firelight keeps its own warmth
+func _apply_grade(e: float, low: float) -> void:
+	if atmosphere == null:
+		return
+	var golden := (1.0 - smoothstep(0.1, 0.55, e)) * smoothstep(-0.05, 0.1, e)
+	var dusk := (1.0 - smoothstep(-0.05, 0.1, e)) * smoothstep(-0.32, -0.12, e)
+	var dark := 1.0 - smoothstep(-0.32, -0.12, e)
+	var day := clampf(1.0 - golden - dusk - dark, 0.0, 1.0)
+	var shadow := Color(0.96, 0.985, 1.04) * day + Color(0.88, 0.92, 1.1) * golden + Color(0.95, 0.88, 1.08) * dusk + Color(0.84, 0.94, 1.16) * dark
+	var light := Color(1.015, 1.0, 0.975) * day + Color(1.06, 0.99, 0.88) * golden + Color(1.04, 0.95, 0.92) * dusk + Color(1.0, 1.0, 1.0) * dark
+	# From orbit the planet is one small jewel in space: the grade fades to neutral.
+	atmosphere.grade_shadow = Color(1, 1, 1).lerp(shadow, low)
+	atmosphere.grade_light = Color(1, 1, 1).lerp(light, low)
+	if environment:
+		environment.adjustment_saturation = lerpf(1.08, 1.04 * day + 1.2 * golden + 1.14 * dusk + 1.0 * dark, low)
+		environment.adjustment_contrast = lerpf(1.1, 1.1 * day + 1.16 * golden + 1.12 * dusk + 1.1 * dark, low)
 
 
 ## M7 light: shadows, the mist and the atmosphere's cost follow the quality preset (GameSettings.preset()).

@@ -1854,20 +1854,17 @@ func _build_ground_meshes(origin: Vector3) -> void:
 	if not _lawn.is_empty():
 		var lg := VillageGround.new(data)
 		var n := _cells_n
-		var dirs: Array = []
-		var uvs := PackedVector2Array()
 		var wear := PackedFloat32Array()
 		for j in n:
 			for i in n:
-				var p := _cell_center(i, j)
-				dirs.append(dir_at(p))
-				uvs.append(p)
 				var c := _cells[j * n + i]
 				wear.append(0.35 if (c == Cell.PATH or _cell_near(i, j, Cell.PATH)) else 0.0)
 		lg.lift = 0.06
 		var solid := VillageGround.new(data)
 		solid.lift = lg.lift
-		lg.add_grid(dirs, uvs, _lawn, wear, n, origin, solid)
+		var t0 := Time.get_ticks_usec()
+		lg.add_lawn(dir_at, _cell_center(0, 0), GARDEN_STEP, _lawn, wear, n, origin, _t, _b, solid)
+		print("village: lawn %d + %d verts in %.0f ms" % [lg._count, solid._count, (Time.get_ticks_usec() - t0) / 1000.0])
 		var lm := lg.commit(VillageGround.lawn_material())
 		if lm:
 			_ground_node("Lawn", lm, origin, false)
@@ -1877,6 +1874,7 @@ func _build_ground_meshes(origin: Vector3) -> void:
 	# Worn earth (soft-edged): round the plaza, the well and the woodpile on the terrain, and each
 	# household's yard on its platform.
 	var g := VillageGround.new(data)
+	g.hug = 1.5  # M8 world: above the lawn (see VillageGround.hollow)
 	for rec in buildings:
 		if rec.id in ["fire_ring", "well", "woodpile"]:
 			g.add_disc(rec.dir, float(TERRACE.get(rec.id, 2.0)) + 1.4, origin, 0.4)
@@ -1889,6 +1887,7 @@ func _build_ground_meshes(origin: Vector3) -> void:
 		_ground_node("Worn", m, origin, false)
 	# Lanes: trodden earth between borders of fieldstones, over the terrain and below the platforms.
 	var lanes := VillageGround.new(data)
+	lanes.hug = 1.5  # M8 world: stays above the lawn where it rides up out of a hollow
 	for i in _path_local.size():
 		var dirs: Array = []
 		for q in _path_local[i]:

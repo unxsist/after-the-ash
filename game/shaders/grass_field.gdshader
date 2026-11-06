@@ -37,6 +37,8 @@ instance uniform vec4 rings;
 instance uniform vec4 clump;
 
 varying vec3 v_ground_n;
+varying vec3 v_up;
+varying float v_cloud;
 varying float v_dry;
 varying float v_shade;
 varying float v_var;
@@ -80,6 +82,8 @@ void vertex() {
 	float fade = (rings.x < 0.0 ? 1.0 : smoothstep(rings.x, rings.y, dist_focus))
 			* (1.0 - smoothstep(rings.z, rings.w, dist_focus));
 	v_ground_n = dir;
+	v_up = dir;
+	v_cloud = 1.0;
 	v_dry = 0.0;
 	v_shade = COLOR.b;
 	v_var = 0.5;
@@ -168,4 +172,18 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.5;
 	EMISSION += ALBEDO * sky_ambient(world_pos, v_ground_n) * v_shade;
 	BACKLIGHT = vec3(0.55, 0.7, 0.2) * translucency;
+}
+
+// M8 world: the planet's own shadow and the clouds' (the default light had neither: blades lit up by the sun under
+// the world, and glowing in the shade of a cloud).
+void light() {
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		shade *= v_cloud * smoothstep(-0.05, 0.05, dot(v_up, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz));
+	}
+	float ndl = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += clamp(ndl, 0.0, 1.0) * shade * LIGHT_COLOR / PI;
+	// Light through the blades, strongest looking toward the sun.
+	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.0);
+	DIFFUSE_LIGHT += BACKLIGHT * (through * 0.7 + 0.12) * shade * LIGHT_COLOR / PI;
 }

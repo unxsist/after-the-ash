@@ -33,9 +33,17 @@ const VIEWS := {
 }
 
 var main: Node
+var _rain: Array = []
+
+
+func _process(_d: float) -> void:
+	# (Weather rewrites the natural storms every frame.)
+	if not _rain.is_empty():
+		main.get("atmosphere").natural_storms = _rain
 
 
 func _ready() -> void:
+	process_priority = 100000
 	Shot.hold()
 	# Watchdog: a harness that hangs holds the heavy-job lock for everyone (--views-timeout, seconds).
 	get_tree().create_timer(float(Shot.arg("views-timeout", "1800")), true, false, true).timeout.connect(func() -> void:
@@ -101,7 +109,7 @@ func _run() -> void:
 				"autumn":
 					sky.season = 0.55
 		sky.set_local_hour(focus, hour)
-		atmo.natural_storms = [{dir = focus, radius = 0.22, intensity = 0.8, flash = 0.0}] if "rain" in tags else []
+		_rain = [{dir = focus, radius = 0.22, intensity = 0.8, flash = 0.0}] if "rain" in tags else []
 		if clean:
 			main.get("caster").set("enabled", false)
 			for n in get_tree().get_nodes_in_group(&"hud"):

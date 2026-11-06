@@ -73,6 +73,7 @@ vec3 growth_vertex(vec3 v, vec4 g, float seed) {
 // --- end growth ---
 
 varying vec3 v_world_normal;
+varying vec3 v_up;
 varying float v_seed;
 varying float v_ash;
 varying flat vec4 v_growth;
@@ -82,6 +83,7 @@ void vertex() {
 	v_ash = clamp(INSTANCE_CUSTOM.y + ash_base, 0.0, 1.0);
 	v_growth = growth_state(INSTANCE_CUSTOM);
 	VERTEX = growth_vertex(VERTEX, v_growth, v_seed);
+	v_up = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -131,15 +133,18 @@ void fragment() {
 }
 
 void light() {
+	// M8 world: the planet shades its own night side (see foliage.gdshader).
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) shade *= smoothstep(-0.05, 0.05, dot(v_up, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz));
 	float ndl = dot(NORMAL, LIGHT);
-	DIFFUSE_LIGHT += clamp(ndl * 0.7 + 0.3, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += clamp(ndl * 0.7 + 0.3, 0.0, 1.0) * shade * LIGHT_COLOR / PI;
 	// Light passing through the blade.
 	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.0);
-	DIFFUSE_LIGHT += BACKLIGHT * (through * 0.7 + 0.15) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += BACKLIGHT * (through * 0.7 + 0.15) * shade * LIGHT_COLOR / PI;
 	// Sharp facet glints.
 	vec3 h = normalize(LIGHT + VIEW);
 	float a = ROUGHNESS * ROUGHNESS;
 	float nh = clamp(dot(NORMAL, h), 0.0, 1.0);
 	float d = a * a / (PI * pow(nh * nh * (a * a - 1.0) + 1.0, 2.0));
-	SPECULAR_LIGHT += d * glint * clamp(ndl, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR * 0.25;
+	SPECULAR_LIGHT += d * glint * clamp(ndl, 0.0, 1.0) * shade * LIGHT_COLOR * 0.25;
 }

@@ -89,8 +89,13 @@ vec3 sky_estimate(vec3 dir, vec3 up, vec3 sun_dir) {
 	float dusk = smoothstep(-0.2, 0.0, e) * (1.0 - smoothstep(0.0, 0.35, e));
 	vec3 flat_dir = dir - up * dot(dir, up);
 	vec3 flat_sun = sun_dir - up * e;
-	float toward_sun = pow(max(dot(normalize(flat_dir + up * 1e-4), normalize(flat_sun + up * 1e-4)), 0.0), 3.0);
-	sky += vec3(1.0, 0.45, 0.2) * dusk * toward_sun * (1.0 - h) * 1.2;
+	float ts = max(dot(normalize(flat_dir + up * 1e-4), normalize(flat_sun + up * 1e-4)), 0.0);
+	// M8 world: at a low sun the sky is a gradient around the sun: violet-blue overhead and away from it, rose on the
+	// way, gold and ember low down right under it. (One wide orange lobe made every far sea a flat pink sheet.)
+	float low_k = (1.0 - h) * (1.0 - h);
+	sky = mix(sky, vec3(0.10, 0.15, 0.34), dusk * 0.8);
+	sky += vec3(0.62, 0.26, 0.30) * dusk * ts * ts * low_k * 0.55;
+	sky += vec3(1.0, 0.44, 0.14) * dusk * pow(ts, 12.0) * low_k * 1.9;
 	sky += vec3(0.01, 0.015, 0.03) * (1.0 - day);
 	return sky * 1.15;
 }

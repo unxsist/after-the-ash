@@ -1226,6 +1226,7 @@ func _hamlet_lawn(at: Vector2, r: float, idx: int) -> void:
 	var origin := md * (v.data.radius + v.data.height_at(md))
 	var g := VillageGround.new(v.data)
 	g.lift = 0.06
+	g.hug = 1.3  # M8 world: rides up out of hollows (see VillageGround.hollow)
 	g.add_grid(dirs, uvs, alpha, wear, n, origin)
 	var m := g.commit(VillageGround.lawn_material())
 	if m:

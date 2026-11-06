@@ -79,6 +79,8 @@ vec3 growth_vertex(vec3 v, vec4 g, float seed) {
 
 varying vec3 v_world_normal;
 varying vec3 v_obj_pos;
+varying vec3 v_up;
+varying float v_cloud;
 varying float v_seed;
 varying float v_ash;
 varying flat vec4 v_growth;
@@ -104,6 +106,9 @@ void vertex() {
 	v_obj_pos = VERTEX;
 	VERTEX = growth_vertex(VERTEX, v_growth, v_seed);
 	VERTEX += wind_offset(COLOR, MODEL_MATRIX, v_seed, TIME) * growth_scale(v_growth);
+	vec3 world_v = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_up = normalize(world_v);
+	v_cloud = cloud_shadow(world_v);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -158,4 +163,14 @@ void fragment() {
 		float night = 1.0 - daylight(world_pos);
 		EMISSION += vein_color.rgb * vein * vein_glow * (0.15 + night * 0.85) * (1.0 - v_growth.y);
 	}
+}
+
+// M8 world: the planet's own shadow and the clouds' (the default light had neither: the sun under the world lit
+// trunks orange all night).
+void light() {
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		shade *= v_cloud * smoothstep(-0.05, 0.05, dot(v_up, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz));
+	}
+	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 }

@@ -437,7 +437,8 @@ void fragment() {
 		vec3 q_scar = p - PREVAILING_WIND * sw * 0.75;
 		scar = smoothstep(0.66, 0.72, fbm2o(q_scar * 0.022 + 77.0) + (bn - 0.5) * 0.08);
 	}
-	float crust_k = max(max(pan, smoothstep(0.55, 0.8, bn2) * 0.6), rim * dead * 0.75);
+	// (M8 world: the rim is one thin band of moisture, so strong crust on it drew pale marble veins over the dead land.)
+	float crust_k = max(max(pan, smoothstep(0.55, 0.8, bn2) * 0.6), rim * dead * 0.18);
 	w[0] = ash_flat * (1.0 - crust_k) * (1.0 - scar);
 	w[7] = ash_flat * crust_k * (1.0 - scar);
 	w[16] = ash_flat * scar;

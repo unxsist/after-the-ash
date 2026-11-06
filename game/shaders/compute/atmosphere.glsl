@@ -49,6 +49,8 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 cloud_size; // xy = size of the cloud texture
 	mat4 prev_view_proj; // last frame's world to clip, for the clouds' history
 	vec4 resolve;    // x = the history is valid, y = its weight
+	vec4 grade_shadow; // M8 world: rgb = tint of the shadows, w = the luminance where it ends
+	vec4 grade_light;  // rgb = tint of the lights, w = the luminance where it is full
 } P;
 #if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
@@ -222,6 +224,13 @@ float cloud_density(vec3 p, bool detail) {
 	float base = remap(s.r, fbm_w - 1.0, 1.0, 0.0, 1.0);
 	base = clamp(remap(base * profile, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0);
 	if (base <= 0.0 || !detail) return base;
+	// M8 world: cauliflower billows, a third of the shape noise's size, carved into the silhouette. Without them the
+	// outline is the shape noise's one big soft lobe, and every cloud reads as a smooth kidney bean. Only where the
+	// cloud is thin: the hearts stay solid.
+	vec4 bw = textureLod(shape_tex, p * P.cloud.z * 3.3 + P.cloud_wind.xyz * 1.6 + vec3(0.37, 0.11, 0.73), 0.0);
+	float billow = bw.g * 0.6 + bw.b * 0.3 + bw.a * 0.1;
+	base = clamp(remap(base, (1.0 - billow) * 0.5 * (1.0 - smoothstep(0.0, 0.6, hf) * 0.35), 1.0, 0.0, 1.0), 0.0, 1.0);
+	if (base <= 0.0) return 0.0;
 	vec3 dq = p * P.cloud.w + P.cloud_wind.xyz * 3.0;
 	vec3 dn = textureLod(detail_tex, dq, 0.0).rgb;
 	float dfbm = dn.r * 0.625 + dn.g * 0.25 + dn.b * 0.125;
@@ -468,7 +477,8 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float e = dot(up, P.sun.xyz);
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
-	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55;
+	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55
+		+ vec3(0.085, 0.115, 0.22) * smoothstep(-0.34, -0.1, e) * (1.0 - smoothstep(-0.08, 0.1, e));
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
 	return mix(vec3(0.26, 0.23, 0.20) * day * 0.48, sky, hemi);
 }
@@ -734,6 +744,9 @@ void main() {
 	if (!sky) {
 		// ...and from orbit the land should still show crisply under a thin blue veil.
 		float k = mix(0.3, 0.55, smoothstep(250.0, 1100.0, scene_t));
+		// M8 world: at a low sun the haze is what turned the land milky and the sea into a flat pink sheet. The light on
+		// the ground carries the warmth there; the air over it stays clear and the land keeps its contrast.
+		k *= mix(0.42, 1.0, smoothstep(-0.02, 0.42, dot(normalize(ro + rd * min(scene_t, 2000.0)), P.sun.xyz)));
 		S *= k;
 		T = mix(vec3(1.0), T, k);
 		S_front *= k;
@@ -748,6 +761,10 @@ void main() {
 	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
 	col += rainbow(ro, rd, scene_t) * tc;
 	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;
+	// M8 world: the grade, before the tone mapper: shadows lean to the sky's colour, lights to the sun's (TimeOfDay
+	// sets both per hour), so every time of day holds one palette. Cheap: a tint by luminance.
+	float glum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	col *= mix(P.grade_shadow.rgb, P.grade_light.rgb, smoothstep(P.grade_shadow.w, P.grade_light.w, glum));
 	imageStore(color_image, px, vec4(col, scene.a));
 	float shaft = 0.0;
 	if (sky) {
