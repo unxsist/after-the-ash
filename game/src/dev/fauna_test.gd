@@ -33,7 +33,7 @@ func _run() -> void:
 	var tribe: Node = main.get("tribe")
 	while tribe != null and tribe.get("crowd") == null:
 		await get_tree().process_frame
-	await _frames(6)
+	await _frames(int(Shot.arg("settle", "150")))  # the deer take a moment to find their pastures
 	data = main.data
 	fauna = main.get_node("Fauna")
 	main.sky.paused = true

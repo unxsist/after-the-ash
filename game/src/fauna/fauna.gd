@@ -596,6 +596,14 @@ func _pose_deer(i: int, d: Dictionary) -> void:
 	_deer_mm.set_instance_custom_data(i, Color(float(d.phase), float(d.walk), float(d.graze), float(d.coat)))
 
 
+## Behind the loading screen: draws what is hidden until its land lives, so its first sight doesn't compile on the spot.
+func warm_draw(on: bool) -> void:
+	for kind in _small:
+		(_small[kind].node as Node3D).visible = on
+	if _deer_node:
+		_deer_node.visible = on
+
+
 ## Dev: every kind placed now, whatever the land (fauna_test).
 func warm_up() -> void:
 	dev_show_all = true

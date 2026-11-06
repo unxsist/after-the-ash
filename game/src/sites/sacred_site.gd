@@ -205,6 +205,16 @@ func seek(t: float) -> void:
 	_set_emitters(time)
 
 
+## Behind the loading screen: draws what is hidden until its moment, so its first sight doesn't compile on the spot.
+func warm_draw(on: bool) -> void:
+	if not _built:
+		return
+	_beam.visible = on
+	_echo.visible = on
+	if not on:
+		_apply(time)
+
+
 ## The world position of the dais centre (on its top).
 func plaza_point() -> Vector3:
 	return to_global(Vector3(0.0, DAIS_TOP, 0.0))

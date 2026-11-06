@@ -58,11 +58,21 @@ static func run(main: Node) -> void:
 	var site: Node3D = main.get("site")
 	if site:
 		views.append([(main.site_dir as Vector3), 30.0, -14.0])
+	# M8 sacred: what is hidden until its moment: the echo, the column of light, the small wildlife and the deer.
+	var fauna: Node = main.get_node_or_null("Fauna")
+	if site and site.has_method("warm_draw"):
+		site.call("warm_draw", true)
+	if fauna and fauna.has_method("warm_draw"):
+		fauna.call("warm_draw", true)
 	for v in views:
 		camera.look_from(v[0], v[1], deg_to_rad(25.0), v[2])
 		camera.snap()
 		for i in FRAMES:
 			await tree.process_frame
+	if site and site.has_method("warm_draw"):
+		site.call("warm_draw", false)
+	if fauna and fauna.has_method("warm_draw"):
+		fauna.call("warm_draw", false)
 	camera.look_from(saved.focus, saved.alt, saved.heading, saved.tilt)
 	camera.pitch_override = saved.pitch
 	camera.frame_yaw = saved.yaw

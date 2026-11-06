@@ -5,7 +5,9 @@ extends Node
 ##   godot_console --rendering-driver vulkan --fixed-fps 4 res://scenes/dev/site_test.tscn -- \
 ##       --shot=build/x/site.jpg --shot-size=2560x1440 --no-mission \
 ##       [--state=dormant|awakening|awake] [--t=2.5,5,7] [--hour=H] [--view=close|mid|far|orbit|ground|head|face]
-##       [--frames=N] [--clouds=0] [--orbit-alt=M] [--plan=STATE/VIEW/HOUR,...]
+##       [--frames=N] [--clouds=0] [--orbit-alt=M] [--plan=STATE/VIEW/HOUR,...] [--green[=FRAMES]]
+## --green: the hill as players see it after the awakening: Main's life and rain, fast-forwarded (40 steps a frame).
+## Views besides the site's own: awakening (the First Rain's frame), from-village, site, site-far, birds (beside a bird).
 ## dormant / awake save <shot>; awakening saves <shot>_t<seconds>.jpg for every --t (one planet load).
 ## --plan captures several states, views and hours in one planet load: <shot>_<state>_<view>_<hour>.jpg.
 ## Plan entries with the state "awakening@T" jump the timeline to T seconds.
@@ -74,6 +76,16 @@ func _start() -> void:
 		OS.kill(OS.get_process_id())
 	main.sky.paused = true
 	main.sky.set_local_hour(site.center, float(Shot.arg("hour", "16.5")))
+	if Shot.args.has("green"):
+		main._on_site_awakened()
+		main.world.fixed_steps_per_frame = 40
+		var n := int(Shot.arg("green")) if String(Shot.arg("green")).is_valid_int() else 240
+		for i in n:
+			await get_tree().process_frame
+		main.world.fixed_steps_per_frame = 0
+		for i in 8:
+			scatter.time += 4.0
+			scatter.update(INF)
 	_frame(String(Shot.arg("view", "mid")))
 	if not Shot.active():
 		if Shot.arg("state", "dormant") == "awakening":
@@ -101,6 +113,21 @@ func _frame(view: String) -> void:
 	if GAME_VIEWS.has(view):
 		var pv: Array = GAME_VIEWS[view]
 		main.camera.look_from(site.center, pv[0], deg_to_rad(float(Shot.arg("heading", "25"))), pv[1])
+		main.camera.snap()
+		return
+	if view.begins_with("story"):
+		# in front of a standing stone, to read what is carved on it
+		var st: Dictionary = site.get("_stones")[int(view.substr(5))]
+		var sp: Vector3 = (st.node as Node3D).position
+		var inward := -Vector3(sp.x, 0.0, sp.z).normalized()
+		main.camera.look_from(site.center, 30.0, 0.0)
+		main.camera.snap()
+		_add_cam(site.to_global(sp + inward * 6.6 + Vector3(0.0, 3.2, 0.0)), site.to_global(sp + Vector3(0.0, 3.5, 0.0)), up)
+		return
+	if view == "birds":
+		var vill2: Node3D = main.get("village")
+		var at: Vector3 = (vill2.get("center") as Vector3).normalized() if vill2 else main.oasis_dir
+		main.camera.look_from(at, 60.0, 0.0, -10.0)
 		main.camera.snap()
 		return
 	if view == "awakening":
@@ -134,6 +161,19 @@ func _frame(view: String) -> void:
 	_add_cam(pos, target, up)
 
 
+## A camera a few metres from a bird of the first flock that has any.
+func _follow_bird() -> void:
+	var fauna: Node = main.get_node("Fauna")
+	for fl: Dictionary in fauna.get("_flocks"):
+		if fl.birds.is_empty() or float(fl.active) < 0.3 or (Shot.args.has("bird") and int(fl.get("species", -1)) != int(Shot.arg("bird"))):
+			continue
+		var xf: Transform3D = fl.birds[0].xform
+		var up := xf.origin.normalized()
+		var fwd := -xf.basis.z.normalized()
+		_add_cam(xf.origin - fwd * 6.0 + up * 2.5 + xf.basis.x.normalized() * 4.0, xf.origin, up)
+		return
+
+
 func _add_cam(pos: Vector3, target: Vector3, up: Vector3) -> void:
 	cam = Camera3D.new()
 	cam.fov = float(Shot.arg("fov", "50"))
@@ -163,7 +203,11 @@ func _run() -> void:
 			site._echo_speaking = Shot.args.has("echo-speak")  # the echo comes back over the head while it speaks
 			if Shot.args.has("say"):  # a line of dialogue on screen (with --ui=1), to judge its portrait
 				Dialogue.say(&"echo", String(Shot.arg("say")))
-			await _capture("%s_%s_%s_%04.1f.jpg" % [base, parts[0].replace("@", "_t"), view, hour], int(Shot.arg("frames", "10")))
+			if view == "birds":
+				for i in int(Shot.arg("bird-wait", "150")):
+					await get_tree().process_frame
+				_follow_bird()
+			await _capture("%s_%s_%s_%04.1f.jpg" % [base, parts[0].replace("@", "_t"), view, hour], 2 if view == "birds" else int(Shot.arg("frames", "10")))
 		return
 	var st := StringName(Shot.arg("state", "dormant"))
 	if st != &"awakening":

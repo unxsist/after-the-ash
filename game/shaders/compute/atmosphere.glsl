@@ -650,9 +650,12 @@ vec3 site_column(vec3 ro, vec3 rd, float scene_t, float tmean, float tc) {
 	float flow2 = textureLod(shape_tex, vec3(dist * 0.012 + 0.6, s * 0.005 - P.cam_pos.w * 0.03, 0.71), 0.0).b;
 	float core = exp(-pow(dist / r_core, 2.0)) * mix(0.7 / r_core, 1.0, 0.3);
 	float sleeve = exp(-pow(dist / max(2.6, pix * 2.5), 2.0)) * (0.35 + 0.65 * flow);
-	float halo = exp(-dist / 9.0) * (0.45 + 0.55 * flow2);
-	vec3 col = vec3(1.0, 0.95, 0.84) * core * 3.2 + vec3(1.0, 0.8, 0.5) * sleeve * 0.75 + vec3(1.0, 0.68, 0.34) * halo * 0.16;
-	return col * along * vis * P.beam.w;
+	float halo = exp(-dist / 6.0) * (0.45 + 0.55 * flow2);
+	// over a dark sky all of this is added to next to nothing: at night it needs far less to read as bright
+	float day = smoothstep(-0.05, 0.25, dot(axis, P.sun.xyz));
+	vec3 col = vec3(1.0, 0.95, 0.84) * core * 3.2 + vec3(1.0, 0.8, 0.5) * sleeve * mix(0.3, 0.75, day)
+		+ vec3(1.0, 0.68, 0.34) * halo * mix(0.035, 0.12, day);
+	return col * along * vis * P.beam.w * mix(0.55, 1.0, day);
 }
 
 void main() {

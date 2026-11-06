@@ -100,7 +100,7 @@ void fragment() {
 		// gold hearts (and the pale petals, faintly) glow at night once the site is awake
 		float gold = smoothstep(0.08, 0.3, t.r - t.b) * smoothstep(0.5, 0.75, t.g);
 		float pale = smoothstep(0.7, 0.9, min(t.r, min(t.g, t.b)));
-		EMISSION += glow_color.rgb * (gold * 2.2 + pale * 0.35) * glow * (1.0 - day * 0.8) * v_grow;
+		EMISSION += glow_color.rgb * (gold * 1.1 + pale * 0.08) * glow * (1.0 - day) * v_grow;
 		BACKLIGHT = t.rgb * 0.5;
 	} else {
 		vec2 uv = UV;
@@ -119,6 +119,6 @@ void fragment() {
 		BACKLIGHT = t.rgb * 0.45;
 		float gold = smoothstep(0.08, 0.3, t.r - t.b) * smoothstep(0.5, 0.75, t.g);
 		float pale = smoothstep(0.7, 0.9, min(t.r, min(t.g, t.b)));
-		EMISSION += glow_color.rgb * (gold * 2.2 + pale * 0.4) * glow * (1.0 - day * 0.8);
+		EMISSION += glow_color.rgb * (gold * 1.1 + pale * 0.08) * glow * (1.0 - day);
 	}
 }

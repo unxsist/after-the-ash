@@ -3,9 +3,10 @@
 blender -b --python art/blender/sites/site_stones.py [-- id ... --voxel=0.016 --bake=1024]
 
 Each stone is a signed distance field: a tapered, rounded slab (or menhir, or pillar) with fracture
-facets, weathering and a few cracks. A vertical band of glyphs (a column of
-art/inbox/site_textures/site_glyph_columns.png, GPT image) is carved 3 cm deep into its front (-Y,
-toward the dais) and back. Same outputs as the head (site_common.build_asset): <id>.glb,
+facets, weathering and a few cracks. Its front (-Y, toward the dais) carries a column of the god's story, carved 3 cm
+deep (art/inbox/sacred_12_story_columns/site_story_columns.png, GPT image): the gardener, the blooming, the fall, the
+spark. They kindle in that order around the ring (SacredSite.RING). Its back keeps a column of the glyph script
+(art/inbox/site_textures/site_glyph_columns.png). Same outputs as the head (site_common.build_asset): <id>.glb,
 <id>_n.png, <id>_mask.png (R crack glow, G AO, B cavity, A glyphs). Origins at the base centre, the
 ground at z = 0 (stones reach 1 m below it).
 """
@@ -26,26 +27,28 @@ IDS = [a for a in ARGV if not a.startswith("--")]
 VOXEL = float(ARGS.get("voxel", "0.016"))
 BAKE = int(ARGS.get("bake", "1024"))
 GLYPHS = os.path.join(sc.ROOT, "art", "inbox", "site_textures", "site_glyph_columns.png")
+STORY = os.path.join(sc.ROOT, "art", "inbox", "sacred_12_story_columns", "site_story_columns.png")
 BURY = 1.0
 CARVE = 0.032
 
 _glyph_img = {}
 
 
-def glyph_columns(blur):
-    if blur not in _glyph_img:
-        _glyph_img[blur] = sc.load_gray(GLYPHS, blur)
-    return _glyph_img[blur]
+def glyph_columns(blur, path=GLYPHS):
+    if (path, blur) not in _glyph_img:
+        _glyph_img[(path, blur)] = sc.load_gray(path, blur)
+    return _glyph_img[(path, blur)]
 
 
 STONES = {
     # half-widths w0 (base) .. w1 (top), half-thickness t0 .. t1, height H, corner radius r
+    # (col: the column of the story on the front; back: of the glyph script)
     "site_stone_a": dict(kind="slab", H=6.6, w0=0.80, w1=0.56, t0=0.42, t1=0.33, r=0.10, slant=0.55,
                          col=0, back=2, seed=1, band=(0.55, 5.6)),
     "site_stone_b": dict(kind="menhir", H=5.3, w0=0.84, w1=0.70, t0=0.50, t1=0.42, r=0.30, bulge=0.12,
-                         col=1, back=3, seed=2, band=(0.5, 4.5)),
-    "site_stone_c": dict(kind="pillar", H=7.6, w0=0.64, w1=0.42, t0=0.40, t1=0.31, r=0.08, col=2, back=0,
-                         seed=3, band=(0.6, 6.2)),
+                         col=2, back=3, seed=2, band=(0.5, 4.5)),
+    "site_stone_c": dict(kind="pillar", H=7.6, w0=0.64, w1=0.42, t0=0.40, t1=0.31, r=0.08, col=1, back=0,
+                         seed=3, band=(0.9, 5.1)),
     # d and e are one slab broken in two: d stands, e lies beside it
     "site_stone_d": dict(kind="broken", H=6.4, w0=0.80, w1=0.60, t0=0.44, t1=0.36, r=0.10, slant=0.3,
                          col=3, back=1, seed=4, band=(0.55, 5.5), break_z=2.9),
@@ -134,9 +137,9 @@ def band_uv(p, s, side):
 
 
 def glyph_value(p, s, blur):
-    img = glyph_columns(blur)
     out = np.zeros(len(p), np.float32)
-    for side, col in ((1, s["col"]), (-1, s["back"])):
+    for side, col, path in ((1, s["col"], STORY), (-1, s["back"], GLYPHS)):
+        img = glyph_columns(blur, path)
         u, v, ok = band_uv(p, s, side)
         g = sc.sample(img, (col + u) / 4.0, v)
         out = np.maximum(out, np.where(ok, g, 0.0))
