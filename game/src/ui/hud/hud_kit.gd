@@ -85,7 +85,7 @@ static func plate(file: String, margins: Vector4i, content: Vector4 = Vector4.ZE
 
 ## Plays nicely in screenshots: no fade-ins when shooting (every frame takes seconds on lavapipe).
 static func quick() -> bool:
-	return Shot.active()
+	return Shot.slow_frames()
 
 
 ## The camera that renders the player's view (the screenshot camera while shooting).

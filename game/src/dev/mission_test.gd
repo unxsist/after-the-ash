@@ -83,7 +83,10 @@ func _process(delta: float) -> void:
 	if not _ready_world:
 		return
 	t += delta
-	# Keep the simulation at 60 steps per game second however long a frame is.
+	# Keep the simulation at 60 steps per game second however long a frame is. (--realtime: the game's own pacing. Forcing
+	# at least one step a frame ran the world three times too fast at 180 fps.)
+	if Shot.args.has("realtime"):
+		return
 	_steps_carry += delta * main.world.steps_per_second * float(Shot.arg("sim-rate", "1"))
 	var n := int(_steps_carry)
 	_steps_carry -= n
@@ -467,18 +470,30 @@ func _cast(id: StringName, dir: Vector3) -> bool:
 func _wind_shot() -> void:
 	while not (director.current and director.current.id == &"hold_storm" and director.active):
 		await _wait(0.5)
-	rw.wind.along = maxf(rw.wind.target_m() - 30.0, 0.0)
+	rw.wind.along = maxf(rw.wind.target_m() - float(Shot.arg("wind-ahead", "30")), 0.0)
 	var c := rw.crossing()
 	if not c.is_empty():
 		rw._spawn_newcomers()
 		var tip := MissionPlaces.move(data, c.far, MissionPlaces.toward(c.far, c.near), 0.8)
 		var id := int(main.world.call("add_bridge", c.near, tip, 5.0, 3.0))
 		print("[test] t=%6.1f bridge %d over %.0f m to the %s" % [t, id, c.gap_m, c.kind])
-	await _wait(8.0)
+	await _wait(14.0 if Shot.args.has("realtime") else 8.0)
 	print("[test] t=%6.1f front at %.0f m of %.0f, strength %.2f, the fields keep %.0f%%" % [t, rw.wind.along,
 		rw.wind.storm_to, rw.wind.strength, rw.life_kept() * 100.0])
-	if rw.wind.fx:
+	if rw.wind.fx and not Shot.args.has("realtime"):
 		rw.wind.fx.call("fast_forward", 7.0, 0.5)
+	if Shot.args.has("realtime"):
+		# The player's views of the front: the mission's own, a closer one, a far one, and from the side.
+		var behind := MissionPlaces.move(data, rw.fields_c, rw.upwind, -22.0)
+		for v: Array in [[88.0, behind, "game"], [45.0, MissionPlaces.move(data, rw.wind.centre(), rw.wind.heading(), 45.0), "near"],
+				[170.0, MissionPlaces.move(data, rw.fields_c, rw.upwind, -40.0), "far"],
+				[28.0, MissionPlaces.move(data, rw.fields_c, rw.upwind, -6.0), "low"]]:
+			_look_at(v[1], rw.wind.centre(), v[0])
+			for i in 6:
+				await RenderingServer.frame_post_draw
+			_live_save("front_" + String(v[2]))
+		get_tree().quit()
+		return
 	var side := MissionPlaces.turn(rw.fields_c, rw.upwind, 90.0)
 	var at := MissionPlaces.move(data, MissionPlaces.move(data, rw.fields_c, rw.upwind, 5.0), side, 45.0)
 	_look_at(at, rw.wind.centre(), 70.0)

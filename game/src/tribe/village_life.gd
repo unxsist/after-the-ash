@@ -71,7 +71,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	# Screenshots render slowly; drive the particles by hand with each frame's delta (like FxEffect).
-	_manual = Shot.active()
+	_manual = Shot.slow_frames()
 
 
 ## The central fire at `pos` (on the ground, world space) with `up`.

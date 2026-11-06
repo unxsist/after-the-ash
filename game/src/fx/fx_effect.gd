@@ -107,7 +107,7 @@ func _ready() -> void:
 	_tick(0.0)
 	# In screenshots every rendered frame is slow; particle systems would only catch up a few of
 	# their fixed steps per frame and crawl. Drive them by hand with the frame's delta instead.
-	if Shot.active():
+	if Shot.slow_frames():
 		_manual = true
 		for p in _all:
 			p.speed_scale = 0.0
