@@ -16,7 +16,8 @@ extends Node
 ## Skipping: hold Esc, Space, Enter, a mouse button or a pad button for HOLD_SKIP seconds (a ring in the corner fills).
 ## The lines it said are in `said` (Main keeps them as `opening_said`); the First Rain's arrival leaves those out.
 ## Dev: --intro plays it at once (no title) and quits at the end (--intro=continue goes on into the First Rain);
-## --intro-shot=T (with --shot=PATH) grabs the frame at T seconds; --no-intro skips it.
+## --intro-shot=T (with --shot=PATH) grabs the frame at T seconds (with --ui, the line spoken then; --intro-ring=P the
+## skip ring P full); --no-intro skips it.
 
 signal finished(skipped: bool)
 
@@ -480,6 +481,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _skip_input(delta: float) -> void:
+	if Shot.args.has("intro-ring"):  # dev: the ring as it looks while held
+		if overlay:
+			overlay.set_skip(float(Shot.arg("intro-ring", "0.6")), true)
+		return
 	var held := Input.is_physical_key_pressed(KEY_ESCAPE) or Input.is_physical_key_pressed(KEY_SPACE) \
 		or Input.is_physical_key_pressed(KEY_ENTER) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
 		or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
@@ -575,6 +580,11 @@ func _seek_for_shot(at: float) -> void:
 	if fx:
 		fx.seek(t)
 	Shot.hold()
+	# The line being spoken at T shows (with --ui); --intro-ring=P shows the skip ring filled to P.
+	for l in LINES:
+		var e: Dictionary = Dialogue.entry(String(l[1]))
+		if not e.is_empty() and t >= float(l[0]) and t < float(l[0]) + Dialogue.line_time(String(e.text)):
+			_say(String(l[1]))
 	for i in int(Shot.arg("intro-settle", "8")):
 		await get_tree().process_frame
 		apply_at(t)

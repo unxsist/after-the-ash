@@ -538,7 +538,10 @@ func _arrival() -> MissionStep:
 		if heroine:
 			heroine.call("set_idle_spot", heroine.get("dir"))
 	# A breath after the descent to take in the village before the voice comes.
-	s.intro = [{wait = 1.5}] + lines(arrival_keys(main.get("opening_said") if main else null))
+	var keys := arrival_keys(main.get("opening_said") if main else null)
+	s.intro = [{wait = 1.5}] + lines(keys)
+	if keys.size() < ARRIVAL.size():
+		d.note(&"arrival", "the opening said the rest: %s" % ", ".join(keys))
 	return s
 
 
