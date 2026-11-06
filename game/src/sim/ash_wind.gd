@@ -21,7 +21,7 @@ signal weakened(strength: float)
 
 const P := SpellPhysics.ASH_WIND
 ## The front's half-depth along the path, as a share of its half-width (brush.glsl's 0.5).
-const DEPTH := 0.5
+const DEPTH := 0.75
 ## Points sampled along the leading edge for shelter_ahead().
 const SAMPLES := 9
 ## Seconds the front takes to die down after the storm.
@@ -210,7 +210,7 @@ static func apply_second(ash: float, life: float, moisture: float, marsh: float,
 	var young := 1.0 - 0.35 * smoothstep(0.6, 0.95, life)
 	return {ash = clampf(ash + amt * e * (1.0 - 0.6 * life), 0.0, 1.0),
 		life = clampf(life - float(P.wilt) * strength * e * young * life, 0.0, 1.0),
-		moisture = clampf(moisture - amt * 1.6 * e, 0.0, 1.0)}
+		moisture = clampf(moisture - amt * 1.3 * e, 0.0, 1.0)}
 
 
 ## The same exposure from the CPU copy of the world (moisture from the surface, marsh and roots from the cover,
@@ -221,7 +221,14 @@ static func exposure_at(planet: PlanetData, dir: Vector3) -> float:
 	return exposure(s.g, s.b, cv.r, cv.g, planet.surface2_at(dir).g * 0.05, planet.height_at(dir))
 
 
-## Share of the front's leading edge standing on sheltered land (0..1). Sea and lakes don't count: the
+## How strongly the ground at `dir` breaks the front (0..1): marsh, bound roots and pools. (M8 integration: not damp soil,
+## or the green land around any village broke it long before a Wetland could matter, and it reached the fields at its floor.)
+static func breaks_at(planet: PlanetData, dir: Vector3) -> float:
+	return clampf(maxf(maxf(planet.cover_at(dir).r * 1.4, smoothstep(0.5, 0.85, planet.cover_at(dir).g)),
+		smoothstep(0.004, 0.03, planet.surface2_at(dir).g * 0.05)), 0.0, 1.0)
+
+
+## Share of the front's leading edge standing on ground that breaks it (0..1). Sea and lakes don't count: the
 ## front crosses open water unbroken.
 func shelter_ahead() -> float:
 	var c := centre()
@@ -236,7 +243,7 @@ func shelter_ahead() -> float:
 		if data.height_at(p) < 0.3:
 			continue
 		land += 1
-		sheltered += 1.0 - exposure_at(data, p)
+		sheltered += breaks_at(data, p)
 	return sheltered / float(land) if land > 0 else 0.0
 
 

@@ -39,14 +39,14 @@ const BRIDGE := {"width_m": 5.0, "duration": 12.0}
 ## each side of its path and half as deep, moving `speed` m per game second during the storm (Mission 2 sets it
 ## so the storm lasts 90 s: about 1.5). On exposed land (brush.glsl, AshWind.exposure()) it lays `amount` ash per
 ## simulated second at full strength (less under life), wilts growth by `wilt` per simulated second and dries the soil
-## hard (1.6 times the ash rate), which also stops the soil's own growth. A point spends about 100 simulated seconds
+## hard (1.3 times the ash rate), which also stops the soil's own growth. A point spends about 100 simulated seconds
 ## under its core. M8 integration, tuned on the real world: unbroken, a front takes fields down to about half their
 ## life, past the 60% they must keep; broken on a Wetland they stay above it but visibly hurt; rain on them shelters
 ## them while it soaks. Rain-soaked soil (moisture over ~0.9), water, marsh and bound roots (Rootbind's; not the
 ## half-strength roots old growth grows by itself) shelter the ground. Crossing sheltered ground costs the front
 ## `absorb` of its strength per game second (down to `min_strength`).
-const ASH_WIND := {"brush": WorldSim.Brush.ASH_WIND, "amount": 0.006, "wilt": 0.0105, "half_width_m": 34.0,
-	"speed": 1.47, "absorb": 0.05, "min_strength": 0.4}
+const ASH_WIND := {"brush": WorldSim.Brush.ASH_WIND, "amount": 0.006, "wilt": 0.009, "half_width_m": 50.0,
+	"speed": 1.47, "absorb": 0.1, "min_strength": 0.4}
 
 ## Not spells, but the same kind of water: a weather shower (per unit of intensity; Weather) and the sacred
 ## site's awakening (Main), both soakings now rather than floods.

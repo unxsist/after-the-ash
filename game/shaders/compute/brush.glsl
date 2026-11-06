@@ -118,8 +118,8 @@ void main() {
 			vec3 bt = cross(c, tt);
 			vec3 along = tt * cos(b.w) + bt * sin(b.w);
 			vec3 q = d - c * dot(d, c);
-			float e = length(vec2(dot(q, along) / (a.w * 0.5), dot(q, cross(c, along)) / a.w));
-			float f = 1.0 - smoothstep(0.45, 1.0, e + snoise(d * 22.0) * 0.15);
+			float e = length(vec2(dot(q, along) / (a.w * 0.75), dot(q, cross(c, along)) / a.w));
+			float f = 1.0 - smoothstep(0.7, 1.0, e + snoise(d * 22.0) * 0.15);
 			if (f <= 0.0) continue;
 			float soaked = smoothstep(0.72, 0.95, eco.b);  // (rain-soaked: ordinary damp soil, about 0.7 here, shelters nothing)
 			float pooled = smoothstep(0.004, 0.03, w);
@@ -129,7 +129,7 @@ void main() {
 			float young = 1.0 - 0.35 * smoothstep(0.6, 0.95, eco.g);
 			eco.r += amt * expo * (1.0 - 0.6 * eco.g);
 			eco.g -= p.dt * b.z * expo * young * eco.g;
-			eco.b -= amt * 1.6 * expo;  // (it dries the soil hard: that is what stops the soil's own growth under it)
+			eco.b -= amt * 1.3 * expo;  // (it dries the soil hard: that is what stops the soil's own growth under it)
 		} else if (type == BRIDGE) {
 			// The tip of a growing root bridge: a rounded causeway of rooted ground up to `amount` (absolute
 			// height), rising quickly under the tip. Water on it runs off by itself.

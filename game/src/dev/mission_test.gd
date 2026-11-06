@@ -216,6 +216,8 @@ func _start_mission() -> void:
 		_wind_shot()
 	elif not Shot.args.has("no-autoplay"):
 		_autoplay()
+	if Shot.args.has("hero-m2"):
+		_hero_m2()
 
 
 ## Notes the places a mission picked (and keeps fr / rw pointing at the one running).
@@ -228,6 +230,8 @@ func _on_mission_started(id: StringName) -> void:
 			fr.shrine_distance(), fr.fields.size(), fr._dist(fr.field.center, main.site_dir) if not fr.field.is_empty() else -1.0,
 			fr._dist(fr.spring_spot, main.site_dir), fr.slope_points.size()])
 	if rw:
+		for f: Dictionary in rw.fields:
+			print("[test] a field %.0f m off the fields' middle, %d spots" % [rw._dist(f.center, rw.fields_c), (f.spots as Array).size()])
 		var c := rw.crossing()
 		print("[test] places: %d fields; the Pale Reach %.0f m out; slope %.0f m from the fields, marsh band %.0f m (%d points); crossing %s" % [
 			rw.fields.size(), rw._dist(rw.reach, rw.fields_c), rw._dist(rw.slope, rw.fields_c), rw._dist(rw.wall.centre, rw.fields_c),
@@ -444,7 +448,7 @@ func _play_awakening(s: MissionStep) -> void:
 
 ## Casts like a player: waits for mana, picks the spell, clicks the ground.
 func _cast(id: StringName, dir: Vector3) -> bool:
-	var cost: float = SpellDefs.SPELLS[id].cost
+	var cost: float = SpellDefs.def_of(id).cost
 	var waited := 0.0
 	while main.caster.mana < cost:
 		await _wait(0.5)
@@ -551,10 +555,17 @@ func _play_storm(s: MissionStep) -> void:
 		var k := rw.life_kept()
 		print("[test] t=%6.1f storm %.0f%%, front at %.0f m of %.0f, strength %.2f; the fields keep %.0f%% of their life" % [t,
 			rw.wind.progress() * 100.0, rw.wind.along, rw.wind.storm_to, rw.wind.strength, k * 100.0])
+		for f: Dictionary in rw.fields:
+			var cd: Vector3 = f.center
+			var su := data.surface_at(cd)
+			var cv := data.cover_at(cd)
+			var off := rw.wind.heading_at(cd).cross(cd).dot(rw.wind.centre() - cd) * data.radius
+			print("[test]   field: life %.2f ash %.2f soil %.2f marsh %.2f roots %.2f wet %.2f, exposure %.2f; %.0f m from the front's centre, %.0f m across its path" % [su.g, su.r, su.b, cv.r, cv.g,
+				data.surface2_at(cd).g, AshWind.exposure_at(data, cd), MissionPlaces.dist(data, rw.wind.centre(), cd), off])
 		if not shot and rw.wind.progress() > 0.45:
 			shot = true
 			await _capture("storm", rw.wind.centre(), 90.0)
-		if k < (0.85 if not rw.wind.is_over() else RootsWind.KEEP_LIFE) and t - last_rain > 20.0:
+		if not Shot.args.has("no-storm-rain") and k < (0.85 if not rw.wind.is_over() else RootsWind.KEEP_LIFE) and t - last_rain > 20.0:
 			await _cast(&"rain", rw.fields_c)
 			last_rain = t
 			if rw.wind.is_over():
@@ -613,6 +624,66 @@ func _look(dir: Vector3, alt: float) -> void:
 	var c: Vector3 = (main.village.get("center") as Vector3).normalized() if main.village else main.oasis_dir
 	var head := MissionDirector.heading_toward(c, dir) if c.angle_to(dir) > 0.01 else cam.heading
 	cam.look_from(dir, alt, head, -10.0)
+
+
+## --hero-m2 (with --realtime, --mission=2 --mission-from=bridge): the bridge and Nahla's arrival as composed stills, no HUD.
+func _hero_m2() -> void:
+	while not (director.current and director.current.id == &"walk_in" and director.active):
+		await _wait(0.5)
+	GameUI.set_hud_visible(false)
+	for n in get_tree().get_nodes_in_group(&"hud"):
+		(n as CanvasItem).visible = false
+	var c: Dictionary = rw.cross
+	var tribe: Node = main.get("tribe")
+	var mid := MissionPlaces.mean([c.near, c.far])
+	var side := MissionPlaces.turn(mid, MissionPlaces.toward(c.near, c.far), 90.0)
+	var cam: PlanetCamera = main.camera
+	cam.locked = true
+	var look := func(from: Vector3, alt: float, at: Vector3, height: float) -> void:
+		var pos: Vector3 = from.normalized() * (data.radius + maxf(data.height_at(from.normalized()), 0.0) + alt)
+		var tgt: Vector3 = at.normalized() * (data.radius + maxf(data.height_at(at.normalized()), 0.0) + height)
+		cam.look_from(at.normalized(), alt, cam.heading, 0.0)
+		cam.snap()
+		cam.global_transform = Transform3D(Basis.looking_at(tgt - pos, pos.normalized()), pos)
+		cam.fov = 42.0
+	var nahla := func() -> Dictionary:
+		for a in tribe.get("_agents"):
+			if a.name == "Nahla":
+				return {dir = tribe.call("_world", a).normalized(), walking = not a.held}
+		return {}
+	# The bridge from the side, while they walk over it.
+	var shot := func(moment: String) -> void:
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		_live_save(moment)
+	var t0 := t
+	while t - t0 < 240.0 and _done == false:
+		await get_tree().process_frame
+		var n: Dictionary = nahla.call()
+		if n.is_empty():
+			continue
+		var on_bridge: bool = (n.dir as Vector3).angle_to(mid) * data.radius < 7.0
+		look.call(MissionPlaces.move(data, mid, side, 34.0), 13.0, mid, 0.5)
+		if on_bridge or t - t0 > 40.0:
+			await shot.call("hero_bridge")
+			break
+	# Nahla on the home shore and on the path, close, from in front of her.
+	var snapped := 0
+	while t - t0 < 300.0 and snapped < 4:
+		await get_tree().process_frame
+		var n: Dictionary = nahla.call()
+		if n.is_empty():
+			continue
+		var dir: Vector3 = n.dir
+		if dir.angle_to(c.near) * data.radius > 6.0 and dir.angle_to(mid) * data.radius < 14.0:
+			continue
+		var head := MissionPlaces.toward(dir, (main.village.get("center") as Vector3).normalized())
+		look.call(MissionPlaces.move(data, dir, head, 6.5), 2.0, dir, 1.0)
+		if int((t - t0) * 2.0) % 24 == 0:
+			await shot.call("hero_nahla_%d" % snapped)
+			snapped += 1
+			await _wait(1.0)
+	get_tree().quit()
 
 
 ## Saves a frame of the 3D view with the UI (only with --shot): the world holds still meanwhile.

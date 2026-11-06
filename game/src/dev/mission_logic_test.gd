@@ -122,7 +122,7 @@ func _front() -> void:
 	while w.state == &"storm" and t < 200.0:
 		w.step(0.5)
 		t += 0.5
-		if w.along < w.target_m() - 70.0:  # (its leading edge reaches the marsh at about 66 m)
+		if w.along < w.target_m() - 80.0:  # (its leading edge reaches the marsh about 78 m out)
 			at_marsh = w.strength
 	_check(absf(t - 90.0) < 1.5, "the storm takes about 90 s (%.1f)" % t)
 	_check(finished[0] and w.state == &"fading", "it ends and fades")

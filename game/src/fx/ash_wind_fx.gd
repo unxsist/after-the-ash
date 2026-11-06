@@ -19,7 +19,7 @@ var _roll: GPUParticles3D
 var _fine: GPUParticles3D
 var _tower: GPUParticles3D
 var _mats: Array[ShaderMaterial] = []
-var _width := 34.0
+var _width: float = AshWind.P.half_width_m
 var _atmo: AtmosphereEffect
 
 
@@ -70,7 +70,7 @@ func _build() -> void:
 	wp.color_ramp = SpellFx._ramp([[0.0, Color(1, 1, 1, 0)], [0.18, Color(1, 1, 1, 0.95)], [0.72, Color(1, 1, 1, 0.75)], [1.0, Color(1, 1, 1, 0)]])
 	var wall_mat := _puff(billows, ASH, ASH_DARK, 1.0, 0.7)
 	wall_mat.set_shader_parameter("base_height", 16.0)
-	_wall = SpellFx._particles(self, "Wall", maxi(int(150 * qs), 50), 11.0, wp, wall_mat, box, true)
+	_wall = SpellFx._particles(self, "Wall", maxi(int(200 * qs), 70), 11.0, wp, wall_mat, box, true)
 	_wall.position = Vector3(0, 8.0, 0)
 	add_emitter(_wall)
 	# Rollers: round grey clouds tumbling along the ground before the wall.
@@ -84,7 +84,7 @@ func _build() -> void:
 	rp.scale_curve = SpellFx._curve([[0.0, 0.5], [1.0, 1.15]])
 	rp.color_ramp = SpellFx._ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 0.9)], [0.7, Color(1, 1, 1, 0.65)], [1.0, Color(1, 1, 1, 0)]])
 	var roll_mat := _puff(puffs, ASH * 0.92, ASH_DARK, 0.9, 0.75)
-	_roll = SpellFx._particles(self, "Rollers", maxi(int(70 * qs), 24), 6.5, rp, roll_mat, box, true)
+	_roll = SpellFx._particles(self, "Rollers", maxi(int(90 * qs), 30), 6.5, rp, roll_mat, box, true)
 	_roll.position = Vector3(9.0, 3.0, 0)
 	add_emitter(_roll)
 	# Fine ash skimming the ground far ahead of the wall, fast: the first thing to reach you.
@@ -97,7 +97,7 @@ func _build() -> void:
 	fp.scale_max = 6.0
 	fp.color_ramp = SpellFx._ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 0.85)], [0.75, Color(1, 1, 1, 0.55)], [1.0, Color(1, 1, 1, 0)]])
 	var fine_mat := _puff(SpellFx._tex("dust.png"), ASH * 1.2, ASH, 0.55, 0.7)
-	_fine = SpellFx._particles(self, "Fine", maxi(int(260 * qs), 90), 4.5, fp, fine_mat, box)
+	_fine = SpellFx._particles(self, "Fine", maxi(int(320 * qs), 110), 4.5, fp, fine_mat, box)
 	_fine.position = Vector3(10.0, 1.2, 0)
 	add_emitter(_fine)
 	# Towers: a few great plumes behind the wall, so the front stands on the horizon from the village.
@@ -114,7 +114,7 @@ func _build() -> void:
 	tp.color_ramp = SpellFx._ramp([[0.0, Color(1, 1, 1, 0)], [0.25, Color(1, 1, 1, 0.75)], [0.8, Color(1, 1, 1, 0.5)], [1.0, Color(1, 1, 1, 0)]])
 	var tower_mat := _puff(billows, ASH, ASH_DARK, 0.85, 0.75)
 	tower_mat.set_shader_parameter("base_height", 30.0)
-	_tower = SpellFx._particles(self, "Towers", maxi(int(34 * qs), 14), 15.0, tp, tower_mat, box, true)
+	_tower = SpellFx._particles(self, "Towers", maxi(int(44 * qs), 18), 15.0, tp, tower_mat, box, true)
 	_tower.position = Vector3(-7.0, 16.0, 0)
 	add_emitter(_tower)
 
