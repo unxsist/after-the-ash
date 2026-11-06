@@ -6,11 +6,10 @@ game/assets/textures/sites/.
 
 uv run art/tools/site_textures.py
 
-  site_stone.png        1024 limestone albedo (seamless) + site_stone_n.png (normal from luminance)
   site_echo_wisps.png   1024 grey, seamless: the echo's flowing light
   site_light_shafts.png 1024 grey: four beam sprites (columns)
   site_glyph_sheet.png  1024 grey: 4x4 glyphs (motes that rise off the stones)
-  site_flowers.png      1024 RGBA: 2x2 flower / moss cards, colour bled under the alpha
+The stone and the plants moved to art/tools/sacred_textures.py in Milestone 8.
 """
 import os
 
@@ -74,15 +73,8 @@ def bleed(img):
 
 
 def main():
-    stone = load("site_stone.png", "RGB")
-    save(stone, "site_stone.png")
-    lum = np.asarray(stone.convert("L"), np.float32) / 255.0
-    # pores and pits are dark: height follows luminance, smoothed a touch
-    hgt = box_blur(lum, 1)
-    save(normal_from_height(hgt, 6.0), "site_stone_n.png")
     for name in ("site_echo_wisps.png", "site_light_shafts.png", "site_glyph_sheet.png"):
         save(load(name, "L"), name)
-    save(bleed(load("site_flowers.png", "RGBA")), "site_flowers.png")
 
 
 if __name__ == "__main__":

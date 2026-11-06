@@ -12,6 +12,7 @@ extends Node
 ## --plan captures several states, views and hours in one planet load: <shot>_<state>_<view>_<hour>.jpg.
 ## Plan entries with the state "awakening@T" jump the timeline to T seconds.
 ## Without --shot it runs interactively (the awakening starts after 2 s with --state=awakening).
+## --site-measure prints the GPU time of each plan entry instead of saving it.
 ## Quits by itself: a watchdog kills the run after --site-timeout seconds (default 900).
 
 const VIEWS := {
@@ -231,6 +232,9 @@ func _capture(path: String, frames: int) -> void:
 	if main.caster and Shot.arg("ui", "0") == "0":
 		main.caster.enabled = false
 		GameUI.set_hud_visible(false)
+	if Shot.args.has("site-measure"):
+		await _measure(path.get_file().get_basename())
+		return
 	for i in frames:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -239,3 +243,22 @@ func _capture(path: String, frames: int) -> void:
 	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
 	img.save_jpg(abs_path, 0.92)
 	print("site_test: saved ", abs_path)
+
+
+## --site-measure[=FRAMES]: instead of saving a picture, prints the GPU time of this moment (ms: mean, p95, frames). It
+## holds the timeline still, so a plan entry like awakening@7.2 is the awakening's peak, for as long as it takes.
+func _measure(label: String) -> void:
+	var vp: SubViewport = Shot._vp
+	var rid := vp.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	for i in 40:
+		await get_tree().process_frame
+	var samples: Array[float] = []
+	for i in int(Shot.arg("site-measure", "150")) if String(Shot.arg("site-measure")).is_valid_int() else 150:
+		await get_tree().process_frame
+		samples.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+	samples.sort()
+	var total := 0.0
+	for s in samples:
+		total += s
+	print("site_measure: %s gpu %.2f ms, p95 %.2f ms (%d frames)" % [label, total / samples.size(), samples[int(samples.size() * 0.95)], samples.size()])

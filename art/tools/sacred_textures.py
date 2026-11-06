@@ -14,7 +14,7 @@ Runs in Blender's Python, because the build PC has no other Python with image su
   butterflies   fauna/butterflies.png               512 RGBA, 2x2
   birds         fauna/birds_top.png                 1024 RGBA, 2x2
   fish          fauna/fish_top.png                  512 RGBA, 2x2
-  fur           fauna/deer_fur.png, deer_fur_n.png  512 fur, seamless
+  fur           fauna/deer_fur.png                  512 fur, seamless
 """
 import os
 import sys
@@ -145,6 +145,12 @@ def echo():
     save(os.path.join(SITES, "site_echo_face.png"), px)
 
 
+def fur():
+    px = load("sacred_11_fur", "deer_fur.png", 512)
+    px[..., 3] = 1.0
+    save(os.path.join(FAUNA, "deer_fur.png"), px)
+
+
 def cards(job, name, out_path, size):
     save(out_path, bleed(key_alpha(load(job, name, size))))
 
@@ -164,8 +170,7 @@ JOBS = {
               lambda: cards("sacred_09_birds", "birds_top.png", os.path.join(FAUNA, "birds_top.png"), 1024)),
     "fish": ("sacred_10_fish/fish_top.png",
              lambda: cards("sacred_10_fish", "fish_top.png", os.path.join(FAUNA, "fish_top.png"), 512)),
-    "fur": ("sacred_11_fur/deer_fur.png",
-            lambda: opaque_with_normal("sacred_11_fur", "deer_fur.png", FAUNA, "deer_fur", 512, 4.0)),
+    "fur": ("sacred_11_fur/deer_fur.png", fur),
 }
 
 

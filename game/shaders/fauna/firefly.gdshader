@@ -8,7 +8,7 @@ render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabl
 uniform sampler2D glow_tex : hint_default_black, filter_linear_mipmap, repeat_disable;
 uniform float presence = 1.0;
 uniform vec4 color : source_color = vec4(0.78, 1.0, 0.3, 1.0);
-uniform float energy = 4.2;
+uniform float energy = 11.0;
 
 varying float v_blink;
 
@@ -18,11 +18,11 @@ void vertex() {
 	vec3 p = vec3(sin(t * 0.61) + 0.4 * sin(t * 1.7), 0.45 * sin(t * 0.93 + 1.0) + 0.15 * sin(t * 2.9), cos(t * 0.47) + 0.4 * cos(t * 1.3));
 	vec4 c_view = MODELVIEW_MATRIX * vec4(p, 1.0);
 	float px = -c_view.z * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
-	float size = clamp(0.1, px * 3.0, px * 6.0);
+	float size = clamp(0.14, px * 5.0, px * 9.0);
 	c_view.xy += VERTEX.xy * size;
 	POSITION = PROJECTION_MATRIX * c_view;
 	float b = sin(TIME * INSTANCE_CUSTOM.y + ph * 3.0);
-	v_blink = (0.03 + pow(max(b, 0.0), 3.0)) * presence;
+	v_blink = (0.04 + pow(max(b, 0.0), 2.0)) * presence;
 }
 
 void fragment() {

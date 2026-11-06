@@ -6,6 +6,10 @@ mesh and baked (tangent-space normals plus a mask texture) high to low with Cycl
 
 Conventions follow art/blender/README.md: 1 unit = 1 m, Blender Z-up (exported as glTF Y-up), the
 front of an asset faces Blender -Y (glTF / Godot +Z).
+
+The whole site, in order (each `blender -b --python <script>`): art/tools/sacred_textures.py, site_head, site_crag,
+site_stones, site_dais, site_growth, site_echo, site_roots (it walks over the head's field); then art/tools/site_godot.py
+for the import settings of anything new, and `godot --headless --import`.
 """
 import math
 import os

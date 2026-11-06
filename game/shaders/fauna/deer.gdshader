@@ -8,8 +8,8 @@ render_mode cull_back;
 #include "res://shaders/include/planet_light.gdshaderinc"
 
 uniform sampler2D fur : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 coat_a : source_color = vec4(0.56, 0.41, 0.27, 1.0);
-uniform vec4 coat_b : source_color = vec4(0.65, 0.47, 0.30, 1.0);
+uniform vec4 coat_a : source_color = vec4(0.50, 0.38, 0.27, 1.0);
+uniform vec4 coat_b : source_color = vec4(0.57, 0.43, 0.30, 1.0);
 uniform vec4 pale : source_color = vec4(0.86, 0.80, 0.70, 1.0);
 
 varying vec3 v_obj;

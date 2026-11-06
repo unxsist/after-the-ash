@@ -3,9 +3,11 @@ extends Node
 ## and photographs the fauna from low cameras in one load.
 ##
 ##   godot_console --rendering-driver vulkan --fixed-fps 10 res://scenes/dev/fauna_test.tscn -- \
-##       --shot=build/x/fauna.jpg --shot-size=2560x1440 --no-mission [--plan=meadow@7.5,shore@9,sky@10,dusk@19.2,...] [--show-all]
+##       --shot=build/x/fauna.jpg --shot-size=2560x1440 --no-mission [--plan=meadow@7.5,shore@9,birds@10,dusk@19.2,...] [--show-all]
+##       [--census]
 ## Saves <shot>_<view>_<hour>.jpg. Without --show-all it only shows what the living land allows.
-## Views: meadow (butterflies, deer), herd (deer close), shore (fish), sky (birds from the ground), dusk (fireflies).
+## Views: meadow, low (the game's cameras), herd, deer (close), flutter (butterflies), shore (fish), birds, dusk (fireflies).
+## --census prints what is out on the meadow and on dead ash, and quits: life must follow the healed land.
 ## Quits by itself: a watchdog kills the run after --fauna-timeout seconds (default 600).
 
 var main: Node3D
@@ -57,7 +59,7 @@ func _run() -> void:
 		if Shot.args.has("show-all"):
 			fauna.warm_up()
 		await _frames(int(Shot.arg("frames", "24")))
-		if view in ["birds", "deer"]:
+		if view in ["birds", "deer", "dusk", "flutter"]:
 			_frame(view, spot)  # things have moved on since: frame again, right before the picture
 			await _frames(2)
 		await RenderingServer.frame_post_draw
@@ -124,7 +126,11 @@ func _greenest() -> Vector3:
 			for k in 6:
 				var ka := k * TAU / 6.0
 				rough = maxf(rough, absf(data.height_at((d + (t * cos(ka) + b * sin(ka)) * 6.0 / data.radius).normalized()) - h))
-			var score := data.surface_at(d).g - rough * 0.35 + minf(d.angle_to(vc) * data.radius / 60.0, 0.5)
+			var ring := 0.0
+			for k in 12:
+				var ka := k * TAU / 12.0
+				ring += data.surface_at((d + (t * cos(ka) + b * sin(ka)) * 14.0 / data.radius).normalized()).g / 12.0
+			var score := ring + data.surface_at(d).g * 0.5 - rough * 0.12 - (2.0 if d.angle_to(vc) * data.radius < 66.0 else 0.0)
 			if score > best_score:
 				best_score = score
 				best = d
@@ -168,13 +174,13 @@ func _frame(view: String, spot: Vector3) -> void:
 			_close_cam(d2 * (data.radius + data.height_at(d2) + 0.8), float(Shot.arg("deer-dist", "4.2")), 1.0)
 			return
 		"flutter":
-			main.camera.look_from(_a_home("butterfly", spot), 1.6, heading, 0.0)
-			main.camera.pitch_override = -8.0
+			main.camera.look_from(spot, 3.0, heading, 0.0)
+			main.camera.pitch_override = -9.0
 		"shore":
 			main.camera.look_from(spot, 9.0, heading, -38.0)
 		"dusk":
-			main.camera.look_from(_a_home("firefly", spot), 3.0, heading, 0.0)
-			main.camera.pitch_override = -7.0
+			main.camera.look_from(spot, float(Shot.arg("dusk-alt", "5")), heading, 0.0)
+			main.camera.pitch_override = -9.0
 		"birds":
 			main.camera.look_from(spot, 24.0, heading, 8.0)
 			main.camera.snap()

@@ -13,13 +13,15 @@ const FLOCKS := 4
 const BIRDS_PER_FLOCK := 14
 ## Life at a flock's centre below which the sky stays empty.
 const BIRD_LIFE := 0.12
+## Seconds between looks for homes for the small things (on dead land each look comes up empty: keep it cheap).
+const SMALL_HOMES_EVERY := 0.1
 ## Bird species, the cell of birds_top.png: [wingspan (m), flaps per second, gliding (0..1), altitude (m) min and max,
 ## flock size min and max, circle radius (m) min and max, angular speed (rad/s), scatter of the formation (m)].
 const SPECIES := [
-	[1.3, 2.1, 0.45, 16.0, 36.0, 8, 14, 18.0, 42.0, 0.28, 4.0],   # tern, over coasts
-	[0.85, 3.4, 0.25, 6.0, 14.0, 8, 14, 14.0, 26.0, 0.62, 3.0],   # swallow, low and quick over meadows
-	[2.4, 1.05, 0.5, 10.0, 22.0, 4, 7, 24.0, 44.0, 0.2, 2.0],     # egret, slow, in a line, over water and marsh
-	[1.5, 2.4, 0.85, 28.0, 56.0, 1, 2, 16.0, 30.0, 0.24, 1.0],    # falcon, high and alone
+	[1.0, 2.1, 0.45, 18.0, 38.0, 8, 14, 18.0, 42.0, 0.28, 4.0],   # tern, over coasts
+	[0.7, 3.4, 0.25, 6.0, 14.0, 8, 14, 14.0, 26.0, 0.62, 3.0],    # swallow, low and quick over meadows
+	[1.9, 1.05, 0.5, 10.0, 22.0, 4, 7, 24.0, 44.0, 0.2, 2.0],     # egret, slow, in a line, over water and marsh
+	[1.2, 2.4, 0.85, 28.0, 56.0, 1, 2, 16.0, 30.0, 0.24, 1.0],    # falcon, high and alone
 ]
 
 var data: PlanetData
@@ -41,10 +43,20 @@ var _deer_mm: MultiMesh
 var _deer_node: MultiMeshInstance3D
 var _deer: Array[Dictionary] = []
 var _deer_timer := 0.0
+## Where deer don't go: [unit direction, radius (m)], the village and the sacred site.
+var _keep_out: Array = []
+var _small_clock := 0.0
 
 
 func _ready() -> void:
 	_rng.randomize()
+	var main := get_parent()
+	var village: Node3D = main.get("village") if main else null
+	if village:
+		_keep_out.append([(village.get("center") as Vector3).normalized(), float(village.get("radius_m")) * 1.05])
+	var site_dir: Variant = main.get("site_dir") if main else null
+	if site_dir is Vector3 and site_dir != Vector3.ZERO:
+		_keep_out.append([site_dir, SacredSite.EXCLUSION_M])
 	_plenty = [0.5, 0.7, 1.0, 1.0][clampi(GameSettings.quality, 0, 3)]
 	_build_birds()
 	var q := clampi(GameSettings.quality, 0, 3)
@@ -106,14 +118,18 @@ func _process(delta: float) -> void:
 	var warm := _warm_season()
 	# Butterflies by day, in the warm seasons, when the camera is low enough to see them.
 	var low := 1.0 - smoothstep(70.0, 130.0, camera.altitude)
-	_update_small("butterfly", focus, day * low * warm)
+	_small_clock -= delta
+	var look_for_homes := _small_clock <= 0.0
+	if look_for_homes:
+		_small_clock = SMALL_HOMES_EVERY
+	_update_small("butterfly", focus, day * low * warm, look_for_homes)
 	# Fireflies from dusk into the night.
 	var dusk := (1.0 - smoothstep(-0.02, 0.13, sun_up)) * (1.0 - smoothstep(-0.55, -0.3, sun_up) * 0.4)
-	_update_small("firefly", focus, dusk * low * warm)
+	_update_small("firefly", focus, dusk * low * warm, look_for_homes)
 	# Fish and rings can be seen at any hour with light on the water.
 	var water_on := smoothstep(-0.1, 0.05, sun_up) * (1.0 - smoothstep(80.0, 150.0, camera.altitude))
-	_update_small("fish", focus, water_on)
-	_update_small("ripple", focus, water_on)
+	_update_small("fish", focus, water_on, look_for_homes)
+	_update_small("ripple", focus, water_on, look_for_homes)
 	_update_deer(delta, focus)
 
 
@@ -144,9 +160,11 @@ func _update_birds(delta: float, focus: Vector3, day: float, near: float) -> voi
 		var fl: Dictionary = _flocks[fi]
 		fl.retry = maxf(fl.retry - delta, 0.0)
 		var gone: bool = fl.birds.is_empty() or (fl.center as Vector3).angle_to(focus) * data.radius > 240.0
-		if gone and fl.retry <= 0.0:
-			_respawn(fl, fi)
 		var life_ok: bool = fl.get("life", 0.0) >= BIRD_LIFE or dev_show_all
+		# (over dead land it looks again every few seconds: when the land is healed, the birds come)
+		if (gone or (not life_ok and fl.active <= 0.02)) and fl.retry <= 0.0:
+			_respawn(fl, fi)
+			life_ok = fl.get("life", 0.0) >= BIRD_LIFE or dev_show_all
 		var target_on := day * near * (1.0 if life_ok and not gone else 0.0)
 		fl.active = move_toward(fl.active, target_on, delta * 0.3)
 		if not fl.birds.is_empty() and fl.active > 0.001:
@@ -248,7 +266,7 @@ func _step_flock(fl: Dictionary, delta: float) -> void:
 		var bank := Basis(fwd, deg_to_rad(-16.0 - 12.0 * (1.0 if species == 1 else 0.3) * (0.5 + 0.5 * sin(a * 2.0 + float(fl.wobble)))))
 		var basis := bank * Basis.looking_at(fwd, bird_up)
 		# far away they stay big enough to read as birds
-		var s: float = bird.scale * clampf((pos - cam).length() / 55.0, 1.0, 2.2) * minf(fl.active * 3.0, 1.0)
+		var s: float = bird.scale * clampf((pos - cam).length() / 80.0, 1.0, 1.8) * minf(fl.active * 3.0, 1.0)
 		bird.xform = Transform3D(basis.scaled(Vector3.ONE * s), pos)
 		var base: float = bird.base_glide
 		bird.glide = clampf(smoothstep(0.1, 0.5, sin(now * 0.45 + bird.phase * 6.0) + base - 0.4), 0.0, 1.0) * 0.95
@@ -276,7 +294,7 @@ func _add_small(kind: String, mesh: Mesh, count: int, mat: Material, min_life: f
 	_small[kind] = {mm = made[0], node = node, homes = homes, min_life = min_life, radius = radius, lift = lift, cursor = 0}
 
 
-func _update_small(kind: String, focus: Vector3, presence: float) -> void:
+func _update_small(kind: String, focus: Vector3, presence: float, look_for_homes := true) -> void:
 	if not _small.has(kind):
 		return
 	var s: Dictionary = _small[kind]
@@ -285,14 +303,14 @@ func _update_small(kind: String, focus: Vector3, presence: float) -> void:
 	var mat: ShaderMaterial = (s.node as MultiMeshInstance3D).material_override
 	if kind == "butterfly" or kind == "firefly":
 		mat.set_shader_parameter("presence", clampf(presence * 1.4, 0.0, 1.0))
-	if not on:
+	if not on or not look_for_homes:
 		return
-	# Find or refresh a few homes each frame: anything out of reach, or whose land has died, moves.
+	# Find or refresh a few homes at a time: anything out of reach, or whose land has died, moves.
 	var homes: Array = s.homes
 	var n := homes.size()
 	var radius: float = s.radius
 	var reach := radius * 1.25 / data.radius
-	for i in 4:
+	for i in 12:
 		var c: int = s.cursor
 		s.cursor = (c + 1) % n
 		var h: Variant = homes[c]
@@ -486,11 +504,14 @@ func _find_pasture(focus: Vector3) -> Variant:
 	return null
 
 
-## Gentle, dry ground that lives. A deer's legs can't stand on a ledge, and it won't step onto dead ash.
+## Gentle, dry ground that lives, away from people. A deer's legs can't stand on a ledge, and it won't step onto dead ash.
 func _can_graze(d: Vector3) -> bool:
 	var h := data.height_at(d)
 	if h < 1.0:
 		return false
+	for k: Array in _keep_out:
+		if d.angle_to(k[0]) * data.radius < float(k[1]):
+			return false
 	if not dev_show_all and data.surface_at(d).g < 0.5:
 		return false
 	var t := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
