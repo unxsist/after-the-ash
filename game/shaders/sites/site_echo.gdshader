@@ -1,69 +1,57 @@
-// The echo: the fallen god as an apparition of light (additive, front faces only).
-// A bright rim, a face given form by a soft light from above, and streams of light flowing up
-// through it (site_echo_wisps.png, object-space triplanar). The base of the bust frays into light;
-// `dissolve` (0..1) eats it away from the bottom up with white-hot edges.
-// Vertex colour R = height up the figure (0 base, 1 crown), G = hair.
+// The echo: the fallen god as a face of light (additive, front faces only). The generated face (site_echo_face.png,
+// GPT image, the same art as the dialogue portrait) is projected from straight ahead onto a smooth 3D face, which
+// gives it depth as the camera moves. Light flows up through it (site_echo_wisps.png). No outline: the face fades
+// out where it turns away from the viewer, so it never reads as a shell.
+// `intensity` kindles it: the brightest lines of light first, the soft planes of the face after.
+// `dissolve` (0..1) eats it away from the chin up, the edge burning white.
+// Vertex colour R = height up the figure (0 throat, 1 crown), G = hair. Local x, z in units of 12 m (see site_echo.py).
 shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_back, unshaded, shadows_disabled, fog_disabled;
 
+uniform sampler2D face_tex : source_color, hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D wisps : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform float intensity = 1.0;
 uniform float dissolve : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 rim_color : source_color = vec4(1.0, 0.86, 0.6, 1.0);
-uniform vec4 body_color : source_color = vec4(0.8, 0.86, 1.0, 1.0);
 uniform vec4 hot_color : source_color = vec4(1.0, 0.97, 0.9, 1.0);
-uniform float energy = 2.8;
+uniform float energy = 2.6;
 uniform float flow_speed = 0.05;
-uniform float wisp_scale = 0.07;
+uniform float wisp_scale = 0.06;
 
 varying vec3 v_obj;
-varying vec3 v_obj_n;
 varying float v_h;
-varying float v_hair;
 
 void vertex() {
 	v_obj = VERTEX;
-	v_obj_n = NORMAL;
 	v_h = COLOR.r;
-	v_hair = COLOR.g;
 	// a slow breathing drift
-	VERTEX += NORMAL * 0.25 * sin(TIME * 0.9 + VERTEX.y * 0.15);
-}
-
-float wisp_at(vec3 p, vec3 w, float t) {
-	float a = texture(wisps, vec2(p.z, p.y - t)).r;
-	float b = texture(wisps, vec2(p.x, p.y - t * 1.3)).r;
-	return a * w.x + b * w.z + (a + b) * 0.5 * w.y;
+	VERTEX += NORMAL * 0.12 * sin(TIME * 0.7 + VERTEX.y * 0.12);
 }
 
 void fragment() {
 	vec3 n = normalize(NORMAL);
 	vec3 v = normalize(VIEW);
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
-	float rim = pow(1.0 - ndv, 2.2);
-	vec3 on = normalize(v_obj_n);
-	vec3 w = pow(abs(on), vec3(3.0));
-	w /= w.x + w.y + w.z;
+	vec3 q = v_obj / 12.0;
+	vec2 uv = vec2(0.5 + q.x * 0.544, 0.43 - q.y * 0.42);
+	vec3 face = texture(face_tex, uv).rgb;
+	float lum = dot(face, vec3(0.3, 0.59, 0.11));
+	// light threading up through the face
 	vec3 p = v_obj * wisp_scale;
-	float flow = wisp_at(p, w, TIME * flow_speed);
-	float flow2 = wisp_at(p * 2.3 + 0.37, w, TIME * flow_speed * 1.7);
-	// form: lit from above and in front, like moonlight on a face
-	float form = clamp(dot(on, normalize(vec3(0.0, 0.8, 0.6))) * 0.5 + 0.5, 0.0, 1.0);
-	// frays into light toward the base
-	float base = smoothstep(0.02, 0.32, v_h + (flow - 0.5) * 0.18);
-	// dissolve from the bottom up, the edge burning white
+	float flow = texture(wisps, vec2(p.x, p.y - TIME * flow_speed)).r;
+	float flow2 = texture(wisps, vec2(p.x * 2.3 + 0.37, p.y * 2.3 - TIME * flow_speed * 1.7)).r;
+	// kindling: the bright lines first
+	float kindle = smoothstep(1.05 - intensity * 1.3, 1.25 - intensity * 1.1, lum + 0.12 * flow);
+	// fades where the surface turns away, so there is no hard shell at its edge
+	float turn = smoothstep(0.1, 0.55, ndv);
+	// the throat frays into light
+	float base = smoothstep(0.03, 0.26, v_h + (flow - 0.5) * 0.14);
+	// dissolve from the chin up, the edge burning white
 	float n_d = flow2 * 0.5 + flow * 0.3;
 	float cut = dissolve * 1.25 - 0.05;
 	float alive = smoothstep(cut, cut + 0.06, v_h * 0.85 + n_d * 0.3);
 	float edge = smoothstep(cut - 0.02, cut + 0.04, v_h * 0.85 + n_d * 0.3) * (1.0 - alive) * step(0.001, dissolve);
-	float hair = v_hair;
-	// mostly clear, threaded with filaments of light; the face holds a faint inner glow
-	float fil = smoothstep(0.32, 0.85, flow);
-	float body = (0.02 + 0.09 * form * form) * (1.0 - hair * 0.6) + fil * (0.3 + hair * 0.35);
-	float sparkle = pow(flow2, 5.0) * 1.2;
-	vec3 col = mix(body_color.rgb, rim_color.rgb, 0.4) * body + rim_color.rgb * rim * (1.3 + fil)
-			+ hot_color.rgb * sparkle;
-	col *= base * alive;
-	col += hot_color.rgb * edge * 3.0;
-	ALBEDO = col * energy * intensity;
+	vec3 col = face * (1.0 + 0.55 * flow2 + 0.3 * flow) + hot_color.rgb * pow(flow2, 6.0) * lum * 2.0;
+	col *= kindle * turn * base * alive;
+	col += hot_color.rgb * edge * 1.6 * turn;
+	ALBEDO = col * energy * min(intensity, 1.0);
 }

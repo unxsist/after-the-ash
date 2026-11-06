@@ -63,6 +63,15 @@ func _start() -> void:
 	for i in 8:
 		scatter.time += 4.0
 		scatter.update(INF)
+	if Shot.args.has("site-ground"):
+		# The land under the site, site-local Y on a 5 m grid (rows: Z from the head's side to the oasis side).
+		print("site_test: plaza height %.2f, head at %s" % [data.height_at(site.center), str(site.get_node("Head").position)])
+		for z in range(-50, 41, 5):
+			var row := "z %4d:" % z
+			for x in range(-40, 41, 5):
+				row += " %5.1f" % site._ground_y(Vector3(x, 0.0, z))
+			print(row)
+		OS.kill(OS.get_process_id())
 	main.sky.paused = true
 	main.sky.set_local_hour(site.center, float(Shot.arg("hour", "16.5")))
 	_frame(String(Shot.arg("view", "mid")))
@@ -92,6 +101,15 @@ func _frame(view: String) -> void:
 	if GAME_VIEWS.has(view):
 		var pv: Array = GAME_VIEWS[view]
 		main.camera.look_from(site.center, pv[0], deg_to_rad(float(Shot.arg("heading", "25"))), pv[1])
+		main.camera.snap()
+		return
+	if view == "awakening":
+		# the First Rain's own framing of the moment (first_rain.gd, _awakening)
+		var vill: Node3D = main.get("village")
+		var c: Vector3 = (vill.get("center") as Vector3).normalized() if vill else main.oasis_dir
+		var toward := (site.center - c).normalized()
+		var focus2 := site.center.rotated(site.center.cross(toward).normalized(), 14.0 / data.radius)
+		main.camera.look_from(focus2, 62.0, MissionDirector.heading_toward(c, site.center), -6.0)
 		main.camera.snap()
 		return
 	if view == "from-village":
@@ -163,6 +181,7 @@ func _run() -> void:
 func _capture(path: String, frames: int) -> void:
 	if main.caster and Shot.arg("ui", "0") == "0":
 		main.caster.enabled = false
+		GameUI.set_hud_visible(false)
 	for i in frames:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw

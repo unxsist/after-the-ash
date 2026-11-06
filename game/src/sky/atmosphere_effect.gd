@@ -52,6 +52,12 @@ var debug_view := 0
 ## The point the camera looks at, and how much clouds clear in front of it (0..1).
 var focus_point := Vector3.ZERO
 var focus_clear := 0.0
+## M8 sacred: an awake site opens the sky around its column of light: xyz = unit direction, w = strength (0..1).
+var clearing := Vector4.ZERO
+## M8 sacred: its column of light, drawn with the sky: xyz = foot (world), w = intensity; how high it reaches now and where it has faded out by (m).
+var beam := Vector4.ZERO
+var beam_top := 0.0
+var beam_fade := 620.0
 ## Up to 4 storm clouds: {dir: Vector3, radius: float (rad), intensity: float}.
 var storms: Array = []
 ## Natural showers (Weather); merged with `storms`, at most 4 in total.
@@ -446,8 +452,10 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize
 		f.append_array([c.x, c.y, c.z, c.w])
 	f.append_array([div, cloud_light_steps, cloud_octaves, contact])
 	f.append_array([sun_light.x, sun_light.y, sun_light.z, ao])
-	f.append_array([csize.x, csize.y, 0.0, 0.0])
+	f.append_array([csize.x, csize.y, clearing.x, clearing.y])  # M8 sacred
 	for c in [_prev_view_proj.x, _prev_view_proj.y, _prev_view_proj.z, _prev_view_proj.w]:
 		f.append_array([c.x, c.y, c.z, c.w])
-	f.append_array([1.0 if _hist_valid else 0.0, CLOUD_HISTORY_WEIGHT, 0.0, 0.0])
+	f.append_array([1.0 if _hist_valid else 0.0, CLOUD_HISTORY_WEIGHT, clearing.z, clearing.w])  # M8 sacred
+	f.append_array([beam.x, beam.y, beam.z, beam.w])  # M8 sacred
+	f.append_array([beam_top, beam_fade, 0.0, 0.0])
 	return f.to_byte_array()

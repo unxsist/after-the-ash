@@ -452,6 +452,67 @@ def to_godot(v):
     return [round(float(v[0]), 4), round(float(v[2]), 4), round(float(-v[1]), 4)]
 
 
+# ---------------------------------------------------------------- quick looks (sculpt checks without the game)
+
+def use_gpu():
+    """Cycles on the RX card only (HIP); stays on the CPU where there is none."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.compute_device_type = "HIP"
+        prefs.get_devices()
+        found = False
+        for dev in prefs.devices:
+            dev.use = dev.type == "HIP" and "RX" in dev.name
+            found = found or dev.use
+        scene.cycles.device = "GPU" if found else "CPU"
+    except Exception as e:  # no HIP here: render on the CPU
+        print("use_gpu:", e)
+        scene.cycles.device = "CPU"
+
+
+def preview_views(ob, base, views, size=(960, 720), samples=24, sun=(40.0, 0.0, 35.0)):
+    """Clay renders of `ob`: views = [(name, camera position, look target, lens angle in degrees), ...]."""
+    from mathutils import Vector
+    scene = bpy.context.scene
+    use_gpu()
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
+    scene.render.resolution_x, scene.render.resolution_y = size
+    scene.render.image_settings.file_format = "PNG"
+    ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
+    mat = bpy.data.materials.new("clay")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.52, 0.49, 0.44, 1)
+    bsdf.inputs["Roughness"].default_value = 0.85
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    world = bpy.data.worlds.new("w")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.5, 0.62, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.55
+    scene.world = world
+    sun_ob = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun_ob.data.energy = 3.2
+    sun_ob.data.angle = math.radians(6.0)
+    sun_ob.rotation_euler = [math.radians(a) for a in sun]
+    scene.collection.objects.link(sun_ob)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    os.makedirs(os.path.dirname(os.path.abspath(base)), exist_ok=True)
+    for name, pos, target, fov in views:
+        cam.location = pos
+        d = Vector(target) - Vector(pos)
+        cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+        cam.data.angle = math.radians(fov)
+        scene.render.filepath = os.path.abspath(f"{base}_{name}.png")
+        bpy.ops.render.render(write_still=True)
+        print("preview:", scene.render.filepath)
+
+
 # ---------------------------------------------------------------- images as masks
 
 def load_gray(path, blur_px=0):
