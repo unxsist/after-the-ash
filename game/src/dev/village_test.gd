@@ -251,6 +251,10 @@ const KIT_ROWS := [
 	["pots_a", "pots_b", "pots_c", "pot_tall", "ladder", "tools", "mats", "planter_log", "trough", "path_edge"],
 	["crop_grain", "crop_bean", "crop_squash", "crop_chard", "basket", "basket_tall", "jar", "jar_small", "stool",
 		"meadow_grass", "meadow_daisy", "meadow_buttercup", "meadow_lupin"],
+	# (M8 world: what the village grows: totems, building sites and a home's stages)
+	["totem_prayer", "totem_build", "site_poles", "site_thatch", "site_fire", "site_scaffold", "site_stake", "field_tools",
+		"hearth_small"],
+	["hut_medium_s0", "hut_medium_s1", "hut_medium_s2", "hut_medium_s3"],
 ]
 
 

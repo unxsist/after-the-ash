@@ -6,7 +6,7 @@
 [resource]
 shader = ExtResource("1")
 shader_parameter/albedo_tex = ExtResource("2")
-shader_parameter/tint = Color(0.94, 0.98, 0.84, 1.0)
+shader_parameter/tint = Color(1.05, 1.1, 0.94, 1.0)
 shader_parameter/alpha_cut = 0.4
 shader_parameter/alpha_edge = 0.1
 shader_parameter/wind_bend = 0.25

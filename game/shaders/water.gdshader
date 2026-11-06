@@ -205,7 +205,9 @@ void fragment() {
 	vec3 trans = exp(-absorption * (path * (1.0 + silt * 4.0)) * 0.9);
 	vec3 water = scene * trans + lit * (1.0 - trans);
 	// Even a shallow running stream has body: a film of its colour over the bed, brighter where it runs.
-	float film = (0.35 + 0.25 * smoothstep(0.2, 2.0, speed)) * mix(1.0, 0.25, still);
+	// (M8 world: thin water shows its bed, it doesn't paint it pale blue: from 1-2 cm the film was a sheet of sky-coloured
+	// enamel over the grass.)
+	float film = (0.35 + 0.25 * smoothstep(0.2, 2.0, speed)) * mix(1.0, 0.25, still) * mix(0.3, 1.0, smoothstep(0.015, 0.09, w));
 	vec3 stream = stream_color * (sky_ambient(p, up) * 1.6 + sun_color.rgb * max(dot(up, sun_direction), 0.0) * 0.7 * v_cloud);
 	water = mix(water, stream, film * (1.0 - smoothstep(0.3, 1.5, path)));
 
@@ -229,7 +231,10 @@ void fragment() {
 		* texture(foam_noise, uv * 0.9 + vec2(0.3)).r;
 	// (M8 world: the second term whitened exactly the thinnest water: a whole sheet over a wide slope. Weaker now.)
 	float rapids = smoothstep(0.7, 2.0, speed) * stream_k * smoothstep(0.01, 0.04, w) + (1.0 - smoothstep(0.004, 0.03, w)) * 0.1 * (1.0 - still * 0.7) * stream_k;
-	float foam = clamp(rapids * smoothstep(0.1, 0.35, fn * 1.7), 0.0, 1.0);
+	// M8 world: white water has no hard edges. A narrow threshold on smooth noise made solid white pebbles a metre or two
+	// across (the awakening's brook, below the site); now a wide ramp, broken up by the foam image.
+	float lace_w = foam_lace(p * 0.75, TIME);
+	float foam = clamp(rapids * smoothstep(0.1, 0.6, fn * 1.7) * (0.2 + 0.8 * lace_w), 0.0, 1.0);
 	// Waterfalls: white water in long streaks down the fall. The foam noise is read in a frame along the
 	// flow, squeezed across it (fine streaks) and stretched along it (long ones), and scrolls at the water's
 	// own speed in two crossfaded phases (so it never smears).
@@ -269,12 +274,12 @@ void fragment() {
 			streak = fn * 1.6;
 		}
 		aerated = fall * smoothstep(0.012, 0.05, w);
-		float white = aerated * (0.14 + 0.86 * smoothstep(0.36, 0.62, streak));
+		float white = aerated * (0.1 + 0.72 * smoothstep(0.3, 0.74, streak)) * (0.4 + 0.6 * lace_w);
 		foam = max(foam, white);
 	}
 	// The plunge: where a fall lands, the water boils white for a few meters (fast, deep, no longer steep).
 	float plunge = smoothstep(1.2, 3.0, speed) * (1.0 - smoothstep(0.25, 0.45, steep)) * stream_k;
-	foam = max(foam, plunge * smoothstep(0.08, 0.3, fn * 1.7));
+	foam = max(foam, plunge * smoothstep(0.08, 0.6, fn * 1.7) * (0.3 + 0.7 * lace_w));
 	// A lacy line of foam along the banks, where the current brushes the shore (still puddles stay clean).
 	float bank = (1.0 - smoothstep(0.006, 0.05, w)) * (1.0 - still * 0.85) * mix(0.08, 0.7, stream_k);  // (M8 world: from 0.3, 1)
 	if (bank > 0.01 && dist < 160.0 && quality > 0) {

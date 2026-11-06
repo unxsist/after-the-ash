@@ -215,8 +215,10 @@ for _r, (_t, _extra) in ROCKS2.items():
         del _p["baked_normal"]
     MATERIALS[_r] = ("rocks", "rock", _p)
 for _r in ("rock_boulder_round", "rock_boulder_flat", "rock_medium_a", "rock_medium_b", "rock_cliff"):
+    # (M8 world: inland stone in warm rock_warm, art/tools/world_textures.py; the retired cliff keeps the old one.)
+    _t = "rock_surface" if _r == "rock_cliff" else "rock_warm"
     MATERIALS[_r] = ("rocks", "rock", {
-        "rock_tex": "tex:rock_surface.png", "rock_normal": "tex:rock_surface_n.png",
+        "rock_tex": f"tex:{_t}.png", "rock_normal": f"tex:{_t}_n.png",
         "moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png",
         "ash_normal": "tex:ash_dust_n.png",
         "baked_normal": f"res://assets/models/rocks/{_r}_n.png", "moss_amount": 0.45})

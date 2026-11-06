@@ -117,8 +117,13 @@ func _run() -> void:
 			focus = _ashiest(focus)
 		elif view in ["shore", "shore-low"]:
 			focus = _shore(focus)
+		elif view.begins_with("beach"):
+			focus = _beach(focus, int(view.trim_prefix("beach")) if view != "beach" else 0)
+			preset = [11.0, -32.0]
 		elif view == "cliff":
 			focus = _steepest(focus)
+		if "near" in tags:
+			preset = [5.5, -24.0]
 		var heading := float(Shot.arg("heading", "25")) + (180.0 if "wide" in tags else 0.0)
 		camera.look_from(focus, preset[0], deg_to_rad(heading), preset[1])
 		camera.snap()
@@ -196,6 +201,36 @@ func _shore(c: Vector3) -> Vector3:
 			best_s = s
 			best = d
 	return best
+
+
+## M8 world: a flat beach, the Nth best (`beach`, `beach1`, ...), on the waterline: the swash and foam up close.
+func _beach(c: Vector3, nth: int) -> Vector3:
+	var data: PlanetData = main.data
+	var t := c.cross(Vector3.UP).normalized()
+	var b := c.cross(t)
+	var found: Array = []
+	for i in 2600:
+		var a := i * 2.399963
+		var r: float = (20.0 + 520.0 * sqrt(float(i) / 2600.0)) / data.radius
+		var d := (c + (t * cos(a) + b * sin(a)) * r).normalized()
+		var h := data.height_at(d)
+		if absf(h - 0.35) > 0.35:
+			continue
+		var g := 0.0
+		for o: Vector3 in [t, -t, b, -b]:
+			g = maxf(g, absf(data.height_at((d + o * 6.0 / data.radius).normalized()) - h))
+		found.append([g, d])
+	found.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var keep: Array[Vector3] = []
+	for f: Array in found:
+		var far := true
+		for k in keep:
+			far = far and k.angle_to(f[1]) > 40.0 / data.radius
+		if far:
+			keep.append(f[1])
+		if keep.size() > nth:
+			return keep[nth]
+	return keep[-1] if not keep.is_empty() else c
 
 
 ## The steepest ground within about 150 m.

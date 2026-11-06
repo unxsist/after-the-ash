@@ -687,8 +687,11 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
     # chimney pot at the apex (smoke rises from here)
     apex = Vector((0, 0, roof_z(0.0) + lumps(0, 0.0)))
+
+    def lerp_soot(t):  # (M8 world: earthen below, sooted at the lip; it read as a bright red dot on every dome)
+        return (lerp(0.74, 0.3, t), lerp(0.7, 0.28, t), lerp(0.66, 0.27, t))
     vk.lathe(g, [(0.24, -0.25), (0.26, 0.05), (0.2, 0.22), (0.15, 0.3), (0.17, 0.36), (0.13, 0.37), (0.12, 0.2)],
-             10, kit.m("clay"), lambda i, t, an: C((0.95, 0.85, 0.75), lerp(0.7, 1.0, t)), center=apex)
+             10, kit.m("clay"), lambda i, t, an: C(lerp_soot(t), lerp(0.7, 1.0, t)), center=apex)
     meta["chimney"] = vk.to_godot(apex + Vector((0, 0, 0.4)))
     meta["lights"].append({"pos": vk.to_godot(Vector((0, 0, 1.1))), "kind": "inside"})
 
@@ -767,19 +770,21 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         vk.atlas_clump(g, kit, p - n * 0.04, cell, rng, rng.uniform(0.32, 0.44), 0.42, cards=2, bend=0.25, lean=0.2)
     # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
     placed = 0
-    for k in range(int(area * 8.0)):
-        if placed >= int(area * 2.6) + 6:
+    # (M8 world: many tiny points, loosely scattered: from 0.2-0.3 m cards in tight drifts, which read as flat pink stickers
+    # on the dome from the village camera.)
+    for k in range(int(area * 12.0)):
+        if placed >= int(area * 3.6) + 6:
             break
         th = rng.uniform(0, 2 * math.pi)
         s = math.sqrt(rng.uniform(0.02, 0.9))
         p, n = roof_point(th, s)
-        if vk.n3((p.x, p.y, 1.0), 0.9, rseed + 11) < 0.12:
+        if vk.n3((p.x, p.y, 1.0), 0.6, rseed + 11) < -0.08:
             continue
         placed += 1
-        for c in range(rng.choice((1, 2, 2, 3))):
-            q = p + vk.vc.rand_unit(rng) * 0.09
+        for c in range(rng.choice((1, 1, 2))):
+            q = p + vk.vc.rand_unit(rng) * 0.16
             q = q - n * n.dot(q - p)
-            vk.leaf_card(g, q + n * 0.05, (n * 1.6 + vk.vc.rand_unit(rng) * 0.4).normalized(), rng.uniform(0.2, 0.3),
+            vk.leaf_card(g, q + n * 0.06, (n * 1.6 + vk.vc.rand_unit(rng) * 0.4).normalized(), rng.uniform(0.13, 0.2),
                          kit.m("blossom"), rng, bend=0.05, ao=0.92, flutter=0.3)
     # ivy strands down over the eave (not in front of doors)
     n_ivy = int(perim / 2.2)

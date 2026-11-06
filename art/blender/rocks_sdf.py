@@ -137,11 +137,16 @@ def sea_boulder_sdf(seed=31):
     def f(P):
         d = ellipsoid(P, (0.0, 0.0, 0.45), (1.25, 1.0, 0.85))
         d = smin(d, ellipsoid(P, (0.55, 0.3, 0.3), (0.8, 0.7, 0.6)), 0.35)
-        d += 0.08 * nz.fbm(P * 0.9, 3)
-        # tafoni: cellular pits, mostly on the upper +x side
+        # (M8 world: facets and a few fractures. Worm-like pits over the whole stone read as a brain lying on the beach.)
+        d += 0.14 * nz.fbm(P * 0.7, 3) + 0.03 * nz.fbm(P * 3.0, 2)
+        d = smax(d, (P @ np.array([0.62, 0.3, 0.72], np.float32)) - 0.98, 0.1)
+        d = smax(d, (P @ np.array([-0.7, 0.45, 0.55], np.float32)) - 0.82, 0.1)
+        d = smax(d, (P @ np.array([0.1, -0.85, 0.5], np.float32)) - 0.8, 0.1)
+        d += 0.05 * cracks(nz, P + 3.0, 0.75)
+        # tafoni: a few weathering pits on the weather side only, in a patch
         cell = np.abs(nz.perlin(P * 3.2)) + 0.6 * np.abs(nz.perlin(P * 6.1 + 2.0))
-        side = np.clip(0.4 + 0.6 * (P[:, 0] + P[:, 2] * 0.5) / 1.2, 0.0, 1.0)
-        d += 0.06 * np.clip(0.35 - cell, 0.0, 1.0) / 0.35 * side
+        side = np.clip((P[:, 0] + P[:, 2] * 0.5 - 0.55) / 0.5, 0.0, 1.0)
+        d += 0.03 * np.clip(0.3 - cell, 0.0, 1.0) / 0.3 * side
         return d
     return f, (-1.6, -1.4, -0.6), (1.9, 1.5, 1.45)
 

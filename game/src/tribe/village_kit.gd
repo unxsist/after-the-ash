@@ -223,7 +223,7 @@ func _build_materials() -> void:
 			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
 		# M8 world: lighter and warmer (the platforms read as near-black drums from the player's cameras), moss in the
 		# upper courses. The moss_amount path needs the world-up normal, and faces lean back only a little: mostly tops.
-		"stonewall": _surface(TEX + "village_stone_wall", {uv_scale = 0.5, roughness_value = 0.9, normal_strength = 1.2,
+		"stonewall": _surface(TEX + "village_stone_wall", {uv_scale = 0.5, roughness_value = 0.9, normal_strength = 1.2, brightness = 1.4,
 			hue_variation = 0.1, moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.16}),  # (from 0.5: the steps read as green ramps)
 		"carved_stone": _surface(TEX + "village_carved_stone", {uv_scale = 1.0, roughness_value = 0.85,
 			normal_strength = 1.3, saturation = 0.85}),
@@ -235,7 +235,7 @@ func _build_materials() -> void:
 			saturation = 0.5, roughness_value = 0.55, specular_value = 0.5, emit_mode = 1, emit_color = fire,
 			sway = 0.06}),
 		"rope": _surface(TEX + "village_thatch", {uv_scale = 3.0, tint = Color(0.85, 0.75, 0.55)}),
-		"interior": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 0.35,
+		"interior": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 0.6,  # (M8 world: from 0.35: a black drum inside a house being built)
 			emit_mode = 2, emit_color = fire, ambient_strength = 0.5}),
 		"logend": _surface(TEX + "village_thatch", {uv_scale = 0.5, saturation = 0.45, brightness = 1.25,
 			tint = Color(1.0, 0.86, 0.66), roughness_value = 0.9}),

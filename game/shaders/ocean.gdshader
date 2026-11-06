@@ -119,7 +119,10 @@ void fragment() {
 		slope_v /= max(1.0, length(slope_v) * 2.5);                  // keep it gentle
 		n = normalize(n - slope_v * (1.0 - far_k * 0.4));
 		// Breaking: in shallow water the crest spills into a white line, then a foamy bore runs on behind it.
-		float breaking = smoothstep(1.8, 0.8, column + (fn - 0.25) * 0.8) * smoothstep(0.0, 0.02, gl);
+		// M8 world: foam lines belong on beaches. Against a cliff the depth goes from 0 to 2 m within a metre, so these bands
+		// collapse into one hard white line that traces the height map's triangles in zig-zags.
+		float beach_k = 1.0 - smoothstep(0.55, 1.5, gl);
+		float breaking = smoothstep(1.8, 0.8, column + (fn - 0.25) * 0.8) * smoothstep(0.0, 0.02, gl) * mix(0.2, 1.0, beach_k);
 		float lace = (dist < 160.0 && quality >= 2) ? foam_lace(v_world, TIME) : fbm2o(v_world * 0.9 + vec3(TIME * 0.05));
 		float lip = smoothstep(0.9, 0.995, u) + exp(-u * 30.0);
 		float bore = exp(-u * 4.5) * lace;
@@ -127,7 +130,7 @@ void fragment() {
 		// Scraps of lace drifting in the shallows, and a ribbon of foam right where the sea meets the sand.
 		float shallows = 1.0 - smoothstep(0.1, 1.0, column);
 		foam = max(foam, shallows * lace * smoothstep(0.55, 0.95, fn * 1.6) * 0.25);
-		foam = max(foam, (1.0 - smoothstep(0.0, 0.22, min(column, path * 0.6))) * (0.15 + 0.45 * lace) * smoothstep(0.2, 0.5, fn * 1.6));
+		foam = max(foam, (1.0 - smoothstep(0.0, 0.22, min(column, path * 0.6))) * (0.15 + 0.45 * lace) * smoothstep(0.2, 0.5, fn * 1.6) * mix(0.1, 1.0, beach_k));
 		foam *= surf_far;
 	}
 	foam = clamp(foam, 0.0, 1.0) * 0.9;

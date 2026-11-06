@@ -403,7 +403,8 @@ void fragment() {
 	// stretches, dark weedy rock where cliffs and rocks meet the sea.
 	float shingle = smoothstep(0.09, 0.2, slope + (macro - 0.5) * 0.2);
 	float damp_x = 3.0 + (bn2 - 0.5) * 1.2 + macro * 1.5;
-	float wet_zone = (1.0 - smoothstep(damp_x - 0.6, damp_x + 0.4, xs)) * (1.0 - smoothstep(1.4, 2.0, h));
+	// (M8 world: wide and broken up: on the height map's kinked contours a narrow band read as a hard polygon.)
+	float wet_zone = (1.0 - smoothstep(damp_x - 1.4, damp_x + 1.1, xs + (bn2 - 0.5) * 1.6)) * (1.0 - smoothstep(1.3, 2.2, h + (bn - 0.5) * 0.5));
 	float tide_rock = 1.0 - smoothstep(0.7, 2.4 + bn * 1.5, h);
 	float shore_sand = beach * (1.0 - under);
 	w[4] = shore_sand * (1.0 - shingle) * (1.0 - wet_zone);
@@ -445,7 +446,7 @@ void fragment() {
 	if (ash_flat > 0.005) {
 		pan = smoothstep(0.5, 0.68, fbm2o(p * 0.018 + 3.0) + clamp(lap3 * 0.6, -0.15, 0.2));
 		vec3 q_scar = p - PREVAILING_WIND * sw * 0.75;
-		scar = smoothstep(0.66, 0.72, fbm2o(q_scar * 0.022 + 77.0) + (bn - 0.5) * 0.08);
+		scar = smoothstep(0.6, 0.76, fbm2o(q_scar * 0.022 + 77.0) + (bn - 0.5) * 0.14 + (bn2 - 0.5) * 0.08);  // (M8 world: from 0.66-0.72: hard-edged black patches)
 	}
 	// (M8 world: the rim is one thin band of moisture, so strong crust on it drew pale marble veins over the dead land.)
 	float crust_k = max(max(pan, smoothstep(0.55, 0.8, bn2) * 0.6), rim * dead * 0.18);
@@ -837,7 +838,10 @@ void fragment() {
 			float lace = view_d < 140.0 ? foam_lace(p, TIME) : fbm2o(p * 1.7 + vec3(TIME * 0.1));
 			float strength = 1.0 - smoothstep(SWASH_RISE, 0.9, u) * 0.7;
 			// (The line keeps a pixel's width at any range, so from high up it would outline every coast in thick white.)
-			float foam = clamp(front_line * (0.55 + 0.65 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength * (1.0 - smoothstep(170.0, 430.0, view_d));
+			// (M8 world: not on cliffs, where the line collapses to a white zig-zag along the height map's triangles.)
+			// (And the edge of the run-up breaks into lace instead of one unbroken line, which read as a white rope in stills.)
+			float foam = clamp(front_line * smoothstep(0.12, 0.5, lace) * (0.5 + 0.7 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength * (1.0 - smoothstep(170.0, 430.0, view_d))
+				* (1.0 - 0.92 * smoothstep(0.6, 1.4, grad3));
 			vec3 foam_col = mix(vec3(0.86, 0.88, 0.86), vec3(0.76, 0.76, 0.73), dead);
 			albedo = mix(albedo, foam_col, foam);
 			rough = mix(rough, 0.6, foam);
@@ -1024,7 +1028,8 @@ void fragment() {
 	vec3 glint_q = p * 3.0;
 	float glint_cell = hash3(floor(glint_q));
 	// (Round, around each cell's centre: whole grid cells cut by the ground read as square white specks.)
-	float glint_round = 1.0 - smoothstep(0.08, 0.3, length(fract(glint_q) - 0.5));
+	// (M8 world: from 0.08-0.3: 20 cm discs read as hail lying on the ash.)
+	float glint_round = 1.0 - smoothstep(0.02, 0.1, length(fract(glint_q) - 0.5));
 	// (Not on the seabed, where they read as stars lying on the water, and only near enough to be a grain.)
 	float glints = step(0.965, glint_cell) * glint_round * crystal * smoothstep(-0.2, 0.2, h) * (1.0 - smoothstep(45.0, 110.0, view_d));
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
