@@ -246,6 +246,8 @@ func _apply_toggles() -> void:
 	var village: Node3D = main.get("village")
 	if village:
 		village.visible = not "novillage" in t
+	if village and village.get("life") and village.get("life").get("_halos"):
+		(village.get("life").get("_halos") as Node3D).visible = not "nohalos" in t
 	var tribe: Node3D = main.get("tribe")
 	if tribe:
 		tribe.visible = not "notribe" in t

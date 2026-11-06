@@ -1865,10 +1865,15 @@ func _build_ground_meshes(origin: Vector3) -> void:
 				var c := _cells[j * n + i]
 				wear.append(0.35 if (c == Cell.PATH or _cell_near(i, j, Cell.PATH)) else 0.0)
 		lg.lift = 0.06
-		lg.add_grid(dirs, uvs, _lawn, wear, n, origin)
+		var solid := VillageGround.new(data)
+		solid.lift = lg.lift
+		lg.add_grid(dirs, uvs, _lawn, wear, n, origin, solid)
 		var lm := lg.commit(VillageGround.lawn_material())
 		if lm:
 			_ground_node("Lawn", lm, origin, false)
+		var ls := solid.commit(VillageGround.lawn_solid_material())
+		if ls:
+			_ground_node("LawnSolid", ls, origin, false)
 	# Worn earth (soft-edged): round the plaza, the well and the woodpile on the terrain, and each
 	# household's yard on its platform.
 	var g := VillageGround.new(data)

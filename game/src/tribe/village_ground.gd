@@ -5,6 +5,7 @@ extends RefCounted
 ## shader frays it), COLOR.g the wear, UV the texture position in metres.
 
 const SHADER := preload("res://shaders/village/village_ground.gdshader")
+const SOLID_SHADER := preload("res://shaders/village/village_ground_solid.gdshader")
 const TEX := "res://assets/textures/village/"
 
 var data: PlanetData
@@ -52,6 +53,14 @@ static func lane_material() -> ShaderMaterial:
 
 ## The village meadow: unmown grass, clover and scattered wildflowers (GPT image, 3 m tiles), worn to
 ## earth along the lanes and round the doors.
+## The lawn's fully covered part: the same look, opaque (see add_grid).
+static func lawn_solid_material() -> ShaderMaterial:
+	var m := lawn_material()
+	m.shader = SOLID_SHADER
+	m.render_priority = 0
+	return m
+
+
 static func lawn_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
@@ -70,15 +79,30 @@ static func lawn_material() -> ShaderMaterial:
 
 ## A grid of ground vertices (`n` x `n`, row-major) with per-vertex coverage `alpha` (0..1) and wear:
 ## quads where any corner shows. `dirs` are ground directions, `uvs` texture metres.
+## With `solid`, quads that are fully covered go to that builder instead (for an opaque material): a blended sheet
+## over a whole hill shades it twice, while an opaque one is in the depth prepass, so the terrain under it isn't
+## shaded at all (about 1 ms at 1440p from the village cameras on an RX 9070 XT).
 func add_grid(dirs: Array, uvs: PackedVector2Array, alpha: PackedFloat32Array, wear: PackedFloat32Array, n: int,
-		origin: Vector3) -> void:
+		origin: Vector3, solid: VillageGround = null) -> void:
 	var index := PackedInt32Array()
 	index.resize(n * n)
 	index.fill(-1)
+	var solid_index := PackedInt32Array()
+	if solid:
+		solid_index.resize(n * n)
+		solid_index.fill(-1)
 	for j in n - 1:
 		for i in n - 1:
 			var k := j * n + i
 			if alpha[k] <= 0.0 and alpha[k + 1] <= 0.0 and alpha[k + n] <= 0.0 and alpha[k + n + 1] <= 0.0:
+				continue
+			if solid and alpha[k] >= 0.98 and alpha[k + 1] >= 0.98 and alpha[k + n] >= 0.98 and alpha[k + n + 1] >= 0.98:
+				for v: int in [k, k + 1, k + n + 1, k + n]:
+					if solid_index[v] < 0:
+						solid_index[v] = solid._count
+						solid._vert(dirs[v], uvs[v], alpha[v], wear[v], origin)
+				solid._st.add_index(solid_index[k]); solid._st.add_index(solid_index[k + n]); solid._st.add_index(solid_index[k + 1])
+				solid._st.add_index(solid_index[k + 1]); solid._st.add_index(solid_index[k + n]); solid._st.add_index(solid_index[k + n + 1])
 				continue
 			var q: Array[int] = [k, k + 1, k + n + 1, k + n]
 			for v in q:

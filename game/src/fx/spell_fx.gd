@@ -532,7 +532,7 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	var dusty := Color(0.82, 0.87, 0.9) if at_sea else Color(0.66, 0.6, 0.53)
 
 	var dp := _pm(Vector3.UP, 50.0, 0.8, 2.5)
-	_ring(dp, radius * (0.55 if at_sea else 1.02), radius * (0.3 if at_sea else 0.75), 2.0)
+	_ring(dp, radius * (0.42 if at_sea else 1.02), radius * (0.22 if at_sea else 0.75), 2.0)
 	dp.radial_velocity_min = 0.5
 	dp.radial_velocity_max = 2.5
 	dp.damping_min = 0.2
@@ -552,13 +552,13 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	var fine_mat := dust_mat.duplicate() as ShaderMaterial
 	fine_mat.set_shader_parameter("puff_tex", _tex("dust.png"))
 	fine_mat.set_shader_parameter("density_gamma", 0.55)
-	fine_mat.set_shader_parameter("opacity", 1.0)
-	var rim := _particles(fx, "RimDust", int(clampf(radius * 3.0, 30.0, 120.0)), 7.0, dp, dust_mat, box, true)
+	fine_mat.set_shader_parameter("opacity",  0.3 if at_sea else 1.0)
+	var rim := _particles(fx, "RimDust", int(clampf(radius * (1.2 if at_sea else 3.0), 16.0, 120.0)), 7.0, dp, dust_mat, box, true)
 	_lift(rim, 2.5)
 	fx.add_emitter(rim)
 
 	var ip := dp.duplicate() as ParticleProcessMaterial
-	_disc(ip, radius * 0.7, 1.0)
+	_disc(ip, radius * (0.35 if at_sea else 0.7), 1.0)
 	ip.radial_velocity_min = 0.0
 	ip.radial_velocity_max = 0.5
 	ip.scale_min = 3.0
