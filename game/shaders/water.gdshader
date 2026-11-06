@@ -210,7 +210,7 @@ void fragment() {
 	vec3 R = reflect(-V, n);
 	vec3 sky = sky_estimate(R, up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
 	// Screen-space reflections of the banks, trees and hills (high and ultra), the sky estimate elsewhere.
-	if (quality >= 2 && dist < 220.0 && fall < 0.5) {
+	if (quality >= 2 && dist < 220.0 && fall < 0.5 && day > 0.02) {  // (M8 world: not at night)
 		vec3 rv = normalize((VIEW_MATRIX * vec4(R, 0.0)).xyz);
 		float jit = hash3(vec3(FRAGCOORD.xy, TIME * 60.0));
 		vec4 ssr = ssr_trace(depth_tex, screen_tex, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, VERTEX, rv,

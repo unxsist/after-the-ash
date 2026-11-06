@@ -170,7 +170,8 @@ void fragment() {
 	vec3 refl_dir = normalize(reflect(-V, n) + up * mix(0.12, 0.42, far_k));
 	vec3 refl = sky_estimate(refl_dir, up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
 	// Screen-space reflections of the coast: hills, cliffs and trees mirrored in the calm water near shore.
-	if (quality >= 2 && dist < 300.0) {
+	// (M8 world: not at night, there's nothing to see in them: about 0.4 ms from the far village camera.)
+	if (quality >= 2 && dist < 300.0 && day > 0.02) {
 		vec3 rv = normalize((VIEW_MATRIX * vec4(reflect(-V, n), 0.0)).xyz);
 		float jit = hash3(vec3(FRAGCOORD.xy, TIME * 60.0));
 		vec4 ssr = ssr_trace(depth_tex, screen_tex, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, VERTEX, rv,

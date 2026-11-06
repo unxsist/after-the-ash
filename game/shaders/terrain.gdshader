@@ -367,8 +367,9 @@ void fragment() {
 
 	// Break up every boundary with noise so blends never look like smooth gradients.
 	// (low: two octaves instead of four)
-	float bn = quality == 0 ? fbm2o(p * 0.12) : fbm3(p * 0.12);
-	float bn2 = quality == 0 ? fbm2o(p * 0.9 + 7.0) : fbm3(p * 0.9 + 7.0);
+	// (M8 world: the fine octaves stop at 130 m, and the finest noise, 1.1 m at its 4th octave, at 75 m.)
+	float bn = quality == 0 ? fbm2o(p * 0.12) : fbm3_lod(p * 0.12, 1.0 - smoothstep(70.0, 130.0, view_d));
+	float bn2 = quality == 0 ? fbm2o(p * 0.9 + 7.0) : fbm3_lod(p * 0.9 + 7.0, 1.0 - smoothstep(35.0, 75.0, view_d));
 	float macro = fbm2o(p * 0.022 + 41.0);   // ~45 m zones: shingle stretches, crust pans, flower meadows
 
 	float winter = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));

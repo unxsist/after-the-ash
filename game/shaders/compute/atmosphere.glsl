@@ -562,7 +562,19 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 	float t1 = min(outer.y, tmax);
 	vec2 inner = sphere_hit(ro, rd, R + 92.0);
 	if (inner.x > 0.0 && inner.x < 1e8) t1 = min(t1, inner.x);
+	// M8 world: most pixels can't see it, and each took 14 steps at night (about 0.3 ms at 1440p). Below the curtains'
+	// base nothing shines: start where the ray leaves it. Ground seen from among the curtains: they're too faint to
+	// show. From inside the air, a ray whose ends and middle all lie far from the polar ovals misses them.
+	float rc = length(ro);
+	if (rc < R + 92.0) t0 = max(t0, inner.y);
 	if (t1 <= t0) return vec3(0.0);
+	if (rc < R + 200.0) {
+		if (tmax < 1e8) return vec3(0.0);
+		vec3 e0 = normalize(ro + rd * t0);
+		vec3 e1 = normalize(ro + rd * t1);
+		vec3 em = normalize(ro + rd * (t0 + t1) * 0.5);
+		if (max(max(abs(e0.y), abs(e1.y)), abs(em.y)) < 0.72) return vec3(0.0);
+	}
 	const int N = 14;
 	float dt = (t1 - t0) / float(N);
 	vec3 acc = vec3(0.0);

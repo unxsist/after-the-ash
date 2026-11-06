@@ -197,7 +197,11 @@ func _build_materials() -> void:
 			roughness_value = 0.95, normal_strength = 1.2, saturation = 0.72, brightness = 1.05, tint = Color(1.04, 0.97, 0.82)}),
 		"stone": _surface(VEG + "rock_surface", {triplanar = 1.4, roughness_value = 0.85,
 			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
-		"stonewall": _surface(TEX + "village_stone", {uv_scale = 0.75, roughness_value = 0.9, normal_strength = 1.2}),
+		# M8 world: lighter and warmer (the platforms read as near-black drums from the player's cameras), moss in the
+		# upper courses. The moss_amount path needs the world-up normal, and faces lean back only a little: mostly tops.
+		"stonewall": _surface(TEX + "village_stone", {uv_scale = 0.75, roughness_value = 0.9, normal_strength = 1.2,
+			brightness = 1.75, saturation = 0.85, tint = Color(1.06, 1.0, 0.9), hue_variation = 0.1,
+			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.5}),
 		"carved_stone": _surface(TEX + "village_carved_stone", {uv_scale = 1.0, roughness_value = 0.85,
 			normal_strength = 1.3, saturation = 0.85}),
 		"cloth": _surface(TEX + "village_banners", {cells = 4.0, sway = 0.12, flutter = 0.03,

@@ -30,6 +30,13 @@ float fbm3(vec3 p) {
 float fbm2o(vec3 p) {
 	return vnoise(p) * 0.667 + vnoise(p * 2.03) * 0.333;
 }
+// M8 world: fbm3, its two fine octaves fading to their mean with `k` (their cost goes with them at k = 0): far away
+// they're below a pixel anyway, and every terrain pixel used to pay for them twice.
+float fbm3_lod(vec3 p, float k) {
+	float n = vnoise(p) * 0.5 + vnoise(p * 2.03) * 0.25 + 0.09375;
+	if (k > 0.0) n += (vnoise(p * 4.07) * 0.125 + vnoise(p * 8.1) * 0.0625 - 0.09375) * k;
+	return n;
+}
 
 // Distances to the nearest and second-nearest of a jittered grid of points (3D Voronoi).
 vec2 voronoi(vec3 x) {

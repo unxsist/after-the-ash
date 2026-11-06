@@ -216,6 +216,12 @@ func _apply_light_quality(e: float) -> void:
 	var mode := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if p.shadow_splits <= 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if sun.directional_shadow_mode != mode:
 		sun.directional_shadow_mode = mode
+	# M8 world: SSIL bounces light over a few metres: from the far cameras it's below what the eye can see, and costs
+	# about 0.25 ms. It fades out as the camera climbs (no pop), then stops. (Main's GameSettings sets it at startup.)
+	if environment:
+		var bounce := 1.0 - smoothstep(55.0, 90.0, focus_altitude)
+		environment.ssil_intensity = 1.1 * bounce
+		environment.ssil_enabled = p.ssil >= 0 and bounce > 0.0
 	var dist: float = clampf(focus_altitude * 4.0, 150.0, 900.0) * float(p.shadow_distance)
 	sun.directional_shadow_max_distance = dist
 	moon.directional_shadow_max_distance = dist * 0.6

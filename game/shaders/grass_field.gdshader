@@ -150,6 +150,12 @@ void vertex() {
 	v_ground_n = gn;
 	v_dry = clamp(1.0 - moist * 1.25 + ash * 0.8, 0.0, 1.0);
 	v_var = hash12(cellf + 7.7);
+	v_cloud = cloud_shadow(dir * (planet_radius + h));  // M8 world: blades glowed bright in the shade of a cloud
+	// M8 world: the "combed scales" on slopes from 45 m. Every clump is dark at its foot and bright at its tips, in a
+	// regular lattice, seen a little from above. Up close that's right; far off the feet are below a pixel and only the
+	// rows of light and dark remain, so the shade settles toward its mean and the field keeps its own colour drift.
+	float cdv = length(dir * (planet_radius + h) - INV_VIEW_MATRIX[3].xyz);
+	v_shade = mix(COLOR.b, mix(COLOR.b, 0.78, 0.82), smoothstep(16.0, 46.0, cdv));
 	}
 }
 
