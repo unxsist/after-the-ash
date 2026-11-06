@@ -1,8 +1,10 @@
-// The fallen god's stone (sacred site: head, standing stones, dais). Weathered limestone (object-space
+// The fallen god's stone (sacred site: head, standing stones, dais, crag). Weathered limestone (object-space
 // triplanar) over a baked sculpt (UV normal map), plus a per-mesh mask texture:
 //   R = crack glow, G = ambient occlusion, B = cavity, A = carved glyphs.
-// State, driven by SacredSite: `ash` dusting that crumbles away, `moss` creeping into the hollows, and
-// the glyph / crack light kindling behind a travelling ignition front (`ignite`, 0..1 along
+// The head has a second mask (use_mask2): R = hair, G = rain streaks, B = bare carved face.
+// Layers over the stone, in order: rain-darkened streaks, lichen, moss, ash.
+// State, driven by SacredSite: `ash` dusting that crumbles away, `moss` creeping into the hollows, `lichen` waking in
+// colour, and the glyph / crack light kindling behind a travelling ignition front (`ignite`, 0..1 along
 // `ignite_mode`: 0 up the stone, 1 outward from `ignite_origin`, 2 inward toward it).
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
@@ -13,24 +15,32 @@ uniform sampler2D stone_tex : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D stone_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D baked_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D mask2_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D ash_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ash_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D moss_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D moss_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lichen_tex : source_color, hint_default_transparent, filter_linear_mipmap_anisotropic, repeat_enable;
 
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float tex_scale = 0.42;          // limestone repeats per metre
 uniform float detail_normal : hint_range(0.0, 2.0) = 0.55;
 uniform float baked_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.82;
-uniform float cavity_dark : hint_range(0.0, 1.0) = 0.45;
+uniform float cavity_dark : hint_range(0.0, 1.0) = 0.55;
 uniform float seed = 0.0;
+uniform float use_mask2 = 0.0;
+uniform float streaks = 0.55;            // how much old rain has darkened the steep faces
+uniform vec3 streak_axis = vec3(0.0, 1.0, 0.0);  // the way water ran (object space, downhill reversed)
 
 // --- state ---
 uniform float ash : hint_range(0.0, 1.0) = 1.0;
 uniform vec4 ash_color : source_color = vec4(0.86, 0.85, 0.83, 1.0);
 uniform float moss : hint_range(0.0, 1.0) = 0.0;
-uniform float moss_scale = 0.9;
-uniform vec4 moss_tint : source_color = vec4(0.82, 0.95, 0.62, 1.0);
+uniform float moss_scale = 0.55;
+uniform vec4 moss_tint : source_color = vec4(0.96, 1.0, 0.86, 1.0);
+uniform float lichen : hint_range(0.0, 1.0) = 0.35;
+uniform float lichen_scale = 0.3;
 // 1 = stones stand upright (object Y is up, Y = 0 the ground); 0 for fallen pieces
 uniform float upright = 1.0;
 uniform float glyph_glow = 0.0;
@@ -41,8 +51,9 @@ uniform vec3 ignite_origin = vec3(0.0);
 uniform float ignite_extent = 7.0;       // metres the front covers from 0 to 1
 uniform float ignite_band = 0.9;         // width of the white-hot leading edge (m)
 uniform vec4 glow_color : source_color = vec4(1.0, 0.74, 0.38, 1.0);
-uniform vec4 hot_color : source_color = vec4(1.0, 0.96, 0.86, 1.0);
-uniform float glow_energy = 7.0;
+uniform vec4 deep_color : source_color = vec4(1.0, 0.6, 0.22, 1.0);   // the light's soft edge, amber
+uniform vec4 hot_color : source_color = vec4(1.0, 0.95, 0.82, 1.0);
+uniform float glow_energy = 3.4;
 uniform float halo = 0.9;                // light spilling onto the stone around the glyphs
 uniform float pulse = 0.0;               // awake: a slow wave of light along the glyphs
 
@@ -52,6 +63,10 @@ varying vec3 v_world;
 
 vec3 tri_sample(sampler2D t, vec3 p, vec3 w) {
 	return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z;
+}
+
+vec4 tri_sample4(sampler2D t, vec3 p, vec3 w) {
+	return texture(t, p.zy) * w.x + texture(t, p.xz) * w.y + texture(t, p.xy) * w.z;
 }
 
 vec3 unpack_normal(vec4 c, float strength) {
@@ -94,6 +109,8 @@ void fragment() {
 	vec4 mk = texture(mask_tex, UV);
 	float ao = mk.g;
 	float cav = mk.b;
+	vec4 mk2 = texture(mask2_tex, UV) * use_mask2;
+	float hair = mk2.r;
 
 	// baked sculpt (tangent space) as the base normal, in object space
 	vec3 nb = unpack_normal(texture(baked_normal, UV), baked_strength);
@@ -102,10 +119,14 @@ void fragment() {
 
 	vec3 p = v_obj * tex_scale + seed * 13.0;
 	vec3 col = tri_sample(stone_tex, p, w) * tint.rgb;
+	// broad variation: warm and cool drifts over metres, so a big surface never looks like one repeating tile
 	vec3 big = tri_sample(stone_tex, p * 0.11 + 2.3, w);
-	col *= 0.78 + 0.44 * dot(big, vec3(0.333));
+	float big_l = dot(big, vec3(0.333));
+	col *= 0.72 + 0.56 * big_l;
+	col *= mix(vec3(0.94, 0.97, 1.04), vec3(1.05, 1.0, 0.92), smoothstep(0.42, 0.62, big_l));
 	col *= 1.0 - cavity_dark * smoothstep(0.05, 0.6, cav);
-	vec3 n_obj = tri_normal(stone_normal, p, n0, w, detail_normal);
+	// the hair of the head is worn darker between its locks
+	col *= 1.0 - hair * 0.14;
 
 	vec3 world_pos = v_world;
 	vec3 up = normalize(world_pos);
@@ -113,12 +134,31 @@ void fragment() {
 	float facing = dot(wn_geo, up);
 	float ground = upright * (1.0 - smoothstep(-0.2, 1.4, v_obj.y));
 
-	// moss: hollows, upward faces and the foot of the stones, spreading in patches
+	// rain: long streaks down steep faces, dark and a little cool, starting under whatever juts out
+	float along = dot(v_obj, streak_axis);
+	vec2 streak_uv = vec2((v_obj.x * ng.z - v_obj.z * ng.x) * 0.9 + v_obj.x * 0.11 + seed * 7.0, along * 0.035);
+	float rain = texture(stone_tex, streak_uv).g;
+	rain = smoothstep(0.50, 0.66, rain + (0.5 - big_l) * 0.3);
+	rain = max(rain * (1.0 - smoothstep(0.1, 0.85, abs(facing))), mk2.g * 0.55 * (1.0 - hair));
+	col *= mix(vec3(1.0), vec3(0.62, 0.64, 0.66), rain * streaks);
+
+	vec3 n_obj = tri_normal(stone_normal, p, n0, w, detail_normal);
+
+	// lichen: drifts of crust on the sunny, rain-free faces; it wakes in colour with the god (grey while he sleeps)
+	vec4 lc = tri_sample4(lichen_tex, v_obj * lichen_scale + seed * 3.0, w);
+	float lichen_big = smoothstep(0.42, 0.60, dot(tri_sample(stone_tex, p * 0.055 + 5.1, w), vec3(0.333)));
+	float lichen_m = smoothstep(0.35, 0.8, lc.a) * lichen_big * (0.4 + 0.6 * smoothstep(-0.2, 0.3, facing)) * (1.0 - hair * 0.5);
+	vec3 lc_col = mix(vec3(dot(lc.rgb, vec3(0.333))) * vec3(0.92, 0.9, 0.86), lc.rgb, lichen);
+	col = mix(col, lc_col, lichen_m * (0.35 + 0.65 * lichen));
+
+	// moss: hollows, upward faces, the foot of the stones and the hair, spreading in patches with a broken edge
 	vec3 mp = v_obj * moss_scale;
 	vec3 moss_c = tri_sample(moss_tex, mp, w) * moss_tint.rgb;
-	float mn_noise = dot(tri_sample(moss_tex, mp * 0.17 + 0.4, w), vec3(0.333));
-	float moss_site = cav * 0.9 + max(facing, 0.0) * 0.45 + ground * 0.7 + mn_noise * 0.6 - (1.0 - ao) * 0.2;
-	float moss_m = smoothstep(1.55 - moss * 1.1, 1.7 - moss * 1.1, moss_site) * step(0.001, moss);
+	float moss_l = dot(moss_c, vec3(0.333));
+	float mn_big = dot(tri_sample(moss_tex, mp * 0.09 + 0.4, w), vec3(0.333));
+	float patches = smoothstep(0.30, 0.46, mn_big + (big_l - 0.5) * 0.35);
+	float moss_site = cav * 0.85 + max(facing, 0.0) * 0.22 + ground * 0.7 + hair * 0.35 + patches * 0.62 + (moss_l - 0.32) * 0.75 - (1.0 - ao) * 0.1;
+	float moss_m = smoothstep(1.32 - moss * 0.86, 1.42 - moss * 0.86, moss_site) * step(0.001, moss);
 
 	// ash: lies on top and in the hollows; it crumbles away in patches as the stone wakes
 	vec3 ap = v_obj * 0.3;
@@ -127,10 +167,11 @@ void fragment() {
 	float lies = smoothstep(-0.25, 0.55, facing + cav * 0.8 + (an - 0.5) * 0.7) * 0.85 + 0.25;
 	float crumble = smoothstep(an * 0.7 + 0.15, an * 0.7 + 0.3, ash * 1.1);
 	float ash_m = clamp(lies * crumble, 0.0, 1.0);
-	col = mix(col, moss_c, moss_m * (1.0 - ash_m));
+	col = mix(col, moss_c * (0.82 + 0.3 * smoothstep(0.1, 0.6, ao)), moss_m * (1.0 - ash_m));
 	col = mix(col, ash_t, ash_m);
 	vec3 n_ash = tri_normal(ash_normal, ap * 3.0, n0, w, 0.5);
-	n_obj = normalize(mix(n_obj, mix(n0, n_obj, 0.3), moss_m));
+	vec3 n_moss = tri_normal(moss_normal, mp, n0, w, 0.9);
+	n_obj = normalize(mix(n_obj, n_moss, moss_m));
 	n_obj = normalize(mix(n_obj, n_ash, ash_m * 0.8));
 
 	vec3 wn = normalize(mn * n_obj);
@@ -141,20 +182,26 @@ void fragment() {
 	AO = ao_c;
 	AO_LIGHT_AFFECT = 0.4;
 	EMISSION = ALBEDO * sky_ambient(world_pos, wn) * ao_c;
+	// a soft sheen where the low sun catches the moss's fuzz
+	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	BACKLIGHT = moss_c * 0.25 * moss_m;
+	EMISSION += moss_c * moss_m * pow(1.0 - ndv, 3.0) * sky_ambient(world_pos, wn) * 1.2;
 
-	// glyph and crack light, behind the ignition front
+	// glyph and crack light, behind the ignition front. Three depths, so it reads as light in a groove, not paint:
+	// a soft amber edge, the gold body, and a narrow hot core.
 	float fd = front_dist(v_obj);
 	float front = ignite * (ignite_extent + ignite_band) - ignite_band * 0.5;
 	float lit = 1.0 - smoothstep(front - 0.25, front + 0.1, fd);
 	float hot = smoothstep(front - ignite_band, front, fd) * lit;
 	float wave = 1.0 + pulse * (0.35 * sin(TIME * 1.3 - fd * 0.9 + seed * 6.0) + 0.15 * sin(TIME * 0.37 + seed * 3.0));
-	float glyph = smoothstep(0.15, 0.6, mk.a) * glyph_glow;
-	float crack = smoothstep(0.1, 0.55, mk.r) * crack_glow;
-	float g = (glyph + crack) * lit * wave * (1.0 - ash_m * 0.85);
-	vec3 gcol = mix(glow_color.rgb, hot_color.rgb, clamp(hot * 1.4 + g * 0.08, 0.0, 1.0));
-	EMISSION += gcol * g * glow_energy * (1.0 + hot * 1.6);
+	float cleared = 1.0 - ash_m * 0.85;
+	float gl = max(smoothstep(0.08, 0.7, mk.a) * glyph_glow, smoothstep(0.06, 0.62, mk.r) * crack_glow);
+	float core = max(smoothstep(0.6, 0.98, mk.a) * glyph_glow, smoothstep(0.55, 0.95, mk.r) * crack_glow);
+	vec3 gcol = mix(deep_color.rgb, glow_color.rgb, smoothstep(0.1, 0.7, gl));
+	gcol = mix(gcol, hot_color.rgb, clamp(hot * 1.4 + core * 0.35, 0.0, 1.0));
+	EMISSION += gcol * (gl + core * 0.7) * lit * wave * cleared * glow_energy * (1.0 + hot * 1.8);
 	// the soft spill of that light on the surrounding stone (wide mip of the masks)
 	vec4 wide = textureLod(mask_tex, UV, 4.5);
 	float spill = (smoothstep(0.0, 0.25, wide.a) * glyph_glow + smoothstep(0.0, 0.25, wide.r) * crack_glow) * lit * wave;
-	EMISSION += ALBEDO * glow_color.rgb * spill * halo * glow_energy * 0.22;
+	EMISSION += ALBEDO * mix(deep_color.rgb, glow_color.rgb, 0.5) * spill * halo * glow_energy * 0.22;
 }

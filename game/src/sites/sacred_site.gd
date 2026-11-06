@@ -1,23 +1,25 @@
 class_name SacredSite
 extends Node3D
-## A sacred site of the fallen god (the plan of milestone 3, "Sacred site"): a colossal stone head lying
-## half buried in the ash, a ring of glyph-carved standing stones (two fallen, one broken) around a
-## cracked dais, ash crystals in the cracks, rubble. It sleeps under ash (`dormant`), wakes in a
-## cinematic `awaken()` and stays `awake`: glyphs breathing gold-white light, moss and pale flowers,
-## a column of light that reads from orbit.
+## A sacred site of the fallen god (the plan of milestone 3, "Sacred site"; rebuilt in Milestone 8): a colossal
+## stone head sunk into a crag of its own stone, its face turned up over a ring of glyph-carved standing stones
+## (two fallen, one broken) around a cracked dais, ash crystals in the cracks, rubble, dead roots gripping the head.
+## It sleeps under ash (`dormant`), wakes in a cinematic `awaken()` and stays `awake`: markings and glyphs breathing
+## gold light, lichen in colour, moss, vines and a meadow of pale flowers, a column of light that opens the clouds.
 ##
 ## Site frame: Y = up (the planet's normal at the plaza), +Z = toward the nearest oasis (the head lies
 ## behind the dais at -Z and gazes that way). 1 unit = 1 m. Models and textures are built from source:
-## art/blender/sites/ (Blender, SDF sculpts baked high to low) and art/tools/site_textures.py (GPT image).
+## art/blender/sites/ (Blender, SDF sculpts baked high to low), art/tools/site_textures.py and
+## art/tools/sacred_textures.py (GPT image).
 ##
 ## The awakening (about 8 s, then the echo of the god holds and fades; `awakened` at ~11 s):
 ##   0.0  the ground trembles (`shake`), dust lifts off the ash
 ##   0.8  the stones kindle one by one around the ring: ash crumbles off, glyphs ignite from the foot up
 ##   2.6  the dais design lights from its rim inward
-##   4.2  the head's cracks blaze outward from the jewel on its brow, its crystals flare
-##   5.0  a column of light climbs into the sky, motes swirl up around it
-##   5.4  the echo rises over the head, holds, and dissolves into motes (to ~10.8)
-##   6.0  moss and flowers grow in, rippling outward; the glyphs settle into a slow breathing glow
+##   4.2  the head's cracks and markings blaze outward from the jewel on its brow, its crystals flare
+##   5.0  a column of light climbs into the sky and the clouds part around it, motes swirl up
+##   5.4  the echo, a face of light, rises over the head, holds, and dissolves into motes (to ~10.8)
+##   6.0  moss, vines and flowers grow in, rippling outward; the glyphs settle into a slow breathing glow
+## Afterwards the echo comes back over the head whenever it speaks (Dialogue, speaker &"echo").
 
 signal shake(strength: float)
 ## Emitted when the awakening has finished (the site is `awake`).
@@ -30,8 +32,10 @@ const VEG := "res://assets/textures/vegetation/"
 const FXTEX := "res://assets/fx/"
 const STONE_SHADER := preload("res://shaders/sites/site_stone.gdshader")
 const GROWTH_SHADER := preload("res://shaders/sites/site_growth.gdshader")
+const ROOT_SHADER := preload("res://shaders/sites/site_root.gdshader")
 const BEAM_SHADER := preload("res://shaders/sites/site_beam.gdshader")
 const ECHO_SHADER := preload("res://shaders/sites/site_echo.gdshader")
+const HALO_SHADER := preload("res://shaders/sites/site_echo_halo.gdshader")
 const HAIR_SHADER := preload("res://shaders/sites/site_echo_hair.gdshader")
 const SWIRL_SHADER := preload("res://shaders/sites/site_swirl.gdshader")
 const GLOW_SHADER := preload("res://shaders/fx/fx_glow.gdshader")
@@ -56,10 +60,19 @@ const RING_RADIUS := 18.0
 ## The standing stones are modelled 5-7.6 m tall; scaled up to hold their own next to the head.
 const STONE_SCALE := 1.3
 const HEAD_POS := Vector3(0.0, 0.0, -24.5)
+## Where the chin is, in front of the head's origin (site Z), and how far it sinks into the land.
+const CHIN_Z := 13.2
+const CHIN_SINK := 0.9
+## The echo's eye line over the head's origin, its scale (the mesh is the head's own, 24 m chin to crown), and how
+## far it may turn to keep its face to the camera.
+const ECHO_OVER_HEAD := Vector3(0.0, 25.5, 4.0)
+const ECHO_SCALE := 0.7
+const ECHO_MAX_YAW := 1.05
+const ECHO_MAX_PITCH := 0.42
 const DAIS_TOP := 0.55
 ## Radius kept free of scattered vegetation and rocks.
 const EXCLUSION_M := 40.0
-const BEAM_HEIGHT := 340.0
+const BEAM_HEIGHT := 620.0
 
 ## Stones around the ring: [model, angle (deg, 0 = +Z, the open side), radius offset, yaw jitter,
 ## lean (deg), pose]. pose: "" standing, "fallen" lying with its glyphs to the sky, "broken" (stone d,
@@ -75,6 +88,9 @@ const RING := [
 	["site_stone_a", 142.0, -0.4, -9.0, 11.0, ""],
 ]
 
+## The echo is speaking over the head, on camera: the dialogue leaves out its 2D face (one god, not two).
+static var echo_in_view := false
+
 var data: PlanetData
 var state: StringName = &"dormant"
 ## Seconds into the awakening (the timeline position; AWAKEN_SECONDS once awake).
@@ -88,6 +104,8 @@ var _plaza_h := 0.0
 var _stones: Array[Dictionary] = []
 var _head: MeshInstance3D
 var _head_mat: ShaderMaterial
+var _crag_mat: ShaderMaterial
+var _root_mat: ShaderMaterial
 var _dais_mat: ShaderMaterial
 var _crystal_mat: ShaderMaterial
 var _head_crystal_mat: ShaderMaterial
@@ -97,7 +115,13 @@ var _beam_mats: Array[ShaderMaterial] = []
 var _echo: MeshInstance3D
 var _echo_mat: ShaderMaterial
 var _hair_mat: ShaderMaterial
+var _halo_mat: ShaderMaterial
 var _echo_base := Vector3.ZERO
+var _echo_yaw := 0.0
+var _echo_pitch := 0.12
+## Awake: how present the echo is (it comes back over the head while it speaks).
+var _echo_speak := 0.0
+var _echo_speaking := false
 var _center_light: OmniLight3D
 var _head_lights: Array[OmniLight3D] = []
 var _fx: FxEffect
@@ -134,6 +158,14 @@ func build(planet: PlanetData, dir: Vector3, scatter: Scatter = null) -> void:
 	_build_fx()
 	if scatter:
 		_clear_scatter(scatter)
+	var dialogue: Node = get_node_or_null("/root/Dialogue")
+	if dialogue:
+		dialogue.connect("line_started", func(speaker: StringName, _text: String) -> void:
+			_echo_speaking = speaker == &"echo"
+			echo_in_view = _echo_speaking and state == &"awake" and _echo_on_camera())
+		dialogue.connect("line_finished", func(_speaker: StringName, _text: String) -> void:
+			_echo_speaking = false
+			echo_in_view = false)
 	_built = true
 	set_state(state)
 
@@ -171,6 +203,16 @@ func seek(t: float) -> void:
 	_set_emitters(time)
 
 
+## Behind the loading screen: draws what is hidden until its moment, so its first sight doesn't compile on the spot.
+func warm_draw(on: bool) -> void:
+	if not _built:
+		return
+	_beam.visible = on
+	_echo.visible = on
+	if not on:
+		_apply(time)
+
+
 ## The world position of the dais centre (on its top).
 func plaza_point() -> Vector3:
 	return to_global(Vector3(0.0, DAIS_TOP, 0.0))
@@ -184,9 +226,61 @@ func head_point() -> Vector3:
 # --- Timeline -------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if not _built or state != &"awakening" or not running:
+	if not _built:
 		return
-	advance(delta)
+	if state == &"awakening" and running:
+		advance(delta)
+	_update_echo(delta)
+	var atmosphere: Variant = get_parent().get("atmosphere") if get_parent() else null
+	if atmosphere != null and "echo_sphere" in atmosphere:
+		var at := to_global(_echo.position + _echo.basis.y * 1.0)
+		atmosphere.echo_sphere = Vector4(at.x, at.y, at.z, 15.0 if _echo.visible else 0.0)
+
+
+func _exit_tree() -> void:
+	echo_in_view = false  # a static: it outlives the scene when Quit to Title reloads it
+	var atmosphere: Variant = get_parent().get("atmosphere") if get_parent() else null
+	if atmosphere != null and "clearing" in atmosphere:
+		atmosphere.clearing = Vector4.ZERO
+		atmosphere.beam = Vector4.ZERO
+		atmosphere.echo_sphere = Vector4.ZERO
+
+
+## Whether the face over the head can be seen from the player's camera, and isn't lost in the distance.
+func _echo_on_camera() -> bool:
+	var cam := Shot.view_camera()
+	if cam == null:
+		return false
+	var p := to_global(_echo_base)
+	return cam.is_position_in_frustum(p) and cam.global_position.distance_to(p) < 220.0
+
+
+## The echo keeps its face to the camera (within reason), and once the site is awake it comes back while it speaks.
+func _update_echo(delta: float) -> void:
+	if state == &"awake":
+		var was := _echo_speak
+		_echo_speak = move_toward(_echo_speak, 1.0 if _echo_speaking else 0.0, delta / (1.8 if _echo_speaking else 2.6))
+		if _echo_speak != was or _echo_speak > 0.0:
+			var k := smoothstep(0.0, 1.0, _echo_speak)
+			_echo.visible = k > 0.0
+			_echo.position = _echo_base + Vector3(0.0, lerpf(-3.0, 0.0, k), 0.0)
+			_echo_mat.set_shader_parameter("intensity", k)
+			_echo_mat.set_shader_parameter("dissolve", 0.0)
+			_hair_mat.set_shader_parameter("intensity", k * 0.7)
+			_hair_mat.set_shader_parameter("dissolve", 0.0)
+			_halo_mat.set_shader_parameter("intensity", k * 0.7)
+	if not _echo.visible:
+		return
+	var cam := Shot.view_camera()
+	if cam == null:
+		return
+	var rel := to_local(cam.global_position) - _echo.position
+	var want_yaw := clampf(atan2(rel.x, rel.z), -ECHO_MAX_YAW, ECHO_MAX_YAW)
+	var want_pitch := clampf(atan2(-rel.y, Vector2(rel.x, rel.z).length()), -ECHO_MAX_PITCH, ECHO_MAX_PITCH)
+	var k := 1.0 - exp(-delta * 1.2)
+	_echo_yaw = lerp_angle(_echo_yaw, want_yaw, k)
+	_echo_pitch = lerpf(_echo_pitch, want_pitch, k)
+	_echo.basis = (Basis(Vector3.UP, _echo_yaw) * Basis(Vector3.RIGHT, _echo_pitch)).scaled(Vector3.ONE * ECHO_SCALE)
 
 
 ## Steps the awakening by `delta` seconds (called every frame while it runs).
@@ -240,6 +334,7 @@ func _apply(t: float) -> void:
 		m.set_shader_parameter("crack_glow", _smooth(t, t0 + 0.5, t0 + 1.5) * 0.45)
 		m.set_shader_parameter("ash", 1.0 - _smooth(t, t0 - 0.2, t0 + 1.8))
 		m.set_shader_parameter("moss", _smooth(t, T_GROW + 0.5, T_GROW + 4.5) * 0.85)
+		m.set_shader_parameter("lichen", 0.3 + 0.7 * _smooth(t, t0 + 0.5, t0 + 3.0))
 		m.set_shader_parameter("pulse", settle)
 		var light: OmniLight3D = st.light
 		light.light_energy = _smooth(t, t0 + 0.1, t0 + 0.8) * (2.2 + flash * 3.0 - settle * 0.4)
@@ -252,22 +347,29 @@ func _apply(t: float) -> void:
 	_dais_mat.set_shader_parameter("crack_glow", _smooth(t, T_DAIS + 1.0, T_DAIS + 2.5) * (0.6 + dflash))
 	_dais_mat.set_shader_parameter("ash", 1.0 - _smooth(t, T_DAIS - 0.5, T_DAIS + 2.6))
 	_dais_mat.set_shader_parameter("moss", _smooth(t, T_GROW, T_GROW + 4.0) * 0.8)
+	_dais_mat.set_shader_parameter("lichen", 0.3 + 0.7 * _smooth(t, T_DAIS + 1.0, T_DAIS + 4.0))
 	_dais_mat.set_shader_parameter("pulse", settle)
-	# the head: cracks blaze outward from the brow jewel, crystals flare
+	# the head: cracks and markings blaze outward from the brow jewel, crystals flare
 	var kh := _ramp(t, T_HEAD, T_HEAD + 1.8)
 	_head_mat.set_shader_parameter("ignite", 1.0 - pow(1.0 - kh, 1.5))
 	var hflash := _bump(t, T_HEAD + 0.6, T_HEAD + 1.4, T_HEAD + 4.0)
 	_head_mat.set_shader_parameter("crack_glow", _smooth(t, T_HEAD, T_HEAD + 0.3) * (0.9 + hflash * 1.8 - settle * 0.2))
 	_head_mat.set_shader_parameter("glyph_glow", _smooth(t, T_HEAD + 0.4, T_HEAD + 1.6) * (0.8 + hflash))
 	_head_mat.set_shader_parameter("ash", 1.0 - _smooth(t, T_HEAD - 0.6, T_HEAD + 2.4))
-	_head_mat.set_shader_parameter("moss", _smooth(t, T_GROW + 1.0, T_GROW + 5.0) * 0.7)
+	_head_mat.set_shader_parameter("moss", _smooth(t, T_GROW + 1.0, T_GROW + 5.0) * 0.72)
+	_head_mat.set_shader_parameter("lichen", 0.3 + 0.7 * _smooth(t, T_HEAD + 1.0, T_HEAD + 4.0))
 	_head_mat.set_shader_parameter("pulse", settle)
+	# the crag wakes with the head: its ash slides off, and the green takes it
+	_crag_mat.set_shader_parameter("ash", 1.0 - _smooth(t, T_HEAD, T_HEAD + 3.0))
+	_crag_mat.set_shader_parameter("moss", _smooth(t, T_GROW + 1.5, T_GROW + 5.0) * 0.8)
+	_crag_mat.set_shader_parameter("lichen", 0.3 + 0.7 * _smooth(t, T_HEAD + 1.0, T_HEAD + 4.0))
+	_root_mat.set_shader_parameter("life", _smooth(t, T_GROW - 0.5, T_GROW + 4.5))
 	var cry := _smooth(t, T_HEAD + 0.3, T_HEAD + 1.2)
-	_head_crystal_mat.set_shader_parameter("glow_day", 0.05 + cry * (1.6 + hflash * 4.0 - settle * 0.4))
-	_head_crystal_mat.set_shader_parameter("glow_night", 1.2 + cry * (2.6 + hflash * 4.0 - settle * 0.6))
+	_head_crystal_mat.set_shader_parameter("glow_day", 0.05 + cry * (0.28 + hflash * 1.6))
+	_head_crystal_mat.set_shader_parameter("glow_night", 0.8 + cry * (0.6 + hflash * 2.2))
 	_head_crystal_mat.set_shader_parameter("ash_base", 0.55 * (1.0 - _smooth(t, T_HEAD, T_HEAD + 2.0)))
-	_crystal_mat.set_shader_parameter("glow_day", 0.05 + _smooth(t, T_STONES, T_DAIS + 2.0) * (0.5 + dflash * 1.5))
-	_crystal_mat.set_shader_parameter("glow_night", 1.2 + _smooth(t, T_STONES, T_DAIS + 2.0) * (1.2 + dflash * 1.5))
+	_crystal_mat.set_shader_parameter("glow_day", 0.05 + _smooth(t, T_STONES, T_DAIS + 2.0) * (0.15 + dflash * 0.8))
+	_crystal_mat.set_shader_parameter("glow_night", 0.8 + _smooth(t, T_STONES, T_DAIS + 2.0) * (0.35 + dflash * 1.0))
 	_crystal_mat.set_shader_parameter("ash_base", 0.5 * (1.0 - _smooth(t, T_STONES, T_DAIS + 2.0)))
 	_crystal_mat.set_shader_parameter("glow_color", CRYSTAL_COOL.lerp(CRYSTAL_GOLD, _smooth(t, T_STONES, T_DAIS + 1.0)))
 	_head_crystal_mat.set_shader_parameter("glow_color", CRYSTAL_COOL.lerp(CRYSTAL_GOLD, cry))
@@ -283,19 +385,37 @@ func _apply(t: float) -> void:
 		m.set_shader_parameter("intensity", (0.55 + bflash * 1.4) * (1.0 - settle * 0.35))
 	_center_light.light_energy = _smooth(t, T_DAIS + 1.0, T_BEAM) * 1.6 + rise * (1.4 + bflash * 5.0) * (1.0 - settle * 0.3)
 	_center_light.visible = _center_light.light_energy > 0.01
+	# the clouds part around the column and stay open over the waking land; the column itself is drawn with the sky
+	_part_clouds(rise, (0.55 + bflash * 0.8) * (1.0 - settle * 0.42))
 	# the echo
-	var e_in := _smooth(t, T_ECHO, T_ECHO + 1.6)
+	var e_in := _smooth(t, T_ECHO, T_ECHO + 1.8)
 	var e_dis := _ramp(t, T_ECHO + 3.8, T_ECHO + 5.4)
-	_echo.visible = e_in > 0.0 and e_dis < 1.0 and not awake
-	_echo.position = _echo_base + Vector3(0.0, lerpf(-9.0, 0.0, 1.0 - pow(1.0 - e_in, 3.0)) + e_dis * 2.5, 0.0)
-	_echo_mat.set_shader_parameter("intensity", e_in)
-	_echo_mat.set_shader_parameter("dissolve", e_dis)
-	_hair_mat.set_shader_parameter("intensity", _smooth(t, T_ECHO + 0.6, T_ECHO + 2.4))
-	_hair_mat.set_shader_parameter("dissolve", e_dis)
+	if not awake:
+		_echo_speak = 0.0
+		_echo.visible = e_in > 0.0 and e_dis < 1.0
+		_echo.position = _echo_base + Vector3(0.0, lerpf(-12.0, 0.0, 1.0 - pow(1.0 - e_in, 3.0)) + e_dis * 2.5, 0.0)
+		_echo_mat.set_shader_parameter("intensity", e_in)
+		_echo_mat.set_shader_parameter("dissolve", e_dis)
+		_hair_mat.set_shader_parameter("intensity", _smooth(t, T_ECHO + 0.6, T_ECHO + 2.4))
+		_hair_mat.set_shader_parameter("dissolve", e_dis)
+		_halo_mat.set_shader_parameter("intensity", e_in * (1.0 - e_dis))
+	elif _echo_speak <= 0.0:
+		_echo.visible = false
 	# growth ripples outward from the dais
 	for m in _growth_mats:
 		m.set_shader_parameter("grow_time", 1000.0 if awake else (t - T_GROW if t > 0.0 else -100.0))
 		m.set_shader_parameter("glow", _smooth(t, T_GROW, T_GROW + 4.0))
+
+
+## The sky opens over the site: Main's atmosphere clears its clouds around us and draws the column of light.
+func _part_clouds(rise: float, intensity: float) -> void:
+	var atmosphere: Variant = get_parent().get("atmosphere") if get_parent() else null
+	if atmosphere != null and "clearing" in atmosphere:
+		atmosphere.clearing = Vector4(center.x, center.y, center.z, rise * 0.9)
+		var foot := to_global(Vector3(0.0, _dais_y() + DAIS_TOP, 0.0))
+		atmosphere.beam = Vector4(foot.x, foot.y, foot.z, intensity * smoothstep(0.0, 0.05, rise))
+		atmosphere.beam_top = rise * BEAM_HEIGHT * 1.05
+		atmosphere.beam_fade = BEAM_HEIGHT
 
 
 ## Particle rates along the timeline (the awake state keeps a few going).
@@ -313,6 +433,7 @@ func _set_emitters(t: float) -> void:
 	_rate("swirl", _smooth(t, T_BEAM - 0.2, T_BEAM + 0.6) * (1.0 - _smooth(t, 8.5, 11.0) * 0.88))
 	_rate("echo_motes", _bump(t, T_ECHO + 0.5, T_ECHO + 2.0, T_ECHO + 5.6) + _bump(t, T_ECHO + 3.8, T_ECHO + 4.6, T_ECHO + 6.5) * 1.5)
 	_rate("beam_sparks", _smooth(t, T_BEAM, T_BEAM + 0.5) * (1.0 - _smooth(t, 8.0, 11.0) * 0.5))
+	_rate("pollen", _smooth(t, T_GROW, T_GROW + 3.0) * (0.55 if awake else 1.0))
 
 
 func _rate(key: String, r: float) -> void:
@@ -418,7 +539,9 @@ func _stone_material(model: String, seed_v: float) -> ShaderMaterial:
 	m.set_shader_parameter("mask_tex", load(MODELS + model + "_mask.png"))
 	m.set_shader_parameter("ash_tex", load(VEG + "ash_dust.png"))
 	m.set_shader_parameter("ash_normal", load(VEG + "ash_dust_n.png"))
-	m.set_shader_parameter("moss_tex", load(VEG + "moss_surface.png"))
+	m.set_shader_parameter("moss_tex", load(TEX + "site_moss.png"))
+	m.set_shader_parameter("moss_normal", load(TEX + "site_moss_n.png"))
+	m.set_shader_parameter("lichen_tex", load(TEX + "site_lichen.png"))
 	m.set_shader_parameter("glow_color", GOLD)
 	m.set_shader_parameter("seed", seed_v)
 	return m
@@ -474,22 +597,39 @@ func _build_dais() -> void:
 
 func _build_head() -> void:
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MODELS + "site_head.json"))
-	var pts := []
-	for z in [-12.0, -6.0, 0.0, 6.0, 12.0]:
-		for x in [-7.0, 0.0, 7.0]:
-			pts.append(HEAD_POS + Vector3(x, 0, z))
-	var gr := _ground_range(pts)
 	_head_mat = _stone_material("site_head", 0.7)
 	_head_mat.set_shader_parameter("ignite_mode", 1)
 	_head_mat.set_shader_parameter("ignite_extent", 22.0)
 	_head_mat.set_shader_parameter("ignite_band", 2.5)
 	_head_mat.set_shader_parameter("upright", 0.0)
 	_head_mat.set_shader_parameter("tex_scale", 0.3)
+	_head_mat.set_shader_parameter("mask2_tex", load(MODELS + "site_head_mask2.png"))
+	_head_mat.set_shader_parameter("use_mask2", 1.0)
 	var jewel: Array = info.get("jewel", [0, 12, 0])
 	_head_mat.set_shader_parameter("ignite_origin", Vector3(jewel[0], jewel[1], jewel[2]))
 	_head = _mesh_node("site_head", _head_mat, "Head")
-	_head.position = HEAD_POS + Vector3(0.0, clampf(gr.x + 0.3, gr.y - 1.3, gr.y), 0.0)
+	# Seated by its chin, at the front: the land falls away behind it, and the crag fills that.
+	_head.position = HEAD_POS + Vector3(0.0, _ground_y(HEAD_POS + Vector3(0.0, 0.0, CHIN_Z)) - CHIN_SINK, 0.0)
 	_head.set_meta("crystals", info.get("crystals", []))
+	# The crag it rests in, a hill's worth of the same stone.
+	_crag_mat = _stone_material("site_crag", 0.91)
+	_crag_mat.set_shader_parameter("ignite_mode", 1)
+	_crag_mat.set_shader_parameter("upright", 0.0)
+	_crag_mat.set_shader_parameter("tex_scale", 0.17)
+	_crag_mat.set_shader_parameter("tint", Color(0.72, 0.69, 0.64))
+	_crag_mat.set_shader_parameter("detail_normal", 0.8)
+	_crag_mat.set_shader_parameter("glow_energy", 0.0)
+	_crag_mat.set_shader_parameter("streaks", 0.75)
+	var crag := _mesh_node("site_crag", _crag_mat, "Crag")
+	crag.position = _head.position
+	# Roots gripping the head: dead and pale until it wakes.
+	_root_mat = ShaderMaterial.new()
+	_root_mat.shader = ROOT_SHADER
+	_root_mat.set_shader_parameter("bark_tex", load(VEG + "bark_oak_old.png"))
+	_root_mat.set_shader_parameter("bark_normal", load(VEG + "bark_oak_old_n.png"))
+	_root_mat.set_shader_parameter("moss_tex", load(TEX + "site_moss.png"))
+	var roots := _mesh_node("site_head_roots", _root_mat, "Roots")
+	roots.position = _head.position
 
 
 func _build_stones() -> void:
@@ -578,21 +718,19 @@ func _build_crystals() -> void:
 	# at the feet of the stones
 	for st in _stones:
 		var node: MeshInstance3D = st.node
-		for j in 3:
+		for j in 2:
 			var a := _rng.randf() * TAU
 			var off := Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.9, 1.6)
 			var p := node.position + off
 			p.y = _ground_y(p) - 0.15
-			var k := 0 if _rng.randf() < 0.45 else 2  # spires read as pillars at this size
-			site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(off.normalized(), 0.3), _rng.randf_range(0.7, 1.5) / tall[k]))
-	# in the dais cracks and the gaps of missing slabs (Blender x, y -> site x, -y)
-	var spots := [[-4.9, 1.9], [-3.4, 2.4], [-1.6, 1.2], [2.0, -5.6], [3.1, -4.2], [4.6, 3.8], [4.9, 2.6], [-3.5, -5.2],
-		[-6.8, 2.6], [2.4, -7.3], [5.6, 4.9], [0.3, 1.2]]
+			var k := 0 if _rng.randf() < 0.6 else 2  # spires read as pillars at this size
+			site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(off.normalized(), 0.3), _rng.randf_range(0.9, 1.7) / tall[k]))
+	# in the gaps of missing slabs in the dais, a few real clusters rather than litter (Blender x, y -> site x, -y)
+	var spots := [[-4.9, 1.9], [2.0, -5.6], [4.6, 3.8], [-3.5, -5.2], [5.6, 4.9]]
 	for s in spots:
 		var p := Vector3(s[0], DAIS_TOP - 0.15, -s[1])
 		p.y += _dais_y()
-		var k := 0 if _rng.randf() < 0.4 else 2
-		site_xf[k].append(_crystal_xf(p, Vector3.UP.slerp(Vector3(s[0], 0, -s[1]).normalized(), 0.25), _rng.randf_range(0.5, 1.1) / tall[k]))
+		site_xf[0].append(_crystal_xf(p, Vector3.UP.slerp(Vector3(s[0], 0, -s[1]).normalized(), 0.25), _rng.randf_range(0.9, 1.4) / tall[0]))
 	var mound: Material = load("res://assets/models/ash/materials/ash_mound.tres")
 	for i in kinds.size():
 		var mesh := _mesh_of_scene("res://assets/models/ash/%s.glb" % kinds[i])
@@ -687,66 +825,144 @@ func _build_rubble() -> void:
 		_multimesh("Rubble%d" % i, mesh, xfs[i], mat, custom[i])
 
 
+## Patches over the ground: -1..1 in drifts of about 15 m (two seeds give two independent fields).
+static func _drift(p: Vector3, seed_v: float) -> float:
+	return 0.55 * sin(p.x * 0.31 + seed_v) * sin(p.z * 0.27 - seed_v * 1.7) + 0.45 * sin(p.x * 0.13 - p.z * 0.17 + seed_v * 3.1)
+
+
 func _build_growth() -> void:
-	var moss_mat := _growth_material(0, load(VEG + "moss_surface.png"))
-	var card_mat := _growth_material(1, load(TEX + "site_flowers.png"))
-	var sets := {"site_moss": [[], []], "site_flowers_star": [[], []], "site_flowers_bell": [[], []], "site_moss_tuft": [[], []]}
+	var moss_mat := _growth_material(0, load(TEX + "site_moss.png"))
+	var card_mat := _growth_material(1, load(TEX + "site_bloom.png"))
+	var sets := {"site_moss": [[], []], "site_bloom_star": [[], []], "site_bloom_lily": [[], []], "site_bloom_daisy": [[], []],
+		"site_bloom_fern": [[], []]}
 	var dy := _dais_y()
+	# Low settings keep the composition with fewer plants.
+	var plenty: float = [0.45, 0.7, 1.0, 1.0][clampi(GameSettings.quality, 0, 3)]
 
 	var add := func(model: String, p: Vector3, s: float, delay: float, yaw := -1.0) -> void:
-		var b := Basis(Vector3.UP, _rng.randf() * TAU if yaw < 0.0 else yaw).scaled(Vector3(s, s * _rng.randf_range(0.8, 1.2), s))
+		var b := Basis(Vector3.UP, _rng.randf() * TAU if yaw < 0.0 else yaw).scaled(Vector3(s, s * _rng.randf_range(0.85, 1.2), s))
 		sets[model][0].append(Transform3D(b, p))
 		sets[model][1].append(Color(delay + _rng.randf() * 0.6, _rng.randf(), 0.0, 0.0))
 
-	# the dais: in the ring joints and at its rim
+	# the dais: moss in the ring joints and at its rim, a few flowers breaking through
 	for ring: float in [3.12, 4.78, 7.18, 8.05]:
-		var n := int(ring * 2.2)
+		var n := int(ring * 2.6)
 		for i in n:
 			var a := (i + _rng.randf() * 0.6) * TAU / n
-			var p := Vector3(sin(a), 0.0, cos(a)) * (ring + _rng.randf_range(-0.12, 0.12))
-			p.y = dy + (DAIS_TOP - 0.06 if ring < 8.0 else 0.22)
+			var p := Vector3(sin(a), 0.0, cos(a)) * (ring + _rng.randf_range(-0.1, 0.1))
+			p.y = dy + (DAIS_TOP - 0.04 if ring < 8.0 else 0.22)
 			var delay := ring * 0.07
-			if _rng.randf() < 0.55:
-				add.call("site_moss_tuft", p, _rng.randf_range(0.7, 1.2), delay)
+			var pick := _rng.randf()
+			if pick < 0.62:
+				add.call("site_moss", p, _rng.randf_range(0.28, 0.5), delay)
+			elif pick < 0.86 or ring >= 8.0:
+				add.call("site_bloom_daisy", p, _rng.randf_range(0.5, 0.8), delay)
 			else:
-				add.call("site_flowers_star" if _rng.randf() < 0.7 else "site_flowers_bell", p, _rng.randf_range(0.6, 1.0), delay)
-	# around the foot of each stone and the head: moss cushions, then flowers
+				add.call("site_bloom_star", p, _rng.randf_range(0.5, 0.8), delay)
+	# around the foot of each stone and the head: moss mats, ferns, the tall lilies
 	var feet: Array = []
 	for st in _stones:
 		feet.append([(st.node as Node3D).position, 1.0 if not st.fallen else 1.8])
-	for k in 9:
-		var a := deg_to_rad(-60.0 + k * 15.0)
-		feet.append([_head.position + Vector3(sin(a) * 10.5, 0.0, cos(a) * 12.5 + 1.5), 1.6])
+	for k in 11:
+		var a := deg_to_rad(-75.0 + k * 15.0)
+		feet.append([_head.position + Vector3(sin(a) * 12.0, 0.0, cos(a) * 13.5 + 1.5), 1.6])
 	for f in feet:
 		var c: Vector3 = f[0]
 		var spread: float = f[1]
-		for j in 7:
+		for j in 10:
+			if j >= 5 and _rng.randf() > plenty:
+				continue
 			var a := _rng.randf() * TAU
-			var p := c + Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.7, 2.6) * spread
+			var p := c + Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.7, 2.8) * spread
 			p.y = _ground_y(p) - 0.04
 			var delay := Vector2(p.x, p.z).length() * 0.07
 			if j < 3:
-				add.call("site_moss", p, _rng.randf_range(0.6, 1.5), delay)
-			elif j < 6:
-				add.call("site_flowers_star", p, _rng.randf_range(0.7, 1.2), delay + 0.3)
+				add.call("site_moss", p, _rng.randf_range(0.7, 1.5), delay)
+			elif j < 5:
+				add.call("site_bloom_fern", p, _rng.randf_range(0.8, 1.5), delay + 0.3)
+			elif j < 7:
+				add.call("site_bloom_lily", p, _rng.randf_range(0.9, 1.6), delay + 0.4)
 			else:
-				add.call("site_flowers_bell", p, _rng.randf_range(0.7, 1.1), delay + 0.3)
-	# a meadow of flowers between the stones, thickest near the dais
-	for i in 140:
+				add.call("site_bloom_star", p, _rng.randf_range(0.8, 1.3), delay + 0.3)
+	# a meadow between the stones, in drifts: star flowers toward the dais, daisies further out, moss under them
+	for i in int(520 * plenty):
 		var a := _rng.randf() * TAU
-		var r := lerpf(8.9, 24.0, pow(_rng.randf(), 1.4))
+		var r := lerpf(8.9, 30.0, pow(_rng.randf(), 1.15))
 		var p := Vector3(sin(a), 0.0, cos(a)) * r
-		if (p - _head.position).length() < 12.0:
+		if (p - _head.position).length() < 11.0:
+			continue
+		var d1 := _drift(p, 1.3)
+		var closeness := 1.0 - (r - 8.9) / 21.1
+		if d1 < 0.1 - closeness * 0.75:
 			continue
 		p.y = _ground_y(p) - 0.04
+		if p.y < dy - 9.0:
+			continue  # not down the cliffs
+		var d2 := _drift(p, 4.1)
 		var pick := _rng.randf()
-		var model := "site_flowers_star" if pick < 0.5 else ("site_moss_tuft" if pick < 0.8 else "site_moss")
-		add.call(model, p, _rng.randf_range(0.6, 1.3), r * 0.07)
+		var model := "site_bloom_daisy"
+		if pick < 0.2:
+			model = "site_moss"
+		elif d2 > 0.15:
+			model = "site_bloom_star"
+		elif pick > 0.93:
+			model = "site_bloom_lily"
+		add.call(model, p, _rng.randf_range(0.7, 1.35) if model != "site_moss" else _rng.randf_range(0.6, 1.3), r * 0.07)
+	# on the head, along the roots: moss where they lie flat, flowers where they catch
+	var growth_info: Variant = JSON.parse_string(FileAccess.get_file_as_string(MODELS + "site_head_growth.json"))
+	if growth_info is Dictionary:
+		for an: Dictionary in growth_info.get("anchors", []):
+			if _rng.randf() > plenty * 0.85:
+				continue
+			var pos := Vector3(an.pos[0], an.pos[1], an.pos[2])
+			var nrm := Vector3(an.normal[0], an.normal[1], an.normal[2]).normalized()
+			var y := nrm.slerp(Vector3.UP, 0.35).normalized()
+			var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+			var z := x.cross(y)
+			var s := _rng.randf_range(0.7, 1.2)
+			var model := "site_moss" if _rng.randf() < 0.4 else ("site_bloom_star" if _rng.randf() < 0.65 else "site_bloom_daisy")
+			var basis_a := Basis(x, y, z).rotated(y, _rng.randf() * TAU).scaled(Vector3(s, s, s))
+			sets[model][0].append(Transform3D(basis_a, _head.position + pos + nrm * 0.02))
+			sets[model][1].append(Color(float(an.get("along", 0.0)) * 4.0 + 0.8 + _rng.randf() * 0.8, _rng.randf(), 0.0, 0.0))
 	for model in sets:
 		var mat := moss_mat if model == "site_moss" else card_mat
 		var mmi := _multimesh("Growth_" + model, _mesh_of(model), sets[model][0], mat, sets[model][1])
 		if mmi:
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if model != "site_moss" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_build_vines()
+
+
+## Vines: ribbons along the roots on the head, and strips climbing the backs and edges of the standing stones.
+func _build_vines() -> void:
+	var head_mat := _growth_material(2, load(TEX + "site_vines.png"))
+	var vines := _mesh_node("site_head_vines", head_mat, "Vines")
+	vines.position = _head.position
+	vines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var strip_mat := _growth_material(2, load(TEX + "site_vines.png"))
+	strip_mat.set_shader_parameter("ribbon_instanced", 1.0)
+	var xfs: Array = []
+	var custom: Array = []
+	for st in _stones:
+		if st.fallen:
+			continue
+		var node: MeshInstance3D = st.node
+		var model: String = st.model
+		var half := 0.62 if model == "site_stone_c" else 0.8
+		for j in 3:
+			if j == 2 and _rng.randf() < 0.4:
+				continue
+			# 0: the back; 1, 2: an edge. The glyph face (+Z) stays clear.
+			var side: float = [PI, PI * 0.5, -PI * 0.5][j]
+			var r: float = 0.46 if j == 0 else half
+			var b := Basis(Vector3.UP, side)
+			var off := b * Vector3(_rng.randf_range(-0.25, 0.25) if j == 0 else 0.0, 0.0, r)
+			var h := _rng.randf_range(2.8, 5.4)
+			var w := _rng.randf_range(0.95, 1.5)
+			xfs.append(node.transform * Transform3D(b.scaled(Vector3(w, h, 1.0)), off + Vector3(0.0, -0.1, 0.0)))
+			custom.append(Color((node.position.length() * 0.07) + _rng.randf(), _rng.randf(), float(_rng.randi() % 4), 0.0))
+	var mmi := _multimesh("Vines_stones", _mesh_of("site_vine_strip"), xfs, strip_mat, custom)
+	if mmi:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _growth_material(mode: int, tex: Texture2D) -> ShaderMaterial:
@@ -755,8 +971,6 @@ func _growth_material(mode: int, tex: Texture2D) -> ShaderMaterial:
 	m.set_shader_parameter("mode", mode)
 	m.set_shader_parameter("tex", tex)
 	m.set_shader_parameter("glow_color", GOLD)
-	if mode == 0:
-		m.set_shader_parameter("tint", Color(0.85, 1.0, 0.75))
 	_growth_mats.append(m)
 	return m
 
@@ -768,13 +982,11 @@ func _build_beam() -> void:
 	add_child(_beam)
 	var wisps: Texture2D = load(TEX + "site_echo_wisps.png")
 	var shafts: Texture2D = load(TEX + "site_light_shafts.png")
+	# The column itself, from its foot all the way into the sky, is drawn by the atmosphere pass (AtmosphereEffect.beam, see
+	# _part_clouds): that pass paints clouds over anything without depth, even clouds far behind it, so a column made of
+	# meshes comes out cut in pieces with hard-edged cards around it. Only the flare on the dais is a mesh.
 	var specs := [
-		[0, 0.8, BEAM_HEIGHT, 0.0, 5.5],    # the bright core
-		[0, 2.2, BEAM_HEIGHT * 0.8, 0.0, 1.4],   # a softer sleeve
-		[1, 6.0, BEAM_HEIGHT * 0.55, 0.0, 0.8],
-		[1, 10.0, BEAM_HEIGHT * 0.3, 1.0, 0.45],
-		[1, 3.6, BEAM_HEIGHT * 0.7, 2.0, 1.2],
-		[2, 14.0, 1.0, 0.0, 1.6],    # the flare at its foot
+		[2, 14.0, 1.0, 0.0, 1.1],    # the flare at its foot
 	]
 	for s in specs:
 		var m := ShaderMaterial.new()
@@ -784,6 +996,7 @@ func _build_beam() -> void:
 		m.set_shader_parameter("height", s[2])
 		m.set_shader_parameter("shaft_index", s[3])
 		m.set_shader_parameter("energy", s[4])
+		m.set_shader_parameter("fade_from", 0.05)  # it melts into the column the sky draws
 		m.set_shader_parameter("wisps", wisps)
 		m.set_shader_parameter("shafts", shafts)
 		m.set_shader_parameter("flare", load(FXTEX + "soft_glow.png"))
@@ -835,6 +1048,7 @@ func _build_echo() -> void:
 	_echo_mat = ShaderMaterial.new()
 	_echo_mat.shader = ECHO_SHADER
 	_echo_mat.set_shader_parameter("wisps", load(TEX + "site_echo_wisps.png"))
+	_echo_mat.set_shader_parameter("face_tex", load(TEX + "site_echo_face.png"))
 	_echo = MeshInstance3D.new()
 	_echo.name = "Echo"
 	_echo.mesh = _mesh_of("site_echo")
@@ -850,10 +1064,23 @@ func _build_echo() -> void:
 	hair.material_override = _hair_mat
 	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_echo.add_child(hair)
-	# over the head, looking out over the dais and a little down
-	_echo_base = _head.position + Vector3(0.0, 3.5, 5.5)
+	# a soft glow behind the face, so it holds against a bright sky and lights the air around it
+	_halo_mat = ShaderMaterial.new()
+	_halo_mat.shader = HALO_SHADER
+	_halo_mat.set_shader_parameter("flare", load(FXTEX + "soft_glow.png"))
+	var halo := MeshInstance3D.new()
+	halo.name = "Halo"
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	halo.mesh = quad
+	halo.material_override = _halo_mat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.extra_cull_margin = 40.0
+	_echo.add_child(halo)
+	# high over the head, looking out over the dais and down at whoever is watching
+	_echo_base = _head.position + ECHO_OVER_HEAD
 	_echo.position = _echo_base
-	_echo.basis = Basis(Vector3.RIGHT, deg_to_rad(10.0)).scaled(Vector3.ONE * 0.52)
+	_echo.basis = Basis(Vector3.RIGHT, _echo_pitch).scaled(Vector3.ONE * ECHO_SCALE)
 	_echo.visible = false
 
 
@@ -944,8 +1171,8 @@ func _build_fx() -> void:
 	sp.gravity = Vector3(0.0, 0.3, 0.0)
 	sp.damping_min = 0.3
 	sp.damping_max = 0.6
-	sp.scale_min = 0.18
-	sp.scale_max = 0.45
+	sp.scale_min = 0.1
+	sp.scale_max = 0.28
 	sp.color = Color(1.0, 0.85, 0.6)
 	sp.color_ramp = _alpha_ramp(0.05, 0.6)
 	_emitter("head_sparks", 120, 3.5, sp, _glow_mat(sparkle, Vector2(2, 2), 4.0, 1.0), _head.position + Vector3(0, 9.0, 3.0))
@@ -957,29 +1184,38 @@ func _build_fx() -> void:
 	sw.set_shader_parameter("height_max", 3.0)
 	sw.set_shader_parameter("rise_speed", 2.6)
 	sw.set_shader_parameter("tint", Color(1.0, 0.86, 0.58, 1.0))
-	sw.set_shader_parameter("size_min", 0.2)
-	sw.set_shader_parameter("size_max", 0.55)
-	_emitter("swirl", 600, 9.0, sw, _glow_mat(sparkle, Vector2(2, 2), 7.0, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0), true)
+	sw.set_shader_parameter("size_min", 0.12)
+	sw.set_shader_parameter("size_max", 0.32)
+	_emitter("swirl", 600, 9.0, sw, _glow_mat(sparkle, Vector2(2, 2), 4.5, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0), true)
 	# motes falling off the echo as it dissolves, drifting up
 	var ep := _pm(up, 60.0, 0.4, 1.6)
 	ep.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	ep.emission_box_extents = Vector3(7.0, 9.0, 4.0)
+	ep.emission_box_extents = Vector3(8.0, 8.0, 4.0)
 	ep.gravity = Vector3(0.0, 0.5, 0.0)
 	ep.damping_min = 0.2
 	ep.damping_max = 0.4
-	ep.scale_min = 0.25
-	ep.scale_max = 0.6
-	ep.color = Color(0.9, 0.92, 1.0)
+	ep.scale_min = 0.14
+	ep.scale_max = 0.34
+	ep.color = Color(1.0, 0.9, 0.72)
 	ep.color_ramp = _alpha_ramp(0.1, 0.55)
-	_emitter("echo_motes", 300, 4.5, ep, _glow_mat(sparkle, Vector2(2, 2), 4.5, 1.0), _echo_base + Vector3(0.0, 10.0, 0.0))
+	_emitter("echo_motes", 300, 4.5, ep, _glow_mat(sparkle, Vector2(2, 2), 3.2, 1.0), _echo_base)
 	# sparks climbing the column
 	var bp := _pm(up, 4.0, 6.0, 16.0)
 	_ring(bp, 1.2, 0.0, 0.5)
-	bp.scale_min = 0.25
-	bp.scale_max = 0.6
+	bp.scale_min = 0.14
+	bp.scale_max = 0.34
 	bp.color = Color(1.0, 0.92, 0.75)
 	bp.color_ramp = _alpha_ramp(0.05, 0.4)
-	_emitter("beam_sparks", 160, 6.0, bp, _glow_mat(sparkle, Vector2(2, 2), 5.0, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0))
+	_emitter("beam_sparks", 160, 6.0, bp, _glow_mat(sparkle, Vector2(2, 2), 4.0, 1.0), Vector3(0.0, dy + DAIS_TOP, 0.0))
+	# gold pollen hanging over the blooming ring: it stays, faintly, for as long as the site is awake
+	var pl := _pm(up, 80.0, 0.05, 0.3)
+	_ring(pl, 22.0, 6.0, 2.5)
+	pl.gravity = Vector3(0.0, 0.03, 0.0)
+	pl.scale_min = 0.05
+	pl.scale_max = 0.13
+	pl.color = Color(1.0, 0.88, 0.55)
+	pl.color_ramp = _alpha_ramp(0.2, 0.6)
+	_emitter("pollen", 90, 7.0, pl, _glow_mat(sparkle, Vector2(2, 2), 2.6, 1.0), Vector3(0.0, dy + 1.2, 0.0))
 
 
 func _emitter(key: String, amount: int, lifetime: float, process: Material, mat: Material, local_pos: Vector3,

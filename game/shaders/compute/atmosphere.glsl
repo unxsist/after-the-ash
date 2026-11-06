@@ -46,9 +46,12 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	mat4 proj;       // view to clip (the renderer's), for the contact shadows
 	vec4 quality;    // x = cloud resolution divisor, y = light steps, z = scattering octaves, w = contact steps
 	vec4 sun_light;  // rgb = the sun's light on the ground (colour x energy, 0 when it casts no shadow), w = AO strength
-	vec4 cloud_size; // xy = size of the cloud texture
+	vec4 cloud_size; // xy = size of the cloud texture, zw = the clearing's direction .xy (M8 sacred)
 	mat4 prev_view_proj; // last frame's world to clip, for the clouds' history
-	vec4 resolve;    // x = the history is valid, y = its weight
+	vec4 resolve;    // x = the history is valid, y = its weight, z = the clearing's direction .z, w = its strength (M8 sacred)
+	vec4 beam;       // M8 sacred: an awake site's column of light. xyz = its foot (world), w = intensity (0 = none)
+	vec4 beam_shape; // x = how high it reaches now (m), y = the height it fades out by (m)
+	vec4 echo_sphere; // M8 sacred: xyz = where the fallen god's echo hangs in the sky, w = its radius (0 = none)
 } P;
 #if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
@@ -212,6 +215,11 @@ float cloud_density(vec3 p, bool detail) {
 	wm.g = max(wm.g, storm * 0.45);
 	// Coverage slider: 0.5 keeps the map as is, higher grows every cloud system.
 	float cov = clamp(wm.r + (P.cloud.x - 0.5) * 0.8, 0.0, 1.0);
+	// M8 sacred: an awake site opens the sky around its column of light (SacredSite, AtmosphereEffect.clearing).
+	if (P.resolve.w > 0.0) {
+		float ang = acos(clamp(dot(normalize(p), vec3(P.cloud_size.zw, P.resolve.z)), -1.0, 1.0));
+		cov *= 1.0 - P.resolve.w * (1.0 - smoothstep(0.2, 0.55, ang));
+	}
 	if (cov <= 0.02) return 0.0;
 	// Cumulus profile: flat bottoms, rounded tops, taller where the weather says so.
 	float top = mix(0.42, 1.0, wm.g);
@@ -618,6 +626,40 @@ vec3 rainbow(vec3 ro, vec3 rd, float scene_t) {
 	return bow * mask * P.sun.w * 0.018 * smoothstep(-0.02, 0.15, sun_up);
 }
 
+// M8 sacred: an awake site's column of light, drawn here because this pass paints the clouds over anything that has no
+// depth (a beam on a mesh is cut to pieces by the clouds behind it). Light along the planet's normal from `beam.xyz`,
+// dimmed only by the clouds in front of it, hidden by the land. It keeps a few pixels of width far away.
+vec3 site_column(vec3 ro, vec3 rd, float scene_t, float tmean, float tc) {
+	if (P.beam.w <= 0.0) return vec3(0.0);
+	vec3 axis = normalize(P.beam.xyz);
+	vec3 w0 = ro - P.beam.xyz;
+	float b = dot(rd, axis);
+	float denom = max(1.0 - b * b, 1e-4);
+	float e = dot(axis, w0);
+	float t = max((b * e - dot(rd, w0)) / denom, 0.0);
+	float s = e + t * b;
+	float dist = length(w0 + rd * t - axis * s);
+	float along = smoothstep(0.0, 3.0, s) * (1.0 - smoothstep(P.beam_shape.y * 0.45, P.beam_shape.y, s))
+		* (1.0 - smoothstep(P.beam_shape.x - 40.0, P.beam_shape.x, s));
+	if (along <= 0.0) return vec3(0.0);
+	float vis = 1.0 - smoothstep(scene_t - 2.0, scene_t + 3.0, t - 2.0);
+	vis *= mix(tc, 1.0, smoothstep(t - 12.0, t + 12.0, tmean));
+	float pix = t * 2.0 / (abs(P.proj[1][1]) * P.screen.y);
+	float r_core = max(0.7, pix * 1.2);
+	float flow = textureLod(shape_tex, vec3(dist * 0.035 + 0.1, s * 0.012 - P.cam_pos.w * 0.055, 0.37), 0.0).g;
+	float core = exp(-pow(dist / r_core, 2.0)) * mix(0.7 / r_core, 1.0, 0.3);
+	// A long tail, not a gaussian: the tone curve crushes faint light to black at a sharp knee, and a steep falloff
+	// crossing that knee shows on a night sky as a hard edge beside the column.
+	float d2 = dist / max(1.3, pix * 1.5);
+	float glow = (0.35 + 0.65 * flow) / (1.0 + d2 * d2);
+	// over a dark sky all of this is added to next to nothing: at night it needs far less to read as bright
+	float day = smoothstep(-0.05, 0.25, dot(axis, P.sun.xyz));
+	vec3 col = vec3(1.0, 0.95, 0.84) * core * 3.2 + vec3(1.0, 0.78, 0.46) * glow * mix(0.34, 0.8, day);
+	// brightest where it leaves the ground
+	float foot = 1.0 + 1.6 * exp(-s / 12.0);
+	return col * along * vis * P.beam.w * mix(0.55, 1.0, day) * foot;
+}
+
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = ivec2(P.screen.xy);
@@ -748,6 +790,15 @@ void main() {
 	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
 	col += rainbow(ro, rd, scene_t) * tc;
 	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;
+	col += site_column(ro, rd, scene_t, tmean, tc);  // M8 sacred
+	// M8 sacred: the echo has no depth, so to this pass it lies behind every cloud. Give back what the clouds took from it,
+	// unless they really are nearer than it.
+	if (sky && P.echo_sphere.w > 0.0) {
+		vec3 oc = P.echo_sphere.xyz - ro;
+		float tca = dot(oc, rd);
+		float off = length(oc - rd * tca) / P.echo_sphere.w;
+		col += bg * T * (1.0 - tc) * (1.0 - smoothstep(0.75, 1.0, off)) * smoothstep(tca - 20.0, tca + 20.0, tmean);
+	}
 	imageStore(color_image, px, vec4(col, scene.a));
 	float shaft = 0.0;
 	if (sky) {

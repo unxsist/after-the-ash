@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://wkkeoff80dpw"
-path="res://.godot/imported/site_flowers_star.glb-c52c99fcc40d6eab0ca2e022450324fd.scn"
+uid="uid://cposyrn3twuf1"
+path="res://.godot/imported/butterfly.glb-da5d8d7cadb38a2f58f5181407af1119.scn"
 
 [deps]
 
-source_file="res://assets/models/sites/site_flowers_star.glb"
-dest_files=["res://.godot/imported/site_flowers_star.glb-c52c99fcc40d6eab0ca2e022450324fd.scn"]
+source_file="res://assets/models/fauna/butterfly.glb"
+dest_files=["res://.godot/imported/butterfly.glb-da5d8d7cadb38a2f58f5181407af1119.scn"]
 
 [params]
 

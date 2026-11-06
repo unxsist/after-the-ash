@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bwsd8psbyun30"
-path.s3tc="res://.godot/imported/site_flowers.png-71425c70c184f058ef43bde88116eb57.s3tc.ctex"
-path.etc2="res://.godot/imported/site_flowers.png-71425c70c184f058ef43bde88116eb57.etc2.ctex"
+uid="uid://ctdje0f38fk33"
+path.bptc="res://.godot/imported/site_crag_mask.png-1c55d2d7ee391b723fc2110f2bab6dd5.bptc.ctex"
+path.astc="res://.godot/imported/site_crag_mask.png-1c55d2d7ee391b723fc2110f2bab6dd5.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,13 +12,13 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/sites/site_flowers.png"
-dest_files=["res://.godot/imported/site_flowers.png-71425c70c184f058ef43bde88116eb57.s3tc.ctex", "res://.godot/imported/site_flowers.png-71425c70c184f058ef43bde88116eb57.etc2.ctex"]
+source_file="res://assets/models/sites/site_crag_mask.png"
+dest_files=["res://.godot/imported/site_crag_mask.png-1c55d2d7ee391b723fc2110f2bab6dd5.bptc.ctex", "res://.godot/imported/site_crag_mask.png-1c55d2d7ee391b723fc2110f2bab6dd5.astc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

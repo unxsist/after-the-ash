@@ -111,10 +111,12 @@ func show_line(speaker: String, text: String, portrait: Texture2D, style: String
 		_echo_text.text = bb
 		_style_echo_text(echo)
 		_face.texture = portrait if portrait and echo else Kit.tex(Kit.PORTRAITS + "echo.png")
-		_face.visible = echo
-		_face_glow.visible = echo
-		_motes.emitting = echo and not Kit.quick()
-		_motes.visible = echo
+		# M8 sacred: when the god's own face of light hangs over its head on camera, the words stand alone.
+		var show_face := echo and not SacredSite.echo_in_view
+		_face.visible = show_face
+		_face_glow.visible = show_face
+		_motes.emitting = show_face and not Kit.quick()
+		_motes.visible = show_face
 		_star.visible = not echo
 	group.visible = true
 	_layout()
@@ -420,7 +422,7 @@ func _layout() -> void:
 		_motes.position = face_c
 		_star.position = Vector2(cx, top - 26) - _star.size * 0.5
 		var lines_w := minf(ECHO_W, _echo_text.get_content_width() + 160.0)
-		var haze_top := (face_c.y - ECHO_FACE * 0.35) if _style == &"echo" else (top - 60.0)
+		var haze_top := (face_c.y - ECHO_FACE * 0.35) if _style == &"echo" and _face.visible else (top - 60.0)  # M8 sacred
 		var haze_h := bottom + 60.0 - haze_top
 		_haze.size = Vector2(maxf(lines_w, 640.0) * 1.5, haze_h * 1.5)
 		_haze.position = Vector2(cx, (haze_top + bottom + 60.0) * 0.5) - _haze.size * 0.5

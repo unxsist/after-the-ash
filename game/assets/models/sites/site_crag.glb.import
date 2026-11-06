@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dm38oay7tnl4i"
-path="res://.godot/imported/site_flowers_bell.glb-bc3709a76d39f268c46008a89c2c39fb.scn"
+uid="uid://dxse2tgq6bg4x"
+path="res://.godot/imported/site_crag.glb-d5fc29f46e3cac8690800f82ff4da77f.scn"
 
 [deps]
 
-source_file="res://assets/models/sites/site_flowers_bell.glb"
-dest_files=["res://.godot/imported/site_flowers_bell.glb-bc3709a76d39f268c46008a89c2c39fb.scn"]
+source_file="res://assets/models/sites/site_crag.glb"
+dest_files=["res://.godot/imported/site_crag.glb-d5fc29f46e3cac8690800f82ff4da77f.scn"]
 
 [params]
 

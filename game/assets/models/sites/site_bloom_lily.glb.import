@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://pjw2irxd0uyq"
-path="res://.godot/imported/site_moss_tuft.glb-a4b8183086931c01979aed0d5b93c4d0.scn"
+uid="uid://fcubn6rqd80o"
+path="res://.godot/imported/site_bloom_lily.glb-fe82f9ad2f93f22704e3daf233d25952.scn"
 
 [deps]
 
-source_file="res://assets/models/sites/site_moss_tuft.glb"
-dest_files=["res://.godot/imported/site_moss_tuft.glb-a4b8183086931c01979aed0d5b93c4d0.scn"]
+source_file="res://assets/models/sites/site_bloom_lily.glb"
+dest_files=["res://.godot/imported/site_bloom_lily.glb-fe82f9ad2f93f22704e3daf233d25952.scn"]
 
 [params]
 
