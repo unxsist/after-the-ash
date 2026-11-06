@@ -23,6 +23,8 @@ uniform vec4 color_b : source_color = vec4(0.66, 0.95, 0.42, 1.0);
 // Share of motes tinted color_b (leaf green), the rest color_a (gold).
 uniform float green_share = 0.25;
 uniform float intensity = 1.0;
+// M8 integration: they fade out this close to the camera (m), so a low camera never gets blobs in the lens.
+uniform float near_fade = 3.0;
 
 varying vec2 v_q;        // x across the quad (-1..1, in head radii), y along it in head radii from the head
 varying float v_len;     // trail length in head radii
@@ -98,7 +100,7 @@ void vertex() {
 		v_q = vec2(VERTEX.x * 2.0, (1.0 - k) * (v_len + 2.0) - 1.0);
 		vec3 c = fract(seed * 5.31) < green_share ? color_b.rgb : color_a.rgb;
 		v_color = mix(c, vec3(1.0, 0.97, 0.9), 0.35 * smoothstep(0.75, 1.0, a));
-		v_alpha = env * dim * intensity;
+		v_alpha = env * dim * intensity * smoothstep(near_fade * 0.3, near_fade, dist);
 	}
 }
 
