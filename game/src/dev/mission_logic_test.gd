@@ -274,7 +274,8 @@ func _campaign() -> void:
 	_press_continue(d)
 	await _until(func() -> bool: return started.size() > 1, 60.0)
 	_check(started == [&"first_rain", &"roots_wind"], "after Continue and a breather, Mission 2 begins")
-	_check(d.locked.has(&"rootbind") and d.locked.has(&"wetland") and d.locked.has(&"totem_build") and not d.locked.has(&"rain"),
+	_check(d.locked.has(&"rootbind") and d.locked.has(&"wetland") and d.locked.has(&"totem_build") and not d.locked.has(&"rain")
+		and not d.locked.has(&"spring"),
 		"its gifts sleep until their steps: %s" % [d.locked.keys()])
 	d.chain = false
 	d.queue_free()

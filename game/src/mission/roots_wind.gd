@@ -289,7 +289,10 @@ func _wind_rises() -> MissionStep:
 	s.on_enter = func() -> void:
 		_started_at = d.clock
 		d.slow_day(DAY_SPEED)
-		# The Bloom's first gifts stay; Rootbind and Wetland wake in their steps, Build Here with the newcomers.
+		# The First Rain's gifts are hers (even where that mission had no hill for the spring); Rootbind and Wetland
+		# wake in their steps, Build Here with the newcomers.
+		for id in [&"rain", &"seed", &"spring"]:
+			d.locked.erase(id)
 		d.lock_spells([&"wetland", &"rootbind", &"uplift", &"volcano", &"totem_build"])
 		if site and site.get("state") == &"dormant" and site.has_method("set_state"):
 			site.call("set_state", &"awake")  # (a dev start at Mission 2: the hill woke in the First Rain)
