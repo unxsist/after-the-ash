@@ -335,7 +335,7 @@ func _add_named_people() -> Array[Agent]:
 ## Dev (src/dev/hero_shots.gd): a named villager stands at `dir`, facing `toward`, until the run ends.
 func pose_for_shot(variant: StringName, dir: Vector3, toward: Vector3) -> void:
 	for a in _agents:
-		if a.variant != variant:
+		if a.variant != variant and a.name != String(variant):
 			continue
 		a.xy = _to_plane(dir)
 		a.ground = _height(a.xy)

@@ -16,7 +16,7 @@ const BUD_FROM := 77.6
 const BUD_OPEN := 80.2
 ## As she looks up (Opening.LOOK_UP) the bud's light lifts off her palm and is gone by LIFT_GONE.
 const LIFT_GONE := 85.5
-const LEAF_SIZE := 0.085
+const LEAF_SIZE := 0.17
 ## Where the leaf starts, from her palm: behind her (toward the tree), to her side, above (m).
 const LEAF_START := Vector3(-0.6, 3.1, 0.8)
 const BUD_SCALE := 1.35
@@ -214,8 +214,12 @@ func _apply_leaf(at: float) -> void:
 	# It rocks with the swing (its face tilting toward the way it slides), turns slowly, and lies flat at the end.
 	var roll := cos(phase) * 1.0 * swing
 	var pitch := sin(phase * 0.5) * 0.5 * swing
-	var b := Basis(o.side, o.up, -o.away).rotated(o.up, 1.2 * (1.0 - u) + 0.4).rotated(o.away, roll).rotated(o.side, pitch)
-	_leaf.global_transform = Transform3D(b, pos)
+	# (M8 integration: tipped toward the camera, as in a cupped palm. A flat card seen from a level camera is edge-on: it never showed.)
+	var to_cam: Vector3 = (o.camera.global_position - pos).normalized() if o.camera else o.away
+	var n := (o.up * 0.55 + to_cam * 0.85).normalized()
+	var x := (o.side - n * o.side.dot(n)).normalized().rotated(n, 1.2 * (1.0 - u) + 0.4)
+	var b := Basis(x, n, x.cross(n)).rotated(o.away, roll).rotated(o.side, pitch)
+	_leaf.global_transform = Transform3D(b, pos + o.up * 0.03)
 	_leaf_mat.set_shader_parameter("ash", smoothstep(ASH_FROM, ASH_TO, at))
 	_leaf_mat.set_shader_parameter("burn", smoothstep(ASH_TO, CRUMBLE_TO, at))
 	if at >= ASH_TO and not _burst_done:

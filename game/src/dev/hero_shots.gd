@@ -91,6 +91,23 @@ func _run() -> void:
 		var h := func(d: Vector3) -> float: return float(tribe.call("_height", tribe.call("_to_plane", d)))
 		await _shot("plaza_named_villagers", at * (r + h.call(at) + 1.3), look * (r + h.call(look) + 1.0), 44.0, 60)
 
+	# Nahla and the children in their Tide colours, as they come into the village.
+	if only.is_empty() or "nahla" in only:
+		sky.set_local_hour(center, float(Shot.arg("hero-nahla-hour", "15.4")))
+		var sun: Vector3 = (sky.sun_dir - center * sky.sun_dir.dot(center)).normalized()
+		var across: Vector3 = sun.cross(center).normalized()
+		var spot := (center + (sun * 3.2 + across * 0.4) / r).normalized()
+		tribe.call("spawn_newcomers", spot, RootsWind.NEWCOMERS)
+		await _frames(10)
+		var h := func(d: Vector3) -> float: return float(tribe.call("_height", tribe.call("_to_plane", d)))
+		var at := (spot + (sun * 4.0 - across * 0.4) / r).normalized()
+		var off := {&"Nahla": Vector2(0.0, 0.0), &"Noa": Vector2(0.75, -0.75), &"Rii": Vector2(0.65, 0.8)}
+		for who: StringName in off:
+			var o: Vector2 = off[who]
+			tribe.call("pose_for_shot", who, (spot + (sun * o.x + across * o.y) / r).normalized(), at)
+		await _frames(30)
+		await _shot("nahla_arrives", at * (r + h.call(spot) + 1.5), spot * (r + h.call(spot) + 0.88), 40.0, 40)
+
 	# Wildlife on healed land: the deer on the greenest ground they have found, the sun behind the camera.
 	if only.is_empty() or "wildlife" in only:
 		# A stretch of land healed as a player would heal it, then time for the plants and the deer to come.

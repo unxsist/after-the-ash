@@ -635,6 +635,7 @@ func _look(dir: Vector3, alt: float) -> void:
 func _hero_m2() -> void:
 	while not (director.current and director.current.id == &"walk_in" and director.active):
 		await _wait(0.5)
+	main.caster.set("enabled", false)
 	GameUI.set_hud_visible(false)
 	for n in get_tree().get_nodes_in_group(&"hud"):
 		(n as CanvasItem).visible = false
@@ -642,52 +643,61 @@ func _hero_m2() -> void:
 	var tribe: Node = main.get("tribe")
 	var mid := MissionPlaces.mean([c.near, c.far])
 	var side := MissionPlaces.turn(mid, MissionPlaces.toward(c.near, c.far), 90.0)
+	if side.dot(main.sky.sun_dir) < 0.0:
+		side = -side
 	var cam: PlanetCamera = main.camera
 	cam.locked = true
-	var look := func(from: Vector3, alt: float, at: Vector3, height: float) -> void:
-		var pos: Vector3 = from.normalized() * (data.radius + maxf(data.height_at(from.normalized()), 0.0) + alt)
-		var tgt: Vector3 = at.normalized() * (data.radius + maxf(data.height_at(at.normalized()), 0.0) + height)
-		cam.look_from(at.normalized(), alt, cam.heading, 0.0)
+	var r := data.radius
+	var ground := func(d: Vector3) -> float: return maxf(data.height_at(d.normalized()), 0.0)
+	var look := func(pos: Vector3, tgt: Vector3, fov: float) -> void:
+		cam.look_from(tgt.normalized(), maxf(pos.length() - r, 1.0), cam.heading, 0.0)
 		cam.snap()
 		cam.global_transform = Transform3D(Basis.looking_at(tgt - pos, pos.normalized()), pos)
-		cam.fov = 42.0
-	var nahla := func() -> Dictionary:
-		for a in tribe.get("_agents"):
-			if a.name == "Nahla":
-				return {dir = tribe.call("_world", a).normalized(), walking = not a.held}
-		return {}
-	# The bridge from the side, while they walk over it.
+		cam.fov = fov
 	var shot := func(moment: String) -> void:
-		for i in 3:
+		for i in 4:
 			await RenderingServer.frame_post_draw
 		_live_save(moment)
+	var nahla := func() -> Vector3:
+		var p: Vector3 = tribe.call("newcomer_pos", 0)
+		return p.normalized() if p != Vector3.ZERO else Vector3.ZERO
+	# The bridge from the side, the sun behind the camera, as they walk over it.
 	var t0 := t
-	while t - t0 < 240.0 and _done == false:
+	var prev: Vector3 = nahla.call()
+	var closest := INF
+	while t - t0 < 85.0:
 		await get_tree().process_frame
-		var n: Dictionary = nahla.call()
-		if n.is_empty():
-			continue
-		var on_bridge: bool = (n.dir as Vector3).angle_to(mid) * data.radius < 7.0
-		look.call(MissionPlaces.move(data, mid, side, 34.0), 13.0, mid, 0.5)
-		if on_bridge or t - t0 > 40.0:
+		var at := MissionPlaces.move(data, mid, side, 21.0)
+		look.call(at * (r + 7.5), mid * (r + 0.6), 44.0)
+		var away: float = (nahla.call() as Vector3).angle_to(mid) * r
+		closest = minf(closest, away)
+		if away < 2.5 or away > closest + 0.8:  # (as near the bridge's middle as her path comes)
 			await shot.call("hero_bridge")
 			break
-	# Nahla on the home shore and on the path, close, from in front of her.
+	# Nahla on the home shore: from just in front of her, her people behind her and the water beyond.
 	var snapped := 0
-	while t - t0 < 300.0 and snapped < 4:
-		await get_tree().process_frame
-		var n: Dictionary = nahla.call()
-		if n.is_empty():
+	var last := t
+	var heading := Vector3.ZERO
+	prev = nahla.call()
+	while t - t0 < 160.0 and snapped < 4:
+		await RenderingServer.frame_pre_draw  # (after the camera has placed itself)
+		var dir: Vector3 = nahla.call()
+		if dir == Vector3.ZERO:
 			continue
-		var dir: Vector3 = n.dir
-		if dir.angle_to(c.near) * data.radius > 6.0 and dir.angle_to(mid) * data.radius < 14.0:
+		if dir.angle_to(prev) * r > 0.2:
+			heading = (dir - prev).normalized()
+			prev = dir
+		if heading == Vector3.ZERO or dir.angle_to((main.village.get("center") as Vector3).normalized()) * r > 52.0:
 			continue
-		var head := MissionPlaces.toward(dir, (main.village.get("center") as Vector3).normalized())
-		look.call(MissionPlaces.move(data, dir, head, 6.5), 2.0, dir, 1.0)
-		if int((t - t0) * 2.0) % 24 == 0:
+		var across := heading.cross(dir).normalized()
+		var at := (dir + (heading * 3.7 + across * 1.1) / r).normalized()
+		var h: float = ground.call(dir)
+		var tgt := dir * (r + h + 0.95)
+		look.call(at * (r + maxf(h + 1.3, float(ground.call(at)) + 0.6)), tgt, 38.0)
+		if t - last > 5.0:
+			last = t
 			await shot.call("hero_nahla_%d" % snapped)
 			snapped += 1
-			await _wait(1.0)
 	get_tree().quit()
 
 
