@@ -2031,6 +2031,7 @@ func _rebuild_cell(key: Vector2i) -> void:
 				g.add_disc(dd, d[1], origin, d[3], 6, 32, d[2], 1.35, _flat3(d[4]) if d[4] != Vector2.ZERO else Vector3.ZERO)
 			else:
 				g.lift = 0.1
+				g.hug = 1.5  # M8 world: above the lawn (see VillageGround.hollow)
 				g.add_disc(dd, d[1], origin, d[3], 6, 28)
 			var m := g.commit(null)
 			d.append(m.surface_get_arrays(0) if m else [])
@@ -2043,6 +2044,7 @@ func _rebuild_cell(key: Vector2i) -> void:
 	for pi: int in cell.lanes:
 		if not _lane_mesh.has(pi):
 			var lanes := VillageGround.new(data)
+			lanes.hug = 1.5  # M8 world: above the lawn (see VillageGround.hollow)
 			var dirs: Array = []
 			for q in _path_local[pi]:
 				dirs.append(dir_at(q))

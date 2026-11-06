@@ -240,10 +240,6 @@ func add_lawn(dir_at: Callable, p0: Vector2, step: float, cover: PackedFloat32Ar
 					emit.call(g, v, v / m, v % m)
 			g._st.add_index(map[k]); g._st.add_index(map[k + m]); g._st.add_index(map[k + 1])
 			g._st.add_index(map[k + 1]); g._st.add_index(map[k + m]); g._st.add_index(map[k + m + 1])
-			if to_solid:
-				solid_index = map
-			else:
-				index = map
 
 
 ## Ground normal under a direction (from the height field).

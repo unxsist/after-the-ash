@@ -1,4 +1,4 @@
-﻿extends Node
+extends Node
 ## Dev (`--perf-views=SPEC`, Milestone 7 light): several screenshots from one run of main.tscn, so the
 ## planet loads once instead of once per picture (a load takes minutes on lavapipe).
 ##   SPEC         comma-separated shots: `view@hour[:quality][:frames][:tag+tag]`, for example

@@ -1,4 +1,4 @@
-﻿"""M8 world: post-processing for the world part's generated textures, on the build PC (no system Python there):
+"""M8 world: post-processing for the world part's generated textures, on the build PC (no system Python there):
 
     blender -b --python art/tools/world_textures.py -- ash_macro foam timber yard ash arrays
 

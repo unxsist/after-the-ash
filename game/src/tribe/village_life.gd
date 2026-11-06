@@ -151,12 +151,6 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 	_fire_light.shadow_blur = 1.5
 	_fire_light.shadow_bias = 0.08
 	_fire_light.light_size = 0.4
-	# M8 world: no one can see the fire's shadows from the far cameras, and the crowd moving makes them re-render every
-	# frame (0.2 ms): they stop at 85 m; the light itself goes on.
-	_fire_light.distance_fade_enabled = true
-	_fire_light.distance_fade_begin = 420.0
-	_fire_light.distance_fade_length = 60.0
-	_fire_light.distance_fade_shadow = 72.0
 	add_child(_fire_light)
 	_fire_light.global_position = pos + up * light_height
 
@@ -457,6 +451,13 @@ func _process(delta: float) -> void:
 		var up := _fire_base.normalized()
 		var h := (cam.global_position - _fire_base).dot(up)
 		eye = lerpf(EYE_DIM, 1.0, smoothstep(3.0, EYE_FULL, h))
+		# M8 world: no one can see the fire's shadows from high up, and the crowd moving re-renders them every frame
+		# (0.2 ms; the light's distance_fade_shadow doesn't stop the pass). With a gap, so it never flickers on and off.
+		if _fire_light:
+			if _fire_light.shadow_enabled and h > 85.0:
+				_fire_light.shadow_enabled = false
+			elif not _fire_light.shadow_enabled and h < 75.0:
+				_fire_light.shadow_enabled = true
 	for p in _pools:
 		var dc: Decal = p.decal
 		var level: float

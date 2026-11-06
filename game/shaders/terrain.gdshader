@@ -28,7 +28,8 @@ uniform float texel_angle = 0.003068;
 // 0 = normal, 1 = surface data (ash, life, moisture), 2 = layer weights (ash, rock, sand),
 // 3 = raw ash sample, 4 = v2 zones (red: cliff/strata, green: shore wet/swash, blue: dunes),
 // 5 = M7 wetness (blue: wet, cyan: puddles), 6 = M7 layers blended per pixel (1 red .. 4 white),
-// 7 = M7 cover (red: marsh, green: roots, blue: above the sea, grey lift: a bridge deck)
+// 7 = M7 cover (red: marsh, green: roots, blue: above the sea, grey lift: a bridge deck),
+// 8 = M8 unlit: the sim wetness (red), a thin water film (green), moisture (blue), 9 = M8 unlit: cover damp, marsh, roots
 uniform int debug_view = 0;
 
 // M7: GameSettings.quality (Terrain.gd sets it): 0 low, 1 medium, 2 high, 3 ultra. Texture lookups per

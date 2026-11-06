@@ -63,7 +63,8 @@ class Material:
     notes: str = ""
 
 
-# Priority order (also the order in materials.json).
+# Priority order (also the order in materials.json). M8: ash, ash_crust and cliff are now built from newer images by
+# art/tools/world_textures.py (run on the build PC, in Blender); running `terrain` for those three here brings the old ones back.
 MATERIALS = [
     Material("ash", "ash_v3_a.png", 5.0, albedo=0.46, sat=0.35, tint=(0.97, 0.99, 1.03), contrast=0.95,
              bands=((0.7, 3.0, 0.25), (3.0, 14.0, 0.9), (14.0, 60.0, 1.0)), normal=1.0,
