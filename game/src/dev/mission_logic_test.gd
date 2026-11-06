@@ -294,6 +294,7 @@ func _campaign() -> void:
 	_check(rw.wind != null and rw.wind.state == &"gathering", "the wind gathers on the horizon")
 	await _until(func() -> bool: return _active(d, &"bind_slope"), 60.0)
 	_check(not d.locked.has(&"rootbind"), "Rootbind wakes for the slope")
+	caster.cast.emit(&"rootbind", rw.slope * R)
 	_cover_disc(p, rw.slope, 12.0, 1)
 	await _until(func() -> bool: return _active(d, &"green_wall"), 60.0)
 	_check(_past(steps, &"bind_slope"), "a rooted slope completes the step")
@@ -307,8 +308,8 @@ func _campaign() -> void:
 	_check(steps.has(&"far_shore") and rw.cross.get("kind", &"") == &"island", "smoke on the island across the water")
 	# Save mid-step, before the bridge.
 	var saved := d.save_state()
-	_check(saved.mission == "roots_wind" and saved.step == "bridge" and saved.data.cross.near == rw.cross.near,
-		"a save keeps the mission, its step and its places")
+	_check(saved.mission == "roots_wind" and saved.step == "bridge" and saved.data.cross.near == rw.cross.near
+		and (saved.casts as Array).size() == 1, "a save keeps the mission, its step, its places and her casts")
 	_bridge(p, rw.cross.near, rw.cross.far)
 	await _until(func() -> bool: return _active(d, &"build_totem"), 120.0)
 	_check(_past(steps, &"bridge") and _past(steps, &"walk_in"), "the bridge links the island, the wanderers walk over")
@@ -344,6 +345,7 @@ func _campaign() -> void:
 	_check(not d2.locked.has(&"rootbind") and not d2.locked.has(&"wetland") and d2.locked.has(&"totem_build") and d2.locked.has(&"volcano"),
 		"and the gifts woken so far: %s" % [d2.locked.keys()])
 	_check(rw2 != null and rw2.wind == null, "no second storm")
+	_check(d2.casts.size() == 1 and d2.casts[0].id == &"rootbind", "her casts come back")
 	d2.queue_free()
 	await get_tree().process_frame
 	# d. Every mission done: free play.

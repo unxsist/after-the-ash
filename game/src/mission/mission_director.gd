@@ -156,8 +156,11 @@ func _begin(id: StringName, from: StringName) -> void:
 	_hint_fired.clear()
 	_event_fired.clear()
 	mission = make_mission(id, self)
-	if StringName(_resume.get("mission", "")) == id and mission.has_method("load_state"):
-		mission.call("load_state", _resume.get("data", {}))
+	if StringName(_resume.get("mission", "")) == id:
+		for c: Dictionary in _resume.get("casts", []):
+			casts.append({id = StringName(c.get("id", "")), pos = c.get("pos", Vector3.ZERO), t = 0.0})
+		if mission.has_method("load_state"):
+			mission.call("load_state", _resume.get("data", {}))
 	_resume = {}
 	title = mission.get("title")
 	steps = mission.call("build")
@@ -372,6 +375,8 @@ func save_state() -> Dictionary:
 		d.step = String(current.id) if current else ""
 		if mission and mission.has_method("save_state"):
 			d.data = mission.call("save_state")
+		# Her casts so far (the First Rain counts life she caused near them).
+		d.casts = casts.map(func(c: Dictionary) -> Dictionary: return {id = String(c.id), pos = c.pos})
 	return d
 
 
