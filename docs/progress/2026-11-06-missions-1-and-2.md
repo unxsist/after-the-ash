@@ -146,7 +146,7 @@ Uplift and Volcano stay asleep through Mission 2 and wake at its end.
 | `dialogue_test` | PASS (every echo line has its own clip; Nahla's pool covers every emotion) |
 | `magic_test --mode=logic` | PASS |
 | `menus_test -- --selftest` | PASS |
-| Smoke render (`mission_test --wind-shot`, lavapipe) | See below |
+| Smoke render (`mission_test --wind-shot`, lavapipe, seed 7) | The bridge shows and links. The dust doesn't show (see below) |
 
 `mission_logic_test` covers:
 - the wind's shelter rules
@@ -160,6 +160,29 @@ Uplift and Volcano stay asleep through Mission 2 and wake at its end.
 - Mission 2 played through on a hand-painted world
 - a save at the bridge step that continues with the same places, locks and casts, and no second storm
 - free play after the last mission
+
+### The smoke render
+
+On seed 7, Mission 2 picked these places: 2 fields, the Pale Reach 100 m out (77% dead, 92% land), the slope 20 m
+from the fields, a marsh band 41 m upwind (3 of its 5 points on land), and a far shore 20 m across the water,
+123 m from the village.
+
+![The bridge](2026-11-06-missions-1-and-2/bridge_lavapipe.jpg)
+*A root bridge grown across the chosen strait. The flood fill finds the walk over it (9 waypoints).*
+
+![The storm](2026-11-06-missions-1-and-2/storm_lavapipe.jpg)
+*The storm step: its objective, progress bar and toast, but **no dust front**.*
+
+- **The dust doesn't show** in this capture path, and neither does the campfire smoke. The smoke is an ordinary
+  SpellFx effect, so the cause is how this harness renders particles on lavapipe (the world paused, a few
+  manual frames), not the wind's effect alone.
+- **The dust has to be judged in real time on a real GPU** (`--realtime`).
+- **The toast is wrong**: it says "The marsh breaks the wind", but this dev start skipped the marsh step. The front
+  broke on the wet, lush fields instead. Fixed after the render: the toast and the reeds line now come only when
+  it breaks at the marsh.
+- **The storm barely threatened the fields.** The front lost 54% of its strength on the wet, green ground before
+  the fields, and they kept 107% of their life. Well-watered fields shelter themselves by design. Whether the
+  storm is enough of a threat after a real First Rain is the main tuning question.
 
 ## To verify on the GPU machine
 
@@ -184,6 +207,7 @@ From `game/`:
 
 ## Known issues and decisions
 
+- **The ash front's look is unverified**: it didn't show in the software render (see above). Check it in real time.
 - **The storm hasn't been played on the real world.** Its tuning was checked only with the CPU copy of its rule.
   Whether the fields really dip, and how far the marsh breaks the front on seed 7, has to be watched on a real GPU. The
   autoplay prints the numbers.
