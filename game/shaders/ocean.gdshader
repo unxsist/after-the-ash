@@ -40,20 +40,31 @@ void vertex() {
 	v_cloud = cloud_shadow(v_world);
 }
 
-vec3 sample_waves(vec3 p, vec3 up, bool cheap) {
+vec3 sample_waves(vec3 p, vec3 up, bool cheap, float dist) {
 	// Two scrolling layers, mapped from the most aligned axis planes (on low and medium only the most
 	// aligned one away from the cube diagonals).
 	vec3 w = pow(abs(up), vec3(cheap ? 12.0 : 4.0));
 	w /= w.x + w.y + w.z;
 	vec2 drift = vec2(TIME * 0.012, TIME * 0.007);
+	// Far away the fine waves read as a woven grain: they calm down, and (high and ultra) long swells take over.
+	float near_k = cheap ? 1.0 : mix(1.0, 0.35, smoothstep(30.0, 170.0, dist)) * (1.0 - smoothstep(170.0, 260.0, dist));
+	float swell_k = cheap ? 0.0 : smoothstep(40.0, 170.0, dist);
 	vec3 n = vec3(0.0);
 	vec2 uvs[3] = {p.zy, p.xz, p.xy};
 	for (int i = 0; i < 3; i++) {
 		if (w[i] < 0.02) continue;
 		vec2 uv = uvs[i] / wave_scale;
-		vec3 a = texture(wave_a, uv + drift).xyz * 2.0 - 1.0;
-		vec3 b = texture(wave_b, uv * 2.3 - drift * 1.7).xyz * 2.0 - 1.0;
-		vec2 t = (a.xy + b.xy * 0.6) * wave_strength;
+		vec2 t = vec2(0.0);
+		if (near_k > 0.001) {
+			vec3 a = texture(wave_a, uv + drift).xyz * 2.0 - 1.0;
+			vec3 b = texture(wave_b, uv * 2.3 - drift * 1.7).xyz * 2.0 - 1.0;
+			t = (a.xy + b.xy * 0.6) * wave_strength * near_k;
+		}
+		if (swell_k > 0.01) {
+			vec3 c = texture(wave_a, uv * 0.17 + drift * 0.4 + vec2(0.31, 0.77)).xyz * 2.0 - 1.0;
+			vec3 e = texture(wave_b, uv * 0.061 - drift * 0.25).xyz * 2.0 - 1.0;
+			t += (c.xy + e.xy * 0.7) * wave_strength * 0.75 * swell_k;
+		}
 		vec3 off = i == 0 ? vec3(0.0, t.y, t.x) : (i == 1 ? vec3(t.x, 0.0, t.y) : vec3(t.x, t.y, 0.0));
 		n += off * w[i];
 	}
@@ -62,9 +73,9 @@ vec3 sample_waves(vec3 p, vec3 up, bool cheap) {
 
 void fragment() {
 	vec3 up = normalize(v_world);
-	vec3 n = sample_waves(v_world, up, quality < 2);
 	vec3 V = normalize(CAMERA_POSITION_WORLD - v_world);
 	float dist = length(CAMERA_POSITION_WORLD - v_world);
+	vec3 n = sample_waves(v_world, up, quality < 2, dist);
 	// Waves flatten out with distance (and from orbit) so the sea doesn't sparkle into noise.
 	float far_k = smoothstep(60.0, 450.0, dist);
 	n = normalize(mix(n, up, far_k * 0.6));
@@ -120,12 +131,12 @@ void fragment() {
 	foam = clamp(foam, 0.0, 1.0) * 0.9;
 	// Rain rings on the sea while it rains here.
 	float rain = rain_at(up);
-	if (rain > 0.02 && dist < 70.0) {
+	if (rain > 0.02 && dist < 115.0) {
 		vec3 au = abs(up);
 		int ax = au.x > au.y ? (au.x > au.z ? 0 : 2) : (au.y > au.z ? 1 : 2);
 		vec3 ta = ax == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 		vec3 tb = ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-		vec2 rs = rain_ripples(vec2(dot(v_world, ta), dot(v_world, tb)), TIME, rain) * (1.0 - smoothstep(40.0, 70.0, dist));
+		vec2 rs = rain_ripples(vec2(dot(v_world, ta), dot(v_world, tb)), TIME, rain) * (1.0 - smoothstep(70.0, 115.0, dist));
 		n = normalize(n - (ta * rs.x + tb * rs.y) * 0.7);
 	}
 
@@ -149,9 +160,13 @@ void fragment() {
 	vec3 trans = exp(-absorption * path * 0.6);
 	vec3 water = scene * trans + lit * (1.0 - trans);
 
+	// A real sea is not a mirror at grazing angles: wave faces turn toward the viewer, so its reflectance tops out
+	// well below 1 and it mirrors the sky higher up than the flat surface would. On this tiny planet the horizon is
+	// near, so without this every far sea at low sun turned into a milky white sheet.
 	float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-	fres *= mix(1.0, 0.7, far_k);
-	vec3 refl = sky_estimate(reflect(-V, n), up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
+	fres = min(fres, mix(0.7, 0.4, far_k));
+	vec3 refl_dir = normalize(reflect(-V, n) + up * mix(0.12, 0.42, far_k));
+	vec3 refl = sky_estimate(refl_dir, up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
 	// Screen-space reflections of the coast: hills, cliffs and trees mirrored in the calm water near shore.
 	if (quality >= 2 && dist < 300.0) {
 		vec3 rv = normalize((VIEW_MATRIX * vec4(reflect(-V, n), 0.0)).xyz);
@@ -163,12 +178,12 @@ void fragment() {
 
 	// Beyond the surf's range the coast keeps a soft pale fringe, fading out toward orbit (foam lines
 	// would outline every coast from space).
-	float fringe = (1.0 - smoothstep(0.0, 0.5, min(column, path * 0.5))) * smoothstep(0.12, 0.4, fn * 1.6) * 0.5;
-	foam = max(foam, fringe * (1.0 - surf_far) * (1.0 - smoothstep(600.0, 1100.0, dist)));
+	float fringe = (1.0 - smoothstep(0.0, 0.35, min(column, path * 0.5))) * smoothstep(0.12, 0.4, fn * 1.6) * 0.22;
+	foam = max(foam, fringe * (1.0 - surf_far) * (1.0 - smoothstep(520.0, 800.0, dist)));
 
 	vec3 foam_col = mix(vec3(0.85, 0.88, 0.88), vec3(0.66, 0.65, 0.6), smoothstep(0.3, 0.7, ash));
 	ALBEDO = foam_col * foam;
-	ROUGHNESS = mix(mix(0.04, 0.16, far_k), 0.7, foam);
+	ROUGHNESS = mix(mix(0.04, 0.16, far_k) + 0.22 * smoothstep(380.0, 1000.0, dist), 0.7, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.5 * (1.0 - foam);
 	NORMAL = vn;

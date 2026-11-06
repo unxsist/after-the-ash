@@ -7,8 +7,11 @@ extends Node3D
 ## The WorldSim this listens to.
 var world: Node
 
-const MAX_PER_READBACK := 3
-const MAX_LIVE := 10
+const MAX_PER_READBACK := 2
+const MAX_LIVE := 6
+## White water: how many spray plumes at once, and how far from the camera they are worth it (meters).
+const MAX_SPRAY := 3
+const SPRAY_RANGE := 240.0
 ## One plume per spot this wide (m).
 const SPACING := 11.0
 ## A plume lasts about this long (ms); a spot still reacting gets a fresh one after it.
@@ -25,7 +28,7 @@ func _ready() -> void:
 
 
 func _on_reacted(events: Array) -> void:
-	if Shot.args.has("sim-test") or not is_inside_tree() or get_viewport().disable_3d:
+	if Shot.args.has("sim-test") or not is_inside_tree() or (get_viewport().disable_3d and not Shot.active()):
 		return
 	var data: PlanetData = world.get("data")
 	if data == null:
@@ -33,6 +36,13 @@ func _on_reacted(events: Array) -> void:
 	var now := Time.get_ticks_msec()
 	_live = _live.filter(func(l: Dictionary) -> bool: return l.until > now)
 	var strong := events.filter(func(e: Dictionary) -> bool: return e.intensity > 0.12)
+	# Spray is a detail: only near the view, and after what the player caused directly.
+	var cam := get_viewport().get_camera_3d()
+	if Shot.active():
+		cam = Shot.view_camera()
+	var spray_live := 0
+	for l in _live:
+		spray_live += 1 if l.kind == &"spray" else 0
 	strong.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.intensity > b.intensity)
 	var spawned := 0
 	for e: Dictionary in strong:
@@ -47,6 +57,14 @@ func _on_reacted(events: Array) -> void:
 		if busy:
 			continue
 		var pos := d * (data.radius + maxf(data.height_at(d), 0.0) + 0.2)
+		if e.kind == &"spray":
+			if spray_live >= MAX_SPRAY or cam == null or cam.global_position.distance_to(pos) > SPRAY_RANGE:
+				continue
+			spray_live += 1
+			SpellFx.spray(self, pos, d, float(e.intensity))
+			_live.append({kind = e.kind, dir = d, until = now + LIFETIME_MS})
+			spawned += 1
+			continue
 		if e.kind == &"steam":
 			_steam(pos, d, float(e.intensity))
 		else:
@@ -57,7 +75,7 @@ func _on_reacted(events: Array) -> void:
 
 func _steam(pos: Vector3, up: Vector3, intensity: float) -> void:
 	if ResourceLoader.exists("res://src/fx/spell_fx.gd"):
-		SpellFx.steam(self, pos, up, 0.35 + 1.1 * intensity)
+		SpellFx.steam(self, pos, up, 0.18 + 0.55 * intensity)
 	else:
 		_puffs(pos, up, Color(0.95, 0.96, 0.98, 0.8), 24, 4.0, 3.5)
 	Sfx.play(&"steam_hiss" if randf() < 0.7 else &"lava_hiss", pos, -6.0 + 4.0 * intensity)

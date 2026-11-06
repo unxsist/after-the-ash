@@ -30,8 +30,8 @@ uniform bool debug_view = false;
 // M7: GameSettings.quality (Terrain.gd sets it). Low: one ripple layer, no lace or streaks. Medium: flow
 // ripples, lace foam. High: + waterfall streaks, 10-step screen-space reflections. Ultra: 16 steps.
 // Texture lookups per wet pixel (dry triangles discard before any): water 1 + visible water 5 + velocity 1
-// + flow 1 + surface normal 8 + depth 1 + scene 1 + foam 2, plus ripples (low 2, medium and up 3), falls
-// (low 0, medium and up 2 on falls) and rain rings (noise, none): low 22, medium 23 (25 on falls), high the
+// + flow 1 + surface normal 8 + depth 1 + scene 1 + foam 3, plus ripples (low 2, medium and up 3), falls
+// (low 0, medium and up 6 on falls) and rain rings (noise, none): low 23, medium 24 (30 on falls), high the
 // same + SSR within 220 m (10 steps: up to 10 depth + 4 refine + 1 colour), ultra + SSR (16 steps: up to 21).
 uniform int quality = 2;
 
@@ -172,13 +172,13 @@ void fragment() {
 	// faster than 2 m/s, but a spring's brook (1-2 cm deep) runs down a 40 degree slope at only 1.2-1.6 m/s
 	// (Manning), and that is already white water.
 	float steep = max(vel4.w, sqrt(max(1.0 - dot(n, up) * dot(n, up), 0.0)));
-	float fall = smoothstep(0.38, 0.55, steep) * smoothstep(0.5, 1.4, speed) * smoothstep(0.004, 0.01, w);
+	float fall = smoothstep(0.32, 0.62, steep) * smoothstep(0.5, 1.4, speed) * smoothstep(0.004, 0.01, w);
 	float rip = mix(0.25, 0.7, smoothstep(0.2, 2.5, speed));
 	n = normalize(n + (t * nm.x + b * nm.y) * rip * (1.0 - fall * 0.5));
 	// Rain rings on the water while it rains here.
 	float rain = rain_at(up);
-	if (rain > 0.02 && dist < 60.0) {
-		vec2 rs = rain_ripples(pm, TIME, rain) * (1.0 - smoothstep(35.0, 60.0, dist)) * (1.0 - fall);
+	if (rain > 0.02 && dist < 110.0) {
+		vec2 rs = rain_ripples(pm, TIME, rain) * (1.0 - smoothstep(65.0, 110.0, dist)) * (1.0 - fall);
 		n = normalize(n - (t * rs.x + b * rs.y) * 0.8);
 	}
 
@@ -219,7 +219,10 @@ void fragment() {
 	}
 
 	// Foam on rapids, falls and the leading edge of a flood: streams only (a creeping rain film stays clear).
-	float fn = texture(foam_noise, uv * 1.7 - fo * ph * 2.0).r * texture(foam_noise, uv * 0.9 + vec2(0.3) - fo * ph2 * 2.0).r;
+	// (A small flow offset in two cross-faded phases: a large one drags the noise further than its own features, into
+	// marbled swirls wherever the flow turns, and without the cross-fade it jumps back every 2.9 s.)
+	float fn = mix(texture(foam_noise, uv * 1.7 - fo * ph * 0.7).r, texture(foam_noise, uv * 1.7 + vec2(0.37, 0.71) - fo * ph2 * 0.7).r, abs(ph - 0.5) * 2.0)
+		* texture(foam_noise, uv * 0.9 + vec2(0.3)).r;
 	float rapids = smoothstep(0.7, 2.0, speed) * stream_k + (1.0 - smoothstep(0.004, 0.03, w)) * 0.35 * (1.0 - still * 0.7) * stream_k;
 	float foam = clamp(rapids * smoothstep(0.1, 0.35, fn * 1.7), 0.0, 1.0);
 	// Waterfalls: white water in long streaks down the fall. The foam noise is read in a frame along the
@@ -231,19 +234,37 @@ void fragment() {
 		float streak;
 		if (quality >= 1) {
 			// (streaks about 0.4 m across and 2 m long: finer ones average to grey from the village camera)
-			vec2 sq = vec2(dot(pm, vec2(-fd.y, fd.x)) * 0.35, dot(pm, fd) * 0.06);
+			// Each pixel reads the noise in a frame turned along the local flow. Turned around the world's origin,
+			// hundreds of meters away, a small change of direction shears the pattern into swirls and commas, so
+			// each cell of a 6 m grid takes one direction, the flow at its centre, and two offset grids cross-fade.
+			vec2 ca = pm / 6.0;
+			vec2 fa = fract(ca) - 0.5;
+			vec2 fb = fract(ca + 0.5) - 0.5;
+			vec3 va = textureLod(velocity_map, normalize(p - (t * fa.x + b * fa.y) * 6.0), 0.0).xyz;
+			vec3 vb = textureLod(velocity_map, normalize(p - (t * fb.x + b * fb.y) * 6.0), 0.0).xyz;
+			vec2 da = vec2(dot(va, t), dot(va, b));
+			vec2 db = vec2(dot(vb, t), dot(vb, b));
+			da = dot(da, da) > 0.0025 ? normalize(da) : fd;
+			db = dot(db, db) > 0.0025 ? normalize(db) : fd;
+			vec2 ga = abs(fa) * 2.0;
+			float wa = clamp(1.0 - max(ga.x, ga.y), 0.0, 1.0);
+			wa = smoothstep(0.25, 0.75, wa);
 			float pf = TIME * 0.6;
 			float pa = fract(pf);
 			float pb = fract(pf + 0.5);
 			float run = min(speed, 8.0) * 0.06 / 0.6;   // noise units travelled per phase cycle
-			float sa = texture(foam_noise, sq - vec2(0.0, pa * run)).r;
-			float sb = texture(foam_noise, sq + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r;
+			vec2 ra = floor(ca) * vec2(0.37, 0.59);
+			vec2 rb = floor(ca + 0.5) * vec2(0.71, 0.23) + 0.5;
+			vec2 qa = vec2(dot(fa, vec2(-da.y, da.x)) * 6.0 * 0.35, dot(fa, da) * 6.0 * 0.06) + ra;
+			vec2 qb = vec2(dot(fb, vec2(-db.y, db.x)) * 6.0 * 0.35, dot(fb, db) * 6.0 * 0.06) + rb;
+			float sa = mix(texture(foam_noise, qb - vec2(0.0, pa * run)).r, texture(foam_noise, qa - vec2(0.0, pa * run)).r, wa);
+			float sb = mix(texture(foam_noise, qb + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r, texture(foam_noise, qa + vec2(0.43, 0.27) - vec2(0.0, pb * run)).r, wa);
 			streak = mix(sa, sb, abs(pa - 0.5) * 2.0);
 		} else {
 			streak = fn * 1.6;
 		}
 		aerated = fall * smoothstep(0.004, 0.02, w);
-		float white = aerated * (0.62 + 0.38 * smoothstep(0.32, 0.6, streak));
+		float white = aerated * (0.3 + 0.7 * smoothstep(0.34, 0.6, streak));
 		foam = max(foam, white);
 	}
 	// The plunge: where a fall lands, the water boils white for a few meters (fast, deep, no longer steep).

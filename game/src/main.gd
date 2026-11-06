@@ -67,6 +67,16 @@ func _ready() -> void:
 		var views: Node = load("res://src/dev/perf_views.gd").new()
 		views.set("main", self)
 		add_child(views)
+	if Shot.args.has("perf-matrix"):  # measured GPU cost per view, hour and feature (src/dev/perf_matrix.gd)
+		var matrix: Node = load("res://src/dev/perf_matrix.gd").new()
+		matrix.set("main", self)
+		add_child(matrix)
+	if Shot.args.has("quit-after"):  # dev: an ordinary quit after S seconds (to test what quitting does)
+		get_tree().create_timer(float(Shot.arg("quit-after", "20"))).timeout.connect(func() -> void: get_tree().quit())
+	if Shot.args.has("playtest"):  # scripted sessions on the real planet (src/dev/playtest_run.gd)
+		var pt: Node = load("res://src/dev/playtest_run.gd").new()
+		pt.set("main", self)
+		add_child(pt)
 	data.seed = float(Shot.arg("seed", "7"))
 	# M6 engine: Continue starts from the save: its seed now, its world once generated, its systems once built.
 	SaveGame.attach(self)
@@ -903,7 +913,7 @@ func _process(_delta: float) -> void:
 		sky.focus = camera.focus
 		sky.focus_altitude = camera.altitude
 		# Eyes adapt: low over the night side the exposure rises (from orbit it stays at day level).
-		var night := 1.0 - smoothstep(-0.2, 0.05, camera.focus.dot(sky.sun_dir))
+		var night := 1.0 - smoothstep(-0.13, 0.13, camera.focus.dot(sky.sun_dir))  # (rises before the land goes dark: no dark dip after sunset)
 		var low := 1.0 - camera.zoom_t()
 		var goal := lerpf(0.78, 2.1, night * low)
 		environment.tonemap_exposure = lerpf(environment.tonemap_exposure, goal, 0.05 if not Shot.active() else 1.0)

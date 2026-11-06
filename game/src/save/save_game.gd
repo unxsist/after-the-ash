@@ -376,8 +376,10 @@ static func _dev_saves() -> bool:
 	return Shot.args.has("save") or Shot.args.has("save-test") or Shot.args.has("continue")
 
 
+## Dev runs (harnesses with --save or --continue) keep their own slots: a test must never replace the player's
+## journey (the swap below deletes the old save for good).
 static func _dir(slot: String) -> String:
-	return ROOT + slot + "/"
+	return ROOT + ("dev_" if _dev_run() else "") + slot + "/"
 
 
 # --- Loading --------------------------------------------------------------------------------------

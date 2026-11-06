@@ -310,7 +310,7 @@ func _set_emitters(t: float) -> void:
 		_rate("glyph_%d" % i, _smooth(t, t0 + 0.4, t0 + 1.0) * (0.25 if awake else 1.0 - _smooth(t, 7.0, 10.0) * 0.6))
 	_rate("head_dust", _bump(t, T_HEAD - 0.4, T_HEAD + 0.6, T_HEAD + 2.8))
 	_rate("head_sparks", _bump(t, T_HEAD + 0.2, T_HEAD + 1.0, T_HEAD + 4.0) + (0.2 if awake else 0.0))
-	_rate("swirl", _smooth(t, T_BEAM - 0.2, T_BEAM + 0.6) * (1.0 - _smooth(t, 8.5, 11.0) * 0.6))
+	_rate("swirl", _smooth(t, T_BEAM - 0.2, T_BEAM + 0.6) * (1.0 - _smooth(t, 8.5, 11.0) * 0.88))
 	_rate("echo_motes", _bump(t, T_ECHO + 0.5, T_ECHO + 2.0, T_ECHO + 5.6) + _bump(t, T_ECHO + 3.8, T_ECHO + 4.6, T_ECHO + 6.5) * 1.5)
 	_rate("beam_sparks", _smooth(t, T_BEAM, T_BEAM + 0.5) * (1.0 - _smooth(t, 8.0, 11.0) * 0.5))
 
@@ -321,6 +321,10 @@ func _rate(key: String, r: float) -> void:
 		return
 	p.amount_ratio = clampf(r, 0.0, 1.0)
 	var on := r > 0.003
+	# The swirl's own particle shader keeps its motes alive at ratio 0: hidden until its moment, or they hang around
+	# the sleeping site as a cloud of gold dots over the land and the sea.
+	if key == "swirl":
+		p.visible = on
 	if p.emitting != on:
 		p.emitting = on
 
@@ -996,6 +1000,7 @@ func _emitter(key: String, amount: int, lifetime: float, process: Material, mat:
 	p.position = local_pos
 	p.emitting = false
 	p.amount_ratio = 0.0
+	p.visible = key != "swirl"  # (see _rate)
 	_fx.add_child(p)
 	_fx.add_emitter(p, 1.0, false)
 	_emit[key] = p

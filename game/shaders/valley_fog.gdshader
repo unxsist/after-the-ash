@@ -44,9 +44,13 @@ void fog() {
 	float n = texture(cloud_shape, p * 0.011 - drift * 0.011).r;
 	float n2 = texture(cloud_shape, p * 0.043 - drift * 0.03 + vec3(0.37)).g;
 	float banks = smoothstep(0.28, 0.8, n * 0.75 + n2 * 0.4);
-	float d = density * strength * amount * layer * hugging * banks;
+	// (Thin over open water: mist belongs in the valleys, and a lit sheet over the sea washes out the whole view.)
+	float over_land = mix(0.3, 1.0, smoothstep(0.0, 3.0, ground));
+	float d = density * strength * amount * layer * hugging * banks * over_land;
 	DENSITY = d;
-	ALBEDO = vec3(0.93, 0.95, 0.98);
+	// Godot lights the fog with the sun wherever the sun's shadow map says so, and the planet itself never reaches
+	// that map: the sunlit mist has to end at the day-night line by hand. Past it only the sky's light is left.
+	ALBEDO = vec3(0.93, 0.95, 0.98) * smoothstep(-0.05, 0.03, e);
 	// The sky's light in the shade: blue by day, rose at dawn, deep blue at night (as sky_ambient()).
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));

@@ -14,7 +14,7 @@ uniform float now = 0.0;
 // Head radius in metres at strength 1, and the shortest it may get on screen (pixels), so the stream still
 // reads as dotted arcs of light from high above.
 uniform float size = 0.12;
-uniform float min_pixels = 4.0;
+uniform float min_pixels = 3.0;
 // Seconds of path the trail covers.
 uniform float trail = 0.14;
 uniform float energy = 3.8;

@@ -3,7 +3,8 @@ extends CompositorEffect
 ## Atmospheric scattering and volumetric clouds over the rendered frame (shaders/compute/atmosphere.glsl).
 ## It needs the depth buffer, so it runs after transparent geometry. M7 light: three compute passes, a
 ## small transmittance table (the air's transmittance toward the sun by altitude and sun angle, so no step
-## marches to the sun through the air), the clouds at a reduced resolution (`cloud_div`), and a
+## marches to the sun through the air), the clouds at a reduced resolution (`cloud_div`, then a temporal resolve
+## against their own history), and a
 ## full-resolution composite that also applies Godot's SSAO to the planet's emission-based sky light,
 ## contact shadows and the moonlit sky. The quality preset sets the costs (TimeOfDay, from GameSettings).
 
@@ -11,7 +12,7 @@ extends CompositorEffect
 var planet_radius := 400.0
 var atmosphere_height := 150.0
 var cloud_bottom := 82.0
-var cloud_top := 112.0
+var cloud_top := 124.0
 ## Scattering. A small planet needs much denser "air" than Earth to look like it has a sky.
 var rayleigh := Vector3(0.0046, 0.0108, 0.0265) * 0.26
 var rayleigh_height := 42.0
@@ -26,7 +27,7 @@ var clouds_enabled := true
 var cloud_coverage := 0.45
 var cloud_density := 0.05
 var cloud_shape_scale := 1.0 / 190.0
-var cloud_detail_scale := 1.0 / 30.0
+var cloud_detail_scale := 1.0 / 22.0
 var cloud_wind := Vector3.ZERO
 var weather_rotation := 0.0
 var cloud_steps := 96
@@ -72,6 +73,14 @@ var _cloud_pipeline: RID
 var _cloud_tex: RID
 var _cloud_aux: RID
 var _cloud_size := Vector2i.ZERO
+## The clouds' temporal resolve: two textures that swap, last frame's camera, and whether the history is usable.
+var _resolve_shader: RID
+var _resolve_pipeline: RID
+var _cloud_hist: Array[RID] = [RID(), RID()]
+var _hist_i := 0
+var _hist_valid := false
+var _prev_view_proj := Projection()
+const CLOUD_HISTORY_WEIGHT := 0.88
 var _white: RID
 var _lut_shader: RID
 var _lut_pipeline: RID
@@ -98,6 +107,7 @@ func _init() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd:
 		for rid in [_pipeline, _shader, _cloud_pipeline, _cloud_shader, _cloud_tex, _cloud_aux, _white, _ubo,
+				_resolve_pipeline, _resolve_shader, _cloud_hist[0], _cloud_hist[1],
 				_lut_pipeline, _lut_shader, _lut, _clamp,
 				_shape, _detail, _weather, _linear, _nearest, _shaft_pipeline, _shaft_shader, _shaft_tex]:
 			if rid.is_valid():
@@ -112,7 +122,8 @@ func _initialize() -> void:
 	var spirv := file.get_spirv(&"composite")
 	var cspirv := file.get_spirv(&"clouds")
 	var tspirv := file.get_spirv(&"transmittance")
-	for sp in [spirv, cspirv, tspirv]:
+	var rspirv := file.get_spirv(&"cloud_resolve")
+	for sp in [spirv, cspirv, tspirv, rspirv]:
 		if sp == null or sp.compile_error_compute != "":
 			push_error("atmosphere.glsl: " + (sp.compile_error_compute if sp else "a version is missing"))
 			return
@@ -132,6 +143,8 @@ func _initialize() -> void:
 	_pipeline = _rd.compute_pipeline_create(_shader)
 	_cloud_shader = _rd.shader_create_from_spirv(cspirv, "atmosphere_clouds")
 	_cloud_pipeline = _rd.compute_pipeline_create(_cloud_shader)
+	_resolve_shader = _rd.shader_create_from_spirv(rspirv, "atmosphere_cloud_resolve")
+	_resolve_pipeline = _rd.compute_pipeline_create(_resolve_shader)
 	var wf := RDTextureFormat.new()
 	wf.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
 	wf.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
@@ -243,7 +256,7 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 	var div := clampi(cloud_div, 1, 4)
 	var csize := Vector2i((size.x + div - 1) / div, (size.y + div - 1) / div)
 	if _cloud_size != csize:
-		for rid in [_cloud_tex, _cloud_aux]:
+		for rid in [_cloud_tex, _cloud_aux, _cloud_hist[0], _cloud_hist[1]]:
 			if rid.is_valid():
 				_rd.free_rid(rid)
 		var cf := RDTextureFormat.new()
@@ -252,6 +265,9 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 		cf.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
 		cf.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 		_cloud_tex = _rd.texture_create(cf, RDTextureView.new())
+		_cloud_hist[0] = _rd.texture_create(cf, RDTextureView.new())
+		_cloud_hist[1] = _rd.texture_create(cf, RDTextureView.new())
+		_hist_valid = false
 		cf.format = RenderingDevice.DATA_FORMAT_R32G32_SFLOAT
 		_cloud_aux = _rd.texture_create(cf, RDTextureView.new())
 		_cloud_size = csize
@@ -292,9 +308,25 @@ func _render_callback(_type: int, render_data: RenderData) -> void:
 		_rd.compute_list_end()
 		if measure:
 			_rd.capture_timestamp("atmo_clouds")
+		# The march against its history (view 0 only: VR would need one history per eye).
+		var resolved := _cloud_tex
+		if view == 0:
+			resolved = _cloud_hist[_hist_i]
+			var rset := UniformSetCacheRD.get_cache(_resolve_shader, 0, [ubo, _image(7, _cloud_tex), _image(8, _cloud_aux),
+				_sampler(14, _clamp, _cloud_hist[1 - _hist_i]), _image(15, resolved)])
+			cl = _rd.compute_list_begin()
+			_rd.compute_list_bind_compute_pipeline(cl, _resolve_pipeline)
+			_rd.compute_list_bind_uniform_set(cl, rset, 0)
+			_rd.compute_list_dispatch(cl, (csize.x + 7) / 8, (csize.y + 7) / 8, 1)
+			_rd.compute_list_end()
+			_hist_i = 1 - _hist_i
+			_hist_valid = true
+			_prev_view_proj = proj * Projection(scene.get_cam_transform().affine_inverse())
+			if measure:
+				_rd.capture_timestamp("atmo_cloud_resolve")
 		# The composite, at full resolution.
 		var uset := UniformSetCacheRD.get_cache(_shader, 0, [_image(0, buffers.get_color_layer(view)), depth, ubo, shape,
-			_image(6, _shaft_tex), _image(9, _cloud_tex), _image(10, _cloud_aux),
+			_image(6, _shaft_tex), _image(9, resolved), _image(10, _cloud_aux),
 			_sampler(11, _linear, ssao if ssao.is_valid() else _white),
 			_sampler(12, _nearest, normals if normals.is_valid() else _white), lut])
 		cl = _rd.compute_list_begin()
@@ -415,4 +447,7 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize
 	f.append_array([div, cloud_light_steps, cloud_octaves, contact])
 	f.append_array([sun_light.x, sun_light.y, sun_light.z, ao])
 	f.append_array([csize.x, csize.y, 0.0, 0.0])
+	for c in [_prev_view_proj.x, _prev_view_proj.y, _prev_view_proj.z, _prev_view_proj.w]:
+		f.append_array([c.x, c.y, c.z, c.w])
+	f.append_array([1.0 if _hist_valid else 0.0, CLOUD_HISTORY_WEIGHT, 0.0, 0.0])
 	return f.to_byte_array()

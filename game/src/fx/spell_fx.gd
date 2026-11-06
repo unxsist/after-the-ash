@@ -172,10 +172,10 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 	cp.scale_curve = _curve([[0.0, 0.25], [0.25, 0.55], [1.0, 1.0]])
 	cp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.04, Color(1, 1, 1, 1)], [0.65, Color(1, 1, 1, 0.95)], [1.0, Color(1, 1, 1, 0)]])
 	var column_mat := _mat(PUFF, {
-		puff_tex = _tex(_ash_sheet()), albedo = Color(0.5, 0.47, 0.44), albedo_base = Color(0.1, 0.095, 0.09),
-		base_height = 50.0, origin = pos, axis = (up + drift * 0.25).normalized(), column = 0.75,
-		glow_color = LAVA, glow_energy = 1.2, glow_height = 12.0, erode = 0.45, bump = 5.0, sun_wrap = 0.1,
-		sun_strength = 1.9, forward_scatter = 0.3, density_gamma = 0.85, ambient = 0.7, soft_distance = 4.0,
+		puff_tex = _tex(_ash_sheet()), albedo = Color(0.58, 0.55, 0.52), albedo_base = Color(0.2, 0.185, 0.17),
+		base_height = 45.0, origin = pos, axis = (up + drift * 0.25).normalized(), column = 0.75,
+		glow_color = LAVA, glow_energy = 1.2, glow_height = 12.0, erode = 0.6, bump = 5.0, sun_wrap = 0.25,
+		sun_strength = 1.7, forward_scatter = 0.3, density_gamma = 1.35, ambient = 1.05, soft_distance = 4.0,
 	})
 	var column := _particles(fx, "Column", 230, 16.0, cp, column_mat, box, true)
 	_lift(column, 2.0)
@@ -200,9 +200,9 @@ static func volcano(parent: Node, pos: Vector3, up: Vector3, duration: float) ->
 	bp.scale_curve = _curve([[0.0, 0.35], [1.0, 1.0]])
 	bp.color_ramp = cp.color_ramp
 	var base_mat := _mat(PUFF, {
-		puff_tex = _tex(_ash_sheet()), albedo = Color(0.24, 0.22, 0.21), albedo_base = Color(0.1, 0.095, 0.09),
+		puff_tex = _tex(_ash_sheet()), albedo = Color(0.3, 0.28, 0.26), albedo_base = Color(0.17, 0.16, 0.15),
 		base_height = 12.0, origin = pos, axis = up, glow_color = LAVA, glow_energy = 1.2, glow_height = 5.0,
-		erode = 0.6, bump = 5.0, sun_wrap = 0.2, forward_scatter = 0.1, ambient = 0.9, density_gamma = 0.85,
+		erode = 0.7, bump = 5.0, sun_wrap = 0.3, forward_scatter = 0.1, ambient = 1.0, density_gamma = 1.25,
 		soft_distance = 1.5,
 	})
 	var billows := _particles(fx, "Billows", 44, 8.0, bp, base_mat, box, true)
@@ -369,6 +369,33 @@ static func steam(parent: Node, pos: Vector3, up: Vector3, amount: float) -> FxE
 	return fx
 
 
+## Spray where a stream falls: a thin, quick drift of pale vapour low over the water (WorldReactions).
+static func spray(parent: Node, pos: Vector3, up: Vector3, amount: float) -> FxEffect:
+	var a := clampf(amount, 0.1, 1.0)
+	var fx := _effect(parent, "Spray", pos, up, 3.2, 0.4, 1.5)
+	var drift := _wind(up)
+	var box := AABB(Vector3(-14.0, -3.0, -14.0), Vector3(28.0, 20.0, 28.0))
+	var sp := _pm(Vector3.UP, 35.0, 0.8, 2.0)
+	_disc(sp, 1.0 + a, 1.0)
+	sp.damping_min = 0.4
+	sp.damping_max = 0.8
+	sp.gravity = up * 0.15 + drift * 0.5
+	sp.angular_velocity_min = -20.0
+	sp.angular_velocity_max = 20.0
+	sp.scale_min = 1.8
+	sp.scale_max = 3.2 + 1.8 * a
+	sp.scale_curve = _curve([[0.0, 0.35], [1.0, 1.0]])
+	sp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 0.8)], [0.55, Color(1, 1, 1, 0.45)], [1.0, Color(1, 1, 1, 0)]])
+	var veil := _particles(fx, "Veil", int(10 + 12 * a), 2.6, sp, _mat(PUFF, {
+		puff_tex = _tex("steam.png"), albedo = Color(0.96, 0.98, 1.0), albedo_base = Color(0.96, 0.98, 1.0), erode = 0.5,
+		density_gamma = 1.1, forward_scatter = 1.0, sun_wrap = 0.8, ambient = 1.3, opacity = 0.32 + 0.22 * a,
+		soft_distance = 0.8, bump = 1.5,
+	}), box, true)
+	_lift(veil, 0.5)
+	fx.add_emitter(veil)
+	return fx
+
+
 ## A gentle rising sparkle of green and gold motes with a few drifting leaves and petals, and a soft
 ## green glow on the ground, where life takes root. `radius` is the patch it rises from.
 static func sprout(parent: Node, pos: Vector3, up: Vector3, radius := 6.0) -> FxEffect:
@@ -501,10 +528,11 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	var drift := _wind(up)
 	var box := AABB(Vector3(-radius - 25.0, -20.0, -radius - 25.0), Vector3(radius * 2.0 + 50.0, 60.0, radius * 2.0 + 50.0))
 	_ground(fx, radius + 12.0, 30.0, 30.0, -1.0)
-	var dusty := Color(0.66, 0.6, 0.53)
+	var at_sea := pos.length() <= SEA_LEVEL + 0.25
+	var dusty := Color(0.82, 0.87, 0.9) if at_sea else Color(0.66, 0.6, 0.53)
 
 	var dp := _pm(Vector3.UP, 50.0, 0.8, 2.5)
-	_ring(dp, radius * 1.02, radius * 0.75, 2.0)
+	_ring(dp, radius * (0.42 if at_sea else 1.02), radius * (0.22 if at_sea else 0.75), 2.0)
 	dp.radial_velocity_min = 0.5
 	dp.radial_velocity_max = 2.5
 	dp.damping_min = 0.2
@@ -512,25 +540,25 @@ static func uplift(parent: Node, pos: Vector3, up: Vector3, radius: float, durat
 	dp.gravity = -up * 0.05 + drift * 0.3
 	dp.angular_velocity_min = -8.0
 	dp.angular_velocity_max = 8.0
-	dp.scale_min = 13.0
-	dp.scale_max = 22.0
+	dp.scale_min = 6.0 if at_sea else 13.0
+	dp.scale_max = 11.0 if at_sea else 22.0
 	dp.scale_curve = _curve([[0.0, 0.45], [1.0, 1.0]])
 	dp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 1)], [0.6, Color(1, 1, 1, 0.7)], [1.0, Color(1, 1, 1, 0)]])
 	var dust_mat := _mat(PUFF, {
 		puff_tex = _tex("smoke.png"), albedo = dusty, albedo_base = dusty * 0.75, base_height = 8.0, origin = pos,
-		axis = up, erode = 0.6, density_gamma = 0.9, forward_scatter = 0.25, sun_wrap = 0.5, opacity = 0.9,
-		soft_distance = 1.5, bump = 3.0,
+		axis = up, erode = 0.6, density_gamma = 1.3 if at_sea else 0.9, forward_scatter = 0.25, sun_wrap = 0.5,
+		opacity = 0.42 if at_sea else 0.9, soft_distance = 1.5, bump = 3.0,
 	})
 	var fine_mat := dust_mat.duplicate() as ShaderMaterial
 	fine_mat.set_shader_parameter("puff_tex", _tex("dust.png"))
 	fine_mat.set_shader_parameter("density_gamma", 0.55)
-	fine_mat.set_shader_parameter("opacity", 1.0)
-	var rim := _particles(fx, "RimDust", int(clampf(radius * 3.0, 30.0, 120.0)), 7.0, dp, dust_mat, box, true)
+	fine_mat.set_shader_parameter("opacity",  0.3 if at_sea else 1.0)
+	var rim := _particles(fx, "RimDust", int(clampf(radius * (1.2 if at_sea else 3.0), 16.0, 120.0)), 7.0, dp, dust_mat, box, true)
 	_lift(rim, 2.5)
 	fx.add_emitter(rim)
 
 	var ip := dp.duplicate() as ParticleProcessMaterial
-	_disc(ip, radius * 0.7, 1.0)
+	_disc(ip, radius * (0.35 if at_sea else 0.7), 1.0)
 	ip.radial_velocity_min = 0.0
 	ip.radial_velocity_max = 0.5
 	ip.scale_min = 3.0

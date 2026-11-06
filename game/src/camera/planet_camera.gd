@@ -88,13 +88,7 @@ var _shake_len := 1.0
 var _shake_left := 0.0
 
 
-var _attrs := CameraAttributesPractical.new()
-
-
 func _ready() -> void:
-	attributes = _attrs
-	_attrs.dof_blur_far_enabled = true
-	_attrs.dof_blur_amount = 0.0
 	fov = 50.0
 	near = 0.25
 	far = 12000.0
@@ -357,7 +351,6 @@ func _process(delta: float) -> void:
 	altitude = exp(lerpf(log(altitude), log(_altitude_goal), k))
 	tilt = lerpf(tilt, _tilt_goal, k)
 	_place(delta)
-	_update_dof()
 
 
 ## Edge panning (GameSettings.edge_pan): the cursor within EDGE_PX of the focused window's edge moves the
@@ -392,16 +385,6 @@ func _hero_under(screen: Vector2) -> bool:
 	var dist := global_position.distance_to(mid)
 	var px_per_m := get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(fov) * 0.5) * maxf(dist, 0.1))
 	return unproject_position(mid).distance_to(screen) < maxf(26.0, px_per_m * 1.3)
-
-
-## Miniature look: close to the ground the far distance softens a little (like a tilt-shift photo of a
-## diorama). Off from high up, where everything is far away.
-func _update_dof() -> void:
-	var d := _view_distance()
-	_attrs.dof_blur_far_distance = d * 1.7
-	_attrs.dof_blur_far_transition = d * 2.5
-	_attrs.dof_blur_amount = 0.06 * (1.0 - smoothstep(0.25, 0.6, zoom_t()))
-	_attrs.dof_blur_far_enabled = _attrs.dof_blur_amount > 0.002
 
 
 ## Pitch below the horizon in degrees: shallow near the ground, straight down from orbit.

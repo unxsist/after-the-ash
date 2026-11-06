@@ -192,6 +192,9 @@ void fragment() {
 	float turn = clamp(s_aut * 1.6 - 0.25 + (v_seed - 0.5) * 0.5 + (card - 0.5) * 0.3, 0.0, 1.0) * deciduous;
 	col = mix(col, autumn, turn);
 	col = mix(col, col * vec3(1.05, 1.12, 0.8), s_spr * 0.5 * deciduous);  // fresh spring green
+	// What doesn't turn (meadow plants, ferns, conifers) still follows the year: fresher in spring, duller in winter.
+	col = mix(col, col * vec3(1.03, 1.12, 0.85), s_spr * 0.45 * (1.0 - deciduous));
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.12, 1.02, 0.78), s_win * 0.62 * (1.0 - deciduous));
 	// Variation: per card (vertex G) and per instance (seed) toward dry yellow-green or deeper green.
 	float v = (COLOR.g - 0.5) * card_variation * (1.0 - 0.7 * calm) + (v_seed - 0.5) * hue_variation * 2.0;
 	col = mix(col, col * dry_color.rgb * 1.6, clamp(v, 0.0, 1.0));

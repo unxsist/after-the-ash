@@ -79,6 +79,13 @@ instance uniform vec4 lod_info;
 varying vec3 v_dir;
 varying vec3 v_world;
 varying float v_cloud;
+// The lit normal and roughness, handed from fragment() to light(). NORMAL and ROUGHNESS stay cheap: with SSAO or
+// SSIL on, Forward+ runs fragment() in the depth prepass too, for NORMAL and ROUGHNESS only, and everything
+// they depend on. This way the prepass needs only the height taps (about 2 ms saved at 1440p on an RX 9070 XT,
+// a fifth of the frame on High), and the screen-space effects get the ground's true shape without the noise of
+// the detail normals.
+varying vec3 v_lit_normal;
+varying float v_lit_rough;
 
 vec3 cube_dir(int face, vec2 st) {
 	float a = st.x * 2.0 - 1.0;
@@ -684,13 +691,19 @@ void fragment() {
 	if (winter > 0.01) {
 		float snowline = mix(70.0, 18.0, winter) + (fbm3(p * 0.05) - 0.5) * 10.0;
 		float snow = smoothstep(snowline, snowline + 6.0, h) * smoothstep(0.55, 0.2, slope) * winter;
-		snow = max(snow, winter * 0.35 * lush * smoothstep(0.45, 0.7, fbm3(p * 0.4)));  // frost
+		// The meadows die back to straw, and frost lies on them in patches.
+		float straw_l = dot(albedo, vec3(0.3, 0.59, 0.11));
+		albedo = mix(albedo, vec3(straw_l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * lush * 0.82);
+		snow = max(snow, winter * 0.6 * lush * smoothstep(0.42, 0.66, fbm3(p * 0.4)));  // frost
 		vec3 snow_col = mix(vec3(0.82, 0.86, 0.92), vec3(0.95, 0.96, 0.98), fbm3(p * 1.7));
 		albedo = mix(albedo, snow_col, snow);
 		rough = mix(rough, 0.55, snow);
 		nrm = normalize(mix(nrm, up, snow * 0.5));
 	}
 	albedo = mix(albedo, albedo * vec3(1.15, 0.95, 0.6), autumn_g * lush * 0.35);
+	// Spring: fresh, lighter green.
+	float spring_g = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
+	albedo = mix(albedo, albedo * vec3(1.04, 1.16, 0.82), spring_g * lush * 0.6);
 
 	// Ash settles on the upward faces of rock.
 	float dust = ash * smoothstep(0.55, 0.9, dot(nrm, up)) * rock * 0.6;
@@ -700,7 +713,7 @@ void fragment() {
 	if (h < 2.8 && h > -2.5) {
 		// Dead shores are ash: pale grey dry sand above a band of dark, wet ash sand.
 		float lum = dot(albedo, vec3(0.3, 0.59, 0.11));
-		albedo = mix(albedo, vec3(lum) * vec3(0.86, 0.87, 0.9) * 1.1, w[4] * dead * 0.8);
+		albedo = mix(albedo, vec3(lum) * vec3(0.86, 0.87, 0.9) * mix(1.1, 0.72, smoothstep(120.0, 420.0, view_d)), w[4] * dead * 0.8);
 		albedo = mix(albedo, vec3(lum) * vec3(0.6, 0.61, 0.64), (w[10] + w[11] * 0.5) * dead * 0.8 * (1.0 - under * 0.7));
 		// A wrack line of dark drift at the top of the wet sand.
 		float wrack = (1.0 - smoothstep(0.0, 0.25 + xs_px, abs(xs - damp_x - 0.4))) * smoothstep(0.45, 0.7, bn2) * (w[4] + w[10]);
@@ -759,7 +772,8 @@ void fragment() {
 			float trail = water * (1.0 - smoothstep(0.0, 1.3, film));
 			float lace = view_d < 140.0 ? foam_lace(p, TIME) : fbm2o(p * 1.7 + vec3(TIME * 0.1));
 			float strength = 1.0 - smoothstep(SWASH_RISE, 0.9, u) * 0.7;
-			float foam = clamp(front_line * (0.55 + 0.65 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength;
+			// (The line keeps a pixel's width at any range, so from high up it would outline every coast in thick white.)
+			float foam = clamp(front_line * (0.55 + 0.65 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength * (1.0 - smoothstep(170.0, 430.0, view_d));
 			vec3 foam_col = mix(vec3(0.86, 0.88, 0.86), vec3(0.76, 0.76, 0.73), dead);
 			albedo = mix(albedo, foam_col, foam);
 			rough = mix(rough, 0.6, foam);
@@ -822,17 +836,20 @@ void fragment() {
 		if (heat > 0.01) {
 			float flow_n = fbm3(p * 0.45 + vec3(TIME * 0.06, 0.0, TIME * 0.04));
 			float cells = fbm3(p * 1.3 + flow_n * 2.0);
-			float crack = 1.0 - smoothstep(0.0, 0.06 + heat * 0.25, abs(cells - 0.5));
+			float crack = 1.0 - smoothstep(0.0, 0.035 + heat * 0.09, abs(cells - 0.5));
 			// Even fresh lava carries dark crust plates; only cracks and the hottest channels glow.
 			float crust = smoothstep(0.97, 0.55, heat + (flow_n - 0.5) * 0.5);
 			// Plates of skin ride even on fresh lava; the glow shows in the seams between them.
 			float plates = smoothstep(0.42, 0.62, fbm3(p * 0.8 - flow_n * 1.5));
 			crust = max(crust, plates * 0.7);
-			vec3 hot = mix(vec3(0.85, 0.1, 0.02), vec3(1.0, 0.45, 0.1), smoothstep(0.5, 1.0, heat));
-			float glow = mix(1.0, crack, crust) * smoothstep(0.08, 0.5, heat);
+			// Saturated reds and oranges, and not too bright: past about 1.5 AgX bleaches any colour to a flat peach. The
+			// crust's dark plates and the channels' slow pulse carry the detail; bloom adds the glow around it.
+			vec3 hot = mix(vec3(0.9, 0.05, 0.005), vec3(1.0, 0.27, 0.02), smoothstep(0.45, 1.0, heat));
+			float channel_k = smoothstep(0.46, 0.6, fbm3(p * 0.22 + flow_n * 0.9));
+			float glow = mix(1.0, crack, max(crust, mix(0.92, 0.42, channel_k))) * smoothstep(0.08, 0.5, heat);
 			albedo = mix(albedo, vec3(0.035, 0.03, 0.03), max(cover, smoothstep(0.0, 0.3, heat)) * 0.9);
 			rough = mix(rough, mix(0.35, 0.8, crust), cover);
-			lava_glow = hot * glow * (0.6 + 1.6 * heat * heat);
+			lava_glow = hot * glow * (0.45 + 1.15 * heat * heat * mix(0.55, 1.0, channel_k));
 		}
 	}
 	// M7 cover (dynamics): marsh, roots, burn scars and the damp soil's darkening, on the finished ground.
@@ -902,9 +919,11 @@ void fragment() {
 	if (debug_view == 6) albedo = vec3(lw[1] > 0.0 ? 1.0 : 0.6, lw[2] > 0.0 ? 1.0 : 0.0, lw[3] > 0.0 ? 1.0 : 0.0) * 0.5;
 	if (debug_view == 7) albedo = vec3(cov.r, cov.g, h > 0.0 ? 0.7 : 0.0) * 0.8 + vec3(bridge * 0.2);
 	ALBEDO = albedo;
-	ROUGHNESS = rough;
+	ROUGHNESS = 0.8;  // (read only by screen-space reflections, which don't look at the ground; see v_lit_rough)
 	SPECULAR = 0.4;
-	NORMAL = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	v_lit_normal = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
+	v_lit_rough = rough;
 	float cavity = mix(0.75, 1.0, smoothstep(0.0, 0.6, dot(nrm, up))) * cav_extra;
 	// Gullies and hollows collect shade; crests catch the sky.
 	cavity *= clamp(1.0 - lap3 * 0.12, 0.8, 1.05);
@@ -912,8 +931,12 @@ void fragment() {
 	EMISSION = albedo * sky_ambient(p, nrm) * cavity + wet_sheen * (0.25 + 0.75 * daylight(p)) * v_cloud;
 
 	// Ash crystals: cold glints by day, a faint pale glow at night.
-	float glint_cell = hash3(floor(p * 3.0));
-	float glints = step(0.985, glint_cell) * crystal;
+	vec3 glint_q = p * 3.0;
+	float glint_cell = hash3(floor(glint_q));
+	// (Round, around each cell's centre: whole grid cells cut by the ground read as square white specks.)
+	float glint_round = 1.0 - smoothstep(0.08, 0.3, length(fract(glint_q) - 0.5));
+	// (Not on the seabed, where they read as stars lying on the water, and only near enough to be a grain.)
+	float glints = step(0.965, glint_cell) * glint_round * crystal * smoothstep(-0.2, 0.2, h) * (1.0 - smoothstep(45.0, 110.0, view_d));
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
 	float dry = 1.0 - wetness;
 	// M7: close up (high and ultra), single crystal grains a few centimeters apart, each with its own
@@ -922,7 +945,7 @@ void fragment() {
 	if (grain_k > 0.01) {
 		vec3 gc = floor(p * 14.0);
 		float gh = hash3(gc);
-		float grain = step(1.0 - (0.025 + crystal * 0.2), gh);
+		float grain = step(1.0 - (0.05 + crystal * 0.3), gh) * (1.0 - smoothstep(0.12, 0.42, length(fract(p * 14.0) - 0.5)));
 		vec3 facet = normalize(up + (vec3(hash3(gc + 11.0), hash3(gc + 23.0), hash3(gc + 37.0)) - 0.5) * 0.7);
 		float flash = pow(max(dot(reflect(-sun_direction, facet), V), 0.0), 300.0);
 		EMISSION += vec3(0.85, 0.93, 1.0) * grain * flash * grain_k * daylight(p) * v_cloud * 40.0 * dry;
@@ -937,16 +960,14 @@ void fragment() {
 	float sea_k = h < 0.0 ? smoothstep(0.0, -0.6, h) * (1.0 - smoothstep(-2.0, -9.0, h)) * (1.0 - bridge) : 0.0;
 	float pool_k = smoothstep(0.04, 0.3, film) * (1.0 - smoothstep(2.0, 6.0, film));
 	float depth_k = max(sea_k, pool_k);
-	if (depth_k > 0.01 && quality > 0 && view_d < 260.0) {
-		vec3 cq = p * 0.42;
-		float c1 = caustic(cq + vec3(TIME * 0.11, 0.0, TIME * 0.07));
-		float c = c1 * c1 * c1 * 2.5;
-		if (quality >= 2) {
-			float c2 = caustic(cq * 1.37 + vec3(-TIME * 0.08, 3.1, TIME * 0.05));
-			c = pow(min(c1, c2), 3.0) * 6.0;
-		}
+	// (Fine filaments: they fade by 130 m, where they would only read as a pattern.)
+	float caustic_far = 1.0 - smoothstep(45.0, 130.0, view_d);
+	if (depth_k > 0.01 && quality > 0 && caustic_far > 0.0) {
+		int cax = au.x > au.y ? (au.x > au.z ? 0 : 2) : (au.y > au.z ? 1 : 2);
+		vec2 cuv = cax == 0 ? p.zy : (cax == 1 ? p.xz : p.xy);
+		float c = caustic_net(cuv / 13.0, TIME * 0.42, quality >= 2 ? 5 : 3);
 		float lit = max(dot(up, sun_direction), 0.0) * v_cloud;
-		EMISSION += vec3(0.55, 0.9, 1.0) * c * depth_k * lit * 0.6 * (1.0 - smoothstep(160.0, 260.0, view_d));
+		EMISSION += vec3(0.62, 0.92, 0.95) * c * depth_k * lit * 0.32 * caustic_far;
 	}
 }
 
@@ -955,5 +976,5 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
 	}
-	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
+	planet_light(v_lit_normal, LIGHT, VIEW, LIGHT_COLOR, shade, v_lit_rough, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 }

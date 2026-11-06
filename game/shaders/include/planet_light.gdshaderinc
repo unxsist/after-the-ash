@@ -94,7 +94,7 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float moon = smoothstep(-0.1, 0.4, dot(up, moon_direction));
 	sky += vec3(0.034, 0.052, 0.098) * moon * (1.0 - day);
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
-	vec3 bounce = vec3(0.26, 0.23, 0.20) * day * 0.3;
+	vec3 bounce = vec3(0.26, 0.23, 0.20) * day * 0.48;  // (undersides stay readable, not black)
 	return mix(bounce, sky, hemi);
 }
 

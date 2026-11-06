@@ -36,8 +36,15 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 ## Settings files older than this get the M7 defaults for the video settings (quality, render scale).
 const VIDEO_VERSION := 7
+## RCAS strength for FSR 2 at native scale. Measured with the wind frozen on an RX 9070 XT (share of pixels still
+## changing on a still camera): no AA 2.1%, TAA 0.04%, FSR 2 at 0.3 6.5%, at 1.0 4.3%, at 2.0 2.8%. Sharpening makes
+## FSR 2's own jitter crawl; 1.0 keeps nearly all the crispness of 0.3 in side-by-side crops.
+const SHARP_NATIVE := 1.0
 
 const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
+## Anti-aliasing (Settings, Display): Automatic follows the preset (see the notes above). FSR 2 is the sharper,
+## TAA the steadier and cheaper, but it smears what moves. Only the player can judge that in motion.
+const AA_NAMES: Array[String] = ["Automatic", "FSR 2", "TAA"]
 const CLOUD_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
 const RENDER_SCALE_STEPS: Array[float] = [0.0, 0.5, 0.67, 0.75, 0.85, 1.0]  ## 0 = automatic
 const TIME_SPEEDS: Array[float] = [0.5, 1.0, 2.0, 4.0]
@@ -100,6 +107,7 @@ static var fullscreen := false
 static var vsync := true
 static var quality := default_quality()  ## 0 low, 1 medium, 2 high, 3 ultra (see PRESETS)
 static var render_scale := 0.0  ## 0 = automatic (native on PCs, a pixel budget on macOS), else the fraction
+static var aa_mode := 0  ## AA_NAMES: 0 automatic, 1 FSR 2, 2 TAA
 static var cloud_quality := default_quality()  ## 0..3, CLOUDS; follows `quality` (F2 cycles it in play)
 # Audio, 0..1
 static var master := 1.0
@@ -135,6 +143,7 @@ static func load_settings() -> void:
 		if int(cfg.get_value("video", "version", 0)) >= VIDEO_VERSION:
 			quality = clampi(cfg.get_value("video", "quality", quality), 0, 3)
 			render_scale = cfg.get_value("video", "render_scale", render_scale)
+			aa_mode = clampi(cfg.get_value("video", "aa_mode", aa_mode), 0, 2)
 			cloud_quality = clampi(cfg.get_value("video", "cloud_quality", cloud_quality), 0, 3)
 		master = cfg.get_value("audio", "master", master)
 		music = cfg.get_value("audio", "music", music)
@@ -157,6 +166,7 @@ static func save_settings() -> void:
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("video", "render_scale", render_scale)
+	cfg.set_value("video", "aa_mode", aa_mode)
 	cfg.set_value("video", "cloud_quality", cloud_quality)
 	cfg.set_value("audio", "master", master)
 	cfg.set_value("audio", "music", music)
@@ -227,16 +237,24 @@ static func fit_render_scale(vp: Viewport) -> void:
 	var mode := Viewport.SCALING_3D_MODE_BILINEAR
 	var taa := false
 	var smaa := false
-	if quality <= 0:
+	# The player's choice, else the preset's: 0 SMAA (Low), 1 FSR 2 (High and Ultra), 2 TAA (Medium, and Metal).
+	var aa := aa_mode if aa_mode > 0 else (0 if quality <= 0 else (1 if quality >= 2 else 2))
+	if metal and aa == 1:
+		aa = 2
+	if aa == 0:
 		smaa = true
 		if scale < 1.0:
 			mode = Viewport.SCALING_3D_MODE_FSR
 	elif scale < 1.0:
 		mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if metal else Viewport.SCALING_3D_MODE_FSR2
-	elif quality >= 2 and not metal:
+	elif aa == 1:
 		mode = Viewport.SCALING_3D_MODE_FSR2  # native AA
 	else:
 		taa = true
+	# TAA softens the textures; a small negative mip bias gets the crispness back (measured: no more flicker).
+	var bias := -0.5 if taa else 0.0
+	if not is_equal_approx(vp.texture_mipmap_bias, bias):
+		vp.texture_mipmap_bias = bias
 	if vp.scaling_3d_mode != mode:
 		vp.scaling_3d_mode = mode
 	if absf(vp.scaling_3d_scale - scale) > 0.005:
@@ -246,9 +264,8 @@ static func fit_render_scale(vp: Viewport) -> void:
 	var ssaa := Viewport.SCREEN_SPACE_AA_SMAA if smaa else Viewport.SCREEN_SPACE_AA_DISABLED
 	if vp.screen_space_aa != ssaa:
 		vp.screen_space_aa = ssaa
-	# RCAS: 0 is the sharpest, each whole step halves it. Light at native (FSR 2's resolve softens a little;
-	# more would make foliage edges crawl), Godot's default when upscaling.
-	var sharp := 0.3 if scale >= 1.0 else 0.2
+	# RCAS: 0 is the sharpest, each whole step halves it. Godot's default when upscaling; lighter at native (SHARP_NATIVE).
+	var sharp := SHARP_NATIVE if scale >= 1.0 else 0.2
 	if not is_equal_approx(vp.fsr_sharpness, sharp):
 		vp.fsr_sharpness = sharp
 	if vp.anisotropic_filtering_level != p.aniso:

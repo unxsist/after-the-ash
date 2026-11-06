@@ -48,18 +48,34 @@ vec2 voronoi(vec3 x) {
 	return sqrt(vec2(d1, d2));
 }
 
-// Caustic web: bright where the cell borders of a drifting Voronoi pattern meet.
-float caustic(vec3 x) {
-	vec2 v = voronoi(x);
-	return 1.0 - smoothstep(0.0, 0.25, v.y - v.x);
+// Caustics: the net of light that waves focus on a shallow bed. An iterated domain warp (after Dave Hoskins), which
+// gives the thin, curved, uneven filaments of real caustics at a fraction of a Voronoi web's cost (it replaced
+// one that read as cracked glass from the player's cameras). uv is in tiles; `iterations` 3 or 5. 0..1.
+float caustic_net(vec2 uv, float t, int iterations) {
+	vec2 p = mod(uv * 6.28318531, 6.28318531) - 250.0;
+	vec2 i = p;
+	float c = 1.0;
+	const float INTEN = 0.005;
+	for (int n = 0; n < iterations; n++) {
+		float tt = t * (1.0 - 3.5 / float(n + 1));
+		i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+		c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / INTEN), p.y / (cos(i.y + tt) / INTEN)));
+	}
+	c /= float(iterations);
+	c = 1.17 - pow(c, 1.4);
+	return clamp(pow(abs(c), 8.0), 0.0, 1.0);
 }
 
 // Sea foam: a lacy web of bubbles (Voronoi cell borders) broken up by noise. 0..1.
 float foam_lace(vec3 p, float t) {
-	vec2 v = voronoi(p * 1.3 + vec3(0.0, t * 0.05, 0.0));
-	float web = 1.0 - smoothstep(0.02, 0.22, v.y - v.x);
+	// Warped cells of uneven line width, and the web only holds together in patches: a whole web of straight
+	// borders reads as cracked tiles on every beach.
+	vec3 warp = vec3(vnoise(p * 0.8), vnoise(p * 0.8 + 7.1), vnoise(p * 0.8 + 13.7)) - 0.5;
+	vec2 v = voronoi(p * 1.3 + warp * 1.6 + vec3(0.0, t * 0.05, 0.0));
+	float web = 1.0 - smoothstep(0.015, 0.1 + 0.2 * vnoise(p * 2.3), v.y - v.x);
+	float patches = smoothstep(0.34, 0.66, vnoise(p * 0.55 + vec3(t * 0.03)));
 	float blobs = smoothstep(0.35, 0.75, vnoise(p * 3.1 + vec3(t * 0.1)));
-	return clamp(web * 0.8 + blobs * 0.45, 0.0, 1.0);
+	return clamp(web * (0.15 + 0.85 * patches) * 0.8 + blobs * 0.45, 0.0, 1.0);
 }
 
 // Rough estimate of the sky seen in a direction from a point on the planet (for wet reflections).
@@ -169,6 +185,8 @@ vec2 ripple_layer(vec2 uv, float t, float cell, float seed) {
 vec2 rain_ripples(vec2 uv, float t, float amount) {
 	vec2 s = ripple_layer(uv, t, 0.32, 1.0);
 	s += ripple_layer(uv * 1.27 + vec2(0.37, 0.61), t * 1.13, 0.32, 7.0) * step(0.35, amount);
+	// Wide rings on top: the small ones (10 cm) can't be seen from the player's cameras.
+	s += ripple_layer(uv + vec2(0.13, 0.47), t * 0.62, 1.9, 13.0) * 2.4;
 	return s * amount;
 }
 

@@ -89,6 +89,7 @@ func _make_viewport() -> void:
 	_vp.world_3d = get_tree().root.world_3d
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_vp.use_taa = ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa")
+	_vp.use_debanding = ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_debanding")  # as the game window has it
 	_vp.positional_shadow_atlas_size = 4096
 	# Lay UI out at the game's base resolution, like the window's canvas_items stretch does.
 	_vp.size_2d_override = Vector2i(roundi(1080.0 * _vp.size.x / _vp.size.y), 1080)

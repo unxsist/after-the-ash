@@ -175,20 +175,21 @@ func _page() -> Control:
 func _build_display() -> Control:
 	var p := _page()
 	var y := 0.0
+	var gap := ROW_GAP * 0.8  # (six rows: closer, so the last stays clear of Back)
 	_toggle_row(p, "Fullscreen", y, func() -> bool: return GameSettings.fullscreen, func(on: bool) -> void:
 		GameSettings.fullscreen = on
 		_changed())
-	y += ROW_GAP
+	y += gap
 	_toggle_row(p, "Vertical sync", y, func() -> bool: return GameSettings.vsync, func(on: bool) -> void:
 		GameSettings.vsync = on
 		_changed())
-	y += ROW_GAP
+	y += gap
 	_selector_row(p, "Quality", y, GameSettings.QUALITY_NAMES, func() -> int: return GameSettings.quality, func(i: int) -> void:
 		GameSettings.set_quality(i)
 		if _cloud_selector:
 			_cloud_selector.set_index(GameSettings.cloud_quality)
 		_changed())
-	y += ROW_GAP
+	y += gap
 	var scales: Array[String] = []
 	for s in GameSettings.RENDER_SCALE_STEPS:
 		scales.append("Automatic" if s <= 0.0 else "%d%%" % roundi(s * 100.0))
@@ -202,7 +203,11 @@ func _build_display() -> Control:
 		func(i: int) -> void:
 			GameSettings.render_scale = GameSettings.RENDER_SCALE_STEPS[i]
 			_changed())
-	y += ROW_GAP
+	y += gap
+	_selector_row(p, "Anti-aliasing", y, GameSettings.AA_NAMES, func() -> int: return GameSettings.aa_mode, func(i: int) -> void:
+		GameSettings.aa_mode = i
+		_changed())
+	y += gap
 	_cloud_selector = _selector_row(p, "Cloud detail", y, GameSettings.CLOUD_NAMES, func() -> int: return GameSettings.cloud_quality, func(i: int) -> void:
 		GameSettings.cloud_quality = i
 		_changed())
