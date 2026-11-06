@@ -1,17 +1,19 @@
 // Villagers drawn from vertex animation textures (VAT), one MultiMesh per variant (see src/tribe/crowd.gd).
 //
-// Mesh: UV = atlas UV; UV2.x = VAT column; UV2.y = tint slot + 8 * load id + 32 * optional part
-// + 0.05 + 0.9 * ambient occlusion (baked at the rest pose).
+// Mesh: UV = atlas UV; UV2.x = VAT column; UV2.y = tint slot + 8 * load id + 32 * optional part (0-15)
+// + 512 * rigid + 1024 * fine detail + 0.05 + 0.9 * ambient occlusion (baked at the rest pose).
 // VAT: `vat` (half float) row r = frame r's object-space positions (A = visible); `vat_nrm` (RGBA8) the
 // same layout holding normals * 0.5 + 0.5. clips[i] = (first row, frames, duration s, once): once-clips (lie)
 // play once and hold their last frame.
+// Rigid vertices (M8: head, hair, feet, beads, props) don't have a column of their own: UV2.x is their bone's
+// three-texel column: (head, visible), (rotation quaternion), (rest head); the rest pose is in VERTEX / NORMAL.
 //
 // Per instance:
 //   INSTANCE_CUSTOM.x = clip A + 32 * clip B + 1024 * floor(512 * phase of B)   (B = the clip we blend from)
 //   INSTANCE_CUSTOM.y = crowd time at which clip A's phase was 0 (adjusted when the rate changes)
 //   INSTANCE_CUSTOM.z = clip A playback rate
 //   INSTANCE_CUSTOM.w = crowd time clip A started (the cross-fade from B runs for blend_time)
-//   COLOR.r = palette index of dye A + 16 * B + 256 * C + 4096 * D
+//   COLOR.r = palette index of dye A + 16 * B + 256 * C + 4096 * D + 65536 * parts 4-11 worn (one bit each)
 //   COLOR.g = skin tone (multiplies the atlas skin, ~0.6..1.3) + 4 * hair tone (0..9, light to dark)
 //             + 64 * weariness (0..15: thirst or hunger greys and dims them)
 //   COLOR.b = carried load (0 none, 1 basket, 2 jar, 3 wood) + 4 * flags: 1 = no flowers,
@@ -42,7 +44,15 @@ uniform float fade_end = 340.0;
 uniform float far_boost = 0.6;
 uniform float boost_start = 22.0;
 uniform float boost_end = 170.0;
+// Fine detail (fingers, beads, earrings) collapses beyond this distance from the player's camera (M8).
+uniform float detail_far = 55.0;
+// Everyone has their own build: a little slimmer or stouter, from the seed (M8).
+uniform float girth_var = 0.06;
+// Hems move a little in the wind, whatever the clip does (M8; meters).
+uniform float hem_sway = 0.012;
 uniform float rim_strength = 0.45;
+uniform float ground_bounce = 0.13;
+uniform vec3 night_fill = vec3(0.07, 0.065, 0.078);
 // Far villagers get a little extra ambient light so they read against the ground from the village views.
 uniform float far_lift = 0.35;
 uniform float lift_start = 30.0;
@@ -84,7 +94,11 @@ varying vec3 v_dbg;
 varying vec3 v_obj;
 varying flat vec3 v_fx;  // weariness, fade, glow (0..1)
 
-void sample_clip(int vid, vec4 c, float phase, out vec3 p, out vec3 n, out float vis) {
+vec3 qrot(vec4 q, vec3 v) {
+	return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+void sample_clip(int vid, bool rigid, vec3 rest, vec3 rest_n, vec4 c, float phase, out vec3 p, out vec3 n, out float vis) {
 	float fr;
 	float f0;
 	int r1;
@@ -102,8 +116,16 @@ void sample_clip(int vid, vec4 c, float phase, out vec3 p, out vec3 n, out float
 	int r0 = int(c.x + f0);
 	vec4 a = texelFetch(vat, ivec2(vid, r0), 0);
 	vec4 b = texelFetch(vat, ivec2(vid, r1), 0);
-	p = mix(a.xyz, b.xyz, t);
 	vis = min(a.w, b.w);
+	if (rigid) {
+		vec4 qa = texelFetch(vat, ivec2(vid + 1, r0), 0);
+		vec4 qb = texelFetch(vat, ivec2(vid + 1, r1), 0);
+		vec4 q = normalize(mix(qa, dot(qa, qb) < 0.0 ? -qb : qb, t));
+		p = qrot(q, rest - texelFetch(vat, ivec2(vid + 2, 0), 0).xyz) + mix(a.xyz, b.xyz, t);
+		n = qrot(q, rest_n);
+		return;
+	}
+	p = mix(a.xyz, b.xyz, t);
 	n = mix(texelFetch(vat_nrm, ivec2(vid, r0), 0).xyz, texelFetch(vat_nrm, ivec2(vid, r1), 0).xyz, t) * 2.0 - 1.0;
 }
 
@@ -113,7 +135,9 @@ void vertex() {
 	float baked_ao = clamp((UV2.y - code - 0.05) / 0.9, 0.0, 1.0);
 	int slot = int(mod(code, 8.0));
 	int vload = int(mod(floor(code / 8.0), 4.0));
-	int vpart = int(floor(code / 32.0));
+	int vpart = int(mod(floor(code / 32.0), 16.0));
+	bool rigid = mod(floor(code / 512.0), 2.0) > 0.5;
+	bool fine = code >= 1024.0;
 	float cx = INSTANCE_CUSTOM.x + 0.5;
 	int clip_a = int(mod(cx, 32.0));
 	int clip_b = int(mod(floor(cx / 32.0), 32.0));
@@ -122,12 +146,12 @@ void vertex() {
 	float phase_a = (crowd_time - INSTANCE_CUSTOM.y) * INSTANCE_CUSTOM.z / max(ca.z, 0.01);
 	vec3 p, n;
 	float vis;
-	sample_clip(vid, ca, phase_a, p, n, vis);
+	sample_clip(vid, rigid, VERTEX, NORMAL, ca, phase_a, p, n, vis);
 	float blend = clamp((crowd_time - INSTANCE_CUSTOM.w) / blend_time, 0.0, 1.0);
 	if (blend < 1.0) {
 		vec3 pb, nb;
 		float visb;
-		sample_clip(vid, clips[clip_b], phase_b, pb, nb, visb);
+		sample_clip(vid, rigid, VERTEX, NORMAL, clips[clip_b], phase_b, pb, nb, visb);
 		float w = smoothstep(0.0, 1.0, blend);
 		if (vis > 0.5 && visb > 0.5) {
 			p = mix(pb, p, w);
@@ -152,11 +176,18 @@ void vertex() {
 	if (slot == 6 && (flags & 1) != 0) {
 		vis = 0.0;
 	}
-	if (vpart > 0 && (flags & (4 << vpart)) != 0) {
+	if (vpart > 0 && vpart < 4 && (flags & (4 << vpart)) != 0) {
+		vis = 0.0;
+	}
+	// parts 4-11: worn only when the look's upper bits say so
+	if (vpart >= 4 && ((int(COLOR.r + 0.5) >> (12 + vpart)) & 1) == 0) {
 		vis = 0.0;
 	}
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float d = distance(origin, view_origin);
+	if (fine && d > detail_far) {
+		vis = 0.0;
+	}
 	v_fade = 1.0 - smoothstep(fade_start, fade_end, d);
 	// stepping into a hut (flag 2) or out of it (flag 4): a short dissolve from the clip's start
 	float since = clamp((crowd_time - INSTANCE_CUSTOM.w) / 0.6, 0.0, 1.0);
@@ -171,8 +202,14 @@ void vertex() {
 	if (vis < 0.5 || v_fade <= 0.0) {
 		p = vec3(0.0);  // collapsed: nothing to rasterize
 	}
+	if ((slot >= 2 && slot <= 4) || slot == 7) {
+		float hem = max(1.0 - clamp(p.y / height, 0.0, 1.0) * 1.7, 0.0);
+		float ph = fract(COLOR.a) * 40.0;
+		p.xz += hem * hem * hem_sway * vec2(sin(crowd_time * 1.7 + ph + p.y * 6.0), cos(crowd_time * 1.3 + ph * 0.4 + p.x * 9.0));
+	}
 	v_obj = p;
 	VERTEX = p * boost;
+	VERTEX.xz *= 1.0 + girth_var * (fract(COLOR.a * 17.31) * 2.0 - 1.0);
 	NORMAL = dot(n, n) > 1e-8 ? normalize(n) : vec3(0.0, 1.0, 0.0);
 	v_dbg = vec3(float(clip_a) / 15.0, fract(phase_a), blend);
 	v_look = COLOR;
@@ -257,9 +294,12 @@ void fragment() {
 		rough = 0.55;
 		spec = 0.32;
 	} else if (v_slot == 1) {
+		// tone: as painted .. deep and warm; a few people have sun-bleached, auburn hair (M8)
 		col = mix(col, col * vec3(0.55, 0.45, 0.4), hair_tone);
-		rough = 0.45;
-		spec = 0.5;
+		float hair_lum = dot(col, vec3(0.3, 0.59, 0.11));
+		col = mix(col, col * vec3(1.45, 1.05, 0.72), smoothstep(0.7, 1.0, fract(seed * 5.37)) * (1.0 - smoothstep(0.2, 0.45, hair_lum)));
+		rough = 0.58;
+		spec = 0.32;
 	} else if (v_slot == 6) {
 		rough = 0.7;
 	}
@@ -288,6 +328,12 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.35;
 	vec3 sky = sky_ambient(v_world, wn);
 	EMISSION = ALBEDO * sky * v_ao * (1.0 + far_lift * v_far);
+	// warm sunlight thrown back up from the sunlit ground under chins and hems, and a little moonlight at night so the
+	// people stay readable from the god's view (M8)
+	float below = clamp(-dot(wn, normalize(v_world)) * 0.5 + 0.5, 0.0, 1.0);
+	float day_k = daylight(v_world);
+	EMISSION += ALBEDO * sun_color.rgb * day_k * below * below * ground_bounce * mix(0.5, 1.0, v_ao);
+	EMISSION += ALBEDO * night_fill * (1.0 - day_k);
 	// a gentle rim so the little people separate from the ground (sky-coloured, warmer toward the sun)
 	vec3 view_w = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float rim = pow(1.0 - clamp(dot(wn, view_w), 0.0, 1.0), 3.0);

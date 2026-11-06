@@ -26,6 +26,8 @@ const SHADER := preload("res://shaders/villagers/villager.gdshader")
 const STRIDE := 20  # floats per instance: 12 transform + 4 colour + 4 custom
 const BLEND := 0.25
 const MAX_CLIPS := 32  # villager.gdshader clips[]
+## M8: how far fingers, beads and earrings are drawn (meters) per quality preset, low to ultra.
+const DETAIL_FAR: Array[float] = [18.0, 32.0, 55.0, 90.0]
 ## fade_away: glow rising (after lying down), then the dissolve into petals and light (seconds).
 const FADE_GLOW := 1.4
 const FADE_HOLD := 0.3
@@ -38,7 +40,7 @@ const SHIMMER_PEAK := 0.75
 const DYES: Array[Color] = [
 	Color(0.33, 0.45, 0.22),  # 0 moss
 	Color(0.5, 0.66, 0.3),  # 1 leaf
-	Color(0.9, 0.85, 0.72),  # 2 cream
+	Color(0.94, 0.87, 0.7),  # 2 cream
 	Color(0.78, 0.55, 0.24),  # 3 ochre
 	Color(0.62, 0.36, 0.24),  # 4 clay
 	Color(0.34, 0.24, 0.17),  # 5 bark
@@ -48,13 +50,13 @@ const DYES: Array[Color] = [
 	Color(0.62, 0.68, 0.5),  # 9 sage
 	Color(0.92, 0.7, 0.24),  # 10 saffron
 	Color(0.56, 0.26, 0.16),  # 11 rust
-	Color(0.84, 0.78, 0.64),  # 12 undyed
+	Color(0.86, 0.78, 0.6),  # 12 undyed
 	Color(0.46, 0.48, 0.24),  # 13 olive
 	Color(0.74, 0.46, 0.4),  # 14 rose clay
 	Color(0.4, 0.56, 0.33),  # 15 fern
 ]
 ## Dye choices per variant for cloth slots A (main garment), B (top / second layer), C (sash, shawl,
-## stole, accents) and D (apron, headwrap, sling).
+## stole, accents) and D (apron, headwrap, sling). The named villagers wear NAMED_LOOKS instead.
 const OUTFITS := {
 	&"woman": [[1, 3, 4, 10, 14, 11, 0, 6, 15], [2, 12, 2, 7, 12], [3, 6, 2, 4, 7, 11, 10], [11, 4, 3, 14, 2, 10, 7]],
 	&"man": [[2, 12, 3, 4, 0, 13, 11], [2, 12, 12, 2, 9], [4, 11, 14, 3, 6], [11, 0, 4, 6, 10]],
@@ -67,6 +69,13 @@ const OUTFITS := {
 	&"mother": [[1, 3, 10, 14, 4, 0], [2, 12, 2], [3, 6, 10, 4], [11, 4, 14, 3, 6]],
 	&"toddler": [[2, 12, 7, 10, 3], [2, 12], [3, 10, 6, 4], [2, 12]],
 }
+## M8: the named villagers always look the same, as in their portraits: dyes A-D, skin tone, hair tone (0 = as painted).
+const NAMED_LOOKS := {
+	&"ilu": {"dyes": [2, 2, 0, 12], "skin": 1.02, "hair": 0},
+	&"oru": {"dyes": [2, 2, 10, 8], "skin": 0.82, "hair": 0},
+	&"mimi": {"dyes": [2, 2, 10, 7], "skin": 1.08, "hair": 0},
+	&"sela": {"dyes": [10, 2, 11, 2], "skin": 1.05, "hair": 0},
+}
 ## Idle variants: "idle" plays one of these per villager (clip, weight). Toddlers point and reach instead.
 const IDLE_VARIANTS := [[&"idle", 0.5], [&"talk", 0.3], [&"stretch", 0.2]]
 
@@ -77,6 +86,8 @@ var clock_running := true
 var view_origin := Vector3.ZERO
 var follow_camera := true
 var fps := 15.0
+## False: "idle" is always the plain idle clip (line-ups for screenshots).
+var idle_variety := true
 var clip_names: Array = []
 ## Variant names in drawing order (villagers.json "order").
 var variant_names: Array[StringName] = []
@@ -86,6 +97,7 @@ var _by_name := {}
 var _insts: Array[Inst] = []
 var _meta := {}
 var _fx_running: Array[Inst] = []  # instances with a fade or a shimmer under way
+var _detail_quality := -1
 var _fx: FadeFx
 
 
@@ -97,7 +109,6 @@ class Look:
 	var mat: ShaderMaterial
 	var clips := {}  # StringName -> {index, start, frames, duration, speed, side}
 	var parts: Array = []  # optional garments: [{name, p}]
-	var exclusive: Array = []  # pairs of optional parts of which exactly one is shown
 	var height := 1.7
 	var buf := PackedFloat32Array()
 	var members: Array[Inst] = []
@@ -150,7 +161,6 @@ func setup(capacity := 256) -> void:
 		v.index = _variants.size()
 		v.height = float(info.height)
 		v.parts = info.get("parts", [])
-		v.exclusive = info.get("exclusive", [])
 		var clip_table := PackedVector4Array()
 		for i in mini(clip_names.size(), MAX_CLIPS):
 			var cname: String = clip_names[i]
@@ -248,7 +258,7 @@ func is_shown(h: int) -> bool:
 
 
 func set_look(h: int, look: Color) -> void:
-	_insts[h].look = look
+	_insts[h].look = normalized_look(_insts[h].variant.name, look)
 	_touch(_insts[h])
 
 
@@ -303,6 +313,8 @@ func _is_idle_variant(c: StringName) -> bool:
 
 ## The idle variant this villager plays next (a fresh pick each time it starts idling).
 func _pick_idle(inst: Inst) -> StringName:
+	if not idle_variety:
+		return &"idle"
 	var r := randf()
 	for iv in IDLE_VARIANTS:
 		if not inst.variant.clips.has(iv[0]):
@@ -406,6 +418,10 @@ func set_rate(h: int, rate: float) -> void:
 ## A random outfit, skin and hair for a variant (COLOR packing, see villager.gdshader): four dyes, the
 ## optional garments it wears (villagers.json parts), and which garments use the second pattern set.
 static func random_look(variant: StringName, rng: RandomNumberGenerator) -> Color:
+	if NAMED_LOOKS.has(variant):
+		var nl: Dictionary = NAMED_LOOKS[variant]
+		var nd: Array = nl.dyes
+		return Color(nd[0] + 16 * nd[1] + 256 * nd[2] + 4096 * nd[3], float(nl.skin) + 4.0 * float(nl.hair), 0.0, 0.25)
 	var o: Array = OUTFITS.get(variant, OUTFITS[&"woman"])
 	var dyes := []
 	for k in 4:
@@ -418,26 +434,68 @@ static func random_look(variant: StringName, rng: RandomNumberGenerator) -> Colo
 	var elder := String(variant).begins_with("elder") or variant == &"keeper"
 	var hair := float(rng.randi_range(0, 4) if elder else rng.randi_range(0, 9))
 	var flags := 1 if rng.randf() < 0.15 and variant != &"keeper" else 0
-	# optional garments (flag 8 << k leaves part k + 1 off), some pairs exclusive
-	var meta: Dictionary = _variant_meta(variant)
-	var parts: Array = meta.get("parts", [])
-	for k in parts.size():
-		if rng.randf() >= float(parts[k].p):
-			flags |= 8 << k
-	for pair in meta.get("exclusive", []):
-		var a := int(pair[0]) - 1
-		var b := int(pair[1]) - 1
-		var a_on := flags & (8 << a) == 0
-		var b_on := flags & (8 << b) == 0
-		if a_on == b_on:
-			# exactly one of the two: keep the first with its own odds
-			var first := rng.randf() < float(parts[a].p) / maxf(float(parts[a].p) + float(parts[b].p), 0.01)
-			flags = (flags & ~(8 << a) & ~(8 << b)) | ((8 << b) if first else (8 << a))
+	flags |= _part_bits(variant, rng)
+	var extra := _extra_bits
 	# second pattern set per dye
 	for k in 4:
 		if rng.randf() < 0.45:
 			flags |= 64 << k
-	return Color(dyes[0] + 16 * dyes[1] + 256 * dyes[2] + 4096 * dyes[3], skin + 4.0 * hair, 4.0 * flags, rng.randf())
+	return Color(dyes[0] + 16 * dyes[1] + 256 * dyes[2] + 4096 * dyes[3] + 65536 * extra, skin + 4.0 * hair, 4.0 * flags, rng.randf())
+
+
+static var _extra_bits := 0
+
+
+## Picks the optional parts a person wears (villagers.json parts and groups: exactly one of each group). Returns the
+## flag bits for parts 1-3 (8 << k = left off), and leaves the worn-bits for parts 4-11 in _extra_bits.
+static func _part_bits(variant: StringName, rng: RandomNumberGenerator) -> int:
+	var meta: Dictionary = _variant_meta(variant)
+	var parts: Array = meta.get("parts", [])
+	var worn := []
+	worn.resize(parts.size())
+	var in_group := {}
+	for g: Array in meta.get("groups", []):
+		var total := 0.0
+		for k in g:
+			total += float(parts[int(k) - 1].p)
+			in_group[int(k)] = true
+		var r := rng.randf() * total
+		for k in g:
+			r -= float(parts[int(k) - 1].p)
+			if r <= 0.0:
+				worn[int(k) - 1] = true
+				break
+	var flags := 0
+	var extra := 0
+	for k in parts.size():
+		var on: bool = worn[k] == true if in_group.has(k + 1) else rng.randf() < float(parts[k].p)
+		if k < 3:
+			if not on:
+				flags |= 8 << k
+		elif on:
+			extra |= 1 << (k - 3)
+	_extra_bits = extra
+	return flags
+
+
+## A look saved before the villagers' optional parts 4-11 existed (or from a harness) wears none of them, which would
+## leave people without hair. Give such a look a stable choice from its seed.
+static func normalized_look(variant: StringName, look: Color) -> Color:
+	if int(look.r + 0.5) >> 16 != 0 or NAMED_LOOKS.has(variant):
+		return look
+	var parts: Array = _variant_meta(variant).get("parts", [])
+	if parts.size() <= 3:
+		return look
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(fract(look.a) * 1000000.0) + 77
+	_part_bits(variant, rng)
+	if _extra_bits == 0:
+		return look
+	return Color(look.r + 65536.0 * _extra_bits, look.g, look.b, look.a)
+
+
+static func fract(x: float) -> float:
+	return x - floorf(x)
 
 
 static var _meta_cache := {}
@@ -469,6 +527,10 @@ func _touch(inst: Inst) -> void:
 ## Uploads what changed this frame (only shown instances are packed, so hidden ones cost nothing),
 ## and the clock.
 func flush() -> void:
+	if _detail_quality != GameSettings.quality:
+		_detail_quality = GameSettings.quality
+		for v in _variants:
+			v.mat.set_shader_parameter("detail_far", DETAIL_FAR[clampi(_detail_quality, 0, DETAIL_FAR.size() - 1)])
 	for v in _variants:
 		if v.layout_dirty:
 			var n := 0

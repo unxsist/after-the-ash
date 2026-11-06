@@ -74,6 +74,16 @@ def aim(rest_dir, rest_pole, new_dir, new_pole):
     return frame(new_dir, new_pole) @ frame(rest_dir, rest_pole).T
 
 
+def arc(a, b):
+    """The smallest rotation taking unit vector a to unit vector b."""
+    v = np.cross(a, b)
+    c = float(np.dot(a, b))
+    if c < -0.9999:
+        return axis_angle(np.cross(a, [1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.cross(a, [0.0, 1.0, 0.0]), math.pi)
+    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return I3 + vx + vx @ vx / (1.0 + c)
+
+
 def lerp(a, b, t):
     return a + (b - a) * t
 
@@ -308,7 +318,9 @@ def two_bone(A, T, l1, l2, pole):
     return K, E
 
 
-def solve(skel, pose):
+def solve(skel, pose, prev=None):
+    """Forward and inverse kinematics of one frame. prev (the previous frame's Solved, M8) keeps the upper limb bones
+    from flipping their twist when the limb passes its pole: tubes would collapse between two VAT frames."""
     apply_hands(skel, pose)
     n = len(NAMES)
     S = Solved(n)
@@ -344,8 +356,15 @@ def solve(skel, pose):
             K, E = two_bone(H[a], np.asarray(target, float), l1, l2, pole)
             rest_pole = np.array([0, -1.0, 0]) if limb.startswith("leg") else np.array([0, 1.0, 0])
             W[a] = aim(rest[bb] - rest[a], rest_pole, K - H[a], pole)
+            if prev is not None:
+                Wt = arc(prev.W[a] @ norm(rest[bb] - rest[a]), norm(K - H[a])) @ prev.W[a]
+                if np.trace(W[a].T @ Wt) < 2.2:  # more than about 50 degrees of twist in one frame
+                    W[a] = Wt
             H[bb] = K
-            W[bb] = aim(rest[c] - rest[bb], rest_pole, E - K, pole)
+            # M8: the lower bone is the upper one turned about the hinge: aiming it at the pole on its own flipped its
+            # twist 180 degrees when the limb folded (a tube collapsing to nothing between two VAT frames)
+            lo_now = W[a] @ norm(rest[c] - rest[bb])
+            W[bb] = arc(lo_now, norm(E - K)) @ W[a]
             H[c] = E
             lower.add(LIMBS[limb][1])
             end.add(LIMBS[limb][2])
