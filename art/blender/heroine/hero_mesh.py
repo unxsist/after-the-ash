@@ -209,8 +209,9 @@ def largest_components(verts, faces, min_share=0.02):
     return keep_faces(verts, faces, keep)
 
 
-def decimate(verts, faces, target_tris, name="tmp", symmetric=False):
-    """Collapse-decimates a triangle mesh in Blender to about `target_tris`; returns arrays."""
+def decimate(verts, faces, target_tris, name="tmp", symmetric=False, keep_boundary=False):
+    """Collapse-decimates a triangle mesh in Blender to about `target_tris`; returns arrays. keep_boundary: open
+    edges (a garment's cut lines) keep their vertices, weighted through a vertex group."""
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts.tolist(), [], faces.tolist())
     ob = bpy.data.objects.new(name, me)
@@ -218,6 +219,14 @@ def decimate(verts, faces, target_tris, name="tmp", symmetric=False):
     m = ob.modifiers.new("dec", "DECIMATE")
     m.ratio = min(1.0, target_tris / max(len(faces), 1))
     m.use_collapse_triangulate = True
+    if keep_boundary:
+        # Cloth well inside the garment collapses first; a band along the edges collapses last.
+        bm = boundary_mask(verts, faces)
+        vg = ob.vertex_groups.new(name="inner")
+        vg.add([int(i) for i in np.nonzero(~bm)[0]], 1.0, "REPLACE")
+        vg.add([int(i) for i in np.nonzero(bm)[0]], 0.12, "REPLACE")
+        m.vertex_group = "inner"
+        m.vertex_group_factor = 2.0
     if symmetric:
         m.use_symmetry = True
         m.symmetry_axis = "X"
@@ -233,6 +242,28 @@ def decimate(verts, faces, target_tris, name="tmp", symmetric=False):
     bpy.data.meshes.remove(me)
     bpy.data.meshes.remove(me2)
     return v.reshape(-1, 3), f.reshape(-1, 3)
+
+
+def split_faces(verts, faces, face_label):
+    """Gives every face its own copy of its vertices per label, so a label can carry different UVs where its faces
+    meet another's (the copies are welded back in to_object; per-corner UVs and colours survive that).
+    Returns verts, faces, the source index of each new vertex and each new vertex's label."""
+    key = {}
+    src, lab = [], []
+    out = np.zeros_like(faces)
+    for fi, tri in enumerate(faces):
+        L = int(face_label[fi])
+        for c in range(3):
+            k = (int(tri[c]), L)
+            i = key.get(k)
+            if i is None:
+                i = len(src)
+                key[k] = i
+                src.append(k[0])
+                lab.append(L)
+            out[fi, c] = i
+    src = np.array(src)
+    return verts[src], out, src, np.array(lab)
 
 
 def smooth_verts(verts, faces, iters=1, factor=0.5, pin=None):

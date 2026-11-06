@@ -56,7 +56,7 @@ def scene_sdf(p):
     return d
 
 
-def bake_ao(v, n, strength=1.0, step=0.011):
+def bake_ao(v, n, strength=1.0, step=0.012):
     occ = np.zeros(len(v))
     sca = 1.0
     for k in range(1, 6):
@@ -64,7 +64,7 @@ def bake_ao(v, n, strength=1.0, step=0.011):
         d = np.concatenate([scene_sdf(v[i:i + 60000] + n[i:i + 60000] * h) for i in range(0, len(v), 60000)])
         occ += np.maximum(h - d, 0.0) * sca
         sca *= 0.7
-    return np.clip(1.0 - occ * 9.0 * strength, 0.25, 1.0)
+    return np.clip(1.0 - occ * 11.0 * strength, 0.22, 1.0)
 
 
 def _cols(n, sway=0.0, ao=1.0, b=0.0, a=0.0):
@@ -87,7 +87,7 @@ def skin_parts(sdf):
     uv0 = np.stack([phi / TAU * 3.0, v[:, 2] / 0.18], 1)
     p.wrap_u[0] = 3.0
     mask = ss(0.05, 0.4, n[:, 1]) * ss(1.405, 1.43, v[:, 2]) * (1.0 - ss(0.074, 0.088, np.abs(v[:, 0])))
-    col = _cols(len(v), ao=bake_ao(v, n, 0.8), a=mask)
+    col = _cols(len(v), ao=np.maximum(bake_ao(v, n, 0.8), 0.6), a=mask)
     p.add(v, [tuple(x) for x in f], uv0, face_uv(v), col)
     R.weights_head(p)
     out.append(p)
@@ -108,21 +108,26 @@ def skin_parts(sdf):
         out.append(p)
     for side, name in ((1, "foot_r"), (-1, "foot_l")):
         v, f = sdf[name]
-        n = M.vertex_normals(v, f)
+        n0 = M.vertex_normals(v, f)
+        fn_ = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        top = np.abs(fn_[:, 2]) / np.maximum(np.linalg.norm(fn_, axis=1), 1e-12) > 0.42
+        v, f, src, lab = M.split_faces(v, f, top.astype(int))
+        n = n0[src]
         p = M.Part("skin_" + name, "skin")
         q = v - D.ANKLE[side]
         ang = np.arctan2(q[:, 0], q[:, 1])
-        uv0 = np.stack([ang / TAU, v[:, 2] / 0.2], 1)
-        p.wrap_u[0] = 1.0
+        uv0 = np.where(lab[:, None] == 1, v[:, :2] / 0.2, np.stack([ang / TAU * 1.2, v[:, 2] / 0.2], 1))
+        p.wrap_u[0] = 1.2
         p.add(v, [tuple(x) for x in f], uv0, None, _cols(len(v), ao=bake_ao(v, n, 0.8)))
         R.weights_foot(p, side)
         out.append(p)
     out += eyes()
+    out += lashes()
     return out
 
 
 IRIS_R = 0.0061      # iris radius on the eyeball (m); heroine_iris.png's iris spans 60% of the image
-IRIS_UP = 0.0011     # the iris sits a little high, so the upper lid covers its top (a calm gaze)
+IRIS_UP = 0.0003     # the upper lid covers the iris's top (a calm gaze), as on the painted face
 
 
 def eyes():
@@ -150,6 +155,49 @@ def eyes():
         p.weights["Head"] = np.ones(p.n)
         out.append(p)
     return out
+
+
+# Where the roots of the lashes run in heroine lashes.png (u, image y from the top), inner corner at the left.
+LASH_UP_ROOT = ((0.03, 0.24, 0.49, 0.72, 0.88, 0.95, 0.98), (0.488, 0.423, 0.375, 0.39, 0.439, 0.47, 0.475))
+LASH_LOW_ROOT = ((0.03, 0.5, 0.97), (0.585, 0.60, 0.58))
+
+
+def lashes():
+    """M8: eyelashes, cards along the lid margins of the opening (sdf_body.LID_*)."""
+    out = M.Part("lashes", "lash")
+    ex, ey, ez = D.EYE[1]
+    for side in (1, -1):
+        for upper in (True, False):
+            rows, cols = 4, 13
+            verts, uvs = [], []
+            dv = 0.37 if upper else 0.13          # atlas height of a strip (image fraction)
+            length = 0.0115 if upper else 0.0036  # metres
+            for r in range(rows):
+                t = r / (rows - 1)
+                for c in range(cols):
+                    q = -0.97 + 1.94 * c / (cols - 1)
+                    root = math.sqrt(max(1.0 - q * q, 0.0))
+                    xa = S.LID_X + q * S.LID_W
+                    zc = float(S.lid_centre(q))
+                    z = ez + zc + (root * S.LID_UP if upper else -root * S.LID_LOW)
+                    dx, dz = xa - ex, z - ez
+                    rr = D.EYE_R + 0.0012
+                    y = ey + math.sqrt(max(rr * rr - dx * dx - dz * dz, 0.0)) + 0.0004
+                    # Fanning out from the eye's middle, forward and up (down for the lower lid).
+                    fwd = np.array([q * 0.42 * side, 0.74, 0.60 if upper else -0.52])
+                    fwd /= np.linalg.norm(fwd)
+                    up = np.array([0.0, -0.25, 1.0 if upper else -0.5])
+                    pos = np.array([xa * side, y, z]) + fwd * length * t + up * length * 0.30 * t * t
+                    verts.append(pos)
+                    u = 0.03 + 0.95 * (q + 1.0) / 2.0
+                    y0 = float(np.interp(u, *(LASH_UP_ROOT if upper else LASH_LOW_ROOT)))
+                    img_y = y0 + 0.012 - dv * t if upper else y0 - 0.008 + dv * t
+                    uvs.append([u, 1.0 - img_y])
+            verts = np.array(verts)
+            base_faces = M.grid_faces(rows, cols)
+            out.add(verts, base_faces, np.array(uvs), None, _cols(len(verts), ao=0.8))
+    out.weights["Head"] = np.ones(out.n)
+    return [out]
 
 
 def _sphere_cap(c, r, seg, rings, max_deg, axis=(0, 0, 1)):
@@ -206,73 +254,114 @@ def _trim_uv(d, along, valid=None):
     return out
 
 
+def _face_mean(a, f):
+    return a[f].mean(1)
+
+
+def _cloth_uv(v, lab_top, scale_u=5.0, v_per=0.30):
+    """Tile UVs: around and up the body; surfaces lying flat (shoulders, the cowl's tops) are mapped from above
+    instead, or the weave would smear across them."""
+    phi = S.azim(v)
+    uv = np.stack([phi / TAU * scale_u, v[:, 2] / v_per], 1)
+    flat =np.stack([v[:, 0] / v_per, v[:, 1] / v_per], 1)
+    return np.where(lab_top[:, None], flat, uv)
+
+
+def _hem_along(phi, rho, lab_side):
+    """Length along a hem, continuous across the back: side 0 runs phi in 0..2pi, side 1 runs -2pi..0."""
+    p = np.where(lab_side == 0, np.mod(phi, TAU), -np.mod(-phi, TAU))
+    return p * rho
+
+
 def garment_parts(sdf):
     out = []
     # Under-robe (linen).
     v, f = sdf["robe"]
-    n = M.vertex_normals(v, f)
+    n0 = M.vertex_normals(v, f)
+    fphi = _face_mean(S.azim(v), f)
+    v, f, src, lab = M.split_faces(v, f, (fphi < 0).astype(int))
+    n = n0[src]
     phi = S.azim(v)
     z = v[:, 2]
     p = M.Part("robe", "robe")
     uv0 = np.stack([phi / TAU * 5.0, z / 0.30], 1)
     p.wrap_u[0] = 5.0
-    ash = ss(0.45, 0.09, z) * (0.75 + 0.25 * np.sin(phi * 11.0 + 0.7))
+    ash = ss(0.50, 0.09, z) * (0.75 + 0.25 * np.sin(phi * 11.0 + 0.7))
     col = _cols(len(v), sway=ss(0.95, 0.1, z), ao=bake_ao(v, n), b=ash)
     # UV2: the torn strip above the hem (no gold band on the linen).
     rho = np.hypot(v[:, 0], v[:, 1] - S.AXIS_Y)
-    uv1 = _trim_uv(z - (S.hem_u_smooth(phi) + 0.040), phi * rho)
+    uv1 = _trim_uv(z - (S.hem_u_smooth(phi) + 0.040), _hem_along(phi, rho, lab))
     p.add(v, [tuple(x) for x in f], uv0, uv1, col)
     R.weights_garment(p, "robe")
     out.append(p)
 
-    # Over-robe (wool) with the gold trim along the lapels, the front opening and the hem.
+    # Over-robe (wool) with the gold trim along the lapels, the front opening and the hem. Labels: the hem's trim
+    # on either side of the back, and the vertical trim; each triangle takes one, so the band turns the corner
+    # as a clean mitre.
     v, f = sdf["over"]
-    n = M.vertex_normals(v, f)
+    n0 = M.vertex_normals(v, f)
     phi = S.azim(v)
     z = v[:, 2]
     rho = np.hypot(v[:, 0], v[:, 1] - S.AXIS_Y)
-    p = M.Part("over", "over")
-    uv0 = np.stack([phi / TAU * 5.0, z / 0.30], 1)
-    p.wrap_u[0] = 5.0
     d_hem = z - (S.hem_o(phi) + 0.030)
     d_open = np.where(z < 1.04, (np.abs(phi) - S.open_o(z)) * rho, 9.0)
     d_v = np.where((v[:, 1] > 0) & (z > 1.06), np.abs(v[:, 0]) - 0.25 * (z - 1.105), 9.0)
-    along_hem = phi * rho
-    d = np.minimum(np.minimum(d_hem, np.maximum(d_open, 0.0)), np.maximum(d_v, 0.0))
-    along = np.where(d == d_hem, along_hem, z)
+    d_up = np.minimum(np.maximum(d_open, 0.0), np.maximum(d_v, 0.0))
+    fl = np.where(_face_mean(d_hem, f) < _face_mean(d_up, f), np.where(_face_mean(phi, f) >= 0, 0, 1), 2)
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    ftop = np.abs(fn[:, 2]) / np.maximum(np.linalg.norm(fn, axis=1), 1e-12) > 0.72
+    v2, f, src, lab = M.split_faces(v, f, fl + 3 * ftop)
+    n = n0[src]
+    trim_l, top_l = lab % 3, lab >= 3
+    v = v2
+    phi, z = phi[src], z[src]
+    rho = rho[src]
+    uv0 = _cloth_uv(v, top_l)
+    p = M.Part("over", "over")
+    p.wrap_u[0] = 5.0
+    d = np.where(trim_l == 2, d_up[src], d_hem[src])
+    along = np.where(trim_l == 2, z, _hem_along(phi, rho, trim_l))
     uv1 = _trim_uv(d, along)
-    col = _cols(len(v), sway=ss(0.9, 0.25, z) * 0.8, ao=bake_ao(v, n), b=ss(0.4, 0.2, z) * 0.35, a=1.0)
+    col = _cols(len(v), sway=ss(0.9, 0.25, z) * 0.8, ao=bake_ao(v, n), b=ss(0.42, 0.2, z) * 0.35, a=1.0)
     p.add(v, [tuple(x) for x in f], uv0, uv1, col)
     R.weights_garment(p, "over")
     out.append(p)
 
-    # Sash (woven ochre).
+    # Sash (woven ochre): its stripes follow the wraps.
     v, f = sdf["sash"]
     n = M.vertex_normals(v, f)
     phi = S.azim(v)
     p = M.Part("sash", "sash")
-    uv0 = np.stack([phi / TAU * 6.0, v[:, 2] / 0.14], 1)
+    uv0 = np.stack([phi / TAU * 6.0, S.sash_wrap(v)], 1)
     p.wrap_u[0] = 6.0
     p.add(v, [tuple(x) for x in f], uv0, None, _cols(len(v), ao=bake_ao(v, n, 0.7)))
     R.weights_garment(p, "sash")
     out.append(p)
     out += sash_knot()
 
-    # Mantle (darker wool) with the hood on its back; trim down the front edges and the centre back.
+    # Mantle (darker wool) with the hood on its back; trim down the front edges and along the hem (above its ragged
+    # teeth), with the same mitred labels.
     v, f = sdf["mantle"]
-    n = M.vertex_normals(v, f)
+    n0 = M.vertex_normals(v, f)
     phi = S.azim(v)
     z = v[:, 2]
     rho = np.hypot(v[:, 0], v[:, 1] - S.AXIS_Y)
-    p = M.Part("mantle", "mantle")
-    uv0 = np.stack([phi / TAU * 5.0, z / 0.30], 1)
-    p.wrap_u[0] = 5.0
-    # Gold trim down the front edges and along the hem (above its ragged teeth); the band coordinate
-    # is a min of distances, so it stays continuous across faces.
     d_edge = (np.abs(phi) - S.mantle_edge(z)) * rho
     d_hem = z - (S.hem_m_smooth(phi) + 0.045)
-    d = np.minimum(np.maximum(d_edge, 0.0), np.where(d_hem > -0.08, d_hem, 9.0))
-    along = np.where(d == d_edge, z, phi * rho)
+    d_hem_l = np.where(d_hem > -0.08, d_hem, 9.0)
+    fl = np.where(_face_mean(d_hem_l, f) < _face_mean(np.maximum(d_edge, 0.0), f), np.where(_face_mean(phi, f) >= 0, 0, 1), 2)
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    ftop = np.abs(fn[:, 2]) / np.maximum(np.linalg.norm(fn, axis=1), 1e-12) > 0.62
+    v2, f, src, lab = M.split_faces(v, f, fl + 3 * ftop)
+    n = n0[src]
+    trim_l, top_l = lab % 3, lab >= 3
+    v = v2
+    phi, z, rho = phi[src], z[src], rho[src]
+    p = M.Part("mantle", "mantle")
+    uv0 = _cloth_uv(v, top_l)
+    p.wrap_u[0] = 5.0
+    d = np.where(trim_l == 2, np.maximum(d_edge[src], 0.0), d_hem_l[src])
+    along = np.where(trim_l == 2, z, _hem_along(phi, rho, trim_l))
     uv1 = _trim_uv(d, along)
     trim_vis = ss(1.34, 1.26, z)
     sway = ss(1.3, 0.45, z)
@@ -300,17 +389,20 @@ def sash_knot():
     side = np.cross(np.array([0, 0, 1.0]), fwd)
     Rk = np.stack([side, fwd, np.array([0, 0, 1.0])], 1)
     # A knot of two lobes and the wrap that binds them.
-    for c, r, sc in (((0.0, 0.0, 0.0), 0.024, (1.15, 0.62, 0.95)), ((-0.020, -0.002, 0.008), 0.019, (1.0, 0.55, 0.8)),
-                     ((0.018, -0.003, -0.006), 0.017, (0.95, 0.5, 0.75))):
-        verts, faces = sphere(np.zeros(3), r, 10, 6, scale=sc)
+    for c, r, sc in (((0.0, 0.002, -0.002), 0.019, (1.0, 0.72, 1.3)), ((-0.024, -0.003, 0.006), 0.020, (1.25, 0.56, 0.85)),
+                     ((0.024, -0.004, -0.004), 0.018, (1.2, 0.52, 0.8))):
+        verts, faces = sphere(np.zeros(3), r, 14, 9, scale=sc)
+        # Pulled creases running around the knot.
+        lat = np.arctan2(verts[:, 2], verts[:, 0])
+        verts = verts * (1.0 + 0.07 * np.sin(lat * 5.0 + c[0] * 90.0))[:, None]
         verts = verts @ Rk.T + pk + Rk @ np.array(c)
-        uv = np.stack([verts[:, 0] / 0.1, verts[:, 2] / 0.1], 1)
+        uv = np.stack([np.arctan2(verts[:, 2] - pk[2], verts[:, 0] - pk[0]) / TAU * 2.0, np.linalg.norm(verts - pk, axis=1) / 0.03], 1)
         p.add(verts, faces, uv, None, _cols(len(verts), ao=0.85))
     p.weights["Hips"] = np.ones(p.n)
     out.append(p)
     # Two long hanging ends, rippled, frayed at the bottom, in front of the robes.
-    for k, (dx, length, width, tilt) in enumerate(((-0.010, 0.47, 0.074, -0.04), (0.022, 0.39, 0.062, 0.10))):
-        rows, cols = 18, 5
+    for k, (dx, length, width, tilt) in enumerate(((-0.010, 0.43, 0.066, -0.04), (0.022, 0.35, 0.056, 0.10))):
+        rows, cols = 22, 7
         verts, uvs, sway = [], [], []
         for r in range(rows):
             t = r / (rows - 1)
@@ -321,7 +413,7 @@ def sash_knot():
                 x = pk[0] + dx + s_ * w + tilt * t * 0.3 * length + 0.006 * math.sin(t * 7.0 + k)
                 zz = zc - (0.016 * abs(math.sin(c * 2.3 + k * 1.7)) if r == rows - 1 else 0.0)
                 verts.append([x, 0.0, zz])
-                uvs.append([s_ * w / 0.14, zz / 0.14])
+                uvs.append([zz / 0.094, 0.5 + s_ * 0.98])
                 sway.append(t)
         verts = np.array(verts)
         verts[:, 1] = 0.12
@@ -329,7 +421,7 @@ def sash_knot():
         # Soft ripples across the cloth.
         cc = (np.arange(len(verts)) % cols) / (cols - 1)
         rr = (np.arange(len(verts)) // cols) / (rows - 1)
-        verts[:, 1] += 0.004 * np.sin(cc * math.pi * 2 + rr * 5.0 + k) * (0.3 + rr)
+        verts[:, 1] += (0.0045 * np.sin(cc * math.pi * 2 + rr * 7.0 + k) + 0.0022 * np.sin(cc * math.pi * 5 - rr * 11.0)) * (0.35 + rr)
         p = M.Part(f"sash_end{k}", "sash")
         p.add(verts, M.grid_faces(rows, cols), np.array(uvs), None, _cols(len(verts), sway=np.array(sway), ao=0.85))
         R.weights_chain(p, [("Hips", 0.0)] + [(f"SashEnd{j}", (j - 0.5) / 2.0) for j in (1, 2)], np.array(sway))
@@ -394,16 +486,20 @@ def mantle_motifs(mantle, normals):
         hits = _ray_tris(np.array(o), np.array(d), V, F)
         verts, wts, cols_ = [], {b: [] for b in W}, []
         misses = sum(h is None for h in hits)
-        if misses:
+        if misses > 6:
             print(f"  mantle motif at {phi_c:.2f}: {misses} rays missed the mantle")
             continue
+        for k in range(len(hits)):
+            if hits[k] is None:
+                near = [hits[j] for j in (k - 1, k + 1, k - cols, k + cols) if 0 <= j < len(hits) and hits[j] is not None]
+                hits[k] = near[0]
         for h, oi, di in zip(hits, o, d):
             t, k, bu, bv = h
             tri = F[k]
             bary = np.array([1 - bu - bv, bu, bv])
             nrm = (normals[tri] * bary[:, None]).sum(0)
             nrm /= np.linalg.norm(nrm)
-            verts.append(np.asarray(oi) + np.asarray(di) * t + nrm * 0.0016)
+            verts.append(np.asarray(oi) + np.asarray(di) * t + nrm * 0.0022)
             for b in W:
                 wts[b].append(float(W[b][tri] @ bary))
             cols_.append(mantle.col[tri].T @ bary)
@@ -502,14 +598,36 @@ def resample(path, n):
     return np.stack([np.interp(t, s, path[:, k]) for k in range(3)], 1)
 
 
+CLASP_W = 0.078      # the carved leaf at her breastbone, metres long (clasp.png is square; its alpha cuts the shape)
+
+
 def collar_roll():
-    """The carved leaf clasp where the hood's rolled edge (part of the mantle field) meets in front."""
+    """M8: the carved leaf clasp where the cowl's folds meet in front (clasp.png, alpha-cut, gently domed)."""
     path, _ = S.cowl_path()
     front = path[len(path) // 2]
-    c = front + np.array([0.0, 0.020, -0.004])
-    q = M.Part("clasp", "leather")
-    verts, faces = sphere(c, 0.024, 10, 5, scale=(1.0, 0.33, 0.55))
-    q.add(verts, faces, np.stack([verts[:, 0] / 0.05 + 0.5, verts[:, 2] / 0.05], 1), None, _cols(len(verts), ao=0.95))
+    up = D.norm(np.array([0.0, 0.25, 1.0]))
+    right = np.array([1.0, 0.0, 0.0])
+    out_v = np.cross(right, up)      # toward her front
+    if out_v[1] < 0:
+        out_v = -out_v
+    c = push_out((front + out_v * 0.012)[None, :], S.sd_cowl, 0.0035)[0]
+    q = M.Part("clasp", "clasp")
+    rows, cols = 7, 11
+    verts, uvs = [], []
+    for r in range(rows):
+        t = r / (rows - 1)
+        for k in range(cols):
+            u = k / (cols - 1)
+            x = (u - 0.5) * CLASP_W
+            y = (t - 0.5) * CLASP_W
+            dome = 0.0060 * (1.0 - (2 * u - 1) ** 2) * (1.0 - (2 * t - 1) ** 2)
+            verts.append(c + right * x + up * y + out_v * dome)
+            uvs.append([u, t])
+    faces = M.grid_faces(rows, cols)
+    fn0 = np.cross(np.array(verts[faces[0][1]]) - verts[faces[0][0]], np.array(verts[faces[0][2]]) - verts[faces[0][0]])
+    if fn0 @ out_v < 0:
+        faces = [tuple(reversed(f)) for f in faces]
+    q.add(np.array(verts), faces, np.array(uvs), None, _cols(rows * cols, ao=0.95))
     q.weights["UpperChest"] = np.ones(q.n)
     return [q]
 
@@ -563,65 +681,108 @@ def _ray_out(fn, c, d, clearance):
     return c + d * r
 
 
+def strap_ribbon(pts, fn, half_w, thick=0.0016):
+    """A flat strap lying on a field's surface: verts, faces, uv (across, along), outward facing."""
+    pts = np.asarray(pts, float)
+    t = np.gradient(pts, axis=0)
+    t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+    n = _field_normal(fn, pts)
+    n = n - t * np.einsum("ij,ij->i", n, t)[:, None]
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    b = np.cross(t, n)
+    corners = ((thick, half_w), (-0.0008, half_w), (-0.0008, -half_w), (thick, -half_w), (thick, half_w))
+    seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    verts, uv = [], []
+    for i in range(len(pts)):
+        for k, (cn, cb) in enumerate(corners):
+            verts.append(pts[i] + n[i] * cn + b[i] * cb)
+            uv.append([(0.5 + cb / max(half_w, 1e-6) * 0.5) * 0.25, seg[i] / 0.08])
+    faces = [tuple(reversed(f)) for f in M.grid_faces(len(pts), 5)]
+    return np.array(verts), faces, np.array(uv)
+
+
 def sandals():
+    """M8: sandals as on the concept: a thin sole following the foot and flat leather straps over the toes and the instep,
+    around the heel and criss-crossing up the ankle."""
     out = []
     for side in (1, -1):
         a = D.ANKLE[side]
         yaw = D.rot((0, 0, 1), -side * D.FOOT_YAW)
         fw = yaw @ np.array([0, 1.0, 0])
         sd = yaw @ np.array([side, 0, 0])
-        center = a + fw * 0.050
-        center[2] = 0.016   # inside the foot, so the outline's rays start from within it
-        foot = lambda q, s=side: S.sd_foot(q, s)
-        # Sole: the foot's outline just above the ground plus a margin, a slab under it.
-        n_out = 22
+        center = a + fw * 0.058
+        center[2] = 0.012   # inside the foot, so the outline's rays start from within it
+        foot = lambda q, s_=side: S.sd_foot(q, s_)
+        # Sole: the foot's outline just above the ground plus a margin, with a small bevel.
+        n_out = 44
         outline = []
         for k in range(n_out):
             ang = TAU * k / n_out
             d = fw * math.cos(ang) + sd * math.sin(ang)
-            outline.append(_ray_out(foot, center, d, 0.005))
+            outline.append(_ray_out(foot, center, d, 0.0035))
         outline = np.array(outline)
-        center[2] = 0.004
-        verts = np.vstack([outline * [1, 1, 0] + [0, 0, 0.008], outline * [1, 1, 0] + [0, 0, -0.005],
-                           [center * [1, 1, 0] + [0, 0, 0.008], center * [1, 1, 0] + [0, 0, -0.005]]])
-        top_c, bot_c = 2 * n_out, 2 * n_out + 1
+        # Smooth the outline a little: the toes leave notches a sole wouldn't follow.
+        for _ in range(3):
+            outline = outline * 0.5 + (np.roll(outline, 1, 0) + np.roll(outline, -1, 0)) * 0.25
+        centre_flat = center * [1, 1, 0]
+        rim_in = centre_flat + (outline * [1, 1, 0] - centre_flat) * 0.985
+        verts = np.vstack([rim_in + [0, 0, 0.0062], outline * [1, 1, 0] + [0, 0, 0.0045], outline * [1, 1, 0] + [0, 0, -0.0035],
+                           [centre_flat + [0, 0, 0.0062], centre_flat + [0, 0, -0.0035]]])
+        top_c, bot_c = 3 * n_out, 3 * n_out + 1
         faces = []
         for k in range(n_out):
             k1 = (k + 1) % n_out
-            faces.append((top_c, k, k1) if side > 0 else (top_c, k1, k))
-            faces.append((bot_c, n_out + k1, n_out + k) if side > 0 else (bot_c, n_out + k, n_out + k1))
-            faces.append((k, n_out + k, n_out + k1, k1) if side > 0 else (k1, n_out + k1, n_out + k, k))
+            if side > 0:
+                faces.append((top_c, k, k1))
+                faces.append((k, n_out + k, n_out + k1, k1))
+                faces.append((n_out + k, 2 * n_out + k, 2 * n_out + k1, n_out + k1))
+                faces.append((bot_c, 2 * n_out + k1, 2 * n_out + k))
+            else:
+                faces.append((top_c, k1, k))
+                faces.append((k1, n_out + k1, n_out + k, k))
+                faces.append((n_out + k1, 2 * n_out + k1, 2 * n_out + k, n_out + k))
+                faces.append((bot_c, 2 * n_out + k, 2 * n_out + k1))
         p = M.Part(f"sole_{side}", "leather")
-        uv = np.stack([verts[:, 0] / 0.12, verts[:, 1] / 0.12], 1)
-        p.add(verts, faces, uv, None, _cols(len(verts), ao=0.7))
+        uv = np.stack([verts[:, 0] / 0.09, verts[:, 1] / 0.09], 1)
+        p.add(verts, faces, uv, None, _cols(len(verts), ao=0.75))
         R.weights_foot(p, side)
         out.append(p)
-        # Straps: across the toes, over the instep, and criss-crossing up the ankle.
+        # Straps.
         straps = []
-        for t, h in ((0.118, 0.0), (0.07, 0.0)):
+        for t, w in ((0.116, 0.0058), (0.082, 0.0048), (0.046, 0.0062)):
             c0 = a + fw * t
             c0[2] = 0.0
             pts = []
-            for k in range(11):
-                ang = math.pi * k / 10
+            for k in range(17):
+                ang = math.pi * k / 16
                 d = sd * math.cos(ang) + np.array([0, 0, 1.0]) * math.sin(ang)
-                pts.append(_ray_out(foot, c0 + [0, 0, 0.004], d, 0.0025))
-            straps.append(np.array(pts))
+                pts.append(_ray_out(foot, c0 + [0, 0, 0.004], d, 0.0009))
+            straps.append((np.array(pts), w))
+        # Around the heel, from the sole's sides.
+        c0 = a - fw * 0.012
+        c0[2] = 0.040
+        pts = []
+        for k in range(17):
+            ang = math.pi * k / 16
+            d = sd * math.cos(ang) - fw * math.sin(ang)
+            pts.append(_ray_out(foot, c0, d, 0.0009))
+        straps.append((np.array(pts), 0.0052))
+        # Criss-crossing up the ankle.
         for turn in (0.0, math.pi):
             pts = []
-            for k in range(19):
-                t = k / 18
-                zz = 0.035 + t * 0.235
-                ang = turn + t * TAU * 1.35 * side
+            for k in range(31):
+                t = k / 30
+                zz = 0.050 + t * 0.235
+                ang = turn + t * TAU * 1.6 * side
                 d = np.array([math.cos(ang), math.sin(ang), 0.0])
                 cc = a + (D.KNEE[side] - a) * ((zz - a[2]) / (D.KNEE[side][2] - a[2]))
                 cc = np.array([cc[0], cc[1] if zz > a[2] else a[1], zz])
-                pts.append(_ray_out(foot, cc, d, 0.0022))
-            straps.append(np.array(pts))
+                pts.append(_ray_out(foot, cc, d, 0.0009))
+            straps.append((np.array(pts), 0.0044))
         q = M.Part(f"straps_{side}", "leather")
-        for pts in straps:
-            verts, faces, uv = M.tube(pts, 0.0095, 4, scale_xy=np.tile([1.0, 0.28], (len(pts), 1)), v_scale=1 / 0.05)
-            q.add(verts, faces, uv * [0.3, 1], None, _cols(len(verts), ao=0.85))
+        for pts, w in straps:
+            verts, faces, uv = strap_ribbon(pts, foot, w)
+            q.add(verts, faces, uv, None, _cols(len(verts), ao=0.88))
         R.weights_foot(q, side)
         out.append(q)
     return out
@@ -629,28 +790,25 @@ def sandals():
 
 # --- Hair ----------------------------------------------------------------------------------------
 
-BRAID_CTRL = [(0.058, -0.050, 1.556), (0.074, -0.028, 1.492), (0.094, 0.010, 1.428), (0.103, 0.060, 1.345),
-              (0.098, 0.096, 1.235), (0.094, 0.110, 1.105), (0.092, 0.114, 0.995)]
+BRAID_CTRL = [(0.056, -0.052, 1.556), (0.068, -0.032, 1.506), (0.082, 0.000, 1.470), (0.098, 0.042, 1.420),
+              (0.106, 0.085, 1.330), (0.098, 0.110, 1.205), (0.094, 0.116, 1.075), (0.092, 0.118, 0.985)]
 
 
 def braid_path(side):
     ctrl = np.array(BRAID_CTRL) * [side, 1, 1]
-    path = catmull(ctrl, 84)
-    roll, roll_a = collar_path_cache()
-    roll_r = S.cowl_radius(roll_a) * 1.15
+    path = catmull(ctrl, 110)
 
     def clear(q):
         d = np.minimum(S.o_raw(q), S.sd_head(q))
         d = np.minimum(d, S.sd_hair(q))
-        # Distance to the cowl's rolled rim.
-        dr = np.min(np.linalg.norm(q[:, None, :] - roll[None, :, :], axis=2) - roll_r[None, :], axis=1)
-        return np.minimum(d, dr)
-    path = push_out(path, clear, 0.021)
+        # The cowl's folds.
+        return np.minimum(d, S.sd_cowl(q))
+    path = push_out(path, clear, 0.0185)
     # Smooth after the push so the braid flows.
     for _ in range(6):
         path[1:-1] = path[1:-1] * 0.5 + (path[:-2] + path[2:]) * 0.25
-    path = push_out(path, clear, 0.020)
-    return resample(path, 84)
+    path = push_out(path, clear, 0.018)
+    return resample(path, 110)
 
 
 _ROLL = None
@@ -663,8 +821,76 @@ def collar_path_cache():
     return _ROLL
 
 
+def braid_lobes(path, r0, r1, rings=(9, 6), sides=(7, 4), seed=0):
+    """M8: a plait built from its visible parts: overlapping lobes of hair, slanting left and right in turn around the
+    braid, one column on its outer face and one on its inner face. (A tube along each strand folds through itself:
+    the strand's curve is tighter than its own radius.) Returns a list of (verts, faces, uv, s, ao) per lobe; `s` is
+    the position along the braid (for its weights)."""
+    rng = np.random.default_rng(seed)
+    t, _, _ = M.frames_along(path, (0, 0, 1))
+    # The frame's outward axis points away from the body, so the outer lobes face the viewer.
+    out_d = np.stack([path[:, 0], path[:, 1] - S.AXIS_Y + 0.05, np.zeros(len(path))], 1)
+    out_d = out_d - t * np.einsum("ij,ij->i", out_d, t)[:, None]
+    out_d /= np.maximum(np.linalg.norm(out_d, axis=1, keepdims=True), 1e-9)
+    # Smooth the frame along the braid, then re-orthogonalise.
+    for _ in range(12):
+        out_d[1:-1] = out_d[1:-1] * 0.5 + (out_d[:-2] + out_d[2:]) * 0.25
+    out_d = out_d - t * np.einsum("ij,ij->i", out_d, t)[:, None]
+    out_d /= np.maximum(np.linalg.norm(out_d, axis=1, keepdims=True), 1e-9)
+    lat = np.cross(t, out_d)
+    seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    L = seg[-1]
+
+    def at(arr, sv):
+        return np.stack([np.interp(sv, seg, arr[:, k]) for k in range(3)], -1)
+
+    def rad_at(sv):
+        return r0 + (r1 - r0) * np.clip(sv / L, 0, 1)
+
+    lobes = []
+    for face, ring_n, side_n in ((0, rings[0], sides[0]), (1, rings[1], sides[1])):
+        sv = 0.25 * rad_at(0.0) * (1 + face)
+        sgn = 1.0
+        while sv < L - 0.3 * rad_at(L):
+            R_ = rad_at(sv)
+            half = 1.42 * R_             # half the lobe's length along the braid
+            a = np.linspace(-1.0, 1.0, ring_n)
+            # Centre line: a short helical arc around the braid.
+            th = (0.0 if face == 0 else np.pi) + sgn * a * np.radians(50.0)
+            sa = sv + a * half
+            sa_c = np.clip(sa, 0.0, L)
+            P, O, La, T = at(path, sa_c), at(out_d, sa_c), at(lat, sa_c), at(t, sa_c)
+            # Lobes rise toward their upper... they rest under the next one: the far end dives in.
+            prof = np.maximum(1.0 - a * a, 0.0) ** 0.42
+            radial = R_ * (0.46 + 0.16 * prof - 0.05 * a)
+            C = P + (O * np.cos(th)[:, None] + La * np.sin(th)[:, None]) * radial[:, None]
+            axis = np.gradient(C, axis=0)
+            axis /= np.maximum(np.linalg.norm(axis, axis=1, keepdims=True), 1e-9)
+            out_v = C - P
+            out_v = out_v - axis * np.einsum("ij,ij->i", out_v, axis)[:, None]
+            out_v /= np.maximum(np.linalg.norm(out_v, axis=1, keepdims=True), 1e-9)
+            side_v = np.cross(axis, out_v)
+            w = 0.56 * R_ * np.maximum(prof, 0.10)
+            h = 0.42 * R_ * np.maximum(prof, 0.10)
+            ang = np.linspace(0.0, TAU, side_n + 1)
+            ca, sn = np.cos(ang)[None, :, None], np.sin(ang)[None, :, None]
+            verts = (C[:, None, :] + side_v[:, None, :] * (w[:, None, None] * ca) + out_v[:, None, :] * (h[:, None, None] * sn)).reshape(-1, 3)
+            u0 = float(rng.uniform(0.0, 1.0))
+            uv = np.stack(np.meshgrid(u0 + np.linspace(0.0, 0.26, side_n + 1), a * half / 0.22 + float(rng.uniform(0, 1))), -1).reshape(-1, 2)
+            faces = M.grid_faces(ring_n, side_n + 1)
+            faces = [tuple(reversed(x)) for x in faces]
+            s_v = np.repeat(sa_c / L, side_n + 1)
+            ao_end = 0.42 + 0.58 * np.repeat(prof, side_n + 1)
+            ao_side = 0.74 + 0.26 * np.tile(np.clip(np.sin(ang) * 0.7 + 0.5, 0, 1), ring_n)
+            lobes.append((verts, faces, uv, s_v, ao_end * ao_side))
+            sv += 0.92 * R_
+            sgn = -sgn
+    return lobes
+
+
 def braid_strands(path, r0, r1, period=0.054, sides=5):
-    """Three interleaved strands around a centre path. Returns (verts, faces, uv, s) lists per strand."""
+    """Three interleaved strands around a centre path. Returns (verts, faces, uv, s, ao) per strand: `ao` darkens
+    a strand where it dives under the others and on its side facing them, so the plait reads from afar."""
     t, n1, n2 = M.frames_along(path, (0, 0, 1))
     seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
     L = seg[-1]
@@ -677,7 +903,16 @@ def braid_strands(path, r0, r1, period=0.054, sides=5):
         # Each strand swells where it crosses over the others and pinches where it dives under.
         rad = 0.66 * R_ * (1.0 + 0.10 * np.cos(2 * th))
         verts, faces, uv = M.tube(c, rad, sides, v_scale=1 / 0.09)
-        out.append((verts, faces, uv, np.repeat(s, sides + 1)))
+        # 0 where the strand faces the braid's axis, 1 on the outside.
+        centre = np.repeat(path, sides + 1, axis=0)
+        strand = np.repeat(c, sides + 1, axis=0)
+        out_d = verts - strand
+        to_axis = centre - strand
+        facing = np.einsum("ij,ij->i", out_d, to_axis) / np.maximum(
+            np.linalg.norm(out_d, axis=1) * np.linalg.norm(to_axis, axis=1), 1e-9)
+        depth = np.repeat(0.5 + 0.5 * np.sin(2 * th), sides + 1)
+        ao = (0.42 + 0.58 * ss(0.65, -0.35, facing)) * (0.62 + 0.38 * depth)
+        out.append((verts, faces, uv, np.repeat(s, sides + 1), ao))
     return out
 
 
@@ -751,75 +986,113 @@ def trace_lock(root, length, clearance, fn, step=0.008, target=HAIR_GATHER, droo
     return path, _field_normal(fn, path)
 
 
+# M8: the atlas's columns (hair_locks.png, 8 columns, root at the top): 0-2 dense, 3-4 S-waved, 5 a curl, 6-7 wisps.
+BRAID_ROOT = {sd: np.array([sd * 0.054, -0.058, 1.552]) for sd in (1, -1)}
+
+
+def flow_lock(root, side, max_len, clearance, fn, step=0.011, wave=0.0, seed=0.0, part=1.0):
+    """M8: a lock combed from the centre part over the scalp to its side's braid: it follows the direction to the
+    braid's root along the surface, so the hair sweeps out from the part, around the temple and back over the ear."""
+    target = BRAID_ROOT[side]
+    n = max(int(max_len / step), 3)
+    pts = [np.asarray(root, float)]
+    for i in range(1, n):
+        p0 = pts[-1]
+        nr = _field_normal(fn, p0[None, :])[0]
+        d = target - p0
+        d = d / max(np.linalg.norm(d), 1e-9)
+        # Near the centre line the hair falls away from the part first.
+        d = d + np.array([side * part * 0.8 * float(ss(0.03, 0.0, abs(p0[0]))), 0.0, 0.0])
+        d = d - nr * np.dot(d, nr)
+        d /= max(np.linalg.norm(d), 1e-9)
+        t_side = np.cross(nr, d)
+        d = D.norm(d + t_side * wave * math.sin(i * 0.8 + seed))
+        q = p0 + d * step
+        cl = clearance(i / (n - 1)) if callable(clearance) else clearance
+        q = push_out(q[None, :], fn, cl)[0]
+        val = fn(q[None, :])[0]
+        q = q - _field_normal(fn, q[None, :])[0] * max(val - cl, 0.0)
+        pts.append(q)
+        if np.linalg.norm(target - q) < 0.016:
+            break
+    path = np.array(pts)
+    return path, _field_normal(fn, path)
+
+
 def hair_cards(cap_v):
-    """Locks of hair (alpha cards) over the cap, combed back to the gather, flyaways at the hairline."""
-    rng = np.random.default_rng(7)
+    """M8: the hair as layers of locks flowing from the centre part into the braids: a dense layer, a wavy layer over
+    it, a tight row along the hairline, and flyaways. Vertex colour B = the lock's tone (shader)."""
+    rng = np.random.default_rng(11)
     fn = S.hair_outer
     cards = M.Part("hair_cards", "hair_card")
-    # Roots: a Poisson-ish spread over the cap, and a denser row along the hairline.
-    cand = cap_v[(S.hair_edge(cap_v) > 0.002) & (cap_v[:, 2] > 1.50)]
+    cand = cap_v[(S.hair_edge(cap_v) > 0.0015) & (cap_v[:, 2] > 1.505)].copy()
     rng.shuffle(cand)
-    roots = []
-    for c in cand:
-        if all(np.linalg.norm(c - r) > 0.026 for r in roots):
-            roots.append(c)
-    line = cap_v[(S.hair_edge(cap_v) > 0.0015) & (S.hair_edge(cap_v) < 0.007) & (cap_v[:, 1] > -0.03)]
+
+    def spread(points, gap):
+        out = []
+        for c in points:
+            if all(np.linalg.norm(c - r) > gap for r in out):
+                out.append(c)
+        return out
+
+    dense = spread(cand, 0.0125)
+    upper = spread(cand[::-1], 0.021)
+    line = cap_v[(S.hair_edge(cap_v) > 0.0005) & (S.hair_edge(cap_v) < 0.006) & (cap_v[:, 1] > -0.045)].copy()
     rng.shuffle(line)
-    edge_roots = []
-    for c in line:
-        if all(np.linalg.norm(c - r) > 0.014 for r in edge_roots):
-            edge_roots.append(c)
+    edge = spread(line, 0.0078)
     n_cards = 0
-    for layer, rset, lift in ((0, roots, (0.0014, 0.0026)), (1, roots[1::3] + edge_roots[::2], (0.0032, 0.0048))):
-        for k, r in enumerate(rset):
-            dist = np.linalg.norm(HAIR_GATHER - r)
-            if dist < 0.035:
-                continue
-            length = min(dist * 1.15, 0.15) * rng.uniform(0.85, 1.1)
-            clr = lambda u, a=lift: a[0] + (a[1] - a[0]) * u
-            path, nrm = trace_lock(r, length, clr, fn, step=0.012, wave=0.10 * rng.uniform(-1, 1), seed=k,
-                                   part=1.0 if r[0] > 0.002 else (-1.0 if r[0] < -0.002 else float(rng.choice([-1, 1]))))
-            if len(path) < 3:
-                continue
-            w = rng.uniform(0.017, 0.025) * (1.0 if layer == 0 else 0.8)
-            width = w * np.linspace(1.0, 0.55, len(path))
-            col = int(rng.integers(0, 5)) if layer == 0 or k % 3 else int(rng.integers(5, 8))
-            verts, faces, uv, sl = hair_ribbon(path, nrm, width, col, lift_curl=0.4, cols=3 if layer == 0 else 2)
-            cards.add(verts, faces, uv, None, _cols(len(verts), ao=0.75 + 0.25 * sl))
-            n_cards += 1
-    # Flyaways: short wisps lifting off the hairline and the crown.
-    for k, r in enumerate(edge_roots[::2] + roots[1::4]):
-        length = rng.uniform(0.045, 0.085)
-        clr = lambda u: 0.004 + 0.010 * u
-        path, nrm = trace_lock(r, length, clr, fn, step=0.012, wave=0.3 * rng.uniform(-1, 1), seed=k * 3.1,
-                               part=1.0 if r[0] >= 0 else -1.0)
+
+    def add_lock(r, col, width0, width1, clr, ao0, ao1, wave, v_span, cols=2, max_len=0.20, sway=0.0, lift_curl=0.3):
+        nonlocal n_cards
+        side = 1 if r[0] > 0.0005 else (-1 if r[0] < -0.0005 else int(rng.choice([-1, 1])))
+        # Only hair above the braid's root flows to it; hair at the very back runs short.
+        path, nrm = flow_lock(r, side, max_len * rng.uniform(0.85, 1.1), clr, fn, wave=wave, seed=float(rng.uniform(0, 6.28)))
         if len(path) < 3:
-            continue
-        width = rng.uniform(0.012, 0.018) * np.linspace(1.0, 0.7, len(path))
-        verts, faces, uv, sl = hair_ribbon(path, nrm, width, int(rng.integers(5, 8)), cols=2, v_span=(0.97, 0.35))
-        cards.add(verts, faces, uv, None, _cols(len(verts), sway=sl * 0.5, ao=0.9))
+            return
+        width = np.linspace(width0, width1, len(path)) * rng.uniform(0.85, 1.15)
+        verts, faces, uv, sl = hair_ribbon(path, nrm, width, col, lift_curl=lift_curl, cols=cols, v_span=v_span)
+        tone = float(rng.uniform(0.0, 1.0))
+        c = _cols(len(verts), sway=sway * sl, ao=ao0 + (ao1 - ao0) * sl, b=tone)
+        cards.add(verts, faces, uv, None, c)
         n_cards += 1
+
+    for r in dense:
+        add_lock(r, int(rng.integers(0, 3)), 0.024, 0.016, lambda u: 0.0010 + 0.0010 * u, 0.62, 0.88, 0.05, (0.99, 0.06), cols=3)
+    for r in upper:
+        add_lock(r, int(rng.integers(0, 5)), 0.021, 0.012, lambda u: 0.0024 + 0.0020 * u, 0.82, 1.0, 0.09, (0.99, 0.05), cols=3)
+    # The hairline's row starts right at the edge of the cap and hides it.
+    for r in edge:
+        add_lock(r, int(rng.integers(0, 5)), 0.015, 0.009, lambda u: 0.0007 + 0.0028 * u, 0.86, 1.0, 0.06, (0.99, 0.06), cols=2, max_len=0.14)
+    # Flyaways.
+    for r in edge[::3] + upper[::4]:
+        add_lock(r, int(rng.integers(6, 8)), 0.019, 0.013, lambda u: 0.002 + 0.0085 * u, 0.95, 1.0, 0.24, (0.97, 0.45), cols=2, max_len=0.10,
+                 sway=0.4, lift_curl=0.0)
     cards.weights["Head"] = np.ones(cards.n)
     print(f"  hair cards: {n_cards}, {len(cards.faces)} quads")
     return [cards]
 
 
 def face_locks():
-    """Loose wavy locks from the temples down past the cheeks (in front of the ears), in the wind."""
+    """M8: loose locks at the temples, falling past the cheeks to the jaw and the collarbone, framing her face."""
     out = M.Part("face_locks", "hair_card")
     head = lambda q: np.minimum(S.sd_head(q), S.hair_outer(q))
+    specs = (  # x, y, z at the temple, length, bow outward, atlas column, width, v_span
+        (0.054, 0.056, 1.640, 0.205, 0.016, 3, 0.026, (0.92, 0.10)),
+        (0.066, 0.036, 1.628, 0.240, 0.022, 5, 0.022, (0.98, 0.05)),
+        (0.058, 0.050, 1.634, 0.150, 0.012, 6, 0.024, (0.95, 0.20)),
+        (0.070, 0.016, 1.616, 0.200, 0.018, 4, 0.024, (0.90, 0.15)),
+    )
     for side in (1, -1):
-        for k, (x0, y0, z0, ln, col) in enumerate(((0.061, 0.046, 1.622, 0.15, 6), (0.068, 0.030, 1.612, 0.12, 5))):
-            ctrl = np.array([(x0, y0, z0), (x0 + 0.010, y0 - 0.004, z0 - 0.04), (x0 + 0.014, y0 - 0.006, z0 - 0.085),
-                             (x0 + 0.016, y0 - 0.012, z0 - ln)]) * [side, 1, 1]
-            path = catmull(ctrl, 14)
-            # A soft wave across the lock's length.
-            path[:, 0] += side * 0.004 * np.sin(np.linspace(0, 3.4 * math.pi, len(path)) + k)
-            path = push_out(path, head, 0.004)
-            nrm = np.tile(D.norm(np.array([side * 0.85, 0.5, 0.0])), (len(path), 1))
-            verts, faces, uv, sl = hair_ribbon(path, nrm, np.linspace(0.016, 0.010, len(path)), col, cols=2,
-                                               lift_curl=0.0, v_span=(0.98, 0.08))
-            out.add(verts, faces, uv, None, _cols(len(verts), sway=sl, ao=0.9))
+        for k, (x0, y0, z0, ln, bow, col, w, vs) in enumerate(specs):
+            ctrl = np.array([(x0, y0, z0), (x0 + bow * 0.7, y0 - 0.006, z0 - ln * 0.28), (x0 + bow, y0 - 0.012, z0 - ln * 0.62),
+                             (x0 + bow * 0.85, y0 - 0.012, z0 - ln)]) * [side, 1, 1]
+            path = catmull(ctrl, 16)
+            path = push_out(path, head, 0.0028)
+            nrm = D.norm(np.array([side * 0.8, 0.6, 0.0]))
+            nrm = np.tile(nrm, (len(path), 1))
+            verts, faces, uv, sl = hair_ribbon(path, nrm, np.linspace(w, w * 0.8, len(path)), col, cols=3,
+                                               lift_curl=0.12, v_span=vs)
+            out.add(verts, faces, uv, None, _cols(len(verts), sway=sl, ao=0.92, b=0.3 + 0.2 * k))
     out.weights["Head"] = np.ones(out.n)
     return [out]
 
@@ -849,13 +1122,13 @@ def hair_parts(sdf):
         tag = "R" if side > 0 else "L"
         path = braid_path(side)
         b = M.Part(f"braid_{tag}", "hair")
-        for verts, faces, uv, s in braid_strands(path, 0.0225, 0.0150):
-            b.add(verts, faces, uv * [0.5, 1], None, _cols(len(verts), sway=s, ao=0.85 + 0.15 * s))
+        for verts, faces, uv, s, ao in braid_lobes(path, 0.0215, 0.0145, seed=3 if side > 0 else 4):
+            b.add(verts, faces, uv, None, _cols(len(verts), sway=s, ao=ao, b=0.5))
             R.weights_chain_tail(b, len(verts), _braid_chain(tag), s)
         # Tie and tassel at the end.
         end, prev = path[-1], path[-4]
         d = D.norm(end - prev)
-        tie, faces, uv = M.tube(np.array([end - d * 0.006, end + d * 0.014]), 0.0128, 10, cap0=False)
+        tie, faces, uv = M.tube(np.array([end - d * 0.006, end + d * 0.014]), 0.0118, 10, cap0=False)
         b2 = M.Part(f"tie_{tag}", "leather")
         b2.add(tie, faces, uv, None, _cols(len(tie), sway=1.0, ao=0.9))
         b2.weights[_braid_chain(tag)[-1][0]] = np.ones(b2.n)
@@ -871,8 +1144,8 @@ def hair_parts(sdf):
         path = catmull(ctrl, 28)
         path = push_out(path, S.hair_outer, 0.0042)
         p = M.Part(f"temple_braid_{side}", "hair")
-        for verts, faces, uv, s in braid_strands(path, 0.0058, 0.0050, period=0.016, sides=3):
-            p.add(verts, faces, uv * [0.3, 1], None, _cols(len(verts), ao=0.9))
+        for verts, faces, uv, s, ao in braid_lobes(path, 0.0060, 0.0052, rings=(5, 4), sides=(4, 3), seed=7 if side > 0 else 8):
+            p.add(verts, faces, uv, None, _cols(len(verts), ao=ao, b=0.5))
         p.weights["Head"] = np.ones(p.n)
         out.append(p)
     out += flower_and_circlet()
@@ -905,37 +1178,40 @@ def earrings():
 
 
 def braid_tassel(end, d, tag):
-    """The loose hair below the tie: a brush of cards fanning out."""
+    """The loose hair below the tie: a brush of locks fanning out."""
     p = M.Part(f"tassel_{tag}", "hair_card")
     e1 = D.norm(np.cross(d, (1, 0, 0)))
     e2 = np.cross(d, e1)
-    for k in range(4):
-        a = TAU * k / 4 + 0.4
+    for k in range(6):
+        a = TAU * k / 6 + 0.4
         o = e1 * math.cos(a) + e2 * math.sin(a)
-        path = np.array([end + d * (0.008 + 0.06 * u) + o * 0.006 * u for u in np.linspace(0, 1, 5)])
+        ln = 0.065 + 0.018 * math.sin(k * 2.1)
+        path = np.array([end + d * (0.004 + ln * u) + o * (0.003 + 0.012 * u) for u in np.linspace(0, 1, 6)])
         nrm = np.tile(o, (len(path), 1))
-        verts, faces, uv, sl = hair_ribbon(path, nrm, np.linspace(0.022, 0.012, 5), k % 5, cols=2, lift_curl=0.0,
-                                           v_span=(0.55, 0.03))
-        p.add(verts, faces, uv, None, _cols(len(verts), sway=1.0, ao=0.85))
+        verts, faces, uv, sl = hair_ribbon(path, nrm, np.linspace(0.024, 0.020, 6), k % 3, cols=2, lift_curl=0.0,
+                                           v_span=(0.42, 0.02))
+        p.add(verts, faces, uv, None, _cols(len(verts), sway=1.0, ao=0.9, b=(k % 3) / 2.0))
     p.weights[_braid_chain(tag)[-1][0]] = np.ones(p.n)
     return [p]
 
 
 def braid_flyaways(path, tag):
-    """A few stray hairs escaping the braid."""
+    """Fine stray hairs escaping the braid along its length."""
     t, n1, n2 = M.frames_along(path, (0, 0, 1))
     seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
     sl = seg / seg[-1]
     p = M.Part(f"braid_wisps_{tag}", "hair_card")
-    for k, u in enumerate((0.12, 0.27, 0.41, 0.55, 0.70, 0.84)):
+    rng = np.random.default_rng(5 if tag == "R" else 6)
+    for k, u in enumerate(np.linspace(0.05, 0.92, 15)):
         i = int(u * (len(path) - 1))
-        j = min(i + 9, len(path) - 1)
-        a = 1.3 + k * 2.1
+        j = min(i + int(rng.integers(9, 18)), len(path) - 1)
+        a = float(rng.uniform(0, TAU))
         o = n1[i] * math.cos(a) + n2[i] * math.sin(a)
-        seg_p = path[i:j + 1] + o * (0.020 + 0.004 * np.linspace(0, 1, j - i + 1))[:, None]
+        ramp = np.linspace(0, 1, j - i + 1)
+        seg_p = path[i:j + 1] + o * (0.015 * (1 - 0.3 * u) + 0.007 * ramp)[:, None]
         nrm = np.tile(o, (len(seg_p), 1))
-        verts, faces, uv, s_ = hair_ribbon(seg_p, nrm, 0.012, 5 + k % 3, cols=2, lift_curl=0.0, v_span=(0.9, 0.3))
-        p.add(verts, faces, uv, None, _cols(len(verts), sway=u, ao=0.95))
+        verts, faces, uv, s_ = hair_ribbon(seg_p, nrm, 0.014, 6 + k % 2, cols=2, lift_curl=0.0, v_span=(0.8, 0.35))
+        p.add(verts, faces, uv, None, _cols(len(verts), sway=u, ao=0.95, b=float(rng.uniform(0.3, 1.0))))
         R.weights_chain_tail(p, len(verts), _braid_chain(tag), np.full(len(verts), u))
     return [p]
 
@@ -986,7 +1262,7 @@ def braid_ornaments(path, side, tag):
         # Threaded on a strand at the braid's surface, alternating a little around it.
         a = (k % 3 - 1) * 0.5
         d = D.norm(d * math.cos(a) + np.cross(t[i], d) * math.sin(a))
-        c = path[i] + d * (0.0185 * (1 - 0.3 * u) + r * 0.55)
+        c = path[i] + d * ((0.0215 + (0.0145 - 0.0215) * u) * 0.78 + r * 0.42)
         scale = (1.0, 1.0, 0.82) if kind != "clay" else (1.0, 1.0, 1.25)
         verts, faces = sphere(np.zeros(3), r, 10, 6, scale=scale)
         # Bead axis along the braid.
@@ -1004,7 +1280,7 @@ def braid_ornaments(path, side, tag):
         d = D.norm(d - t[i] * np.dot(d, t[i]))
         side_v = D.norm(np.cross(t[i], d)) * flip
         up = D.norm(side_v * 0.8 + d * 0.35 - t[i] * 0.45)
-        base = path[i] + d * 0.013
+        base = path[i] + d * 0.014
         verts, faces, uv = card(base, np.cross(up, d), up, size * 0.58, size, atlas, bend=0.006, rows=4, cols=3, fold=0.18)
         leaves.add(verts, faces, uv, None, _cols(len(verts), sway=u, ao=0.95))
         R.weights_chain_tail(leaves, len(verts), chain, np.full(len(verts), u))
@@ -1059,8 +1335,9 @@ def flower_and_circlet():
     front = ring[front_i]
     up = D.norm(np.array([0, 0.25, 1.0]))
     gem = M.Part("circlet_ember", "ember")
-    verts, faces = bipyramid(front + up * 0.014, up, 0.0068, 0.009, 0.015, 6)
-    gem.add(verts, faces, None, None, _cols(len(verts), b=1.0))
+    verts, faces = crystal(front + up * 0.012, up, 0.0058, 0.008, 0.0145, 6)
+    h = (verts - (front + up * 0.012)) @ up
+    gem.add(verts, faces, np.stack([np.zeros(len(verts)), (h + 0.008) / 0.0225], 1), None, _cols(len(verts), b=1.0))
     gem.flat = True
     gem.weights["Head"] = np.ones(gem.n)
     out.append(gem)
@@ -1084,6 +1361,35 @@ def flower_and_circlet():
     lv.weights["Head"] = np.ones(lv.n)
     out.append(lv)
     return out
+
+
+def crystal(c, axis, r, h_down, h_up, sides):
+    """A cut crystal: a pointed crown over a girdle, a shoulder ring of facets above and below it."""
+    axis = D.norm(axis)
+    e1 = D.norm(np.cross(axis, (1, 0, 0) if abs(axis[0]) < 0.9 else (0, 1, 0)))
+    e2 = np.cross(axis, e1)
+    tip_d, tip_u = c - axis * h_down, c + axis * h_up
+    verts = [tip_d, tip_u]
+    rings = ((-0.46 * h_down, 0.62, 0.0), (0.0, 1.0, 0.5), (0.42 * h_up, 0.64, 0.0))
+    for h, rr, off in rings:
+        for k in range(sides):
+            a = TAU * (k + off) / sides
+            # Irregular like a real stone.
+            jit = 1.0 + 0.10 * math.sin(k * 2.4 + h * 200.0)
+            verts.append(c + axis * h + r * rr * jit * (e1 * math.cos(a) + e2 * math.sin(a)))
+    faces = []
+    for k in range(sides):
+        k1 = (k + 1) % sides
+        a0, a1 = 2 + k, 2 + k1
+        b0, b1 = 2 + sides + k, 2 + sides + k1
+        c0, c1 = 2 + 2 * sides + k, 2 + 2 * sides + k1
+        faces.append((0, a1, a0))
+        faces.append((a0, a1, b0))
+        faces.append((a1, b1, b0))
+        faces.append((b0, b1, c0))
+        faces.append((b1, c1, c0))
+        faces.append((c0, c1, 1))
+    return np.array(verts), faces
 
 
 def bipyramid(c, axis, r, h_down, h_up, sides):
@@ -1122,16 +1428,25 @@ def staff_parts():
     out = []
     wood = M.Part("staff", "wood")
     # Three strands twisting around each other up the shaft, swelling a little toward the crown.
-    n = 72
+    n = 150
     s = np.linspace(0.004, STAFF_SHAFT + 0.03, n)
     swell = ss(1.42, 1.70, s)
     for i in range(3):
-        th = TAU * s / 0.31 + TAU * i / 3
-        off = 0.0072 * ss(0.0, 0.08, s) * (1.0 + 0.35 * swell)
+        th = TAU * s / 0.27 + TAU * i / 3
+        off = 0.0098 * ss(0.0, 0.08, s) * (1.0 + 0.30 * swell)
         c = B + np.outer(s, A) + (np.outer(np.cos(th), e1) + np.outer(np.sin(th), e2)) * off[:, None]
-        rad = 0.0086 * (0.80 + 0.20 * ss(0.0, 0.1, s)) * (1.0 + 0.12 * swell)
-        verts, faces, uv = M.tube(c, rad, 5, cap0=True, v_scale=1 / 0.45)
-        ao = np.concatenate([np.repeat(0.82 + 0.1 * ss(0.0, 0.2, s), 6), [0.8]])
+        rad = 0.0080 * (0.80 + 0.20 * ss(0.0, 0.1, s)) * (1.0 + 0.12 * swell)
+        verts, faces, uv = M.tube(c, rad, 7, cap0=True, v_scale=1 / 0.45)
+        ao = np.concatenate([np.repeat(0.82 + 0.1 * ss(0.0, 0.2, s), 8), [0.8]])
+        # The grooves between the strands stay dark.
+        ring = (np.tile(np.arange(8), n) / 7.0) * TAU
+        cen = np.repeat(B + np.outer(s, A), 8, axis=0)
+        strand_c = np.repeat(c, 8, axis=0)
+        vv = verts[:-1]
+        out_c = vv - strand_c
+        to_ax = cen - strand_c
+        face_ax = np.einsum("ij,ij->i", out_c, to_ax) / np.maximum(np.linalg.norm(out_c, axis=1) * np.linalg.norm(to_ax, axis=1), 1e-9)
+        ao[:-1] *= 0.55 + 0.45 * ss(0.85, 0.05, face_ax)
         wood.add(verts, faces, uv * [0.35, 1], None, _cols(len(verts), ao=ao))
     # The crown: five gnarled branches open like fingers around the crystal's base and curl out.
     for k in range(5):
@@ -1145,8 +1460,8 @@ def staff_parts():
                 B + A * (STAFF_SHAFT + 0.075 + h) + d * 0.034 + tw * 0.007,
                 B + A * (STAFF_SHAFT + 0.120 + h) + d * 0.033,
                 B + A * (STAFF_SHAFT + 0.150 + h) + d * 0.046 - tw * 0.005]
-        path = catmull(ctrl, 14)
-        verts, faces, uv = M.tube(path, np.linspace(0.0105, 0.0026, 14), 5, cap1=True, v_scale=1 / 0.45)
+        path = catmull(ctrl, 22)
+        verts, faces, uv = M.tube(path, np.linspace(0.0105, 0.0026, 22), 7, cap1=True, v_scale=1 / 0.45)
         wood.add(verts, faces, uv * [0.35, 1], None, _cols(len(verts), ao=0.95))
     wood.weights["Staff"] = np.ones(wood.n)
     out.append(wood)
@@ -1177,8 +1492,9 @@ def staff_parts():
     out.append(bands)
     # The ember crystal, and the two leaves cradling it like cupped hands.
     gem = M.Part("staff_ember", "ember")
-    verts, faces = bipyramid(B + A * CRYSTAL_S, A, 0.025, 0.044, 0.068, 6)
-    gem.add(verts, faces, None, None, _cols(len(verts), b=1.0))
+    verts, faces = crystal(B + A * CRYSTAL_S, A, 0.025, 0.046, 0.072, 8)
+    h = (verts - (B + A * CRYSTAL_S)) @ A
+    gem.add(verts, faces, np.stack([np.zeros(len(verts)), (h + 0.046) / 0.118], 1), None, _cols(len(verts), b=1.0))
     gem.flat = True
     gem.weights["Staff"] = np.ones(gem.n)
     out.append(gem)
@@ -1230,7 +1546,7 @@ def accessory_parts():
 
 PREVIEW = {
     "hair_card": (0.07, 0.05, 0.04), "amber": (0.9, 0.45, 0.1), "gold": (0.9, 0.66, 0.28), "thread": (0.85, 0.65, 0.25), "wrap": (0.3, 0.2, 0.12),
-    "skin": (0.55, 0.33, 0.21), "eye": (0.25, 0.16, 0.08), "robe": (0.86, 0.80, 0.66), "over": (0.30, 0.42, 0.20),
+    "clasp": (0.3, 0.2, 0.12), "lash": (0.03, 0.02, 0.02), "skin": (0.55, 0.33, 0.21), "eye": (0.25, 0.16, 0.08), "robe": (0.86, 0.80, 0.66), "over": (0.30, 0.42, 0.20),
     "mantle": (0.22, 0.32, 0.16), "sash": (0.78, 0.53, 0.20), "leather": (0.40, 0.25, 0.14), "hair": (0.07, 0.05, 0.04),
     "wood": (0.62, 0.50, 0.36), "ember": (1.0, 0.5, 0.12), "leaf": (0.35, 0.55, 0.2),
 }

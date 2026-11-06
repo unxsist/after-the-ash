@@ -7,11 +7,11 @@ shader_type spatial;
 #include "res://shaders/heroine/heroine_common.gdshaderinc"
 
 uniform sampler2D iris_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float catchlight : hint_range(0.0, 4.0) = 1.4;
+uniform float catchlight : hint_range(0.0, 4.0) = 1.6;
 uniform float iris_depth : hint_range(0.0, 0.2) = 0.06;
 uniform float iris_bright : hint_range(0.5, 2.0) = 1.25;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 lid_color : source_color = vec4(0.56, 0.32, 0.19, 1.0);
+uniform vec4 lid_color : source_color = vec4(0.47, 0.30, 0.22, 1.0);
 // Where the iris has turned to, in UV units (the heroine aims it at a nearby camera): +x = her right,
 // -y = up.
 uniform vec2 gaze = vec2(0.0);
@@ -44,7 +44,9 @@ void fragment() {
 	float lid = 1.0 - smoothstep(lid_y - 0.012, lid_y + 0.012, UV.y);
 	lid *= step(0.001, blink);
 	float lash = (1.0 - smoothstep(0.0, 0.05, abs(UV.y - lid_y))) * step(0.001, blink);
-	col = mix(col, lid_color.rgb, lid);
+	// M8: the lid is skin: darker in its crease at the top, with soft shading across its curve.
+	vec3 lid_col = lid_color.rgb * mix(0.62, 1.0, smoothstep(0.12, 0.42, UV.y)) * mix(1.0, 0.82, smoothstep(0.2, 0.55, abs(c.x)));
+	col = mix(col, lid_col, lid);
 	col *= 1.0 - lash * 0.85;
 	v_lid = lid;
 	v_ao = mix(ao, 1.0, lid * 0.6);
@@ -52,12 +54,15 @@ void fragment() {
 	ROUGHNESS = mix(0.04, 0.6, lid);
 	SPECULAR = mix(0.75, 0.3, lid);
 	EMISSION = hero_ambient(col, NORMAL, VIEW, INV_VIEW_MATRIX, v_ao) * 0.95;
-	// The sky reflected in the wet cornea near the top of the eye: a small, bright catchlight.
+	// M8: the eyes' life: a soft catchlight high on the wet cornea, the bright sky above and behind the viewer, in view
+	// space so it stays in the same place in both eyes; a broad dim sky sheen under it, and the ember's warm point at
+	// night, so she never has dead eyes.
 	vec3 rv = reflect(-VIEW, NORMAL);
-	vec3 rw = normalize((INV_VIEW_MATRIX * vec4(rv, 0.0)).xyz);
-	float sky = smoothstep(0.80, 0.96, dot(rw, normalize(v_world)));
 	float day = daylight(v_world);
-	EMISSION += vec3(1.0, 0.97, 0.92) * sky * catchlight * (0.18 + 0.82 * day) * 0.55 * (1.0 - lid) * mix(0.4, 1.0, ao);
+	float catch_main = smoothstep(0.972, 0.992, dot(rv, normalize(vec3(-0.28, 0.42, 0.86))));
+	float catch_soft = smoothstep(0.86, 1.0, dot(rv, normalize(vec3(0.05, 0.62, 0.78))));
+	vec3 catch_col = mix(vec3(0.34, 0.42, 0.62), vec3(1.0, 0.97, 0.92), day) * mix(0.35, 1.0, day);
+	EMISSION += catch_col * (catch_main * catchlight + catch_soft * 0.06) * (1.0 - lid) * mix(0.25, 1.0, ao);
 	HERO_DISSOLVE
 }
 

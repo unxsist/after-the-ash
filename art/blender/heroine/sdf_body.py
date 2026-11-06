@@ -100,6 +100,22 @@ def frame(f, n):
 FACE_LIFT = ((1.44, 1.487, 1.5245, 1.554, 1.585), (0.0, 0.010, 0.0046, 0.0035, 0.0))
 
 
+# The opening of the eye in her face's own terms: x from the opening's centre, z above its tilted centre line.
+LID_X, LID_W = 0.0302, 0.0133
+LID_UP, LID_LOW = 0.0059, 0.0028
+EYE_Z = D.EYE[1][2]
+
+
+def lid_centre(q):
+    """Height of the corner line above the eye's centre at q (-1 = inner corner, +1 = outer)."""
+    return -0.00285 + 0.00145 * q
+
+
+def lid_coords(pm):
+    q = (pm[:, 0] - LID_X) / LID_W
+    return q, pm[:, 2] - EYE_Z - lid_centre(np.clip(q, -1.4, 1.4))
+
+
 def sd_head(p):
     p0 = p
     p = p.copy()
@@ -116,25 +132,29 @@ def sd_head(p):
     d = smin(d, ell(p, (0, 0.031, 1.633), (0.060, 0.055, 0.056)), 0.03)  # forehead
     d = smin(d, ell(p, (0, 0.052, 1.513), (0.029, 0.041, 0.031)), 0.02)
     d = smin(d, ell(pm, (0.037, 0.055, 1.545), (0.020, 0.021, 0.021)), 0.02)  # soft cheeks
-    d = smin(d, ell(pm, (0.0435, 0.052, 1.574), (0.024, 0.024, 0.018), D.rot((0, 0, 1), -20)), 0.02)
+    d = smin(d, ell(pm, (0.0390, 0.052, 1.574), (0.0225, 0.024, 0.0185), D.rot((0, 0, 1), -20)), 0.024)
     d = smin(d, sphere(pm, (0.0450, -0.004, 1.528), 0.0125), 0.03)
-    d = smin(d, ell(pm, (0.0505, 0.046, 1.5655), (0.021, 0.017, 0.0115), D.rot((0, 1, 0), -18)), 0.016)  # cheekbones
+    d = smin(d, ell(pm, (0.0445, 0.048, 1.5660), (0.0195, 0.017, 0.0120), D.rot((0, 1, 0), -18)), 0.020)  # cheekbones
     d = smin(d, cone(pm, (0.0460, 0.000, 1.5235), (0.0175, 0.0705, 1.4905), 0.0105, 0.0085), 0.016)  # jawline
     d = smin(d, ell(p, (0, 0.036, 1.487), (0.028, 0.032, 0.011)), 0.015)  # under the chin
     d = smin(d, ell(p, (0, 0.078, 1.4895), (0.0165, 0.011, 0.0125)), 0.012)  # chin
-    d = smax(d, -ell(pm, (0.089, 0.035, 1.612), (0.018, 0.030, 0.028)), 0.02)  # temples
+    d = smax(d, -ell(pm, (0.090, 0.035, 1.612), (0.0165, 0.030, 0.028)), 0.03)  # temples
     d = smin(d, ell(pm, (0.027, 0.075, 1.6055), (0.022, 0.0085, 0.0080), D.rot((0, 0, 1), 4)), 0.012)  # brow
 
     # Eye sockets, the eyeball's bulge under the lids, and the almond openings.
     ex, ey, ez = D.EYE[1]
     d = smax(d, -ell(pm, (ex, ey + 0.0155, ez + 0.0008), (0.0165, 0.0100, 0.0112)), 0.006)
     d = smin(d, sphere(pm, (ex, ey, ez), D.EYE_R + 0.0013), 0.005)
-    lx = (pm[:, 0] - ex) / 0.0146
-    up = pm[:, 2] - ez - 0.10 * (pm[:, 0] - ex)
-    lz = up / np.where(up > 0, 0.0066, 0.0047)
-    opening = (np.sqrt(lx * lx + lz * lz) - 1.0) * 0.0046
+    # M8: the almond opening measured from the painted eye (heroine_face_front.png): the upper lid covers the
+    # top of the iris, the lower lid just touches its bottom, the outer corner sits higher than the inner one.
+    lx, up = lid_coords(pm)
+    lz = up / np.where(up > 0, LID_UP, LID_LOW)
+    opening = (np.sqrt(lx * lx + lz * lz) - 1.0) * 0.0040
     opening = smax(opening, -(pm[:, 1] - ey - 0.004), 0.001)
-    d = smax(d, -opening, 0.0010)
+    d = smax(d, -opening, 0.0009)
+    # The upper lid's crease, a shallow groove following the lid's arc (the paint darkens it).
+    cre = np.sqrt((lx * 0.86) ** 2 + (up / (LID_UP * 1.42)) ** 2) - 1.0
+    d = d + 0.00065 * np.exp(-(cre / 0.075) ** 2) * (up > 0) * (pm[:, 1] > ey)
 
     # Nose: a broad base, the bridge, tip, wings and nostrils.
     d = smin(d, ell(p, (0, 0.086, 1.560), (0.014, 0.012, 0.020)), 0.010)
@@ -154,8 +174,8 @@ def sd_head(p):
 
     # Ears, tilted back, with a hollow bowl.
     er = D.rot((1, 0, 0), -14)
-    d = smin(d, ell(pm, (0.0725, -0.006, 1.570), (0.0065, 0.0165, 0.025), er), 0.005)
-    d = smax(d, -ell(pm, (0.0785, -0.004, 1.572), (0.0035, 0.0110, 0.017), er), 0.003)
+    d = smin(d, ell(pm, (0.0715, -0.006, 1.570), (0.0060, 0.0150, 0.0225), er), 0.005)
+    d = smax(d, -ell(pm, (0.0770, -0.004, 1.572), (0.0032, 0.0100, 0.0155), er), 0.003)
 
     # Neck (a slight forward lean), trapezius slopes, collarbones, chest and shoulders.
     p = p0
@@ -167,12 +187,12 @@ def sd_head(p):
     d = smin(d, cone(pm, (0.0, -0.035, 1.462), (0.135, -0.022, 1.412), 0.040, 0.030), 0.04)
     d = smin(d, ell(p, (0, -0.004, 1.305), (0.150, 0.094, 0.128)), 0.05)
     d = smin(d, cone(pm, (0.018, 0.048, 1.398), (0.150, 0.010, 1.425), 0.0075, 0.009), 0.012)
-    d = smax(d, -ell(p, (0, 0.058, 1.396), (0.010, 0.008, 0.010)), 0.012)  # jugular notch
+    d = smax(d, -ell(p, (0, 0.060, 1.398), (0.008, 0.005, 0.008)), 0.008)  # jugular notch
     d = smin(d, ell(pm, (0.050, 0.044, 1.258), (0.050, 0.044, 0.046)), 0.045)  # bust
     d = smin(d, ell(pm, (0.168, -0.008, 1.372), (0.046, 0.050, 0.062)), 0.035)  # deltoid
     s = D.SHOULDER[1]
     e = D.ELBOW[1]
-    d = smin(d, cone(pm, s, s + (e - s) * 0.35, 0.044, 0.040), 0.03)
+    d = smin(d, cone(pm, s, s + (e - s) * 0.35, 0.040, 0.036), 0.03)
     # Cut under the bust and at the shoulders (inside the robe; the arm parts overlap from 0.15 m).
     d = smax(d, 1.175 - p[:, 2], 0.01)
     d = smax(d, ax - 0.170, 0.004)
@@ -231,13 +251,13 @@ def sd_arm(p, side):
     d = ell(pm, (0.168, -0.008, 1.372), (0.046, 0.050, 0.062))
     d = smin(d, ell(p, (0, -0.004, 1.305), (0.150, 0.094, 0.128)), 0.05)
     # Upper arm: a tapered round cone, biceps in front, triceps behind.
-    d = smin(d, cone(p, s, e, 0.043, 0.0315), 0.03)
+    d = smin(d, cone(p, s, e, 0.038, 0.0285), 0.03)
     fwd = D.norm(np.array([0.0, 1.0, 0.0]) - up * up[1])
-    d = smin(d, ell(p, s + (e - s) * 0.55 + fwd * 0.010, (0.028, 0.026, 0.07), frame(up, fwd)[:, [0, 2, 1]]), 0.02)
+    d = smin(d, ell(p, s + (e - s) * 0.55 + fwd * 0.008, (0.0245, 0.0225, 0.07), frame(up, fwd)[:, [0, 2, 1]]), 0.02)
     # Elbow knob, then the forearm: muscle near the elbow, a flatter wrist.
-    d = smin(d, sphere(p, e - fo * 0.006, 0.031), 0.012)
-    d = smin(d, cone(p, e, w, 0.0335, 0.0205), 0.015)
-    d = smin(d, ell(p, e + (w - e) * 0.28, (0.034, 0.030, 0.075), frame(fo, (side, 0, 0))[:, [0, 2, 1]]), 0.025)
+    d = smin(d, sphere(p, e - fo * 0.006, 0.0275), 0.012)
+    d = smin(d, cone(p, e, w, 0.0300, 0.0195), 0.015)
+    d = smin(d, ell(p, e + (w - e) * 0.28, (0.0295, 0.0265, 0.075), frame(fo, (side, 0, 0))[:, [0, 2, 1]]), 0.025)
     H = D.HAND[side]
     f, n, t = H["f"], H["n"], H["t"]
     # Wrist and palm (a rounded box), the thenar pad under the thumb.
@@ -316,12 +336,12 @@ def sd_foot(p, side):
     d = smin(d, cone(p, heel + fw * 0.02 + np.array([0, 0, 0.012]), ball, 0.030, 0.026), 0.025)
     d = smin(d, ell(p, a + fw * 0.06 + np.array([0, 0, -0.03]), (0.034, 0.06, 0.026), yaw), 0.02)  # instep
     # Toes: big toe on the inside, four smaller ones fanning out.
-    toes = [(-0.020, 0.054, 0.0115), (-0.003, 0.046, 0.0085), (0.011, 0.041, 0.0080),
-            (0.023, 0.035, 0.0075), (0.033, 0.027, 0.0070)]
+    toes = [(-0.021, 0.056, 0.0108), (-0.002, 0.050, 0.0072), (0.0115, 0.044, 0.0068),
+            (0.0235, 0.037, 0.0064), (0.0335, 0.028, 0.0060)]
     for ox, ln, r in toes:
         b = ball + sd * ox + fw * 0.004
         tip = b + fw * ln + np.array([0, 0, -0.006])
-        d = smin(d, cone(p, b, tip, r * 1.05, r * 0.85), 0.006)
+        d = smin(d, cone(p, b, tip, r * 1.05, r * 0.85), 0.0032)
     # Flatten the sole.
     d = smax(d, 0.0015 - p[:, 2], 0.004)
     d = smax(d, p[:, 2] - (a + (k - a) * 0.54)[2], 0.01)
@@ -368,9 +388,18 @@ def _ss(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def folds(phi, seed=0.0):
-    return (0.55 * np.sin(7 * phi + 0.3 + seed) + 0.30 * np.sin(12 * phi + 1.7 + seed * 2.1)
-            + 0.15 * np.sin(19 * phi + 0.4 + seed * 0.7))
+def _ridge(x):
+    """A fold's profile, -1..1: round ridges, narrow valleys (hanging cloth), period pi."""
+    return 2.0 * np.abs(np.sin(x)) ** 0.75 - 1.0
+
+
+def folds(phi, seed=0.0, z=None):
+    """M8: falling folds of uneven width that wander a little as they drop."""
+    w = phi
+    if z is not None:
+        w = phi + 0.055 * np.sin(z * 5.1 + phi * 2.0 + seed) + 0.025 * np.sin(z * 11.0 + phi * 5.0)
+    return (0.56 * _ridge(3.5 * w + 0.3 + seed) + 0.30 * _ridge(6.5 * w + 1.7 + seed * 2.1)
+            + 0.14 * _ridge(10.5 * w + 0.4 + seed * 0.7))
 
 
 def teeth(phi, n, amp, seed=0.0):
@@ -390,9 +419,9 @@ def teeth(phi, n, amp, seed=0.0):
 
 
 SKIRT = ((0.00, 0.20, 0.45, 0.70, 0.90, 1.00, 1.10),
-         (0.250, 0.236, 0.219, 0.200, 0.178, 0.150, 0.125),   # half width
-         (0.206, 0.191, 0.174, 0.157, 0.134, 0.110, 0.095),   # front depth
-         (0.214, 0.199, 0.182, 0.163, 0.139, 0.115, 0.095))   # back depth
+         (0.262, 0.226, 0.194, 0.176, 0.166, 0.145, 0.125),   # half width
+         (0.214, 0.180, 0.152, 0.136, 0.124, 0.106, 0.095),   # front depth
+         (0.224, 0.190, 0.162, 0.146, 0.132, 0.112, 0.095))   # back depth
 
 
 def sd_skirt_cone(p):
@@ -400,8 +429,8 @@ def sd_skirt_cone(p):
     phi = azim(p)
     a = np.interp(z, SKIRT[0], SKIRT[1])
     b = np.interp(z, SKIRT[0], SKIRT[3]) + (np.interp(z, SKIRT[0], SKIRT[2]) - np.interp(z, SKIRT[0], SKIRT[3])) * (0.5 + 0.5 * np.cos(phi))
-    amp = 0.07 * _ss(0.95, 0.15, z)
-    d = (_ring(p, a, b) - (1.0 + amp * folds(phi))) * np.minimum(a, b) * 0.95
+    amp = (0.045 + 0.095 * _ss(0.95, 0.25, z)) * _ss(1.06, 0.92, z)
+    d = (_ring(p, a, b) - (1.0 + amp * folds(phi, z=z))) * np.minimum(a, b) * 0.95
     return smax(d, z - 1.04, 0.03)
 
 
@@ -413,7 +442,7 @@ def u_raw(p):
 def o_raw(p):
     """The over-robe: 9.5 mm outside the under-robe, with its own soft ridges."""
     phi = azim(p)
-    ridge = np.maximum(0.6 * np.sin(5 * phi + 2.2) + 0.4 * np.sin(9 * phi + 0.6), 0.0) * 0.006 * _ss(1.0, 0.4, p[:, 2])
+    ridge = np.maximum(0.6 * np.sin(5 * phi + 2.2) + 0.4 * np.sin(9 * phi + 0.6), 0.0) * 0.008 * _ss(1.0, 0.4, p[:, 2])
     return u_raw(p) - 0.0095 - ridge
 
 
@@ -472,24 +501,38 @@ def sd_over(p):
     return _keep(o_raw(p), clip_o(p))
 
 
-SASH = (0.985, 1.105)
+SASH = (0.998, 1.092)
+
+
+def sash_wrap(p):
+    """Where a point is across the sash's wraps: 0..3, slanting a little around the body (one wrap = one unit)."""
+    z = p[:, 2]
+    return (z - SASH[0]) / (SASH[1] - SASH[0]) * 3.0 + 0.32 * np.sin(azim(p) + 0.6)
 
 
 def s_raw(p):
     z = p[:, 2]
-    wrinkle = 0.0018 * np.sin((z - SASH[0]) / (SASH[1] - SASH[0]) * 3 * np.pi)
-    return o_raw(p) - 0.0075 - wrinkle
+    phi = azim(p)
+    f = np.mod(sash_wrap(p), 1.0)
+    # M8: rounded wraps with a crease between them, tension wrinkles running around them.
+    bulge = 0.0034 * np.sqrt(np.maximum(np.sin(np.pi * f), 0.0))
+    wrinkle = 0.0011 * np.sin(phi * 11.0 + z * 70.0) + 0.0007 * np.sin(phi * 23.0 - z * 95.0)
+    return o_raw(p) - 0.0065 - bulge - wrinkle
+
+
+def clip_s(p):
+    return np.maximum(SASH[0] - p[:, 2], p[:, 2] - SASH[1])
 
 
 def sd_sash(p):
-    return _keep(s_raw(p), SASH[0] - p[:, 2], p[:, 2] - SASH[1])
+    return np.maximum(s_raw(p), clip_s(p))
 
 
 # The mantle: a heavy felted cloak hanging from the shoulders behind the arms, its hem dipping to a
 # point at the back (mid-calf) and rising to the knees at its front edges.
 MANTLE = ((0.25, 0.45, 0.80, 1.15, 1.42),
-          (0.306, 0.304, 0.296, 0.282, 0.200),   # half width: edges beyond the arms, hanging straight
-          (0.272, 0.256, 0.216, 0.158, 0.105))   # depth behind the axis
+          (0.292, 0.272, 0.240, 0.232, 0.190),   # half width: behind the arms, flaring toward the hem
+          (0.262, 0.240, 0.196, 0.152, 0.105))   # depth behind the axis
 # The front edge: behind the arms below, over the whole top of the shoulders above (the cut used to run
 # across the shoulder tops and opened a gap under the collar).
 MANTLE_EDGE = ((1.15, 1.24, 1.30, 1.35, 1.39, 1.44), (106.0, 102.0, 92.0, 72.0, 56.0, 46.0))
@@ -510,21 +553,16 @@ def hem_m(phi):
     return hem_m_smooth(phi) + teeth(phi, 34, 0.048, 1.3)
 
 
-def mantle_folds(phi):
-    """Heavy wool: a few deep folds, uneven."""
-    return 0.62 * np.sin(9 * phi + 0.5) + 0.30 * np.sin(14 * phi + 1.9) + 0.16 * np.sin(23 * phi + 0.3)
+def mantle_folds(phi, z=None):
+    """Heavy wool: a few deep folds, uneven, wandering as they fall."""
+    w = phi
+    if z is not None:
+        w = phi + 0.07 * np.sin(z * 4.3 + phi * 2.0) + 0.03 * np.sin(z * 9.7 + phi * 3.0)
+    return 0.62 * _ridge(4.5 * w + 0.5) + 0.30 * _ridge(7.5 * w + 1.9) + 0.16 * _ridge(12.0 * w + 0.3)
 
 
-def cowl_path():
-    """The hood's rolled rim around the neck, dipping to the clasp at the breastbone (centre line)."""
-    phis = np.linspace(-np.pi, np.pi, 73)
-    a = np.abs(phis) / np.pi
-    t = np.clip(a / 0.55, 0.0, 1.0)
-    zc = 1.388 + (1.452 - 1.388) * t * t * (3 - 2 * t)
-    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.090, 0.100, 0.114, 0.104))
-    path = np.stack([np.sin(phis) * rho, AXIS_Y + np.cos(phis) * rho, zc], 1)
-    # Rest the roll on the over-robe and shoulders (sunk in a little, so it reads as one cloth).
-    rad = cowl_radius(a)
+def _cowl_rest(path, rad):
+    """Rests a roll's centre line on the over-robe and shoulders (sunk in a little, so it reads as one cloth)."""
     body = lambda q: np.minimum(o_raw(q) - 0.0125, sd_head(q))
     for _ in range(40):
         val = body(path)
@@ -541,38 +579,70 @@ def cowl_path():
     for _ in range(3):
         path[1:-1] = path[1:-1] * 0.5 + (path[:-2] + path[2:]) * 0.25
     path[0] = path[-1] = (path[0] + path[-1]) * 0.5
-    return path, a
+    return path
 
 
-def cowl_radius(a):
-    """Thick, bunched wool over the shoulders and the back, thinning toward the clasp."""
-    return 0.0185 + 0.0165 * np.clip((a - 0.06) / 0.5, 0, 1)
+# M8: the cowl is three soft folds of wool lying on each other around the neck. Each: extra distance from the
+# neck, how far below the top fold, its radius at the clasp and at the back, its lumps' seed.
+COWL_ROLLS = ((0.000, 0.000, 0.0125, 0.0250, 0.4),
+              (0.026, 0.016, 0.0080, 0.0235, 1.9),
+              (0.052, 0.034, 0.0030, 0.0200, 3.3))
 
 
-_COWL = None
+def cowl_path(roll=0):
+    """The centre line of a fold of the cowl around the neck, dipping to the clasp at the breastbone."""
+    dr, dz, _, _, seed = COWL_ROLLS[roll]
+    phis = np.linspace(-np.pi, np.pi, 61)
+    a = np.abs(phis) / np.pi
+    t = np.clip(a / 0.55, 0.0, 1.0)
+    zc = 1.372 + (1.446 - 1.372) * t * t * (3 - 2 * t) - dz + 0.004 * np.sin(a * 9.0 + seed)
+    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.070, 0.080, 0.094, 0.084)) + dr * np.clip(a / 0.3, 0.25, 1.0)
+    path = np.stack([np.sin(phis) * rho, AXIS_Y + np.cos(phis) * rho, zc], 1)
+    return _cowl_rest(path, cowl_radius(a, roll)), a
 
 
-def sd_cowl(p):
-    """A soft roll of wool, bunched unevenly along its length."""
-    global _COWL
-    if _COWL is None:
-        _COWL = cowl_path()
-    path, a = _COWL
+def cowl_radius(a, roll=0):
+    """Thick wool over the shoulders and the back, thinning toward the clasp."""
+    _, _, r0, r1, _ = COWL_ROLLS[roll]
+    return r0 + (r1 - r0) * np.clip((a - 0.04) / 0.5, 0, 1)
+
+
+_COWL = {}
+
+
+def sd_cowl_roll(p, roll):
+    if roll not in _COWL:
+        _COWL[roll] = cowl_path(roll)
+    path, a = _COWL[roll]
+    seed = COWL_ROLLS[roll][4]
     best = np.full(len(p), 1e9)
     rad = np.zeros(len(p))
     for i in range(len(path) - 1):
         a0, b0 = path[i], path[i + 1]
         ab = b0 - a0
         t = np.clip(((p - a0) @ ab) / (ab @ ab), 0.0, 1.0)
-        # A little flatter than round: the bunched wool lies on the shoulders.
-        d = np.linalg.norm((p - (a0 + np.outer(t, ab))) * [1.0, 1.0, 1.3], axis=1)
+        # Flatter than round: the wool lies on the shoulders.
+        d = np.linalg.norm((p - (a0 + np.outer(t, ab))) * [1.0, 1.0, 1.25], axis=1)
         k = d < best
         best = np.where(k, d, best)
         aa = a[i] + (a[i + 1] - a[i]) * t
-        # Gathered unevenly: soft lumps and pinches along the roll.
-        bunch = 1.0 + 0.16 * np.sin(aa * 11.0 + 0.4) + 0.07 * np.sin(aa * 29.0 + 1.1) + 0.04 * np.sin(aa * 53.0)
-        rad = np.where(k, cowl_radius(aa) * bunch, rad)
+        # Gathered unevenly: soft lumps and pinches along the fold.
+        bunch = 1.0 + 0.13 * np.sin(aa * 11.0 + seed) + 0.07 * np.sin(aa * 27.0 + seed * 2.3) + 0.03 * np.sin(aa * 57.0 + seed)
+        rad = np.where(k, cowl_radius(aa, roll) * bunch, rad)
     return best - rad
+
+
+def sd_cowl(p):
+    """The folds of the cowl, creased where they meet. Far from the neck nothing is evaluated (it is costly)."""
+    out = np.full(len(p), 0.3)
+    near = (p[:, 2] > 1.25) & (p[:, 2] < 1.56) & (np.hypot(p[:, 0], p[:, 1] - AXIS_Y) < 0.26)
+    if near.any():
+        q = p[near]
+        d = sd_cowl_roll(q, 0)
+        for roll in range(1, len(COWL_ROLLS)):
+            d = smin(d, sd_cowl_roll(q, roll), 0.007)
+        out[near] = d
+    return out
 
 
 HOOD_TIP = np.array([0.0, -0.176, 1.125])
@@ -582,19 +652,17 @@ def sd_hood(p):
     """The hood, lowered: a soft pouch lying on the upper back under the rim, bunched at the top,
     folds running down to its point, a dished opening between the rim and the pouch."""
     z = p[:, 2]
-    upper = ell(p, (0, -0.132, 1.368), (0.146, 0.034, 0.072))
+    upper = ell(p, (0, -0.124, 1.368), (0.126, 0.034, 0.066))
     # The lower pouch: a flat round cone along the back, from under the rim to the point.
     yc = np.interp(z, (HOOD_TIP[2], 1.34), (HOOD_TIP[1], -0.148))
     q = p.copy()
     q[:, 1] = yc + (p[:, 1] - yc) * 2.4
-    lower = cone(q, (0, -0.148, 1.34), HOOD_TIP, 0.118, 0.010)
+    lower = cone(q, (0, -0.148, 1.34), HOOD_TIP, 0.104, 0.009)
     d = smin(upper, lower, 0.06)
     ang = np.arctan2(p[:, 0], z - (HOOD_TIP[2] - 0.03))
     # Folds gathering toward the point, deeper in the middle of the pouch.
-    fold = 0.6 * np.sin(ang * 13.0 + 0.7) + 0.4 * np.sin(ang * 23.0 + 2.1)
-    d += 0.0068 * fold * _ss(1.44, 1.24, z) * _ss(HOOD_TIP[2] - 0.01, HOOD_TIP[2] + 0.08, z)
-    # The opening: a shallow dish tucked under the rim, against the neck.
-    d = smax(d, -ell(p, (0, -0.118, 1.438), (0.085, 0.024, 0.030)), 0.010)
+    fold = 0.65 * _ridge(ang * 7.0 + 0.7) + 0.35 * _ridge(ang * 12.0 + 2.1)
+    d -= 0.0125 * fold * _ss(1.44, 1.28, z) * _ss(HOOD_TIP[2] - 0.01, HOOD_TIP[2] + 0.10, z)
     return d
 
 
@@ -605,7 +673,7 @@ def m_raw(p):
     # Capped just under the collar roll: inside the roll the cloak would otherwise follow the neck up and
     # be cut open by the neck hole, and from above you would look down into it.
     t = np.clip(np.abs(phi) / np.pi / 0.55, 0.0, 1.0)
-    z_cap = 1.388 + (1.452 - 1.388) * t * t * (3 - 2 * t) - 0.006
+    z_cap = 1.372 + (1.446 - 1.372) * t * t * (3 - 2 * t) - 0.008
     top = smax(top, z - z_cap, 0.012)
     for sd in (1, -1):
         s_ = D.SHOULDER[sd]
@@ -613,12 +681,12 @@ def m_raw(p):
         top = smin(top, cone(p, s_ + (s_ - e_) * 0.04, s_ + (e_ - s_) * 0.16, 0.0485, 0.045), 0.03)
     a = np.interp(z, MANTLE[0], MANTLE[1])
     b = np.interp(z, MANTLE[0], MANTLE[2])
-    amp = 0.085 * _ss(1.32, 0.40, z)
-    cone_d = (_ring(p, a, b) - (1.0 + amp * mantle_folds(phi))) * np.minimum(a, b) * 0.95
+    amp = 0.165 * _ss(1.36, 0.42, z)
+    cone_d = (_ring(p, a, b) - (1.0 + amp * mantle_folds(phi, z))) * np.minimum(a, b) * 0.95
     cone_d = smax(cone_d, z - 1.40, 0.04)
     d = smin(top, cone_d, 0.06)
-    d = smin(d, sd_cowl(p), 0.02)
-    d = smin(d, sd_hood(p), 0.022)
+    d = smin(d, sd_hood(p), 0.016)
+    d = smin(d, sd_cowl(p), 0.008)
     return d
 
 
@@ -655,8 +723,8 @@ def _hair_thickness(p):
     q = p - HAIR_C
     above = hair_edge(p)
     # Thin at the hairline, fuller on the crown and the back where it is gathered.
-    t = 0.0012 + 0.0075 * np.clip(above / 0.025, 0.0, 1.0)
-    t += 0.004 * np.clip((q[:, 2] + 0.01) / 0.08, 0.0, 1.0) * np.clip((-q[:, 1] + 0.02) / 0.08, 0.0, 1.0)
+    t = 0.0012 + 0.0095 * np.clip(above / 0.030, 0.0, 1.0)
+    t += 0.0045 * np.clip((q[:, 2] + 0.01) / 0.08, 0.0, 1.0) * np.clip((-q[:, 1] + 0.02) / 0.08, 0.0, 1.0)
     return t, above
 
 
@@ -690,8 +758,8 @@ PARTS = {
     "head": (sd_head, (-0.200, -0.135, 1.165), (0.200, 0.140, 1.715), 0.0011),
     "arm_r": (lambda p: sd_arm(p, 1), (0.130, -0.090, 0.950), (0.420, 0.300, 1.460), 0.0014),
     "arm_l": (lambda p: sd_arm(p, -1), (-0.330, -0.110, 0.660), (-0.130, 0.140, 1.460), 0.0014),
-    "foot_r": (lambda p: sd_foot(p, 1), (0.030, -0.090, -0.004), (0.190, 0.210, 0.420), 0.0016),
-    "foot_l": (lambda p: sd_foot(p, -1), (-0.190, -0.090, -0.004), (-0.030, 0.210, 0.420), 0.0016),
+    "foot_r": (lambda p: sd_foot(p, 1), (0.030, -0.090, -0.004), (0.190, 0.210, 0.420), 0.0012),
+    "foot_l": (lambda p: sd_foot(p, -1), (-0.190, -0.090, -0.004), (-0.030, 0.210, 0.420), 0.0012),
     "robe": (sd_robe, (-0.290, -0.250, 0.040), (0.290, 0.240, 1.500), 0.0030),
     "over": (sd_over, (-0.300, -0.260, 0.180), (0.300, 0.250, 1.510), 0.0030),
     "sash": (sd_sash, (-0.200, -0.170, 0.970), (0.200, 0.170, 1.120), 0.0020),

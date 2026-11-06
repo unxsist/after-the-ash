@@ -893,7 +893,8 @@ def chains():
 def _collide(kind, x, pose):
     if kind == "legs":
         for s, P in ((1, "Right"), (-1, "Left")):
-            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.125), (P + "LowerLeg", P + "Foot", 0.105)):
+            # M8: close to the real legs (the old 0.125 / 0.105 m blew the robes up into a balloon at the knees).
+            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.098), (P + "LowerLeg", P + "Foot", 0.072)):
                 a = pose.pos[a_b]
                 b = pose.pos[b_b]
                 ab = b - a
@@ -939,7 +940,7 @@ def _collide_segments(x, pose):
     """Pushes a skirt chain's segments (not only its joints) out of the legs, so a knee swinging
     forward between two joints can't cut through the cloth. x[0] (the root) stays put."""
     for P in ("Right", "Left"):
-        for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.120), (P + "LowerLeg", P + "Foot", 0.100)):
+        for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.094), (P + "LowerLeg", P + "Foot", 0.068)):
             A, B = pose.pos[a_b], pose.pos[b_b]
             for j in range(len(x) - 1):
                 s, t = _seg_closest(x[j], x[j + 1], A, B)
