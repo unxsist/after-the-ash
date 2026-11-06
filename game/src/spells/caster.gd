@@ -1083,6 +1083,9 @@ func load_state(d: Dictionary) -> void:
 	var cds: Dictionary = d.get("cooldowns", {})
 	for id in cds:
 		cooldowns[StringName(id)] = float(cds[id])
+	# When WorldSim restored its own running effects, the rain and lava are already falling: only the sky
+	# and the visuals come back here (otherwise a storm in progress rained twice after Continue).
+	var sim_has := world != null and bool(world.get("restored_effects"))
 	# Storms: the sky, and the rain still to fall.
 	_storms.clear()
 	for s: Dictionary in d.get("storms", []):
@@ -1094,7 +1097,8 @@ func load_state(d: Dictionary) -> void:
 		if hold > 1.0 and world:
 			var r := float(SpellDefs.SPELLS[&"rain"].radius_m)
 			var pos := dir * (data.radius + maxf(data.height_at(dir), 0.0))
-			_phys(SpellPhysics.RAIN, dir, r, hold, hold)
+			if not sim_has:
+				_phys(SpellPhysics.RAIN, dir, r, hold, hold)
 			_fx("rain", [fx_parent, pos, dir, r, hold, RAIN_DENSITY])
 	# Springs.
 	for sp in _springs:
@@ -1120,7 +1124,8 @@ func load_state(d: Dictionary) -> void:
 		_volcanoes.append({up = up, until = now + int(float(v.get("left", 0.0)) * 1000.0), erupt_left = erupt})
 		if erupt > 3.0 and world:
 			var vent := up * (data.radius + maxf(data.height_at(up), 0.0) + 1.0)
-			_phys(SpellPhysics.VOLCANO_LAVA, up, 7.0, erupt)
+			if not sim_has:
+				_phys(SpellPhysics.VOLCANO_LAVA, up, 7.0, erupt)
 			var fx: Node = _fx("volcano", [fx_parent, vent, up, erupt])
 			if fx and fx.has_signal("shake"):
 				fx.connect("shake", _on_shake)

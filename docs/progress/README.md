@@ -2,6 +2,7 @@
 
 Newest first.
 
+- [The first real playtest, on a gaming PC](2026-11-06-first-real-playtest.md) — real frame times on the RX 9070 XT (High 110–330 fps at 1440p); real caustics, lava with cracks, cleaner brooks, no white sea at low sun, shaped clouds, seasons; D3D12 sim fixed; the sacred site and storms survive Continue
 - [Camera fix: no more flips from orbit](2026-11-03-camera-fix.md) — the view keeps its orientation over the poles; drags and W no longer flip or bounce
 - [Milestone 7: the land answers](2026-11-03-the-land-answers.md) — rain soaks instead of floods; spells have a reach and Liora runs into range; she runs and glides; Wetland and Rootbind; water, erosion and life that answer; rebuilt trees and a calm meadow; PC presets with native resolution; better ground and water; the echo speaks
 - [Milestone 6: the tribe lives](2026-11-02-the-tribe-lives.md) — 25 named villagers with real needs, births and losses; a village that grows where you heal, homes built in stages; worship as mana, totems; bigger casts; the Mac hitches fixed; saving and Continue

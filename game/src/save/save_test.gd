@@ -161,21 +161,28 @@ func _engine_of(m: Node) -> Dictionary:
 	var hero: Node3D = m.get("heroine")
 	if hero:
 		out.hero = hero.get("dir")
+	if m.get("site"):
+		out.site = m.get("site_dir")  # the sacred site stays on its hill across Continue
 	return out
 
 
 ## The engine values as written in state.bin, in _engine_of()'s terms.
 func _file_engine() -> Dictionary:
-	var f := FileAccess.open_compressed(SaveGame.ROOT + "slot0/state.bin", FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var f := FileAccess.open_compressed(SaveGame._dir("slot0") + "state.bin", FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		_fail("state.bin can't be opened")
 		return {}
-	var e: Dictionary = (f.get_var() as Dictionary).engine
+	var st: Dictionary = f.get_var()
+	var e: Dictionary = st.engine
+	# Mana lives in the caster's own state since it registered as a system (M6); the engine keeps it otherwise.
+	var mana: float = e.get("mana", (st.get("systems", {}) as Dictionary).get("caster", {}).get("mana", 0.0))
 	var out := {cam_focus = e.camera.focus, cam_alt = e.camera.altitude, cam_heading = e.camera.heading,
-		cam_tilt = e.camera.tilt, time = e.time, season = e.season, mana = e.get("mana", 0.0), clock = e.world.clock,
+		cam_tilt = e.camera.tilt, time = e.time, season = e.season, mana = mana, clock = e.world.clock,
 		effects = (e.world.effects as Array).size()}
 	if e.has("hero"):
 		out.hero = e.hero.dir
+	if e.has("site_dir"):
+		out.site = e.site_dir
 	print("save-test: state.bin engine: ", out)
 	return out
 
@@ -196,7 +203,7 @@ func _gpu_hashes(m: Node) -> Dictionary:
 
 
 func _file_hashes() -> Dictionary:
-	var f := FileAccess.open_compressed(SaveGame.ROOT + "slot0/world.bin", FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var f := FileAccess.open_compressed(SaveGame._dir("slot0") + "world.bin", FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	var out := {}
 	if f == null:
 		_fail("world.bin can't be opened")
@@ -215,7 +222,7 @@ func _file_hashes() -> Dictionary:
 func _sizes() -> String:
 	var parts: PackedStringArray = []
 	for n in ["meta.cfg", "state.bin", "world.bin"]:
-		var f := FileAccess.open(SaveGame.ROOT + "slot0/" + n, FileAccess.READ)
+		var f := FileAccess.open(SaveGame._dir("slot0") + "" + n, FileAccess.READ)
 		parts.append("%s %.1f MB" % [n, f.get_length() / 1048576.0 if f else -1.0])
 	return ", ".join(parts)
 

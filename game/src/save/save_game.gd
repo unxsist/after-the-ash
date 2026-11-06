@@ -262,6 +262,8 @@ func _gather() -> Dictionary:
 	var site: Node = m.get("site")
 	if site:
 		engine.site = &"awake" if site.get("state") == &"awakening" else site.get("state")
+		# Where it stands: pick_spot() runs on the changed land at the next start and could choose another hill.
+		engine.site_dir = m.get("site_dir")
 	var caster: Node = m.get("caster")
 	if caster and not _systems.values().has(caster):
 		engine.mana = caster.get("mana")
@@ -437,6 +439,14 @@ func restore_world(data: PlanetData) -> bool:
 	data.restore(tex.height, tex.surface, tex.get("surface2", []))
 	_sim = tex
 	return true
+
+
+## Where the sacred site stood in the save being continued (Vector3.ZERO: none saved, pick a spot).
+func saved_site_dir() -> Vector3:
+	if not continuing:
+		return Vector3.ZERO
+	var d: Variant = _engine.get("site_dir", Vector3.ZERO)
+	return d if d is Vector3 else Vector3.ZERO
 
 
 ## Hands WorldSim the saved simulation cubemaps, clock and effects (before world.setup()).

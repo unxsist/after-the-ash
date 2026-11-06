@@ -70,6 +70,9 @@ var _apply_rb := {}
 ## A saved world to start from instead of the generated one (SaveGame): {textures = {name: [6 faces of
 ## bytes]}, clock, step, effects}. Set before setup().
 var restore := {}
+## True when the world came back from a save with its running effects (rain, lava, springs): systems that
+## restore their own state (Caster's storms and eruptions) must then not add those effects a second time.
+var restored_effects := false
 ## Dev (src/sim/sim_lab.gd): simulate only a window of one face (see PlanetSim.window). Set before setup().
 var window := Vector4i(-1, 0, 0, 0)
 
@@ -107,6 +110,7 @@ func setup(planet: PlanetData) -> void:
 		started.connect(func() -> void: demo.call("run"), CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	if not restore.is_empty():
 		sim_clock = float(restore.get("clock", 0.0))
+		restored_effects = restore.has("effects")
 		for e: Dictionary in restore.get("effects", []):
 			var copy := e.duplicate()
 			if copy.type == Brush.WATER and copy.get("forever", false):

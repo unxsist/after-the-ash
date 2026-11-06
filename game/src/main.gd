@@ -346,7 +346,9 @@ func _build_settlement() -> void:
 		camera.hero = heroine  # M6 engine: F / double-click follows her, Home jumps to her
 	var ss := _maybe("res://src/sites/sacred_site.gd")
 	if ss:
-		site_dir = ss.pick_spot(data) if ss.has_method("pick_spot") else _find_site_spot(center)
+		site_dir = SaveGame.saved_site_dir()  # Continue: the hill it stood on, not one picked from the changed land
+		if site_dir == Vector3.ZERO:
+			site_dir = ss.pick_spot(data) if ss.has_method("pick_spot") else _find_site_spot(center)
 		site = ss.new()
 		site.name = "SacredSite"
 		add_child(site)
