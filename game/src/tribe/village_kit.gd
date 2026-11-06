@@ -205,8 +205,9 @@ func _build_materials() -> void:
 			tint = Color(1.12, 1.0, 0.8), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.14}),
 		"wattle": _surface(TEX + "village_wattle", {uv_scale = 1.1, roughness_value = 0.9, normal_strength = 1.2,
 			saturation = 0.85}),
-		"wood": _surface(VEG + "bark_broadleaf", {uv_scale = 1.6, uv_scale2 = Vector2(1.0, 0.6),
-			tint = Color(0.82, 0.72, 0.62), roughness_value = 0.9, saturation = 0.8}),
+		# M8 world: hand-hewn timber (GPT image), no longer tree bark on every post and beam.
+		"wood": _surface(TEX + "village_timber", {uv_scale = 1.2, uv_scale2 = Vector2(1.0, 0.6),
+			tint = Color(0.92, 0.86, 0.8), roughness_value = 0.82, saturation = 0.92, normal_strength = 1.1}),
 		"carved": _surface(TEX + "village_wood_carved", {uv_scale = 2.4, roughness_value = 0.8,
 			normal_strength = 1.3, tint = Color(1.05, 0.98, 0.9)}),
 		# Living roofs: sunlit dry meadow and straw tones, far warmer than the wild trees' greens, so
@@ -249,9 +250,9 @@ func _build_materials() -> void:
 		# Platform tops (Village terraces): turf round the huts, trodden earth, tilled fields.
 		"terrace_turf": _surface(TEX + "village_meadow", {uv_scale = 0.36, roughness_value = 0.95,
 			tint = Color(0.93, 1.0, 0.8), saturation = 0.98, normal_strength = 0.8, seasonal = 1.0}),
-		# (M8 world: the GPT dirt is a strong red-brown: from the god camera an empty plot read as a terracotta plate.)
-		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
-			saturation = 0.5, brightness = 1.25, tint = Color(1.08, 1.0, 0.86)}),
+		# (M8 world: the old dirt was a strong red-brown: from the god camera an empty plot read as a terracotta plate.)
+		"terrace_earth": _surface(TEX + "village_yard", {uv_scale = 0.33, roughness_value = 0.95,
+			saturation = 1.0, brightness = 1.0, tint = Color(1.0, 0.98, 0.94)}),
 		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
 		# the fire; its circle spans the platform (Village.TERRACE.fire_ring, metres from the centre).
 		"terrace_plaza": _surface(TEX + "village_plaza", {uv_scale = 0.96 / (2.0 * 6.3),

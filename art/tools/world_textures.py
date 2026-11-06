@@ -181,19 +181,12 @@ def cmd_foam():
 
 
 def cmd_timber():
-    rgb = seamless(source("world_timber", "timber.png"))
-    lin = flatten(to_lin(rgb), 120.0, 0.7)
-    save(VILLAGE / "village_timber.png", to_srgb(lin))
-    h = height_of(lin, ((0.7, 3.0, 0.7), (3.0, 14.0, 1.0), (14.0, 50.0, 0.4)))
-    save(VILLAGE / "village_timber_n.png", normal_of(h, 1.2) * 0.5 + 0.5)
+    surface("world_timber", "timber.png", "village_timber", 1.2, ((0.7, 3.0, 0.7), (3.0, 14.0, 1.0), (14.0, 50.0, 0.4)))
 
 
 def cmd_yard():
-    rgb = seamless(source("world_yard_earth", "yard_earth.png"))
-    lin = flatten(to_lin(rgb), 140.0, 0.7)
-    save(VILLAGE / "village_yard.png", to_srgb(lin))
-    h = height_of(lin, ((0.7, 3.0, 0.8), (3.0, 14.0, 1.0), (14.0, 50.0, 0.5)))
-    save(VILLAGE / "village_yard_n.png", normal_of(h, 1.0) * 0.5 + 0.5)
+    surface("world_yard_earth", "yard_earth.png", "village_yard", 1.0, ((0.7, 3.0, 0.8), (3.0, 14.0, 1.0), (14.0, 50.0, 0.5)),
+            flat=140.0)
 
 
 def terrain_maps(name, job, file, bands, nstr, rough, rough_var, target, glints=0.0):

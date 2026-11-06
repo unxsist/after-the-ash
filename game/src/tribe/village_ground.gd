@@ -23,12 +23,12 @@ func _init(planet: PlanetData) -> void:
 static func path_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	m.set_shader_parameter("albedo_tex", load(TEX + "village_earth_path.png"))
-	m.set_shader_parameter("normal_tex", load(TEX + "village_earth_path_n.png"))
-	m.set_shader_parameter("uv_scale", 0.45)
+	m.set_shader_parameter("albedo_tex", load(TEX + "village_yard.png"))  # (M8 world: hand-packed loam, GPT image)
+	m.set_shader_parameter("normal_tex", load(TEX + "village_yard_n.png"))
+	m.set_shader_parameter("uv_scale", 0.33)
 	# Pale sandy earth like the concept (the GPT dirt is a warm red-brown).
-	m.set_shader_parameter("saturation", 0.5)  # (M8 world: from 0.62)
-	m.set_shader_parameter("tint", Color(1.12, 1.0, 0.84))
+	m.set_shader_parameter("saturation", 1.0)
+	m.set_shader_parameter("tint", Color(1.0, 0.98, 0.94))
 	m.render_priority = -2
 	return m
 
