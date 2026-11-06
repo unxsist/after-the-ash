@@ -234,7 +234,7 @@ void fragment() {
 	// M8 world: white water has no hard edges. A narrow threshold on smooth noise made solid white pebbles a metre or two
 	// across (the awakening's brook, below the site); now a wide ramp, broken up by the foam image.
 	float lace_w = quality > 0 ? foam_lace(p * 0.75, TIME) : 0.6;  // (low: no lace)
-	float foam = clamp(rapids * smoothstep(0.1, 0.6, fn * 1.7) * (0.2 + 0.8 * lace_w), 0.0, 1.0);
+	float foam = clamp(rapids * smoothstep(0.1, 0.6, fn * 1.7) * (0.2 + 0.8 * lace_w) * mix(0.6, 1.0, smoothstep(0.03, 0.14, w)), 0.0, 1.0);
 	// Waterfalls: white water in long streaks down the fall. The foam noise is read in a frame along the
 	// flow, squeezed across it (fine streaks) and stretched along it (long ones), and scrolls at the water's
 	// own speed in two crossfaded phases (so it never smears).
