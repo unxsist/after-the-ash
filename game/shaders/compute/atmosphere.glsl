@@ -483,7 +483,7 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
 	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.44, 0.30, 0.38) * dusk * 0.55
-		+ vec3(0.085, 0.115, 0.22) * smoothstep(-0.34, -0.1, e) * (1.0 - smoothstep(-0.08, 0.1, e));
+		+ vec3(0.13, 0.17, 0.32) * smoothstep(-0.42, -0.14, e) * (1.0 - smoothstep(-0.08, 0.1, e));
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
 	return mix(vec3(0.26, 0.23, 0.20) * day * 0.48, sky, hemi);
 }
@@ -797,7 +797,8 @@ void main() {
 	float glum = dot(col, vec3(0.2126, 0.7152, 0.0722));
 	col *= mix(P.grade_shadow.rgb, P.grade_light.rgb, smoothstep(P.grade_shadow.w, P.grade_light.w, glum));
 	imageStore(color_image, px, vec4(col, scene.a));
-	float shaft = 0.0;
+	// (M8 world: -1 = ground, see light_shafts.glsl.)
+	float shaft = sky ? 0.0 : -1.0;
 	if (sky) {
 		float mu = dot(rd, P.sun.xyz);
 		// A wide glow around the sun, dimmed by the clouds and air in front of it.

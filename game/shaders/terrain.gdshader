@@ -731,13 +731,14 @@ void fragment() {
 		vec3 vq = p * 0.35;
 		float v1 = fbm3(vq);
 		float v2 = fbm3(vq * 2.1 + 5.0);
-		float vein = 1.0 - smoothstep(0.0, 0.016 + 0.018 * v2, abs(v1 - 0.5));
-		vein = max(vein, (1.0 - smoothstep(0.0, 0.012, abs(v2 - 0.5))) * 0.45);
-		// (M8 world: fine cracks, not marble: thinner, fewer, and only faintly glossy, or a low sun turned them white.)
-		vein *= front * smoothstep(0.4, 0.62, fbm2o(p * 0.11 + 13.0));
-		albedo = mix(albedo, vec3(0.58, 0.63, 0.7), vein * 0.5);
-		rough = mix(rough, 0.6, vein);
-		blight_glow = vec3(0.3, 0.5, 0.75) * vein * 0.06;
+		float vein = 1.0 - smoothstep(0.0, 0.012 + 0.012 * v2, abs(v1 - 0.5));
+		vein = max(vein, (1.0 - smoothstep(0.0, 0.009, abs(v2 - 0.5))) * 0.4);
+		// (M8 world: hairline frost, not marble. Iso-lines of a noise curl into worms: as bright, glossy, wide lines they
+		// were the first thing you saw on the dead land, at night above all. Thinner, patchy, darker, and only on open
+		// ground, faint enough to be found rather than seen.)
+		vein *= front * smoothstep(0.4, 0.62, fbm2o(p * 0.11 + 13.0)) * (1.0 - smoothstep(0.04, 0.16, slope));
+		albedo = mix(albedo, vec3(0.5, 0.55, 0.62), vein * 0.28);
+		blight_glow = vec3(0.3, 0.5, 0.75) * vein * 0.02;
 	}
 
 	// Winter: snow settles on the high ground (the snowline sinks through the season) and frost on the

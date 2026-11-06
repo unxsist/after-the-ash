@@ -227,8 +227,9 @@ func _build_materials() -> void:
 		# Platform tops (Village terraces): turf round the huts, trodden earth, tilled fields.
 		"terrace_turf": _surface(TEX + "village_meadow", {uv_scale = 0.36, roughness_value = 0.95,
 			tint = Color(0.93, 1.0, 0.8), saturation = 0.98, normal_strength = 0.8, seasonal = 1.0}),
+		# (M8 world: the GPT dirt is a strong red-brown: from the god camera an empty plot read as a terracotta plate.)
 		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
-			tint = Color(0.92, 0.86, 0.78)}),
+			saturation = 0.5, brightness = 1.25, tint = Color(1.08, 1.0, 0.86)}),
 		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
 		# the fire; its circle spans the platform (Village.TERRACE.fire_ring, metres from the centre).
 		"terrace_plaza": _surface(TEX + "village_plaza", {uv_scale = 0.96 / (2.0 * 6.3),

@@ -32,11 +32,14 @@ void main() {
 	for (int i = 0; i < n; i++) {
 		q += delta;
 		if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) break;
-		acc += textureLod(shaft_tex, q, 0.0).r * decay;
+		acc += max(textureLod(shaft_tex, q, 0.0).r, 0.0) * decay;
 		decay *= p.color.a;
 	}
 	acc *= 2.6 / p.samples;
+	// M8 world: the composite marks ground pixels negative. There the beams are fainter: over a dark hill at sunset an
+	// additive beam read as a flat yellow wedge with a hard edge, and it washed the land's contrast out.
+	float ground = textureLod(shaft_tex, uv, 0.0).r < -0.5 ? 0.3 : 1.0;
 	vec4 c = imageLoad(color_image, px);
-	c.rgb += p.color.rgb * acc;
+	c.rgb += p.color.rgb * acc * ground;
 	imageStore(color_image, px, c);
 }
