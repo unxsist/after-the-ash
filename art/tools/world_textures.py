@@ -456,6 +456,18 @@ def cmd_leaf_blossom():
     spray_atlas("world_leaf_blossom", "leaf_blossom.png", (0, 255, 0), "leaf_blossom7")
 
 
+def cmd_leaf_birch():
+    spray_atlas("world_leaf_birch", "leaf_birch.png", (255, 0, 255), "leaf_birch7")
+
+
+def cmd_leaf_bush():
+    spray_atlas("world_leaf_bush", "leaf_bush.png", (255, 0, 255), "leaf_bush7")
+
+
+def cmd_wattle():
+    surface("world_wattle", "wattle.png", "village_wattle", 1.2, ((0.7, 3.0, 0.7), (3.0, 12.0, 1.0), (12.0, 48.0, 0.5)))
+
+
 def cmd_cliff():
     # Strata along the image X axis, as the shader's side projections want them.
     terrain_maps("cliff", "world_cliff_face", "cliff_face.png", ((0.7, 3.0, 0.6), (3.0, 16.0, 1.0), (16.0, 64.0, 0.9)),
@@ -479,7 +491,8 @@ def cmd_arrays():
 CMDS = {"ash_macro": cmd_ash_macro, "foam": cmd_foam, "timber": cmd_timber, "yard": cmd_yard, "ash": cmd_ash,
         "cliff": cmd_cliff, "daub": cmd_daub, "stone": cmd_stone, "thatch": cmd_thatch, "reed": cmd_reed,
         "pottery": cmd_pottery, "cloth": cmd_cloth, "canopy": cmd_canopy, "bark": cmd_bark, "rock": cmd_rock,
-        "leaf_oak": cmd_leaf_oak, "leaf_blossom": cmd_leaf_blossom, "arrays": cmd_arrays}
+        "leaf_oak": cmd_leaf_oak, "leaf_blossom": cmd_leaf_blossom, "leaf_birch": cmd_leaf_birch, "leaf_bush": cmd_leaf_bush,
+        "wattle": cmd_wattle, "arrays": cmd_arrays}
 
 for arg in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []:
     print("==", arg)

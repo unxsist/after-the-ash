@@ -498,20 +498,23 @@
    }
   ],
   "eave": 2.45,
-  "footprint": 5.79,
+  "footprint": 5.043,
   "height": 5.1,
   "lanterns": [],
   "lights": [],
   "radius": 7.2,
   "stage": "staked",
   "surfaces": [
+   "wattle",
    "wood",
    "stone",
    "rope",
    "logend",
-   "ribbon"
+   "earth",
+   "ribbon",
+   "thatch_rim"
   ],
-  "tris": 2607,
+  "tris": 4353,
   "wall": [
    6.4,
    3.6
@@ -1008,7 +1011,7 @@
    }
   ],
   "eave": 2.25,
-  "footprint": 10.405,
+  "footprint": 9.2,
   "height": 4.65,
   "lanterns": [],
   "lights": [],
@@ -1016,30 +1019,33 @@
    [
     0.0,
     -0.0,
-    3.4
+    5.215
    ],
    [
     -3.25,
     2.4,
-    6.014
+    4.81
    ]
   ],
   "plat": {
-   "a": 7.365,
+   "a": 8.02,
    "b": 5.04,
-   "x": -3.25,
+   "x": -1.422,
    "z": 0.4
   },
-  "radius": 10.505,
+  "radius": 9.3,
   "stage": "staked",
   "surfaces": [
+   "wattle",
    "wood",
    "stone",
    "rope",
    "logend",
-   "ribbon"
+   "earth",
+   "ribbon",
+   "thatch_rim"
   ],
-  "tris": 2627,
+  "tris": 4374,
   "wall": [
    3.4,
    3.4
@@ -1525,6 +1531,18 @@
      0.0,
      -3.85
     ]
+   },
+   {
+    "out": [
+     -0.1197,
+     0.0,
+     -0.9928
+    ],
+    "pos": [
+     3.6289,
+     0.0,
+     -2.3777
+    ]
    }
   ],
   "eave": 2.2,
@@ -1536,7 +1554,7 @@
    [
     0.0,
     -0.0,
-    4.826
+    2.95
    ],
    [
     4.0,
@@ -1545,21 +1563,24 @@
    ]
   ],
   "plat": {
-   "a": 6.117,
+   "a": 5.159,
    "b": 4.148,
-   "x": 0.0,
+   "x": 2.284,
    "z": -0.0
   },
   "radius": 6.781,
   "stage": "staked",
   "surfaces": [
+   "wattle",
    "wood",
    "stone",
    "rope",
    "logend",
-   "ribbon"
+   "earth",
+   "ribbon",
+   "thatch_rim"
   ],
-  "tris": 2712,
+  "tris": 6276,
   "wall": [
    2.95,
    2.95
@@ -2060,20 +2081,23 @@
    }
   ],
   "eave": 2.3,
-  "footprint": 4.032,
+  "footprint": 3.95,
   "height": 4.8,
   "lanterns": [],
   "lights": [],
   "radius": 4.3,
   "stage": "staked",
   "surfaces": [
+   "wattle",
    "wood",
    "stone",
    "rope",
    "logend",
-   "ribbon"
+   "earth",
+   "ribbon",
+   "thatch_rim"
   ],
-  "tris": 1988,
+  "tris": 3734,
   "wall": [
    3.6,
    3.6
@@ -2437,20 +2461,23 @@
    }
   ],
   "eave": 2.2,
-  "footprint": 3.3,
+  "footprint": 6.22,
   "height": 4.35,
   "lanterns": [],
   "lights": [],
   "radius": 3.57,
   "stage": "staked",
   "surfaces": [
+   "wattle",
    "wood",
    "stone",
    "rope",
    "logend",
-   "ribbon"
+   "earth",
+   "ribbon",
+   "thatch_rim"
   ],
-  "tris": 1947,
+  "tris": 3709,
   "wall": [
    2.95,
    2.95
@@ -2855,13 +2882,16 @@
   "radius": 3.79,
   "stage": "staked",
   "surfaces": [
+   "wattle",
    "wood",
    "stone",
    "rope",
    "logend",
-   "ribbon"
+   "earth",
+   "ribbon",
+   "thatch_rim"
   ],
-  "tris": 1806,
+  "tris": 3552,
   "wall": [
    3.15,
    3.15
@@ -3269,20 +3299,23 @@
    }
   ],
   "eave": 2.1,
-  "footprint": 3.388,
+  "footprint": 2.751,
   "height": 3.9,
   "lanterns": [],
   "lights": [],
   "radius": 2.9,
   "stage": "staked",
   "surfaces": [
+   "wattle",
    "wood",
    "stone",
    "rope",
    "logend",
-   "ribbon"
+   "earth",
+   "ribbon",
+   "thatch_rim"
   ],
-  "tris": 1583,
+  "tris": 3297,
   "wall": [
    2.35,
    2.35

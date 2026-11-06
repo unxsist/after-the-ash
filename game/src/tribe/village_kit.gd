@@ -217,8 +217,8 @@ func _build_materials() -> void:
 			hue_variation = 0.18, seasonal = 1.0}),
 		"roof_grass": _foliage(VEG + "grass_clump.png", {tint = Color(0.98, 0.9, 0.55), wind_bend = 0.12,
 			flutter = 0.02, alpha_cut = 0.4, translucency = 0.7, translucency_color = Color(0.85, 0.75, 0.3)}),
-		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.3, uv_scale2 = Vector2(1.0, 1.6),
-			roughness_value = 0.95, normal_strength = 1.2, saturation = 0.72, brightness = 1.05, tint = Color(1.04, 0.97, 0.82)}),
+		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.0, uv_scale2 = Vector2(1.0, 1.0),
+			roughness_value = 0.95, normal_strength = 1.2, saturation = 0.92, brightness = 1.08, tint = Color(1.0, 0.98, 0.92)}),
 		"stone": _surface(VEG + "rock_surface", {triplanar = 1.4, roughness_value = 0.85,
 			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
 		# M8 world: lighter and warmer (the platforms read as near-black drums from the player's cameras), moss in the
@@ -241,8 +241,8 @@ func _build_materials() -> void:
 			tint = Color(1.0, 0.86, 0.66), roughness_value = 0.9}),
 		"ember": _surface(VEG + "bark_broadleaf", {uv_scale = 2.0, brightness = 0.22, saturation = 0.3,
 			emit_mode = 3, emit_color = Color(1.0, 0.36, 0.08), roughness_value = 1.0}),
-		"earth": _surface(TEX + "village_earth_path", {uv_scale = 0.5, roughness_value = 1.0}),
-		"clay": _surface(TEX + "village_daub", {uv_scale = 1.5, saturation = 0.7, tint = Color(0.86, 0.5, 0.34),
+		"earth": _surface(TEX + "village_yard", {uv_scale = 0.4, roughness_value = 1.0, brightness = 0.82}),  # (M8 world)
+		"clay": _surface(TEX + "village_daub", {uv_scale = 1.5, saturation = 0.7, tint = Color(0.8, 0.56, 0.44),  # (M8 world: from 0.86, 0.5, 0.34: the chimney pots read as red dots)
 			roughness_value = 0.75, specular_value = 0.4}),
 		"water": _surface("", {tint = Color(0.12, 0.2, 0.2), roughness_value = 0.05, specular_value = 0.9,
 			ambient_strength = 0.6}),

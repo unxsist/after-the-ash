@@ -134,20 +134,20 @@ void fragment() {
 	// Rain rings on the sea while it rains here.
 	float rain_ring = 0.0;
 	float rain = rain_at(up);
-	if (rain > 0.02 && dist < 115.0) {
+	if (rain > 0.02 && dist < 210.0) {  // (M8 world: from 115 m: the far cameras' sea lies 100-200 m off)
 		vec3 au = abs(up);
 		int ax = au.x > au.y ? (au.x > au.z ? 0 : 2) : (au.y > au.z ? 1 : 2);
 		vec3 ta = ax == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 		vec3 tb = ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
 		vec2 uv_r = vec2(dot(v_world, ta), dot(v_world, tb));
-		vec2 big = rain_rings_big(uv_r, TIME, rain) * (1.0 - smoothstep(70.0, 115.0, dist));
+		vec2 big = rain_rings_big(uv_r, TIME, rain) * (1.0 - smoothstep(120.0, 210.0, dist));
 		// (the small rings alias into chop beyond about 35 m: they stop there)
 		vec2 rs = big + (dist < 38.0 ? rain_ripples(uv_r, TIME, rain) * (1.0 - smoothstep(18.0, 38.0, dist)) : vec2(0.0));
 		// M8 world: rain beats the small waves flat, so the rings stand out against a calmer surface; looking down from the
 		// play cameras Fresnel hides a tilted normal, so the rings also lift the water's colour a little (pale circles).
 		n = normalize(mix(n, up, rain * 0.72));
 		n = normalize(n - (ta * rs.x + tb * rs.y) * 0.9);
-		rain_ring = clamp(length(big) * 5.0, 0.0, 1.0);
+		rain_ring = clamp(length(big) * 7.0, 0.0, 1.0);
 	}
 
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
