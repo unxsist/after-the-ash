@@ -132,7 +132,10 @@ func _census() -> void:
 		var tris := 0
 		for i in mesh.get_surface_count():
 			var arr := mesh.surface_get_arrays(i)
-			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			# (M8 world: a mesh without indices has null here)
+			if arr[Mesh.ARRAY_INDEX] == null:
+				print("village_test: census: no indices in %s surface %d, %d vertices" % [n.name, i, (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()])
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 			tris += (idx.size() if idx.size() > 0 else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
 		surfaces += mesh.get_surface_count()
 		by[key] = by.get(key, 0) + tris * count

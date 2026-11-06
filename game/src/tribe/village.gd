@@ -634,9 +634,13 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true, ter
 		var top := -INF
 		for q in outline:
 			top = maxf(top, height(q))
-		for f: float in [0.0, 0.5]:
+		# (M8 world: more rings than 0 and 0.5: a bump between them poked through the plaza's floor as a mound of grass.)
+		for f: float in [0.0, 0.15, 0.3, 0.5, 0.65, 0.8]:
 			for q in outline:
 				top = maxf(top, height(p.lerp(q, f)))
+		# (And a margin: `top` is the highest ground, so there the worn earth laid on the terrain, 10 cm up, came through
+		# the floor: the sandy mound beside the plaza's fire.)
+		top += 0.18
 		var kind: String = TERRACE_TOP.get(id, "turf")
 		_add_terrace(p, outline, top, kind)
 		terrace = _terraces.size() - 1
@@ -2664,6 +2668,8 @@ func _bed_top(bc: Vector2, outline: Array) -> float:
 	for q in outline:
 		top = maxf(top, height(q))
 		top = maxf(top, height(bc.lerp(q, 0.5)))
+		top = maxf(top, height(bc.lerp(q, 0.25)))  # (M8 world: see _place)
+		top = maxf(top, height(bc.lerp(q, 0.75)))
 	return top
 
 
