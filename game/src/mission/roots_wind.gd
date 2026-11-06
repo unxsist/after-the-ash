@@ -121,8 +121,6 @@ var _totem_at := -1.0
 var _smoke: Node
 var _linked_path: Array[Vector3] = []
 var _link_check := 0.0
-var _home_need := 0.0
-var _homes0 := 0
 var _broke_told := false
 var _connections: Array = []  # [signal, callable] to undo in cleanup()
 
