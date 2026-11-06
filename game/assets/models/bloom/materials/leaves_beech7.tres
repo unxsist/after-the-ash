@@ -15,4 +15,4 @@ shader_parameter/card_variation = 0.08
 shader_parameter/hue_variation = 0.1
 shader_parameter/deciduous = 1.0
 shader_parameter/autumn_pick = 0.6
-shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 1.0154, 0.9869, 0.9485, 0.9375, 1.2565, 1.3361, 1.5984, 1.5937, 1.5937)
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.9952, 1.0358, 1.0884, 1.0009, 1.0288, 1.2674, 1.5921, 1.6677, 2.1876, 2.1876)

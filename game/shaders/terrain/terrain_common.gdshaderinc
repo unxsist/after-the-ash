@@ -129,7 +129,7 @@ vec3 sky_estimate(vec3 dir, vec3 up, vec3 sun_dir) {
 	float low_k = (1.0 - h) * (1.0 - h);
 	sky = mix(sky, vec3(0.10, 0.15, 0.34), dusk * 0.8);
 	sky += vec3(0.36, 0.25, 0.44) * dusk * ts * ts * low_k * 0.45;  // (a dusky mauve: a rose lobe here was the pink band in the sea at 18:00)
-	sky += vec3(1.0, 0.44, 0.14) * dusk * pow(ts, 12.0) * low_k * 1.9;
+	sky += vec3(1.0, 0.44, 0.14) * dusk * pow(ts, 26.0) * low_k * 1.5;
 	sky += vec3(0.01, 0.015, 0.03) * (1.0 - day);
 	return sky * 1.15;
 }
@@ -229,12 +229,12 @@ vec2 rain_ripples(vec2 uv, float t, float amount) {
 	return s * amount;
 }
 
-// M8 world: rings for the play cameras, up to about 1.7 m across, each one a clean circle. From 40-100 m the small rings
+// M8 world: rings for the play cameras, up to about 1.3 m across, each one a clean circle. From 40-100 m the small rings
 // above alias into the "faint chop", so `rain_ripples` fades out there and only these remain.
 vec2 rain_rings_big(vec2 uv, float t, float amount) {
-	vec2 s = ripple_layer(uv * 0.91 + vec2(0.71, 0.23), t * 0.5, 4.4, 19.0);
-	s += ripple_layer(uv * 0.73 + vec2(0.17, 0.83), t * 0.41, 4.4, 23.0) * 0.8;
-	return s * amount * 3.2;
+	vec2 s = ripple_layer(uv * 0.91 + vec2(0.71, 0.23), t * 0.5, 3.2, 19.0);
+	s += ripple_layer(uv * 0.73 + vec2(0.17, 0.83), t * 0.41, 3.2, 23.0) * 0.8;
+	return s * amount * 2.4;
 }
 
 // ---- Screen-space reflections (M7 ground) ---------------------------------------------------------

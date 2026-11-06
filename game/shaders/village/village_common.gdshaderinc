@@ -138,9 +138,9 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 		albedo = mix(albedo, albedo * vec3(1.15, 0.95, 0.6), s_aut * 0.35 * seasonal);
 		albedo = mix(albedo, albedo * vec3(1.04, 1.16, 0.82), s_spr * 0.6 * seasonal);
 		float al = dot(albedo, vec3(0.3, 0.59, 0.11));
-		albedo = mix(albedo, vec3(al) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), s_win * 0.82 * seasonal);
+		albedo = mix(albedo, vec3(al) * vec3(1.26, 1.04, 0.64) + vec3(0.035, 0.025, 0.012), s_win * 0.82 * seasonal);
 		// Frost in the hollows of the turf.
-		albedo = mix(albedo, vec3(0.8, 0.84, 0.9), s_win * 0.45 * seasonal * smoothstep(0.25, 0.5, l));
+		albedo = mix(albedo, vec3(0.8, 0.84, 0.9), s_win * 0.28 * seasonal * smoothstep(0.25, 0.5, l));
 	}
 	ao = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);
 	rough = roughness_value;

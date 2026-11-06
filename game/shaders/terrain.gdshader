@@ -754,12 +754,12 @@ void fragment() {
 		float snow = smoothstep(snowline, snowline + 6.0, h) * smoothstep(0.55, 0.2, slope) * winter;
 		// The meadows die back to straw, and frost lies on them in patches.
 		float straw_l = dot(albedo, vec3(0.3, 0.59, 0.11));
-		albedo = mix(albedo, vec3(straw_l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * lush * 0.82);
+		albedo = mix(albedo, vec3(straw_l) * vec3(1.26, 1.04, 0.64) + vec3(0.035, 0.025, 0.012), winter * lush * 0.82);
 		// (M8 world: hoar frost lies on the whole meadow, thicker in broad soft drifts and on the tips of the grass (the
 		// texture's bright parts), never in hard white patches. Dead land takes a little too.)
 		float frost_drift = smoothstep(0.28, 0.72, fbm3_lod(p * 0.09, 1.0 - smoothstep(60.0, 120.0, view_d)) * 0.7 + bn2 * 0.3);
 		float frost_tip = 0.55 + 0.9 * smoothstep(0.05, 0.3, dot(albedo, vec3(0.3, 0.59, 0.11)));
-		snow = max(snow, winter * max(lush, 0.3) * mix(0.14, 0.5, frost_drift) * min(frost_tip, 1.0));
+		snow = max(snow, winter * max(lush, 0.15) * mix(0.05, 0.36, frost_drift) * min(frost_tip, 1.0));
 		vec3 snow_col = mix(vec3(0.82, 0.86, 0.92), vec3(0.95, 0.96, 0.98), fbm3(p * 1.7));
 		albedo = mix(albedo, snow_col, snow);
 		rough = mix(rough, 0.55, snow);
@@ -788,7 +788,9 @@ void fragment() {
 		float wet_rock = rocky * (1.0 - smoothstep(0.2, 1.9, h));
 		albedo *= 1.0 - wet_rock * 0.4;
 		rough = mix(rough, 0.25, wet_rock * 0.9);
-		float weed = (rocky + w[11] * 0.5) * smoothstep(-0.6, -0.25, h) * (1.0 - smoothstep(0.15, 0.42, h + (bn2 - 0.5) * 0.25));
+		// (M8 world: in patches: one unbroken band of weed drew the height map's polygons round every rock on a flat beach.)
+		float weed = (rocky + w[11] * 0.5) * smoothstep(-0.6, -0.25, h) * (1.0 - smoothstep(0.15, 0.42, h + (bn2 - 0.5) * 0.25))
+			* smoothstep(0.36, 0.6, fbm2o(p * 0.42 + 41.0));
 		albedo = mix(albedo, mix(vec3(0.03, 0.045, 0.02), vec3(0.06, 0.055, 0.04), dead), weed * 0.65);
 		// Tide pools in the rock platforms and shingle: still water mirroring the sky.
 		float pool = (w[12] + w[11] * 0.6) * smoothstep(-0.6, 0.0, xs) * (1.0 - smoothstep(2.0, 3.2, xs))
@@ -808,7 +810,10 @@ void fragment() {
 			float nw = floor(x);
 			float u = fract(x);
 			float rmax = swash_max(p, nw);
-			float film = swash_edge(u, rmax) - xs;
+			// (M8 world: the distance inland comes from a height map of 1.2 m texels, so its lines kink at every texel; a wobble
+			// of about a metre turns the white polygons round a beach's rocks back into a wandering edge.)
+			float xs_w = xs + (bn2 - 0.5) * 1.1 + (vnoise(p * 1.7 + 5.0) - 0.5) * 0.6;
+			float film = swash_edge(u, rmax) - xs_w;
 			float t_dry;
 			if (film > 0.0) t_dry = 0.0;
 			else {

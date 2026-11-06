@@ -789,7 +789,7 @@ void main() {
 	if (P.weather.x > 0.001) {
 		float dayk = smoothstep(-0.15, 0.25, dot(normalize(ro), P.sun.xyz));
 		float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-		vec3 slate = mix(vec3(0.04, 0.05, 0.07), vec3(0.25, 0.29, 0.35), dayk) * (0.62 + 0.42 * min(lum, 1.0));
+		vec3 slate = mix(vec3(0.04, 0.05, 0.07), vec3(0.25, 0.27, 0.31), dayk) * (0.62 + 0.42 * min(lum, 1.0));
 		// (A low ceiling of rolling banks, darker in their bellies and overhead, paler toward the horizon; not one flat tone.)
 		if (sky) {
 			vec3 cu = normalize(ro);
@@ -798,11 +798,14 @@ void main() {
 			vec3 sq = vec3(bank * 0.21, 0.37) + P.cloud_wind.xyz * 0.6;
 			float n1 = textureLod(shape_tex, sq, 0.0).r;
 			float n2 = textureLod(shape_tex, sq * 2.9 + 0.31, 0.0).g;
-			float belly = smoothstep(0.3, 0.72, n1 * 0.75 + n2 * 0.3);
-			slate *= mix(1.32, 0.56, belly) * mix(1.12, 0.84, smoothstep(0.1, 0.8, elev));
+			float n3 = textureLod(shape_tex, sq * 7.3 + 0.67, 0.0).b;
+			float belly = smoothstep(0.46, 0.84, n1 * 0.72 + n2 * 0.26 + n3 * 0.1);
+			// (The projection stretches the noise down toward the horizon: it reads as veils of rain hanging from the banks.)
+			slate *= mix(1.32, 0.62, belly) * mix(1.12, 0.82, smoothstep(0.1, 0.8, elev));
 		}
-		float veil = sky ? 0.9 : 0.24 * (1.0 - exp(-scene_t * 0.006));
-		col = mix(col, slate, veil * P.weather.x);
+		// (In the sky the veil is nearly whole under a storm's heart: white cumulus left showing through it gave the sky away.)
+		float veil = sky ? 0.97 * smoothstep(0.0, 0.7, P.weather.x) : 0.24 * (1.0 - exp(-scene_t * 0.006)) * P.weather.x;
+		col = mix(col, slate, veil);
 	}
 	col += rainbow(ro, rd, scene_t) * tc;
 	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;

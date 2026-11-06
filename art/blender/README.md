@@ -16,9 +16,9 @@ Godot import). Builds are deterministic.
 | Godot side | `art/tools/veg_godot.py` | materials (`.tres`), one `.tscn` per asset, `.import` settings, `catalog.json` |
 
 **M8 world:** some textures now come from newer GPT images, processed by `art/tools/world_textures.py` in Blender's own
-Python (`blender -b --python art/tools/world_textures.py -- bark rock leaf_oak leaf_blossom leaf_birch leaf_bush`), because
-the build PC has no system Python: `bark_broadleaf7`, `rock_warm` (inland boulders and stones), and the `leaf_oak7`,
-`leaf_blossom7`, `leaf_birch7` and `leaf_bush7` spray atlases. Running `veg_process.py` on the old sources brings the old
+Python (`blender -b --python art/tools/world_textures.py -- bark rock leaf_oak leaf_blossom leaf_bush`), because
+the build PC has no system Python: `bark_broadleaf7`, `rock_warm` (inland boulders and stones), and the `leaf_oak7`, `leaf_blossom7`
+and `leaf_bush7` spray atlases (a new birch atlas came out worse than the old one and was not used). Running `veg_process.py` on the old sources brings the old
 ones back, so re-make those from `art/inbox/world_*` instead. After a spray atlas changes, rebuild the trees that use it
 (the stalk points in `atlas.json` move).
 

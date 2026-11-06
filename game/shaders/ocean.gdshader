@@ -150,7 +150,7 @@ void fragment() {
 		// play cameras Fresnel hides a tilted normal, so the rings also lift the water's colour a little (pale circles).
 		n = normalize(mix(n, up, rain * 0.72));
 		n = normalize(n - (ta * rs.x + tb * rs.y) * 0.9);
-		rain_ring = clamp(length(big) * 7.0, 0.0, 1.0);
+		rain_ring = clamp(length(big) * 6.0, 0.0, 1.0);
 	}
 
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

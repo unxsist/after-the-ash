@@ -1532,8 +1532,12 @@ func _composed_planting(spots: Array[Vector2], n_blossom: int) -> void:
 	drift.seed = 417
 	drift.frequency = 0.06
 	var banked := 0
+	# (Foliage density is decided at setup, as for Scatter: fewer shrubs and no extra flowers on the low presets.)
+	var bank_max: int = [10, 28, 46, 46][clampi(GameSettings.quality, 0, 3)]
+	if GameSettings.quality <= 0:
+		flowers.clear()
 	for k in 1400:
-		if banked >= 46:
+		if banked >= bank_max:
 			break
 		var a := _rng.randf() * TAU
 		var q := Vector2(cos(a), sin(a)) * _rng.randf_range(R * 0.68, R * 1.0)

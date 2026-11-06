@@ -389,7 +389,8 @@ func _light_shafts(buffers: RenderSceneBuffersRD, scene: RenderSceneDataRD, view
 	# Shafts are light scattered in the air: none from space.
 	var alt := cam.origin.length() - planet_radius
 	var in_air := 1.0 - smoothstep(atmosphere_height * 0.8, atmosphere_height * 2.2, alt)
-	var strength := shaft_intensity * vis * (0.35 + 0.65 * low) * in_air
+	# (M8 world: no sun to shaft under a storm: over its slate sky they read as a white waterfall.)
+	var strength := shaft_intensity * vis * (0.35 + 0.65 * low) * in_air * (1.0 - smoothstep(0.1, 0.6, overcast))
 	if strength <= 0.01:
 		return
 	var warm := Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.32), low)

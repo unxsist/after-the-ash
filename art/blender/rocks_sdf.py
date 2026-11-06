@@ -226,12 +226,14 @@ def fractured_sdf(seed, radii, centre_z, cuts, depth, soft=0.08, noise_amp=0.06,
 
 SHAPES = {
     # The first rock set, re-sculpted (same ids and sizes; rocks.py now only builds the retired cliff).
-    "rock_boulder_round": (lambda: fractured_sdf(201, (2.2, 1.85, 1.75), 1.15, 7, (0.55, 0.8)), 0.04, 2600, 0.08, 0.2),
-    "rock_boulder_flat": (lambda: fractured_sdf(211, (2.5, 2.0, 1.15), 0.5, 6, (0.6, 0.85), flat_top=(0.75, 0.25),
-                                                layers=(0.45, 0.03)), 0.035, 2600, 0.07, 0.18),
-    "rock_medium_a": (lambda: fractured_sdf(223, (0.72, 0.6, 0.48), 0.18, 6, (0.45, 0.75), soft=0.06), 0.012, 1000,
+    # (M8 world: more, deeper and crisper fracture planes: they read as smooth grey balls from the player's cameras.)
+    "rock_boulder_round": (lambda: fractured_sdf(201, (2.2, 1.85, 1.75), 1.15, 12, (0.42, 0.72), soft=0.03, noise_amp=0.045,
+                                                 crack_amp=0.05), 0.04, 2600, 0.08, 0.2),
+    "rock_boulder_flat": (lambda: fractured_sdf(211, (2.5, 2.0, 1.15), 0.5, 10, (0.45, 0.75), soft=0.03, noise_amp=0.045,
+                                                crack_amp=0.05, flat_top=(0.75, 0.2), layers=(0.45, 0.03)), 0.035, 2600, 0.07, 0.18),
+    "rock_medium_a": (lambda: fractured_sdf(223, (0.72, 0.6, 0.48), 0.18, 10, (0.4, 0.7), soft=0.035), 0.012, 1000,
                       0.025, 0.06),
-    "rock_medium_b": (lambda: fractured_sdf(227, (0.5, 0.45, 0.7), 0.3, 6, (0.45, 0.75), soft=0.06), 0.012, 1000,
+    "rock_medium_b": (lambda: fractured_sdf(227, (0.5, 0.45, 0.7), 0.3, 10, (0.4, 0.7), soft=0.035), 0.012, 1000,
                       0.025, 0.06),
     # id: (sdf factory, voxel, triangles, bake extrusion, ray)
     "rock_sea_stack": (sea_stack_sdf, 0.06, 3200, 0.12, 0.3),
