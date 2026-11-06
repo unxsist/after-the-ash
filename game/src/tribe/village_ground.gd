@@ -264,9 +264,18 @@ func _vert(dir: Vector3, uv: Vector2, edge: float, wear: float, origin: Vector3)
 
 ## A strip along `pts` (ground directions), `width` metres across, fraying at the sides and ends.
 ## `normalized`: UV.x spans the strip 0..1 across (a lane texture with borders), UV.y = metres / 1.6.
-func add_strip(pts: Array, width: float, origin: Vector3, wear := 0.5, normalized := false) -> void:
-	if pts.size() < 2:
+func add_strip(pts_in: Array, width: float, origin: Vector3, wear := 0.5, normalized := false) -> void:
+	if pts_in.size() < 2:
 		return
+	# M8 world: rows every 0.6 m at most, as fine as the lawn beside it: long chords ran under the ground in every hollow,
+	# where the lawn, or the terrain itself, cut the lane off in a sawtooth edge.
+	var pts: Array = [pts_in[0]]
+	for i in range(1, pts_in.size()):
+		var a: Vector3 = pts_in[i - 1]
+		var b: Vector3 = pts_in[i]
+		var segs := clampi(ceili((b - a).length() * data.radius / 0.6), 1, 12)
+		for k in range(1, segs + 1):
+			pts.append(a.lerp(b, float(k) / segs).normalized())
 	var cols := 4
 	var along := 0.0
 	var rows: Array = []

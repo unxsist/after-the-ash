@@ -1974,15 +1974,21 @@ func _build_ground_meshes(origin: Vector3) -> void:
 		var lg := VillageGround.new(data)
 		var n := _cells_n
 		var wear := PackedFloat32Array()
+		# M8 world: the lawn stays blended next to lanes: blended, it writes no depth and the lane draws over it whatever
+		# the height. Opaque, its bumps hid the lane behind a sawtooth edge.
+		var cover := _lawn.duplicate()
 		for j in n:
 			for i in n:
 				var c := _cells[j * n + i]
-				wear.append(0.35 if (c == Cell.PATH or _cell_near(i, j, Cell.PATH)) else 0.0)
+				var by_lane := c == Cell.PATH or _cell_near(i, j, Cell.PATH)
+				wear.append(0.35 if by_lane else 0.0)
+				if by_lane:
+					cover[j * n + i] = minf(cover[j * n + i], 0.97)
 		lg.lift = 0.06
 		var solid := VillageGround.new(data)
 		solid.lift = lg.lift
 		var t0 := Time.get_ticks_usec()
-		lg.add_lawn(dir_at, _cell_center(0, 0), GARDEN_STEP, _lawn, wear, n, origin, _t, _b, solid)
+		lg.add_lawn(dir_at, _cell_center(0, 0), GARDEN_STEP, cover, wear, n, origin, _t, _b, solid)
 		print("village: lawn %d + %d verts in %.0f ms" % [lg._count, solid._count, (Time.get_ticks_usec() - t0) / 1000.0])
 		var lm := lg.commit(VillageGround.lawn_material())
 		if lm:
