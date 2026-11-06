@@ -56,7 +56,7 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	// _params() appends in the same order; resolve.zw and cloud_size.zw are not used here):
 	vec4 grade_shadow; // rgb = tint of the shadows, w = the luminance where it ends
 	vec4 grade_light;  // rgb = tint of the lights, w = the luminance where it is full
-	vec4 weather;      // x = how overcast the sky is at the camera's focus (0..1); yzw unused
+	vec4 weather;      // x = how overcast the sky is at the camera's focus (0..1); y = cloud_press; z, w = cloud_bank
 } P;
 #if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
@@ -218,6 +218,12 @@ float cloud_density(vec3 p, bool detail) {
 	// Rain clouds: a wide, low, flat-topped bank rather than a towering cumulus.
 	wm.r = max(wm.r, storm * 0.95);
 	wm.g = max(wm.g, storm * 0.45);
+	// M8 integration: a bank of cloud over the point the camera looks at (the opening's descent flies through it).
+	if (P.weather.w > 0.0) {
+		float bank = P.weather.w * (1.0 - smoothstep(P.weather.z * 0.45, P.weather.z, acos(clamp(dot(normalize(p), normalize(P.focus.xyz)), -1.0, 1.0))));
+		wm.r = max(wm.r, bank);
+		wm.g = max(wm.g, bank);
+	}
 	// Coverage slider: 0.5 keeps the map as is, higher grows every cloud system.
 	float cov = clamp(wm.r + (P.cloud.x - 0.5) * 0.8, 0.0, 1.0);
 	// M8 sacred: an awake site opens the sky around its column of light (SacredSite, AtmosphereEffect.clearing).
@@ -307,7 +313,8 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 	// A camera up in the cloud layer would otherwise look through a wall of fog (a storm most of all).
 	float rc_cam = length(ro);
 	float in_shell = smoothstep(P.radii.z - 14.0, P.radii.z + 2.0, rc_cam) * (1.0 - smoothstep(P.radii.w + 8.0, P.radii.w + 34.0, rc_cam));
-	float near_clear = mix(80.0, 190.0, in_shell);
+	float near_clear = mix(mix(80.0, 190.0, in_shell), 16.0, P.weather.y);
+	float near_start = mix(18.0, 1.5, P.weather.y);
 	float wsum = 0.0;
 	float tsum = 0.0;
 	for (int i = 0; i < steps; i++) {
@@ -323,7 +330,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 		dens *= 1.0 + storm * 2.5;
 		// Clouds never press against the lens, and they part between the camera and what it looks
 		// at, so the player can always see the ground they are working on.
-		dens *= smoothstep(18.0, near_clear, t);
+		dens *= smoothstep(near_start, near_clear, t);
 		if (P.focus.w > 0.0) {
 			vec3 to_focus = P.focus.xyz - ro;
 			float fd = length(to_focus);
@@ -369,7 +376,7 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 			float day = smoothstep(-0.15, 0.3, dot(up, P.sun.xyz));
 			// The base of a real cloud is dark: what light gets that deep has been scattered away.
 			sun_light *= mix(0.45, 1.0, smoothstep(0.02, 0.5, hf));
-			vec3 ambient = mix(vec3(0.10, 0.13, 0.20), vec3(0.50, 0.60, 0.78), hf * hf) * day * 0.34 + vec3(0.006, 0.009, 0.016);
+			vec3 ambient = mix(vec3(0.10, 0.13, 0.20), vec3(0.50, 0.60, 0.78), hf * hf) * day * 0.34 * (1.0 + 2.2 * P.weather.y) + vec3(0.006, 0.009, 0.016);
 			// Moonlit tops at night: silver above, dark below.
 			float moon_vis = smoothstep(-0.05, 0.2, dot(up, P.moon.xyz)) * (1.0 - day);
 			ambient += MOON_COLOR * moon_vis * mix(0.012, 0.05, hf);
@@ -629,7 +636,7 @@ vec3 rainbow(vec3 ro, vec3 rd, float scene_t) {
 	if (sun_up < -0.02) return vec3(0.0);
 	float mask = 0.0;
 	for (int i = 0; i < 4; i++) {
-		if (P.storm[i].w <= 0.0) continue;
+		if (P.storm[i].w <= 0.0 || P.storm_flash[i] < 0.0) continue;  // (a negative flash: dry, the ash wind's bank)
 		// Where the view ray passes the storm's rain column (below the cloud base).
 		vec3 c = P.storm[i].xyz * (P.radii.x + 30.0);
 		float t = max(dot(c - ro, rd), 0.0);

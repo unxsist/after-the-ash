@@ -121,14 +121,15 @@ void main() {
 			float e = length(vec2(dot(q, along) / (a.w * 0.5), dot(q, cross(c, along)) / a.w));
 			float f = 1.0 - smoothstep(0.45, 1.0, e + snoise(d * 22.0) * 0.15);
 			if (f <= 0.0) continue;
-			float soaked = smoothstep(0.42, 0.75, eco.b);
+			float soaked = smoothstep(0.72, 0.95, eco.b);  // (rain-soaked: ordinary damp soil, about 0.7 here, shelters nothing)
 			float pooled = smoothstep(0.004, 0.03, w);
-			float shelter = clamp(max(max(cv.r, cv.g) * 1.4, max(soaked, pooled)), 0.0, 1.0);
+			// (Bound roots shelter: Rootbind's, not the half-strength roots any old growth has grown by itself.)
+			float shelter = clamp(max(max(cv.r * 1.4, smoothstep(0.5, 0.85, cv.g)), max(soaked, pooled)), 0.0, 1.0);
 			float expo = (1.0 - shelter) * step(0.3, h) * f;
-			float young = 1.0 - 0.65 * smoothstep(0.6, 0.95, eco.g);
+			float young = 1.0 - 0.35 * smoothstep(0.6, 0.95, eco.g);
 			eco.r += amt * expo * (1.0 - 0.6 * eco.g);
 			eco.g -= p.dt * b.z * expo * young * eco.g;
-			eco.b -= amt * 0.5 * expo;
+			eco.b -= amt * 1.6 * expo;  // (it dries the soil hard: that is what stops the soil's own growth under it)
 		} else if (type == BRIDGE) {
 			// The tip of a growing root bridge: a rounded causeway of rooted ground up to `amount` (absolute
 			// height), rising quickly under the tip. Water on it runs off by itself.

@@ -195,9 +195,9 @@ func step(dt: float) -> void:
 static func exposure(life: float, moisture: float, marsh: float, roots: float, water_m: float, h: float) -> float:
 	if h < 0.3:
 		return 0.0
-	var soaked := smoothstep(0.42, 0.75, moisture)
+	var soaked := smoothstep(0.72, 0.95, moisture)  # rain-soaked: ordinary damp soil (about 0.7 on this world) shelters nothing
 	var pooled := smoothstep(0.004, 0.03, water_m)
-	var shelter := clampf(maxf(maxf(marsh, roots) * 1.4, maxf(soaked, pooled)), 0.0, 1.0)
+	var shelter := clampf(maxf(maxf(marsh * 1.4, smoothstep(0.5, 0.85, roots)), maxf(soaked, pooled)), 0.0, 1.0)
 	return 1.0 - shelter
 
 
@@ -207,10 +207,10 @@ static func apply_second(ash: float, life: float, moisture: float, marsh: float,
 		strength := 1.0) -> Dictionary:
 	var e := exposure(life, moisture, marsh, roots, water_m, h)
 	var amt: float = float(P.amount) * strength
-	var young := 1.0 - 0.65 * smoothstep(0.6, 0.95, life)
+	var young := 1.0 - 0.35 * smoothstep(0.6, 0.95, life)
 	return {ash = clampf(ash + amt * e * (1.0 - 0.6 * life), 0.0, 1.0),
 		life = clampf(life - float(P.wilt) * strength * e * young * life, 0.0, 1.0),
-		moisture = clampf(moisture - amt * 0.5 * e, 0.0, 1.0)}
+		moisture = clampf(moisture - amt * 1.6 * e, 0.0, 1.0)}
 
 
 ## The same exposure from the CPU copy of the world (moisture from the surface, marsh and roots from the cover,

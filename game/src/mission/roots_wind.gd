@@ -381,10 +381,9 @@ func _hold_storm() -> MissionStep:
 		wind.speed = to / STORM_SECONDS
 		wind.start_storm(0.0, to)
 		d.note(&"hold_storm", "storm: %.0f m in %.0f s; the fields' life %.2f" % [to, STORM_SECONDS, _life0])
-		# Watch it come: from beside the fields, the Pale Reach on one side, the village on the other.
-		var side := MissionPlaces.turn(fields_c, upwind, 90.0)
-		var at := MissionPlaces.move(data, MissionPlaces.move(data, fields_c, upwind, 20.0), side, 25.0)
-		d.nudge_camera(at, 95.0, MissionDirector.heading_toward(at, fields_c), 1.0)
+		# Watch it come: from behind the fields, looking out at the wall coming over the land toward them.
+		var at := MissionPlaces.move(data, fields_c, upwind, -22.0)
+		d.nudge_camera(at, 88.0, MissionDirector.heading_toward(at, reach), 1.0)
 	s.intro = lines(["wind.storm.1"])
 	s.objective = "Hold through the storm: keep the fields alive"
 	s.progress = func() -> float:
