@@ -15,6 +15,9 @@
 uniform float rim_strength : hint_range(0.0, 2.0) = 0.35;
 uniform vec4 rim_tint : source_color = vec4(1.0, 0.84, 0.6, 1.0);
 uniform float ambient_strength : hint_range(0.0, 2.0) = 1.0;
+// M8: readability from the god's-eye cameras. Past about 15 m she gains a soft self-lift (she is the one figure the
+// player must find, and her dark hair and wool would otherwise sink into the grass); close up it is gone.
+uniform float far_lift : hint_range(0.0, 2.0) = 0.5;
 uniform float flutter : hint_range(0.0, 0.1) = 0.0;
 // Ember light from the staff (set every frame by the heroine; w = strength, 0 = off). Lit in the
 // shader rather than by an OmniLight3D alone, so it stays soft and cheap.
@@ -106,6 +109,11 @@ vec3 hero_ambient(vec3 albedo, vec3 n_view, vec3 view, mat4 inv_view, float ao) 
 	// The rim is light reflected by the surface, so it takes the surface's colour (dark wool stays
 	// green at grazing angles instead of turning beige).
 	e += rim * f * rim_strength * mix(0.6, 1.0, ao) * (albedo * 1.8 + 0.03);
+	float far = smoothstep(15.0, 55.0, length(v_world - inv_view[3].xyz));
+	if (far > 0.0) {
+		vec3 lift = mix(vec3(0.20, 0.24, 0.34), vec3(0.92, 0.88, 0.80), day);
+		e += albedo * lift * far * far_lift + rim * pow(1.0 - clamp(dot(n_view, view), 0.0, 1.0), 2.0) * far * far_lift * 0.25 * (albedo + 0.05);
+	}
 	return e;
 }
 

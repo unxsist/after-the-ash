@@ -23,6 +23,13 @@ uniform float trim : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 trim_tint : source_color = vec4(1.0, 0.92, 0.75, 1.0);
 uniform vec4 ash_color : source_color = vec4(0.62, 0.61, 0.6, 1.0);
 uniform float ash : hint_range(0.0, 1.0) = 0.0;
+// M8: the dust map (ash_stain.png): where the dust soaks in, and at a large scale a mottling that breaks up the tile's
+// repetition. `macro` = how strong the mottling is.
+uniform sampler2D stain_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float stain_scale = 0.61;
+uniform float macro : hint_range(0.0, 1.0) = 0.0;
+// The clasp's shape comes from its texture.
+uniform float albedo_alpha : hint_range(0.0, 1.0) = 0.0;
 // Torn hems: UV2.x below the trim band (u < 0.33) encodes the height above the hem line
 // (hero_geo._trim_uv: TRIM_W metres per 0.30 of u), UV2.y the length along it (TRIM_V per unit).
 uniform sampler2D hem_mask : hint_default_white, filter_linear_mipmap, repeat_enable;
@@ -39,7 +46,11 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = UV * uv_scale;
-	vec3 base = texture(albedo_tex, uv).rgb * tint.rgb;
+	vec4 alb = texture(albedo_tex, uv);
+	vec3 base = alb.rgb * tint.rgb;
+	if (macro > 0.0) {
+		base *= 1.0 + macro * (texture(stain_tex, UV * 0.17).r - 0.45) * 0.55;
+	}
 	vec3 nm = texture(normal_tex, uv).rgb;
 	float metal = 0.0;
 	float rough = roughness;
@@ -61,9 +72,15 @@ void fragment() {
 		alpha = texture(hem_mask, vec2(UV2.y * TRIM_V / tear_period, 0.36 + f * 0.6)).r;
 		alpha = mix(1.0, alpha, tear);
 	}
+	alpha = mix(alpha, min(alpha, alb.a), albedo_alpha);
 	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float dust = clamp(COLOR.b, 0.0, 1.0) * ash;
+	if (ash > 0.0) {
+		// Soaked in unevenly: more dust where the map is bright, wicking higher in streaks.
+		float st = texture(stain_tex, UV * stain_scale).r;
+		dust = smoothstep(0.12, 0.72, dust * (0.35 + 1.25 * st) + dust * dust * 0.4);
+	}
 	float lum = dot(base, vec3(0.3, 0.59, 0.11));
 	base = mix(base, ash_color.rgb * (0.75 + lum * 0.5), dust * 0.85);
 	if (!FRONT_FACING) {

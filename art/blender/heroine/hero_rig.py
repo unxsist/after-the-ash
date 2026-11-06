@@ -893,7 +893,9 @@ def chains():
 def _collide(kind, x, pose):
     if kind == "legs":
         for s, P in ((1, "Right"), (-1, "Left")):
-            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.125), (P + "LowerLeg", P + "Foot", 0.105)):
+            # M8: the thigh close to the real leg (the old 0.125 m blew the robes up into a balloon at the knees); the shin
+            # wider, so a leg swinging forward stays under the cloth.
+            for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.098), (P + "LowerLeg", P + "Foot", 0.098)):
                 a = pose.pos[a_b]
                 b = pose.pos[b_b]
                 ab = b - a
@@ -939,7 +941,7 @@ def _collide_segments(x, pose):
     """Pushes a skirt chain's segments (not only its joints) out of the legs, so a knee swinging
     forward between two joints can't cut through the cloth. x[0] (the root) stays put."""
     for P in ("Right", "Left"):
-        for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.120), (P + "LowerLeg", P + "Foot", 0.100)):
+        for a_b, b_b, r in ((P + "UpperLeg", P + "LowerLeg", 0.094), (P + "LowerLeg", P + "Foot", 0.094)):
             A, B = pose.pos[a_b], pose.pos[b_b]
             for j in range(len(x) - 1):
                 s, t = _seg_closest(x[j], x[j + 1], A, B)
@@ -998,6 +1000,82 @@ def _field(kind):
         else:
             _FIELDS[kind] = Field(lambda q: np.minimum(S.o_raw(q), S.sd_head(q)), (-0.25, -0.2, 0.85), (0.25, 0.26, 1.75), 0.008)
     return _FIELDS[kind]
+
+
+def _leg_samples(pose):
+    """Points along both legs and feet (posed): the thigh's lower half, the shin, the ankle and the toes."""
+    pts = []
+    for P in ("Right", "Left"):
+        hip, knee, ankle, ball = (pose.pos[P + b] for b in ("UpperLeg", "LowerLeg", "Foot", "Toes"))
+        for a, b, n in ((hip, knee, 6), (knee, ankle, 10), (ankle, ball, 3)):
+            for t in np.linspace(0.0, 1.0, n, endpoint=False):
+                pts.append(a + (b - a) * t)
+        pts.append(ball)
+    return np.array(pts)
+
+
+def _write_chain_bones(ch, x, pose):
+    """Bone rotations from a chain's joints (the bones keep their lengths)."""
+    sk = SKEL
+    for j, b in enumerate(ch.bones):
+        par = sk.parent[b]
+        pw = pose.world[par]
+        rest_dir = sk.tail[b] - sk.head[b]
+        cur = pw @ rest_dir
+        want = x[j + 1] - x[j]
+        Dw = rot_between(cur, want) @ pw
+        pose.d[b] = pw.T @ Dw
+        pose.world[b] = Dw
+        pose.pos[b] = x[j]
+
+
+def _skirt_ring(state, chs, pose, margin=0.062):
+    """M8: the skirt's chains collide one by one, but the cloth is the surface BETWEEN them, and a shin slips between two
+    chains 10 cm apart. So at each height the chains are also treated as a ring around the body, and the ring is opened
+    wherever a leg would leave it: every leg point near that height must stay inside it by `margin`."""
+    skirt = [ch for ch in chs if ch.bones[0].startswith("Skirt")]
+    n = len(skirt)
+    legs = _leg_samples(pose)
+    c = pose.pos["Hips"][:2] + np.array([0.0, S.AXIS_Y])
+    step = TAU / n
+    X = [state[ch.bones[0]][0] for ch in skirt]
+    changed = False
+    for level in (1, 2, 3):
+        P = np.array([x[level] for x in X])
+        rel = P[:, :2] - c
+        rho = np.linalg.norm(rel, axis=1)
+        unit = rel / np.maximum(rho, 1e-6)[:, None]
+        rho2 = rho.copy()
+        z = P[:, 2].mean()
+        near = legs[np.abs(legs[:, 2] - z) < 0.12]
+        for q in near:
+            r_ = q[:2] - c
+            rl = np.linalg.norm(r_)
+            ph = math.atan2(r_[0], r_[1]) % TAU
+            k0 = int(ph / step) % n
+            k1 = (k0 + 1) % n
+            t = ph / step - int(ph / step)
+            need = rl + margin - (rho2[k0] * (1 - t) + rho2[k1] * t)
+            if need > 0.0:
+                rho2[k0] += need
+                rho2[k1] += need
+                rho2[(k0 - 1) % n] += need * 0.45
+                rho2[(k1 + 1) % n] += need * 0.45
+        if (rho2 > rho + 1e-5).any():
+            changed = True
+            P[:, :2] = c + unit * rho2[:, None]
+            for k in range(n):
+                X[k][level] = P[k]
+    if not changed:
+        return
+    for ch, x in zip(skirt, X):
+        # Keep the chain's lengths, top to bottom.
+        rest = np.array([SKEL.head[b] for b in ch.bones] + [SKEL.tail[ch.bones[-1]]])
+        lens = np.linalg.norm(np.diff(rest, axis=0), axis=1)
+        for j in range(1, len(x)):
+            d = x[j] - x[j - 1]
+            x[j] = x[j - 1] + d / max(np.linalg.norm(d), 1e-9) * lens[j - 1]
+        _write_chain_bones(ch, x, pose)
 
 
 def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
@@ -1061,16 +1139,8 @@ def simulate(clip_fn, duration, loops, fps=FPS, substeps=8, wind_dir=None):
             vel[0] = 0
             state[key] = [x, vel]
             # Bone rotations from the simulated joints.
-            for j, b in enumerate(ch.bones):
-                par = sk.parent[b]
-                pw = pose.world[par]
-                rest_dir = sk.tail[b] - sk.head[b]
-                cur = pw @ rest_dir
-                want = x[j + 1] - x[j]
-                Dw = rot_between(cur, want) @ pw
-                pose.d[b] = pw.T @ Dw
-                pose.world[b] = Dw
-                pose.pos[b] = x[j]
+            _write_chain_bones(ch, x, pose)
+        _skirt_ring(state, chs, pose)
         prev_pose = pose
         out.append(pose)
     if loops > 1:
@@ -1108,13 +1178,20 @@ def animate(rig):
         write_action(rig, name, poses)
         print(f"  anim {name}: {len(poses)} frames")
     rig.animation_data.action = bpy.data.actions["idle"]
+    rig.animation_data.action_slot = bpy.data.actions["idle"].slots[0]
 
 
 def write_action(rig, name, poses):
     import bpy
     act = bpy.data.actions.get(name) or bpy.data.actions.new(name)
     act.use_fake_user = True
+    # Blender 4.4+ keeps F-curves in a slot's channel bag (Action.fcurves is gone in 5.x).
+    slot = act.slots[0] if len(act.slots) else act.slots.new("OBJECT", rig.name)
+    layer = act.layers[0] if len(act.layers) else act.layers.new("Layer")
+    strip = layer.strips[0] if len(layer.strips) else layer.strips.new(type="KEYFRAME")
+    bag = strip.channelbag(slot, ensure=True)
     rig.animation_data.action = act
+    rig.animation_data.action_slot = slot
     sk = SKEL
     n = len(poses)
     frames = np.arange(n, dtype=float) + 1.0
@@ -1132,7 +1209,7 @@ def write_action(rig, name, poses):
             prev = q
         path = f'pose.bones["{b}"].rotation_quaternion'
         for k in range(4):
-            fc = act.fcurves.new(path, index=k, action_group=b)
+            fc = bag.fcurves.new(path, index=k, group_name=b)
             fc.keyframe_points.add(n)
             fc.keyframe_points.foreach_set("co", np.stack([frames, qs[:, k]], 1).ravel())
             for kp in fc.keyframe_points:
@@ -1141,7 +1218,7 @@ def write_action(rig, name, poses):
             locs = np.array([R0.T @ pose.hips for pose in poses])
             path = f'pose.bones["{b}"].location'
             for k in range(3):
-                fc = act.fcurves.new(path, index=k, action_group=b)
+                fc = bag.fcurves.new(path, index=k, group_name=b)
                 fc.keyframe_points.add(n)
                 fc.keyframe_points.foreach_set("co", np.stack([frames, locs[:, k]], 1).ravel())
                 for kp in fc.keyframe_points:
@@ -1149,8 +1226,6 @@ def write_action(rig, name, poses):
     act.use_frame_range = True
     act.frame_start = 1
     act.frame_end = n
-    if hasattr(act, "slots") and len(act.slots) and rig.animation_data.action_slot is None:
-        rig.animation_data.action_slot = act.slots[0]
 
 
 def _quat(m):
@@ -1178,6 +1253,7 @@ def export(path, rig, body):
     body.select_set(True)
     bpy.context.view_layer.objects.active = rig
     rig.animation_data.action = bpy.data.actions["idle"]
+    rig.animation_data.action_slot = bpy.data.actions["idle"].slots[0]
     bpy.context.scene.frame_set(1)
     bpy.ops.export_scene.gltf(
         filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=False,

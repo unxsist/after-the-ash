@@ -29,12 +29,17 @@ void fragment() {
 	// One random value per facet (the normal is constant across a flat facet).
 	float facet = hash3(floor(normalize(v_world_normal) * 3.0 + 0.5));
 	float core = pow(ndv, 2.2);
-	vec3 c = mix(glow_color.rgb, core_color.rgb, clamp(core * (0.55 + 0.6 * facet), 0.0, 1.0));
+	// M8: a flame inside the stone: a hot heart low in the crystal (UV.y = height), deep red toward the tips, each
+	// facet looking in at a different depth, so the stone never reads as a flat peach shape.
+	float flame = 1.0 - smoothstep(0.08, 0.95, abs(UV.y - 0.38 + 0.04 * sin(TIME * 3.1 + facet * 6.0)) * 2.0);
+	float heart = clamp(core * (0.4 + 0.75 * facet) * (0.25 + 0.95 * flame), 0.0, 1.0);
+	vec3 c = mix(glow_color.rgb * mix(0.55, 1.0, facet), core_color.rgb, heart);
+	c = mix(c, vec3(1.0, 0.8, 0.42), pow(heart, 3.0) * 0.55);
 	float t = TIME;
 	float breath = 0.80 + 0.12 * sin(t * 1.7 + v_world.x * 3.0) + 0.08 * sin(t * 7.3 + v_world.y * 11.0);
 	vec3 spell = mix(c, spell_color.rgb * 1.2 + vec3(0.2), clamp(pulse * 0.6, 0.0, 0.85));
 	float day = daylight(v_world);
-	float e = energy * mix(1.0, day_energy, day) * (0.65 + 0.35 * facet + 0.5 * core);
+	float e = energy * mix(1.0, day_energy, day) * (0.42 + 0.5 * facet + 0.45 * heart + 0.45 * flame);
 	ALBEDO = c * 0.3;
 	ROUGHNESS = 0.08;
 	SPECULAR = 0.9;

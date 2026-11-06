@@ -18,9 +18,12 @@ uniform float shift1 = -0.08;
 uniform float shift2 = 0.12;
 uniform float gloss1 = 80.0;
 uniform float gloss2 = 18.0;
+uniform float self_light : hint_range(0.0, 1.0) = 0.55;
 
 varying vec3 v_strand;
 varying float v_jitter;
+varying float v_cap;
+uniform float saturation : hint_range(0.0, 1.5) = 0.72;
 
 void vertex() {
 	VERTEX += hero_flutter(VERTEX, COLOR, MODEL_MATRIX, TIME);
@@ -31,7 +34,10 @@ void vertex() {
 void fragment() {
 	vec2 uv = UV * uv_scale;
 	vec4 h = texture(hair_tex, uv);
-	vec3 albedo = h.rgb * tint.rgb;
+	// M8: blue 0 = the cap under the locks: dark depth, no sheen. Saturation keeps her hair brown, not red.
+	v_cap = 1.0 - clamp(COLOR.b * 2.0, 0.0, 1.0);
+	vec3 albedo = h.rgb * tint.rgb * mix(1.0, 0.42, v_cap);
+	albedo = mix(vec3(dot(albedo, vec3(0.3, 0.59, 0.11))), albedo, saturation);
 	ALBEDO = albedo;
 	NORMAL_MAP = texture(hair_normal, uv).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
@@ -51,7 +57,9 @@ float kk(vec3 t, vec3 h, float gloss) {
 }
 
 void light() {
-	float shade = hero_shade(ATTENUATION, LIGHT_IS_DIRECTIONAL, LIGHT, INV_VIEW_MATRIX);
+	// M8: hair is full of tiny self-shadows the shadow map can only render as hard blocks: keep a good share of the
+	// sun on it inside its own shadow.
+	float shade = hero_shade(mix(ATTENUATION, 1.0, self_light), LIGHT_IS_DIRECTIONAL, LIGHT, INV_VIEW_MATRIX);
 	float ndl = dot(NORMAL, LIGHT);
 	float diff = clamp((ndl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
 	DIFFUSE_LIGHT += LIGHT_COLOR * diff * shade / PI;
@@ -60,6 +68,6 @@ void light() {
 	vec3 t1 = normalize(t + NORMAL * (shift1 + v_jitter * 0.05));
 	vec3 t2 = normalize(t + NORMAL * (shift2 + v_jitter * 0.05));
 	float vis = smoothstep(-0.1, 0.3, ndl);
-	vec3 s = spec1.rgb * kk(t1, h, gloss1) + spec2.rgb * ALBEDO * 4.0 * kk(t2, h, gloss2);
-	SPECULAR_LIGHT += LIGHT_COLOR * s * spec_strength * vis * shade * 0.25;
+	vec3 s = spec1.rgb * kk(t1, h, gloss1) + spec2.rgb * ALBEDO * 1.6 * kk(t2, h, gloss2);
+	SPECULAR_LIGHT += LIGHT_COLOR * s * spec_strength * vis * shade * 0.25 * (1.0 - v_cap);
 }

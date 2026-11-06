@@ -18,7 +18,12 @@ uniform float shift1 = -0.10;
 uniform float shift2 = 0.10;
 uniform float gloss1 = 70.0;
 uniform float gloss2 = 16.0;
+uniform float self_light : hint_range(0.0, 1.0) = 0.55;
 uniform vec4 backlight_color : source_color = vec4(0.75, 0.42, 0.22, 1.0);
+// M8: how dark the roots get, and each lock's own tone (vertex blue), so the layers read as separate locks.
+uniform float root_dark : hint_range(0.0, 1.0) = 0.22;
+uniform float tone_range : hint_range(0.0, 1.0) = 0.28;
+uniform float saturation : hint_range(0.0, 1.5) = 0.72;
 
 varying vec3 v_strand;
 varying float v_root;
@@ -32,10 +37,15 @@ void vertex() {
 void fragment() {
 	vec4 h = texture(hair_tex, UV);
 	ALPHA = h.a;
-	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	// Thin hairs lose coverage in the mipmaps: the cut falls with the texture's level, so they stay at a distance.
+	vec2 texel = UV * vec2(textureSize(hair_tex, 0));
+	float lod = 0.5 * log2(max(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel))), 1e-6));
+	ALPHA_SCISSOR_THRESHOLD = mix(alpha_cut, 0.16, smoothstep(0.5, 3.5, lod));
 	// Darker toward the roots (UV.y = 0 at the root in Godot's convention).
 	v_root = 1.0 - smoothstep(0.0, 0.35, UV.y);
-	vec3 albedo = h.rgb * tint.rgb * mix(1.0, 0.7, v_root);
+	float tone = 1.0 + (COLOR.b - 0.5) * 2.0 * tone_range;
+	vec3 albedo = h.rgb * tint.rgb * tone * (1.0 - v_root * root_dark);
+	albedo = mix(vec3(dot(albedo, vec3(0.3, 0.59, 0.11))), albedo, saturation);
 	ALBEDO = albedo;
 	ROUGHNESS = 0.55;
 	float ao = COLOR.g * mix(1.0, 0.75, v_root);
@@ -53,7 +63,9 @@ float kk(vec3 t, vec3 h, float gloss) {
 }
 
 void light() {
-	float shade = hero_shade(ATTENUATION, LIGHT_IS_DIRECTIONAL, LIGHT, INV_VIEW_MATRIX);
+	// M8: hair is full of tiny self-shadows the shadow map can only render as hard blocks: keep a good share of the
+	// sun on it inside its own shadow.
+	float shade = hero_shade(mix(ATTENUATION, 1.0, self_light), LIGHT_IS_DIRECTIONAL, LIGHT, INV_VIEW_MATRIX);
 	float ndl = dot(NORMAL, LIGHT);
 	float diff = clamp((ndl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
 	DIFFUSE_LIGHT += LIGHT_COLOR * diff * shade / PI;
@@ -64,6 +76,6 @@ void light() {
 	vec3 t1 = normalize(t + NORMAL * shift1);
 	vec3 t2 = normalize(t + NORMAL * shift2);
 	float vis = smoothstep(-0.1, 0.3, ndl);
-	vec3 s = spec1.rgb * kk(t1, h, gloss1) + spec2.rgb * ALBEDO * 4.0 * kk(t2, h, gloss2);
+	vec3 s = spec1.rgb * kk(t1, h, gloss1) + spec2.rgb * ALBEDO * 1.6 * kk(t2, h, gloss2);
 	SPECULAR_LIGHT += LIGHT_COLOR * s * spec_strength * vis * shade * 0.25 * (1.0 - v_root * 0.6);
 }
