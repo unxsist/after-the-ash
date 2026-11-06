@@ -684,8 +684,8 @@ void fragment() {
 			mcol += c1 * mw;
 			mnx += (mA * n1.x - mB * n1.y) * mw;
 		}
-		// (The macro image's mean is about 0.43 in linear light.)
-		albedo *= mix(vec3(1.0), mcol * 2.3, macro_k);
+		// (The macro image's mean is 0.37 in linear light; a bit above 1/mean: pale.)
+		albedo *= mix(vec3(1.0), mcol * 3.0, macro_k);
 		float m_near = 1.0 - smoothstep(260.0, 700.0, view_d);
 		nrm = normalize(nrm + mnx * (0.32 + 0.28 * m_near) * macro_k * (1.0 - rock * 0.5));
 	}

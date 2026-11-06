@@ -23,7 +23,7 @@ const HALO := preload("res://shaders/village/village_halo.gdshader")
 const POOL_FADE := 260.0
 ## Firelight on the ground (the cookies are grey; this tints them): golden rather than deep orange,
 ## so the cool moonlit night keeps its contrast with the warm pools.
-const POOL_COLOR := Color(1.0, 0.68, 0.4)
+const POOL_COLOR := Color(1.0, 0.63, 0.34)  # (M8 world: from 1.0, 0.68, 0.4)
 ## Pools of light seen from eye level fill the frame: they dim to this fraction when the camera is
 ## down among the huts (full strength from EYE_FULL metres up).
 const EYE_DIM := 0.42
@@ -409,12 +409,12 @@ func _process(delta: float) -> void:
 	if _flames:
 		# (banked at night: a few low tongues over the embers)
 		_flames.amount_ratio = clampf(0.12 + flame * 0.88, 0.0, 1.0)
-		_flame_mat.set_shader_parameter("energy", 0.7 + 2.3 * flame)
+		_flame_mat.set_shader_parameter("energy", 0.6 + 1.5 * flame)  # (M8 world: from 0.7 + 2.3: bleached to white at night)
 		_sparks.amount_ratio = clampf((flame - 0.35) * 1.6, 0.0, 1.0)
 		_sparks.emitting = flame > 0.36
 		_fire_smoke.amount_ratio = clampf(0.35 + smoke * 0.65, 0.0, 1.0)
 		_fire_smoke_mat.set_shader_parameter("glow_energy", 0.55 * flame * (0.4 + 0.6 * glow))
-		_fire_light.light_energy = (0.5 + 2.4 * flame) * flicker * (0.35 + 0.65 * glow)
+		_fire_light.light_energy = (0.6 + 3.1 * flame) * flicker * (0.35 + 0.65 * glow)  # (M8 world: from 0.5 + 2.4)
 		# (the range only steps, so the cached shadow isn't re-rendered every frame)
 		var rng_goal := snappedf(9.0 + 11.0 * flame, 0.5)
 		if absf(_fire_light.omni_range - rng_goal) > 0.25:
