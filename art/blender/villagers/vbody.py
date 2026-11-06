@@ -301,6 +301,7 @@ class Builder:
         self.m = VMesh()
         self.part_tris = {}
         self.layers = []  # body/clothes cross sections: arrays of (z, half width, half depth, centre y)
+        self.under_mantle = False  # a shawl goes over the shoulders: flatter arm caps, so they don't poke through
 
     def j(self, name):
         return self.sk.r(name)
@@ -479,7 +480,7 @@ class Builder:
             for k in range(n):
                 top = center + np.array([sx * a * (1.0 + 0.02 * k), -b * (0.42 - spread * k), c * z0])
                 pts = [top, top + np.array([sx * 0.012, -0.004, -length * 0.5]), top + np.array([sx * 0.006, 0.006, -length])]
-                self.lock(pts, [0.024, 0.02, 0.005], hair_rect, squash=0.6, segs=4)
+                self.lock(pts, [0.018, 0.016, 0.004], hair_rect, squash=0.75, segs=6)
 
     def curl_cloud(self, n, r, hair_rect="hair_curl", z_min=-0.1, grow=1.03, seed=0.37, spread=0.25, z_max=1.0, segs=7, rings=3):
         """A mass of curls: round blobs half sunk in the skull above z_min (relative height), a golden-angle spiral
@@ -500,8 +501,23 @@ class Builder:
             jit = 1.0 + spread * math.sin(k * 12.9898 + seed) * 0.5
             q = center + np.array([math.sin(th) * a * rr * grow, math.cos(th) * b * rr * grow * (1.08 if math.cos(th) > 0 else 0.95),
                                    zz * c * grow])
-            self.bun(q, r * jit, hair_rect, segs=segs, rings=rings)
+            # each curl shows its own patch of the curl picture
+            rx0, ry0, rw0, rh0 = rect(hair_rect)
+            patch_rect = [rx0 + 0.75 * rw0 * ((k * 0.381) % 1.0), ry0 + 0.5 * rh0 * ((k * 0.727) % 1.0), 0.25 * rw0, 0.5 * rh0]
+            self.bun(q, r * jit, patch_rect, segs=segs, rings=rings)
             placed += 1
+
+    def curl_ball(self, c, R, n, r, hair_rect="hair_curl"):
+        """A bun made of curls: n small blobs on a ball of radius R."""
+        rx0, ry0, rw0, rh0 = rect(hair_rect)
+        self.bun(c, R * 0.9, [rx0, ry0, 0.25 * rw0, 0.5 * rh0], segs=8, rings=3)
+        for k in range(n):
+            zz = 1.0 - 2.0 * (k + 0.5) / n
+            th = k * 2.39996
+            rr = math.sqrt(max(0.0, 1 - zz * zz))
+            q = c + np.array([math.sin(th) * rr, math.cos(th) * rr, zz]) * R
+            patch_rect = [rx0 + 0.75 * rw0 * ((k * 0.381) % 1.0), ry0 + 0.5 * rh0 * ((k * 0.727) % 1.0), 0.25 * rw0, 0.5 * rh0]
+            self.bun(q, r * (1.0 + 0.2 * math.sin(k * 2.7)), patch_rect, segs=7, rings=3)
 
     def ringlets(self, n, length, hair_rect="hair_curl", z0=0.15, r=0.022, spread=None, bone_low=None):
         """Springy ringlets hanging round the head (lobed tubes), skipping the face."""
@@ -522,6 +538,10 @@ class Builder:
     def lock(self, pts, radii, hair_rect, squash=0.65, segs=5, wfn=None):
         """A flattened tapered lock of hair through pts (skinned by wfn(point), head by default)."""
         pts = [np.asarray(q, float) for q in pts]
+        if not hair_rect.startswith("braid"):
+            rx0, ry0, rw0, rh0 = rect(hair_rect)
+            slice_at = (abs(pts[0][0]) * 37.0 + abs(pts[0][1]) * 53.0 + pts[0][2] * 11.0) % 1.0
+            hair_rect = [rx0 + 0.72 * rw0 * slice_at, ry0, 0.28 * rw0, rh0]
         rings = []
         for i, (q, rr) in enumerate(zip(pts, radii)):
             d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
@@ -531,7 +551,7 @@ class Builder:
         loft(self.m, rings, segs, hair_rect, MAT_HAIR, w, vs=[i / (n - 1) for i in range(n)],
              outward=None, cap_end=(pts[-1], uv_in(hair_rect, 0.5, 1.0)))
 
-    def wavy_hair(self, z_end, hair_rect="hair_dark", n=11, r=0.042, front_locks=2, waves=1.0):
+    def wavy_hair(self, z_end, hair_rect="hair_dark", n=11, r=0.042, front_locks=2, waves=1.0, arc=2.2):
         """Long loose waves from the crown over the shoulders: big flattened locks, the top with the head, the
         lower part with the chest, so they read as a mass of hair and not a sheet."""
         P, j = self.P, self.j
@@ -542,7 +562,7 @@ class Builder:
             return zblend(p[2], [(j("chest")[2] + 0.04, "chest"), (nk + 0.01, "neck"), (center[2] - c * 0.45, "head")])
         for k in range(n):
             # from the temples round the back
-            th = -2.2 + 4.4 * (k + 0.5) / n
+            th = -arc + 2.0 * arc * (k + 0.5) / n
             cth = math.cos(th)
             sth = math.sin(th)
             # the roots are inside the hair cap, so the locks grow out of it
@@ -635,7 +655,7 @@ class Builder:
         c_top = m.vert(q + np.array([0, 0, r]), uv_in(sr, fu0, 0.5 - dv), bone_w, MAT_NATURAL, g)
         c_bot = m.vert(q - np.array([0, 0, r]), uv_in(sr, fu0, 0.5 + dv), bone_w, MAT_NATURAL, g)
         rows = []
-        for z_k in (0.45, -0.45):
+        for z_k in ((0.62, 0.0, -0.62) if segs >= 8 else (0.45, -0.45)):
             row = []
             ring_r = r * math.sqrt(1 - z_k * z_k)
             for k in range(segs):
@@ -646,8 +666,9 @@ class Builder:
         for k in range(segs):
             k2 = (k + 1) % segs
             m.faces.append((c_top, rows[0][k], rows[0][k2]))
-            m.faces.append((rows[0][k], rows[1][k], rows[1][k2], rows[0][k2]))
-            m.faces.append((c_bot, rows[1][k2], rows[1][k]))
+            for r0_, r1_ in zip(rows, rows[1:]):
+                m.faces.append((r0_[k], r1_[k], r1_[k2], r0_[k2]))
+            m.faces.append((c_bot, rows[-1][k2], rows[-1][k]))
 
     def bun(self, pos, r, hair_rect, bone="head", segs=8, rings=5, mat=MAT_HAIR):
         m = self.m
@@ -749,7 +770,7 @@ class Builder:
     def neck(self):
         P = self.P
         n0, h0 = self.j("neck"), self.j("head")
-        r = P["head_w"] * 0.215
+        r = P["head_w"] * 0.24
         rings = [tube_ring(n0 + np.array([0, 0, -0.04]), (0, 0, 1), r * 1.3),
                  tube_ring(n0 + np.array([0, 0, 0.01]), (0, 0, 1), r * 1.04),
                  tube_ring((n0 + h0) / 2 + np.array([0, -0.004, 0.0]), (0, 0, 1), r),
@@ -819,10 +840,18 @@ class Builder:
         grid = loft(self.m, rings, segs, r, mat, wfn, vs=vs, u_range=u_range,
                     cap_start=None if bottom is not None else ((0, 0.004, zbot - 0.012), uv_in(r, 0.5, 0.9)),
                     outward=lambda p, i: p - np.array([0, 0.004, p[2]]))
+        if not shoulder_cover and not open_front and top is None:
+            # a sleeveless top: bare shoulders under it, so the arms join the body
+            full = P["shoulder_w"] * 0.98
+            yoke = [(sh_z - 0.12, P["chest_w"] * 0.92, d * 0.82), (sh_z - 0.075, P["chest_w"] * 1.02, d * 0.86),
+                    (sh_z - 0.035, full, d * 0.8), (sh_z - 0.012, full * 0.88, d * 0.72), (sh_z + 0.008, full * 0.62, d * 0.6),
+                    (sh_z + 0.026, full * 0.37, d * 0.5), (sh_z + 0.042, P["head_w"] * 0.24, P["head_w"] * 0.22)]
+            loft(self.m, [super_ring((0, 0.004, z), rxx, ryy, n=2.15) for z, rxx, ryy in yoke], 14, "skin", MAT_SKIN, wfn,
+                 vs=[0.1 + 0.13 * k for k in range(len(yoke))], outward=lambda p, i: p - np.array([0, 0.004, p[2]]))
         return grid
 
-    def skirt(self, z_top, z_hem, r_top, r_hem, r="cloth_skirt", mat=MAT_A, segs=26, n=9,
-              thigh_follow=0.35, front_push=0.0, inner=True, sides=1.0, pleats=8, depth=0.11, tilt=0.0,
+    def skirt(self, z_top, z_hem, r_top, r_hem, r="cloth_skirt", mat=MAT_A, segs=30, n=9,
+              thigh_follow=0.35, front_push=0.0, inner=True, sides=1.0, pleats=9, depth=0.17, tilt=0.0,
               tilt_dir=math.pi, scallops=0, scallop=0.02, hug=None):
         """A skirt / robe / kilt from z_top down to z_hem: tight at the waist, full over the hips, then falling in
         real pleats that deepen toward the hem. tilt lifts the hem on the side facing tilt_dir (wrap skirts);
@@ -903,6 +932,7 @@ class Builder:
         arms. open_front (radians) leaves a V opening at the front with two panels hanging down;
         front_drop / back_drop lengthen the front panels and the back; scallops cuts the hem. Double sided."""
         P, j = self.P, self.j
+        self.under_mantle = True
         nk = j("neck")[2]
         sh_z = nk - 0.01
         cover = (P["shoulder_w"] + P["arm_r"] * 1.15 + 0.014) * spread
@@ -911,8 +941,8 @@ class Builder:
             # (z, half width, half depth, share of the hem shaping)
             (sh_z + 0.045, P["head_w"] * 0.29, P["head_w"] * 0.26, 0.12),
             (sh_z + 0.025, P["shoulder_w"] * 0.56, P["chest_d"] * 0.86, 0.12),
-            (sh_z - 0.008, P["shoulder_w"] * 0.84, P["chest_d"] * 1.0, 0.1),
-            (sh_z - 0.045, cover * 0.94, dep * 0.96, 0.25),
+            (sh_z + 0.004, P["shoulder_w"] * 0.84, P["chest_d"] * 1.0, 0.1),
+            (sh_z - 0.032, cover * 0.94, dep * 0.96, 0.25),
             (sh_z - 0.095, cover, dep, 0.4),
         ]
         n_extra = 3
@@ -1010,7 +1040,7 @@ class Builder:
         if style == "band":
             # a tilted band: high at the forehead, lower behind the ears
             rings = []
-            for k, (dz, grow) in enumerate(((0.07, 1.075), (0.0, 1.11), (-0.065, 1.08))):
+            for k, (dz, grow) in enumerate(((0.07, 1.145), (0.0, 1.18), (-0.065, 1.15))):
                 def ring(th, dz=dz, grow=grow):
                     f = 0.5 - 0.5 * math.cos(th)  # 0 back .. 1 front
                     z = (0.56 * f - 0.02 * (1 - f) + dz) * c
@@ -1384,7 +1414,11 @@ class Builder:
                 for kk, u in enumerate((-0.5, 0.0, 0.5)):
                     bulge = (0.004 if kk == 1 else 0.0)
                     p_ = q + acr * width * u - norm(np.array([0, 1.0, 0])) * bulge * (1 if i > 1 else 0)
-                    grid[i, kk] = self.m.vert(p_, uv_in(r, 0.1 + 0.8 * (u + 0.5), 0.02 + 0.96 * i / (n - 1)), w, mat, g)
+                    if r.startswith("panel"):
+                        uv = uv_in(r, 0.02 + 0.96 * i / (n - 1), 0.02 + 0.96 * (u + 0.5))
+                    else:
+                        uv = uv_in(r, 0.1 + 0.8 * (u + 0.5), 0.02 + 0.96 * i / (n - 1))
+                    grid[i, kk] = self.m.vert(p_, uv, w, mat, g)
             for i in range(n - 1):
                 for kk in range(2):
                     f = (grid[i, kk], grid[i + 1, kk], grid[i + 1, kk + 1], grid[i, kk + 1])
@@ -1464,17 +1498,20 @@ class Builder:
                 # a round deltoid instead of a cut tube
                 dn = norm(path(0.0)[1])
                 r_s = radius(0.0)
-                rings = [tube_ring(sh - dn * r_s * 0.72, dn, r_s * 0.62, ref=(0, 1, 0)),
-                         tube_ring(sh - dn * r_s * 0.35, dn, r_s * 0.94, ref=(0, 1, 0))] + rings
+                up = 0.55 if self.under_mantle else 1.0
+                rings = [tube_ring(sh - dn * r_s * 0.72 * up, dn, r_s * 0.62, ref=(0, 1, 0)),
+                         tube_ring(sh - dn * r_s * 0.35 * up, dn, r_s * 0.94, ref=(0, 1, 0))] + rings
                 vs = [0.05, 0.08] + vs
                 ws = [wts(0.0), wts(0.0)] + ws
-                cap = (sh - dn * r_s * 1.0, uv_in("skin", 0.5, 0.05))
+                cap = (sh - dn * r_s * 1.0 * up, uv_in("skin", 0.5, 0.05))
             loft(m, rings, segs, "skin", MAT_SKIN, lambda i, th, p: ws[i], vs=vs, cap_start=cap)
         if sleeve:
             srect, smat, cuff, flare = sleeve
             ts = [0.0, 0.2, 0.45, 0.7, 1.0, 1.3, 1.65, 2.0]
             ts = [t for t in ts if t < cuff - 0.05] + [cuff]
-            rings = [tube_ring(path(t)[0], path(t)[1], radius(t) * (1.26 + flare * (t / max(cuff, 0.1)) ** 2) + 0.005,
+            # under a shawl the sleeve starts snug, so the shoulder doesn't poke through it
+            snug = lambda t: 1.04 + 0.22 * min(t / 0.8, 1.0) if self.under_mantle else 1.26  # noqa: E731
+            rings = [tube_ring(path(t)[0], path(t)[1], radius(t) * (snug(t) + flare * (t / max(cuff, 0.1)) ** 2) + 0.005,
                                ref=(0, 1, 0)) for t in ts]
             vs = [0.05 + 0.85 * t / cuff for t in ts]
             # a turned-back cuff
@@ -1485,12 +1522,13 @@ class Builder:
             ws = [wts(t) for t in ts2]
             # a round shoulder
             dn = norm(path(0.0)[1])
-            r_s = radius(0.0) * 1.26 + 0.005
-            rings = [tube_ring(sh - dn * r_s * 0.7, dn, r_s * 0.6, ref=(0, 1, 0)), tube_ring(sh - dn * r_s * 0.33, dn, r_s * 0.93, ref=(0, 1, 0))] + rings
+            r_s = radius(0.0) * snug(0.0) + 0.005
+            up = 0.55 if self.under_mantle else 1.0
+            rings = [tube_ring(sh - dn * r_s * 0.7 * up, dn, r_s * 0.6, ref=(0, 1, 0)), tube_ring(sh - dn * r_s * 0.33 * up, dn, r_s * 0.93, ref=(0, 1, 0))] + rings
             vs = [0.02, 0.035] + vs
             ws = [wts(0.0), wts(0.0)] + ws
             loft(m, rings, segs, srect, smat, lambda i, th, p: ws[i], vs=vs,
-                 cap_start=(sh - dn * r_s * 0.95, uv_in(srect, 0.5, 0.01)))
+                 cap_start=(sh - dn * r_s * 0.95 * up, uv_in(srect, 0.5, 0.01)))
         self.hand(s)
 
     def hand(self, s, segs=6):
@@ -2093,8 +2131,8 @@ def build(variant):
                 b.bun(center + np.array([0, hb * 0.3, hc * 1.08]), 0.056 * head_k, "hair_grey", segs=8, rings=4)
             with b.optional(2):
                 b.headwrap("band", tails=0)
-                b.side_braid(1, 0.2)
-                b.side_braid(-1, 0.2)
+                b.side_braid(1, 0.2, hair_rect="braid_grey")
+                b.side_braid(-1, 0.2, hair_rect="braid_grey")
             with b.optional(3):
                 b.beard(length=0.65, thick=0.024)
             with b.optional(4):
@@ -2119,17 +2157,18 @@ def build(variant):
                     b.side_braid(sx, 0.22, r0=0.028)
             with b.optional(5):
                 b.curl_cloud(20, 0.046 * head_k, z_min=-0.3)
-                b.bun(center + np.array([0, hb * 0.2, hc * 1.25]), 0.07 * head_k, "hair_curl", segs=7, rings=4)
+                b.curl_ball(center + np.array([0, hb * 0.2, hc * 1.32]), 0.066 * head_k, 10, 0.034 * head_k)
             with b.optional(6):
                 b.braid(r0=0.032)
                 b.locks("hair_dark", length=0.09)
             with b.optional(7):
-                for k in range(9):
-                    th = -2.3 + 4.6 * (k + 0.5) / 9
-                    root = center + np.array([math.sin(th) * ha, math.cos(th) * hb, hc * 0.35])
-                    out = np.array([math.sin(th) * 0.03, math.cos(th) * 0.03, 0.0])
-                    b.lock([root, root + out + np.array([0, 0, -hc * 0.6]), root + out * 1.5 + np.array([0, 0, -hc * 1.05])],
-                           [0.034, 0.04, 0.014], "hair_dark")
+                for k in range(11):
+                    th = -2.15 + 4.3 * (k + 0.5) / 11
+                    root = center + np.array([math.sin(th) * ha * 0.86, math.cos(th) * hb * 0.86, hc * 0.5])
+                    out = np.array([math.sin(th) * 0.022, math.cos(th) * 0.022, 0.0])
+                    ln = 1.0 + 0.14 * math.sin(k * 2.3)
+                    b.lock([root, root + out + np.array([0, 0, -hc * 0.62 * ln]), root + out * 1.6 + np.array([0, 0, -hc * 1.2 * ln])],
+                           [0.026, 0.03, 0.01], "hair_dark", squash=0.72)
             with b.optional(1):
                 b.flower_crown(n=7, size=0.028, spread=0.5)
             b.flower(center + np.array([ha * 0.85, -hb * 0.2, hc * 0.45]), np.array([1, -0.2, 0.4]), 0.03,
@@ -2300,13 +2339,13 @@ def build(variant):
             b.torso("cloth_top", MAT_B, bottom=pel - 0.02, grow=0.006)
             b.skirt(sp + 0.01, ank + 0.03, P["waist_w"] + 0.02, P["hip_r"] + 0.11, r="robe", mat=MAT_B, n=9, pleats=7)
             b.sash(sp - 0.01, width=0.08, knot_side=-1, r="sash", mat=MAT_D)
-            b.mantle(pel + 0.1, r="panel_oru", mat=MAT_C, spread=1.08, open_front=0.62, front_drop=0.3, back_drop=0.08)
+            b.mantle(pel + 0.1, r="panel_oru", mat=MAT_C, spread=1.13, open_front=0.62, front_drop=0.3, back_drop=0.08)
         limbs(sleeve=("sleeve", MAT_B, 1.75, 0.4), leg_top=0.75, wrist=False, bands=[("L", 1.82), ("R", 1.82)])
         with b.part("hair"):
             b.hair_cap("hair_grey", front=0.62, side=0.1, back=-0.55, thick=1.06, top_puff=0.02, lumps=0.02)
-            b.wavy_hair(ch + 0.09, "hair_grey", n=9, r=0.036, front_locks=0)
+            b.wavy_hair(ch + 0.09, "hair_grey", n=9, r=0.036, front_locks=0, arc=1.45)
             b.bun(center + np.array([0, hb * 0.35, hc * 1.08]), 0.06 * head_k, "hair_grey", segs=8, rings=4)
-            b.headwrap("band", r="sash", tails=1, tail_len=0.14, mat=MAT_D)
+            b.headwrap("band", r="panel_ilu", tails=1, tail_len=0.14, mat=MAT_D)
             for k, (zz, xx) in enumerate(((0.62, 0.84), (0.42, 0.98), (0.2, 1.02))):
                 b.leaf_card(center + np.array([ha * xx, -hb * 0.1, hc * zz]), np.array([0.5, 0.35, 0.8 - k * 0.5]), np.array([0, 1.0, 0.2]), 0.12, 0.028,
                             [("head", 1.0)], kind="leaf")
@@ -2334,10 +2373,7 @@ def build(variant):
             b.hair_cap("hair_dark", front=0.62, side=0.0, back=-0.5, thick=1.1, lumps=0.04)
             b.curl_cloud(24, 0.046 * head_k, z_min=-0.25, grow=1.05, segs=9, rings=4)
             b.ringlets(3, 0.13, r=0.028)
-            for k in range(6):
-                th = TAU * k / 6
-                b.bun(center + np.array([math.sin(th) * ha * 0.3, hb * 0.1 + math.cos(th) * hb * 0.3, hc * 1.38]), 0.055 * head_k, "hair_curl", segs=6, rings=3)
-            b.bun(center + np.array([0, hb * 0.1, hc * 1.62]), 0.06 * head_k, "hair_curl", segs=7, rings=3)
+            b.curl_ball(center + np.array([0, hb * 0.1, hc * 1.42]), 0.082 * head_k, 16, 0.036 * head_k)
             b.flower_crown(n=7, size=0.03, z=0.72, spread=0.5)
         with b.part("jewellery"):
             b.beads(z_off=-0.012, r_scale=0.94, drop=0.04, bead=0.012, n=12, pendant="pendant")

@@ -240,7 +240,7 @@ garment(shifted("shawl", B), w_["spirals"], PRINT_PX, bands_a[2], 0.26)
 garment(shifted("robe", A), w_["slub"], 160, bands_a[2], 0.2)
 garment(shifted("robe", B), w_["lattice"], PRINT_PX, bands_a[3], 0.2)
 garment(shifted("sleeve", A), w_["slub"], 256, bands_a[3], 0.3)
-garment(shifted("sleeve", B), w_["stripes"], 200, bands_b[2], 0.28)
+garment(shifted("sleeve", B), np.rot90(w_["stripes"]), 200, bands_b[2], 0.28)
 garment(shifted("trouser", A), w_["rib"], 256, bands_b[2], 0.26)
 garment(shifted("trouser", B), np.rot90(w_["stripes"]), 180, bands_a[3], 0.26)
 for dx, b_ in ((A, bands_b[3]), (B, bands_b[2])):
@@ -261,8 +261,11 @@ for dx in (A, B):
 
 panels = job("villagers_panels")
 if panels is not None:
+    # the named villagers' garments keep their painted colours
+    pb = bands_of(panels, cuts=[0.0, 0.243, 0.5, 0.754, 1.0])
     for name, k in (("panel_ilu", 0), ("panel_oru", 1), ("panel_mimi", 2), ("panel_sela", 3)):
-        panel(name, bands_of(panels)[k])
+        x, y, w, h = R[name]
+        put(name, resize(pb[k], w, h), 0.0)
 else:
     for name in ("panel_ilu", "panel_oru", "panel_mimi", "panel_sela"):
         panel(name, stole_old)
@@ -331,13 +334,21 @@ srcs = {"hair_dark": quad(new_hair, 0, 0), "hair_curl": quad(new_hair, 1, 0), "h
 for name, src in srcs.items():
     x, y, w, h = R[name]
     t = seamless(src)
+    if name in ("hair_dark", "hair_curl"):
+        # the sheet's dark hair came out a light copper: down to a warm near-black, with its highlights (the shader
+        # lightens or deepens it per person); curls stay lighter, their shapes must read
+        t = np.clip(t, 0, 1) ** 1.12 * np.array([0.82, 0.73, 0.68], np.float32) if name == "hair_dark" else \
+            np.clip(t, 0, 1) ** 1.02 * np.array([0.9, 0.78, 0.7], np.float32)
     # whole repeats across the rect, keeping the swatch's aspect (the beard's rect is short: one swatch)
     put(name, tile(t, w, h, w if name == "hair_white" else h), 0.0)
 for name, src in (("braid", quad(old_hair, 1, 0)), ("braid_grey", quad(old_hair, 1, 1))):
     x, y, w, h = R[name]
     sw = src.shape[1]
-    # the old sheet paints four braids side by side: take one
-    put(name, resize(src[:, sw // 4:sw // 2], w, h), 0.0)
+    # the old sheet paints four braids side by side: take one, in the colour of the new hair
+    b_ = src[:, sw // 4:sw // 2]
+    x2, y2, w2, h2 = R["hair_dark" if name == "braid" else "hair_grey"]
+    match = atlas[y2:y2 + h2, x2:x2 + w2, :3].mean(axis=(0, 1))
+    put(name, np.clip(resize(b_, w, h) * (match / np.maximum(b_.mean(axis=(0, 1)), 1e-3)), 0, 1), 0.0)
 
 # ---- ornaments: 4x4 cells cut from the blue sheet, background bled away ---------------------------------
 orn_r = R["ornament"]

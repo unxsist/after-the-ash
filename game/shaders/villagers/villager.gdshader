@@ -55,8 +55,11 @@ uniform float ground_bounce = 0.13;
 uniform vec3 night_fill = vec3(0.07, 0.065, 0.078);
 // Far villagers get a little extra ambient light so they read against the ground from the village views.
 uniform float far_lift = 0.35;
-uniform float lift_start = 30.0;
-uniform float lift_end = 120.0;
+uniform float lift_start = 18.0;
+uniform float lift_end = 80.0;
+// ... and their cloth gets a little more colour and light, so they don't melt into the ground (M8).
+uniform float far_sat = 0.45;
+uniform float far_bright = 0.16;
 // Skin lets light wrap round into the shadow side, warm (cheap subsurface scattering).
 uniform vec3 skin_wrap = vec3(0.6, 0.4, 0.32);
 uniform float cloth_wrap = 0.35;
@@ -298,10 +301,14 @@ void fragment() {
 		col = mix(col, col * vec3(0.55, 0.45, 0.4), hair_tone);
 		float hair_lum = dot(col, vec3(0.3, 0.59, 0.11));
 		col = mix(col, col * vec3(1.45, 1.05, 0.72), smoothstep(0.7, 1.0, fract(seed * 5.37)) * (1.0 - smoothstep(0.2, 0.45, hair_lum)));
-		rough = 0.58;
-		spec = 0.32;
+		rough = 0.68;
+		spec = 0.2;
 	} else if (v_slot == 6) {
 		rough = 0.7;
+	}
+	if (((v_slot >= 2 && v_slot <= 4) || v_slot == 7) && v_far > 0.0) {
+		float cl = dot(col, vec3(0.3, 0.59, 0.11));
+		col = max(mix(vec3(cl), col, 1.0 + far_sat * v_far), vec3(0.0)) * (1.0 + far_bright * v_far);
 	}
 	float weary = v_fx.x;
 	if (weary > 0.0) {

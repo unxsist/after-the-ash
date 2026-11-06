@@ -2,9 +2,9 @@
  "fps": 15,
  "variants": {
   "woman": {
-   "vertices": 5227,
-   "triangles": 8037,
-   "columns": 2207,
+   "vertices": 5520,
+   "triangles": 8565,
+   "columns": 2349,
    "rigid_bones": 13,
    "frames": 498,
    "height": 2.036,
@@ -57,10 +57,10 @@
    ],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1724,
+    "clothes": 1972,
     "arms, hands, legs": 1268,
-    "jewellery": 964,
-    "hair": 2469,
+    "jewellery": 1204,
+    "hair": 2509,
     "props": 920
    },
    "stake": [
@@ -192,9 +192,9 @@
    }
   },
   "man": {
-   "vertices": 4295,
-   "triangles": 6668,
-   "columns": 2136,
+   "vertices": 4456,
+   "triangles": 6948,
+   "columns": 2234,
    "rigid_bones": 14,
    "frames": 498,
    "height": 2.498,
@@ -255,9 +255,9 @@
    ],
    "tris_by_part": {
     "head": 692,
-    "clothes": 2068,
+    "clothes": 2236,
     "arms, hands, legs": 1412,
-    "jewellery": 484,
+    "jewellery": 596,
     "hair": 1208,
     "props": 804
    },
@@ -390,9 +390,9 @@
    }
   },
   "elder_woman": {
-   "vertices": 4145,
-   "triangles": 6487,
-   "columns": 1913,
+   "vertices": 4321,
+   "triangles": 6827,
+   "columns": 1957,
    "rigid_bones": 13,
    "frames": 498,
    "height": 1.936,
@@ -427,10 +427,10 @@
    ],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1548,
+    "clothes": 1628,
     "arms, hands, legs": 1160,
-    "jewellery": 940,
-    "hair": 1155,
+    "jewellery": 1180,
+    "hair": 1175,
     "props": 992
    },
    "stake": [
@@ -562,9 +562,9 @@
    }
   },
   "elder_man": {
-   "vertices": 3503,
-   "triangles": 5536,
-   "columns": 1634,
+   "vertices": 3603,
+   "triangles": 5728,
+   "columns": 1678,
    "rigid_bones": 12,
    "frames": 498,
    "height": 2.434,
@@ -602,9 +602,9 @@
    ],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1500,
+    "clothes": 1580,
     "arms, hands, legs": 1196,
-    "jewellery": 460,
+    "jewellery": 572,
     "hair": 884,
     "props": 804
    },
@@ -737,9 +737,9 @@
    }
   },
   "girl": {
-   "vertices": 4229,
-   "triangles": 6501,
-   "columns": 1609,
+   "vertices": 4598,
+   "triangles": 7111,
+   "columns": 1610,
    "rigid_bones": 11,
    "frames": 498,
    "height": 1.442,
@@ -785,8 +785,8 @@
     "head": 692,
     "clothes": 1230,
     "arms, hands, legs": 1172,
-    "jewellery": 472,
-    "hair": 2015,
+    "jewellery": 600,
+    "hair": 2497,
     "props": 920
    },
    "stake": [
@@ -918,9 +918,9 @@
    }
   },
   "boy": {
-   "vertices": 3337,
-   "triangles": 5168,
-   "columns": 1194,
+   "vertices": 3498,
+   "triangles": 5448,
+   "columns": 1292,
    "rigid_bones": 12,
    "frames": 498,
    "height": 1.772,
@@ -955,9 +955,9 @@
    ],
    "tris_by_part": {
     "head": 692,
-    "clothes": 908,
+    "clothes": 1076,
     "arms, hands, legs": 1172,
-    "jewellery": 436,
+    "jewellery": 548,
     "hair": 1156,
     "props": 804
    },
@@ -1090,9 +1090,9 @@
    }
   },
   "keeper": {
-   "vertices": 4701,
-   "triangles": 7195,
-   "columns": 2018,
+   "vertices": 4925,
+   "triangles": 7635,
+   "columns": 2066,
    "rigid_bones": 13,
    "frames": 498,
    "height": 2.055,
@@ -1105,9 +1105,9 @@
    "groups": [],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1632,
+    "clothes": 1720,
     "arms, hands, legs": 1160,
-    "jewellery": 1376,
+    "jewellery": 1728,
     "hair": 1331,
     "props": 1004
    },
@@ -1240,9 +1240,9 @@
    }
   },
   "gatherer": {
-   "vertices": 4277,
-   "triangles": 6496,
-   "columns": 1388,
+   "vertices": 4450,
+   "triangles": 6796,
+   "columns": 1486,
    "rigid_bones": 14,
    "frames": 498,
    "height": 2.136,
@@ -1285,10 +1285,10 @@
    ],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1086,
+    "clothes": 1254,
     "arms, hands, legs": 1412,
-    "jewellery": 564,
-    "hair": 1822,
+    "jewellery": 676,
+    "hair": 1842,
     "props": 920
    },
    "stake": [
@@ -1420,9 +1420,9 @@
    }
   },
   "mother": {
-   "vertices": 3464,
-   "triangles": 5376,
-   "columns": 1490,
+   "vertices": 3681,
+   "triangles": 5756,
+   "columns": 1631,
    "rigid_bones": 12,
    "frames": 498,
    "height": 2.018,
@@ -1453,11 +1453,11 @@
    ],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1044,
+    "clothes": 1292,
     "baby": 246,
     "arms, hands, legs": 1304,
-    "jewellery": 464,
-    "hair": 706,
+    "jewellery": 576,
+    "hair": 726,
     "props": 920
    },
    "stake": [
@@ -1589,8 +1589,8 @@
    }
   },
   "toddler": {
-   "vertices": 2241,
-   "triangles": 3630,
+   "vertices": 2297,
+   "triangles": 3742,
    "columns": 921,
    "rigid_bones": 4,
    "frames": 458,
@@ -1619,7 +1619,7 @@
     "head": 692,
     "clothes": 512,
     "arms, hands, legs": 1208,
-    "jewellery": 392,
+    "jewellery": 504,
     "hair": 826
    },
    "clips": {
@@ -1732,9 +1732,9 @@
    }
   },
   "ilu": {
-   "vertices": 5283,
-   "triangles": 7941,
-   "columns": 2091,
+   "vertices": 5547,
+   "triangles": 8461,
+   "columns": 2138,
    "rigid_bones": 13,
    "frames": 498,
    "height": 2.055,
@@ -1742,9 +1742,9 @@
    "groups": [],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1632,
+    "clothes": 1720,
     "arms, hands, legs": 1160,
-    "jewellery": 1664,
+    "jewellery": 2096,
     "hair": 1789,
     "props": 1004
    },
@@ -1877,9 +1877,9 @@
    }
   },
   "oru": {
-   "vertices": 4253,
-   "triangles": 6629,
-   "columns": 1974,
+   "vertices": 4417,
+   "triangles": 6949,
+   "columns": 2017,
    "rigid_bones": 13,
    "frames": 498,
    "height": 2.434,
@@ -1887,9 +1887,9 @@
    "groups": [],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1500,
+    "clothes": 1580,
     "arms, hands, legs": 1196,
-    "jewellery": 908,
+    "jewellery": 1148,
     "hair": 1365,
     "props": 968
    },
@@ -2022,9 +2022,9 @@
    }
   },
   "mimi": {
-   "vertices": 4395,
-   "triangles": 6832,
-   "columns": 1169,
+   "vertices": 4732,
+   "triangles": 7406,
+   "columns": 1170,
    "rigid_bones": 12,
    "frames": 498,
    "height": 1.426,
@@ -2034,8 +2034,8 @@
     "head": 692,
     "clothes": 864,
     "arms, hands, legs": 1172,
-    "jewellery": 436,
-    "hair": 2748,
+    "jewellery": 548,
+    "hair": 3210,
     "props": 920
    },
    "stake": [
@@ -2167,9 +2167,9 @@
    }
   },
   "sela": {
-   "vertices": 4021,
-   "triangles": 6134,
-   "columns": 1537,
+   "vertices": 4190,
+   "triangles": 6430,
+   "columns": 1635,
    "rigid_bones": 14,
    "frames": 498,
    "height": 2.136,
@@ -2177,9 +2177,9 @@
    "groups": [],
    "tris_by_part": {
     "head": 692,
-    "clothes": 1518,
+    "clothes": 1686,
     "arms, hands, legs": 1412,
-    "jewellery": 572,
+    "jewellery": 700,
     "hair": 1020,
     "props": 920
    },

@@ -299,7 +299,8 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 
 
 ## M8 villagers: adds the named villagers who aren't here yet (at a new game, or in a save from before them).
-func _add_named_people() -> void:
+func _add_named_people() -> Array[Agent]:
+	var added: Array[Agent] = []
 	for v: StringName in NAMED_PEOPLE:
 		if not crowd.has_variant(v):
 			continue
@@ -319,6 +320,8 @@ func _add_named_people() -> void:
 		a.xy = (_poi_xy(_fire) if _fire >= 0 else Vector2.ZERO) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(6.0, 9.0)
 		a.ground = _height(a.xy)
 		a.ground_goal = a.ground
+		added.append(a)
+	return added
 
 
 ## M8 villagers: where a named villager is now (Vector3.INF if not in the village), for cutscenes and missions.
@@ -744,11 +747,12 @@ func _wanderers() -> void:
 	var from_ang := _rng.randf() * TAU
 	var n := _rng.randi_range(4, 6)
 	var looks := [&"woman", &"man", &"gatherer", &"man", &"woman", &"girl"]
-	for i in n:
+	var returning := _add_named_people()  # M8 villagers: the people of the story come back with them
+	for i in n + returning.size():
 		var v: StringName = looks[i % looks.size()]
 		if not crowd.has_variant(v):
 			v = &"woman"
-		var a := _new_agent(v, Population.start_age(v, _rng))
+		var a: Agent = returning[i - n] if i >= n else _new_agent(v, Population.start_age(v, _rng))
 		a.water = 0.7
 		a.food = 0.65
 		a.mood = 0.45
@@ -851,6 +855,9 @@ func _life_events(dd: float) -> void:
 	# after days of hard need, one at a time.
 	var worst: Agent = null
 	var worst_r := 1.0
+	var others := false  # M8 villagers: the people of the story fade last, the mission still needs them
+	for a in _agents:
+		others = others or (not a.fading and not NAMED_PEOPLE.has(a.variant))
 	for a in _agents:
 		if a.fading:
 			continue
@@ -859,7 +866,7 @@ func _life_events(dd: float) -> void:
 			_begin_fade(a, &"age")
 			continue
 		var r := a.distress / maxf(a.frailty, 0.1)
-		if r >= worst_r:
+		if r >= worst_r and (not others or not NAMED_PEOPLE.has(a.variant)):
 			worst_r = r
 			worst = a
 	if worst and day - _last_fade > FADE_GAP:

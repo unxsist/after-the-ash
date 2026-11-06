@@ -94,11 +94,11 @@ tone (a few have auburn hair), height and girth (the shader, from the seed).
 
 ## Rules of thumb
 
-- A person shows about 4k triangles near and 3.4k far; the mesh holds 5-8k (hidden parts and tools collapse, so they only
+- A person shows about 4.5k triangles near and 3.6k far; the mesh holds 4-8.5k (hidden parts and tools collapse, so they only
   cost their vertices). `villagers.json` lists them per part.
 - Every clip has a fixed frame count (`vbake.CLIP_FRAMES`); the shader interpolates. Slow clips get fewer
   frames per second: the VAT holds every frame of every clip in two textures per variant (positions RGBA16F,
-  normals RGBA8: 12 bytes per column per frame, about 150 MB for all 14 variants, even with twice the vertices of
+  normals RGBA8: 12 bytes per column per frame, about 144 MB for all 14 variants, even with twice the vertices of
   Milestone 6, thanks to the rigid columns).
 - New hair goes in rigid groups when it can: it's free in VAT memory. Only hair that bends (braids, long waves) takes columns.
 - The dance travels sideways at `vanims.SIDE_SPEED`; Tribe plays it at `ring speed / side speed` so the

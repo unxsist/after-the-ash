@@ -51,30 +51,30 @@ const DYES: Array[Color] = [
 	Color(0.92, 0.7, 0.24),  # 10 saffron
 	Color(0.56, 0.26, 0.16),  # 11 rust
 	Color(0.86, 0.78, 0.6),  # 12 undyed
-	Color(0.46, 0.48, 0.24),  # 13 olive
-	Color(0.74, 0.46, 0.4),  # 14 rose clay
+	Color(0.17, 0.4, 0.44),  # 13 river teal (M8: an accent that reads against the green and the earth)
+	Color(0.78, 0.42, 0.42),  # 14 rose clay
 	Color(0.4, 0.56, 0.33),  # 15 fern
 ]
 ## Dye choices per variant for cloth slots A (main garment), B (top / second layer), C (sash, shawl,
 ## stole, accents) and D (apron, headwrap, sling). The named villagers wear NAMED_LOOKS instead.
 const OUTFITS := {
-	&"woman": [[1, 3, 4, 10, 14, 11, 0, 6, 15], [2, 12, 2, 7, 12], [3, 6, 2, 4, 7, 11, 10], [11, 4, 3, 14, 2, 10, 7]],
-	&"man": [[2, 12, 3, 4, 0, 13, 11], [2, 12, 12, 2, 9], [4, 11, 14, 3, 6], [11, 0, 4, 6, 10]],
-	&"elder_woman": [[4, 3, 11, 14, 0, 6], [2, 12, 9], [2, 6, 12, 3, 10], [4, 11, 0, 3, 7]],
+	&"woman": [[1, 3, 4, 10, 14, 11, 0, 6, 15, 13], [2, 12, 2, 7, 12], [3, 6, 2, 4, 7, 11, 10, 13], [11, 4, 3, 14, 2, 10, 7, 13]],
+	&"man": [[2, 12, 3, 4, 0, 13, 11], [2, 12, 12, 2, 9], [4, 11, 14, 3, 6, 13], [11, 0, 4, 6, 10, 13]],
+	&"elder_woman": [[4, 3, 11, 14, 0, 6], [2, 12, 9], [2, 6, 12, 3, 10, 13], [4, 11, 0, 3, 7]],
 	&"elder_man": [[0, 4, 11, 2, 3], [2, 12, 9, 2], [2, 12, 6, 3], [11, 4, 6]],
-	&"girl": [[3, 10, 7, 14, 6, 1, 4], [2, 12], [4, 0, 11, 2, 1], [7, 2, 10, 14, 11]],
+	&"girl": [[3, 10, 7, 14, 6, 1, 4, 13], [2, 12], [4, 0, 11, 2, 1], [7, 2, 10, 14, 11]],
 	&"boy": [[1, 3, 10, 4, 0, 11], [2, 12], [4, 11, 3, 14], [11, 0, 10, 6]],
 	&"keeper": [[2, 12], [2, 12, 2], [0, 8, 15, 0], [2, 12, 6]],
-	&"gatherer": [[3, 10, 6, 11, 4], [2, 12, 9], [11, 4, 14, 3], [1, 0, 15, 11, 10]],
-	&"mother": [[1, 3, 10, 14, 4, 0], [2, 12, 2], [3, 6, 10, 4], [11, 4, 14, 3, 6]],
+	&"gatherer": [[3, 10, 6, 11, 4], [2, 12, 9], [11, 4, 14, 3], [1, 0, 15, 11, 10, 13]],
+	&"mother": [[1, 3, 10, 14, 4, 0, 13], [2, 12, 2], [3, 6, 10, 4], [11, 4, 14, 3, 6]],
 	&"toddler": [[2, 12, 7, 10, 3], [2, 12], [3, 10, 6, 4], [2, 12]],
 }
 ## M8: the named villagers always look the same, as in their portraits: dyes A-D, skin tone, hair tone (0 = as painted).
 const NAMED_LOOKS := {
 	&"ilu": {"dyes": [2, 2, 0, 12], "skin": 1.02, "hair": 0},
 	&"oru": {"dyes": [2, 2, 10, 8], "skin": 0.82, "hair": 0},
-	&"mimi": {"dyes": [2, 2, 10, 7], "skin": 1.08, "hair": 0},
-	&"sela": {"dyes": [10, 2, 11, 2], "skin": 1.05, "hair": 0},
+	&"mimi": {"dyes": [2, 2, 10, 7], "skin": 1.08, "hair": 5},
+	&"sela": {"dyes": [10, 2, 11, 2], "skin": 1.05, "hair": 5},
 }
 ## Idle variants: "idle" plays one of these per villager (clip, weight). Toddlers point and reach instead.
 const IDLE_VARIANTS := [[&"idle", 0.5], [&"talk", 0.3], [&"stretch", 0.2]]
@@ -193,9 +193,10 @@ func setup(capacity := 256) -> void:
 		v.mm.use_colors = true
 		v.mm.use_custom_data = true
 		v.mm.mesh = mesh
-		v.mm.instance_count = capacity
+		var room := mini(capacity, 8) if NAMED_LOOKS.has(vname) else capacity  # M8: there's only one of each
+		v.mm.instance_count = room
 		v.mm.visible_instance_count = 0
-		v.buf.resize(capacity * STRIDE)
+		v.buf.resize(room * STRIDE)
 		v.mmi = MultiMeshInstance3D.new()
 		v.mmi.name = "Crowd_" + String(vname)
 		v.mmi.multimesh = v.mm

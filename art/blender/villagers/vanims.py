@@ -368,10 +368,8 @@ def arms_for(p, ctx, t, clip="idle"):
     if v == "woman":
         hips_hand(p, ctx, "L")
     elif v == "man":
-        # M8: hands on the hips, a proud stance that reads from above (thumbs in the sash looked stiff)
-        hips_hand(p, ctx, "L")
+        # M8: a hand on the hip, at ease (thumbs in the sash looked stiff); from above it makes a clear shape
         hips_hand(p, ctx, "R")
-        return True
     elif v == "gatherer":
         strap_hold(p, ctx, "R")
     elif v == "elder_man":
