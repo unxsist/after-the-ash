@@ -1254,6 +1254,374 @@
 				"text": "Vaneia hama\u2026 lumae aora."
 			},
 			{
+				"duration": 6.22,
+				"emotion": "stir",
+				"file": "echo_voice/awakening_8.ogg",
+				"key": "awakening.8",
+				"line": "I hid something once, in a tree\u2026 I cannot remember which. Not yet.",
+				"lufs": -19.0,
+				"peak": -3.9,
+				"size": "",
+				"speech": 5.55,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.6
+				},
+				"text": "Ema mila\u2026 auru, ela iloe. Na aun\u2026 na, oma."
+			},
+			{
+				"duration": 4.32,
+				"emotion": "calm",
+				"file": "echo_voice/hint_hill_brook.ogg",
+				"key": "hint.hill.brook",
+				"line": "The brook greens its own banks. The stones want life you plant yourself, all the way round.",
+				"lufs": -19.1,
+				"peak": -4.3,
+				"size": "",
+				"speech": 3.79,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.3
+				},
+				"text": "Isua nalua\u2026 eo nalua, aelo heia."
+			},
+			{
+				"duration": 4.01,
+				"emotion": "calm",
+				"file": "echo_voice/hint_hill_climb.ogg",
+				"key": "hint.hill.climb",
+				"line": "The brook found its own way down. Now plant the green beside it, up the slope.",
+				"lufs": -19.1,
+				"peak": -4.8,
+				"size": "",
+				"speech": 3.42,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.7
+				},
+				"text": "Isua heia\u2026 eluna, ela aelo."
+			},
+			{
+				"duration": 4.6,
+				"emotion": "sorrow",
+				"file": "echo_voice/wind_rise_2.ogg",
+				"key": "wind.rise.2",
+				"line": "My grief does not sleep as deeply as I do.",
+				"lufs": -19.0,
+				"peak": -6.7,
+				"size": "",
+				"speech": 3.89,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Ema surae\u2026 na sumae, na sumae."
+			},
+			{
+				"duration": 5.44,
+				"emotion": "urgent",
+				"file": "echo_voice/wind_rise_3.ogg",
+				"key": "wind.rise.3",
+				"line": "Beyond the hill lies the Pale Reach, where nothing pushes back. A wind of ash is rising there, and it will come for your fields.",
+				"lufs": -19.1,
+				"peak": -5.0,
+				"size": "",
+				"speech": 4.74,
+				"stems": {
+					"chimes": -24.3,
+					"reverb": -15.7
+				},
+				"text": "Aelo auru\u2026 shaela veia. Sauva shaela heia\u2026 ela fenae."
+			},
+			{
+				"duration": 4.86,
+				"emotion": "calm",
+				"file": "echo_voice/wind_slope_2.ogg",
+				"key": "wind.slope.2",
+				"line": "Roots hold what the wind would take. Choose Rootbind, or press 5, and bind the slope below the fields.",
+				"lufs": -19.0,
+				"peak": -6.1,
+				"size": "",
+				"speech": 4.22,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.5
+				},
+				"text": "Iloe mila\u2026 na sauva. Mila, naeli."
+			},
+			{
+				"duration": 2.99,
+				"emotion": "warm",
+				"file": "echo_voice/wind_slope_done_1.ogg",
+				"key": "wind.slope.done.1",
+				"line": "Yes. Roots remember how to hold.",
+				"lufs": -19.1,
+				"peak": -3.9,
+				"size": "",
+				"speech": 2.45,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.6
+				},
+				"text": "Vaa\u2026 iloe aun mila."
+			},
+			{
+				"duration": 5.39,
+				"emotion": "calm",
+				"file": "echo_voice/wind_wall_1.ogg",
+				"key": "wind.wall.1",
+				"line": "Ash cannot settle on water. Raise a marsh across the wind's path, where the brook spreads out. Choose Wetland, or press 3.",
+				"lufs": -19.0,
+				"peak": -5.4,
+				"size": "",
+				"speech": 4.76,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.6
+				},
+				"text": "Shaela na isua. Isua nalua\u2026 heia, naeli."
+			},
+			{
+				"duration": 3.37,
+				"emotion": "urgent",
+				"file": "echo_voice/wind_wall_done_2.ogg",
+				"key": "wind.wall.done.2",
+				"line": "It comes now. Hold fast, little flame.",
+				"lufs": -19.1,
+				"peak": -5.9,
+				"size": "",
+				"speech": 2.75,
+				"stems": {
+					"chimes": -24.0,
+					"reverb": -15.3
+				},
+				"text": "Heia, heia! Mila, naeli!"
+			},
+			{
+				"duration": 4.33,
+				"emotion": "warm",
+				"file": "echo_voice/wind_storm_break.ogg",
+				"key": "wind.storm.break",
+				"line": "See how it breaks on the reeds.",
+				"lufs": -19.0,
+				"peak": -3.6,
+				"size": "",
+				"speech": 3.71,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.4
+				},
+				"text": "Aia\u2026 sauva liruu, isua nalua."
+			},
+			{
+				"duration": 4.02,
+				"emotion": "urgent",
+				"file": "echo_voice/wind_storm_wilt.ogg",
+				"key": "wind.storm.wilt",
+				"line": "The fields are drying out! Bring the rain. Wet ground does not take the ash.",
+				"lufs": -19.1,
+				"peak": -5.4,
+				"size": "",
+				"speech": 3.41,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.3
+				},
+				"text": "Fenae shaela! Isua, naeli, isua!"
+			},
+			{
+				"duration": 5.83,
+				"emotion": "calm",
+				"file": "echo_voice/wind_storm_hurt.ogg",
+				"key": "wind.storm.hurt",
+				"line": "The wind has passed, but the fields are hurt. Rain on them, and sow again where they are bare.",
+				"lufs": -19.1,
+				"peak": -2.0,
+				"size": "",
+				"speech": 5.11,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.3
+				},
+				"text": "Sauva heia\u2026 fenae surae. Isua, eluna."
+			},
+			{
+				"duration": 3.86,
+				"emotion": "sorrow",
+				"file": "echo_voice/wind_storm_done_2.ogg",
+				"key": "wind.storm.done.2",
+				"line": "It will come again. But not today.",
+				"lufs": -19.1,
+				"peak": -5.8,
+				"size": "",
+				"speech": 3.28,
+				"stems": {
+					"chimes": -22.0,
+					"reverb": -15.1
+				},
+				"text": "Sauva heia auru\u2026 na ela aora."
+			},
+			{
+				"duration": 5.99,
+				"emotion": "calm",
+				"file": "echo_voice/wind_shore_2.ogg",
+				"key": "wind.shore.2",
+				"line": "Wanderers, fleeing the ash. Roots can cross water too. Cast Rootbind on the water, and a bridge will grow from the shore where you stand.",
+				"lufs": -19.0,
+				"peak": -5.3,
+				"size": "",
+				"speech": 5.48,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.5
+				},
+				"text": "Vaneia auru\u2026 heia. Iloe mila isua\u2026 eo heia."
+			},
+			{
+				"duration": 4.94,
+				"emotion": "calm",
+				"file": "echo_voice/wind_shore_twice.ogg",
+				"key": "wind.shore.twice",
+				"line": "One bridge won't reach so far. Walk out onto it, and cast again.",
+				"lufs": -18.9,
+				"peak": -5.3,
+				"size": "",
+				"speech": 4.36,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.4
+				},
+				"text": "Na, na\u2026 heia ela iloe. Mila, mila."
+			},
+			{
+				"duration": 3.77,
+				"emotion": "calm",
+				"file": "echo_voice/wind_shore_land.ogg",
+				"key": "wind.shore.land",
+				"line": "On land the roots only bind the soil. Cast on the water, close to the other side.",
+				"lufs": -19.0,
+				"peak": -6.3,
+				"size": "",
+				"speech": 3.19,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.3
+				},
+				"text": "Iloe mila veia\u2026 isua, naeli."
+			},
+			{
+				"duration": 5.2,
+				"emotion": "warm",
+				"file": "echo_voice/wind_home_1.ogg",
+				"key": "wind.home.1",
+				"line": "They will need a home. Raise a Build Here totem on good ground near the village, and your people will build there.",
+				"lufs": -19.1,
+				"peak": -4.3,
+				"size": "",
+				"speech": 4.59,
+				"stems": {
+					"chimes": -22.4,
+					"reverb": -15.4
+				},
+				"text": "Vaneia\u2026 iloe aora. Mila ela veia, naeli."
+			},
+			{
+				"duration": 5.95,
+				"emotion": "warm",
+				"file": "echo_voice/wind_dusk_1.ogg",
+				"key": "wind.dusk.1",
+				"line": "You did not only heal the land, little flame. You gave them back to each other.",
+				"lufs": -19.1,
+				"peak": -5.6,
+				"size": "",
+				"speech": 5.43,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.6
+				},
+				"text": "Eo nalua veia, naeli\u2026 eo mila vaneia, vaneia."
+			},
+			{
+				"duration": 3.92,
+				"emotion": "calm",
+				"file": "echo_voice/hint_wind_rootbind.ogg",
+				"key": "hint.wind.rootbind",
+				"line": "Rootbind is the fifth gift on the vine. Press 5, then click the slope where the light stands.",
+				"lufs": -19.1,
+				"peak": -4.1,
+				"size": "",
+				"speech": 3.38,
+				"stems": {
+					"chimes": -22.8,
+					"reverb": -16.0
+				},
+				"text": "Iloe mila, naeli. Ela aelo."
+			},
+			{
+				"duration": 2.91,
+				"emotion": "calm",
+				"file": "echo_voice/hint_wind_wetland.ogg",
+				"key": "hint.wind.wetland",
+				"line": "Wetland is the third gift on the vine. Press 3, then click the ground where the light stands.",
+				"lufs": -19.1,
+				"peak": -7.3,
+				"size": "",
+				"speech": 2.32,
+				"stems": {
+					"chimes": -22.3,
+					"reverb": -15.7
+				},
+				"text": "Isua nalua\u2026 ela aora."
+			},
+			{
+				"duration": 3.52,
+				"emotion": "calm",
+				"file": "echo_voice/hint_wind_bridge.ogg",
+				"key": "hint.wind.bridge",
+				"line": "Choose Rootbind and click the water close to the other side. Liora walks to the shore first.",
+				"lufs": -19.1,
+				"peak": -6.0,
+				"size": "",
+				"speech": 2.88,
+				"stems": {
+					"chimes": -22.2,
+					"reverb": -15.2
+				},
+				"text": "Iloe\u2026 ela isua, naeli."
+			},
+			{
+				"duration": 3.35,
+				"emotion": "calm",
+				"file": "echo_voice/hint_wind_totem.ogg",
+				"key": "hint.wind.totem",
+				"line": "Build Here waits with the totems on the vine. Press 9, then click open ground near the village.",
+				"lufs": -19.1,
+				"peak": -4.8,
+				"size": "",
+				"speech": 2.85,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.6
+				},
+				"text": "Haelu aora\u2026 vaneia heia."
+			},
+			{
+				"duration": 3.75,
+				"emotion": "warm",
+				"file": "echo_voice/hint_wind_mana.ogg",
+				"key": "hint.wind.mana",
+				"line": "Your people's prayers fill your mana. Wait a breath, or call them to prayer.",
+				"lufs": -19.1,
+				"peak": -3.4,
+				"size": "",
+				"speech": 3.15,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.8
+				},
+				"text": "Vaneia hama\u2026 oma, naeli."
+			},
+			{
 				"duration": 2.54,
 				"emotion": "calm",
 				"file": "echo_voice/any_calm_s1.ogg",
@@ -2729,6 +3097,264 @@
 		],
 		"kind": "villager",
 		"voice": "Maria Moody - Grandmotherly Storykeeper (shared library)"
+	},
+	"nahla": {
+		"clips": [
+			{
+				"duration": 1.68,
+				"emotion": "greet",
+				"file": "nahla/greet_s1.ogg",
+				"lufs": -18.9,
+				"peak": -1.8,
+				"size": "s",
+				"text": "Hea, wani."
+			},
+			{
+				"duration": 3.11,
+				"emotion": "greet",
+				"file": "nahla/greet_m1.ogg",
+				"lufs": -19.2,
+				"peak": -0.9,
+				"size": "m",
+				"text": "Hea, hea\u2026 ma ola wani hamu."
+			},
+			{
+				"duration": 3.27,
+				"emotion": "greet",
+				"file": "nahla/greet_m2.ogg",
+				"lufs": -19.0,
+				"peak": -1.0,
+				"size": "m",
+				"text": "Awa-la, wani. Ma nae, hea."
+			},
+			{
+				"duration": 6.25,
+				"emotion": "greet",
+				"file": "nahla/greet_l1.ogg",
+				"lufs": -19.1,
+				"peak": -1.0,
+				"size": "l",
+				"text": "Hea, wani\u2026 ma kai nui, ma ola hamu. Awa, awa-wa."
+			},
+			{
+				"duration": 3.08,
+				"emotion": "happy",
+				"file": "nahla/happy_s1.ogg",
+				"lufs": -19.0,
+				"peak": -1.6,
+				"size": "s",
+				"text": "Wa, wa! Aiwa!"
+			},
+			{
+				"duration": 4.66,
+				"emotion": "happy",
+				"file": "nahla/happy_m1.ogg",
+				"lufs": -19.6,
+				"peak": -1.1,
+				"size": "m",
+				"text": "Wa! Ma ola hamu, sua awa!"
+			},
+			{
+				"duration": 4.05,
+				"emotion": "happy",
+				"file": "nahla/happy_m2.ogg",
+				"lufs": -19.0,
+				"peak": -1.4,
+				"size": "m",
+				"text": "Aiwa\u2026 nalu wea, wa-wa."
+			},
+			{
+				"duration": 7.53,
+				"emotion": "happy",
+				"file": "nahla/happy_l1.ogg",
+				"lufs": -19.4,
+				"peak": -1.2,
+				"size": "l",
+				"text": "Aiwa, nae! Sua hamu, wani hamu\u2026 wa, wa, ma ane awa!"
+			},
+			{
+				"duration": 2.24,
+				"emotion": "worried",
+				"file": "nahla/worried_s1.ogg",
+				"lufs": -18.7,
+				"peak": -4.7,
+				"size": "s",
+				"text": "Na\u2026 shae, shae."
+			},
+			{
+				"duration": 3.36,
+				"emotion": "worried",
+				"file": "nahla/worried_m1.ogg",
+				"lufs": -18.9,
+				"peak": -1.4,
+				"size": "m",
+				"text": "Shae nui\u2026 na sua, na kai."
+			},
+			{
+				"duration": 2.93,
+				"emotion": "worried",
+				"file": "nahla/worried_m2.ogg",
+				"lufs": -18.9,
+				"peak": -5.1,
+				"size": "m",
+				"text": "Ma nae\u2026 sura, na ane."
+			},
+			{
+				"duration": 6.25,
+				"emotion": "worried",
+				"file": "nahla/worried_l1.ogg",
+				"lufs": -19.0,
+				"peak": -2.8,
+				"size": "l",
+				"text": "Na, na\u2026 shae hea, kai shae. Ma wani nui, sura-la\u2026 sura."
+			},
+			{
+				"duration": 1.33,
+				"emotion": "question",
+				"file": "nahla/question_s1.ogg",
+				"lufs": -18.2,
+				"peak": -2.7,
+				"size": "s",
+				"text": "Ewo? Ne?"
+			},
+			{
+				"duration": 2.55,
+				"emotion": "question",
+				"file": "nahla/question_m1.ogg",
+				"lufs": -19.0,
+				"peak": -4.0,
+				"size": "m",
+				"text": "Ewo hamu, ne? Ma ola\u2026"
+			},
+			{
+				"duration": 2.01,
+				"emotion": "question",
+				"file": "nahla/question_m2.ogg",
+				"lufs": -19.1,
+				"peak": -3.0,
+				"size": "m",
+				"text": "Ane, ne? Wani hea?"
+			},
+			{
+				"duration": 4.9,
+				"emotion": "question",
+				"file": "nahla/question_l1.ogg",
+				"lufs": -19.0,
+				"peak": -1.4,
+				"size": "l",
+				"text": "Ewo ola, ne? Sei-sei hamu\u2026 ma wani, ma kele, ne?"
+			},
+			{
+				"duration": 1.74,
+				"emotion": "thanks",
+				"file": "nahla/thanks_s1.ogg",
+				"lufs": -18.9,
+				"peak": -4.1,
+				"size": "s",
+				"text": "Tama, wani."
+			},
+			{
+				"duration": 3.52,
+				"emotion": "thanks",
+				"file": "nahla/thanks_m1.ogg",
+				"lufs": -19.2,
+				"peak": -2.7,
+				"size": "m",
+				"text": "Tama, tama\u2026 ewo mila ma nae."
+			},
+			{
+				"duration": 2.95,
+				"emotion": "thanks",
+				"file": "nahla/thanks_m2.ogg",
+				"lufs": -19.0,
+				"peak": -1.5,
+				"size": "m",
+				"text": "Tama-wa, wani. Ane awa."
+			},
+			{
+				"duration": 6.51,
+				"emotion": "thanks",
+				"file": "nahla/thanks_l1.ogg",
+				"lufs": -18.9,
+				"peak": -1.6,
+				"size": "l",
+				"text": "Tama, wani, tama\u2026 ma nae ane, ma sua ane. Na ola sura."
+			},
+			{
+				"duration": 2.11,
+				"emotion": "awe",
+				"file": "nahla/awe_s1.ogg",
+				"lufs": -18.8,
+				"peak": -3.0,
+				"size": "s",
+				"text": "Aiwa\u2026 sei."
+			},
+			{
+				"duration": 3.95,
+				"emotion": "awe",
+				"file": "nahla/awe_m1.ogg",
+				"lufs": -19.0,
+				"peak": -1.3,
+				"size": "m",
+				"text": "Aiwa\u2026 sei-sei hamu, sua hamu."
+			},
+			{
+				"duration": 3.01,
+				"emotion": "awe",
+				"file": "nahla/awe_m2.ogg",
+				"lufs": -19.1,
+				"peak": -4.9,
+				"size": "m",
+				"text": "Ola\u2026 wani hamu awa."
+			},
+			{
+				"duration": 6.99,
+				"emotion": "awe",
+				"file": "nahla/awe_l1.ogg",
+				"lufs": -19.0,
+				"peak": -1.3,
+				"size": "l",
+				"text": "Aiwa\u2026 ma ola auru, sei-sei nui. Sua hamu, wea hamu\u2026"
+			},
+			{
+				"duration": 1.8,
+				"emotion": "calm",
+				"file": "nahla/calm_s1.ogg",
+				"lufs": -19.0,
+				"peak": -3.2,
+				"size": "s",
+				"text": "Wa\u2026 sua mora."
+			},
+			{
+				"duration": 2.22,
+				"emotion": "calm",
+				"file": "nahla/calm_m1.ogg",
+				"lufs": -19.0,
+				"peak": -1.9,
+				"size": "m",
+				"text": "Ma kai auru, sei-sei sua."
+			},
+			{
+				"duration": 2.28,
+				"emotion": "calm",
+				"file": "nahla/calm_m2.ogg",
+				"lufs": -18.9,
+				"peak": -3.5,
+				"size": "m",
+				"text": "Sua mila, wani mila."
+			},
+			{
+				"duration": 6.25,
+				"emotion": "calm",
+				"file": "nahla/calm_l1.ogg",
+				"lufs": -19.1,
+				"peak": -1.3,
+				"size": "l",
+				"text": "Ma wani auru\u2026 hea sei-sei, nui, nui. Sua hamu, ma ola."
+			}
+		],
+		"kind": "villager",
+		"voice": "Lily - Velvety Actress (premade), eleven_v4 'pt' accent; the Tide tongue"
 	},
 	"villager_f": {
 		"clips": [

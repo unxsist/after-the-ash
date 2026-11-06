@@ -1,6 +1,10 @@
 extends Node
-## Mission harness: runs main.tscn (village view, no title) and either plays the First Rain mission
-## with an autoplay driver that acts like a player, or probes how fast life climbs the site's hill.
+## Mission harness: runs main.tscn (village view, no title) and either plays a mission with an autoplay
+## driver that acts like a player, or probes how fast life climbs the site's hill.
+## M8: --mission=2 plays Roots Against the Wind (the site starts awake, the afternoon light), --chain plays the
+## First Rain and then, after its Continue and the breather, Roots Against the Wind.
+## --wind-shot (with --shot): a quick look, not a playthrough: Mission 2 from its storm, the front brought close to
+## the fields and a root bridge grown to the chosen shore, then two captures (storm, bridge) and quit.
 ##
 ## Run from game/ through the heavy lock. --fixed-fps F makes every frame 1/F game seconds; --speed=S
 ## multiplies that (Engine.time_scale), and the world simulation is kept at 60 steps per game second
@@ -22,6 +26,7 @@ var _ready_world := false
 var _wall0 := 0
 var director: MissionDirector
 var fr: FirstRain
+var rw: RootsWind
 var _step_t := {}
 var _durations: Array = []
 var _think := 5.0
@@ -174,13 +179,18 @@ func _wait(s: float) -> void:
 # --- Autoplay: the mission played like a player would --------------------------------------------
 
 func _start_mission() -> void:
+	if Shot.args.has("wind-shot"):
+		Shot.args["mission"] = "2"
+		Shot.args["mission-from"] = "hold_storm"
+		Shot.args["no-autoplay"] = ""
 	var pre := float(Shot.arg("pre-roll", "45"))
 	print("[test] pre-roll: %.0f game seconds of world before the mission (the title screen)" % pre)
 	await _wait(pre)
 	_think = float(Shot.arg("think", "5"))
 	# The descent arrives in the morning light (Main.begin_descent), and Liora is where Main put her
-	# (on the title screen she doesn't wander): at the shrine.
-	main.sky.set_local_hour(main.oasis_dir, 8.4)
+	# (on the title screen she doesn't wander): at the shrine. Mission 2 follows the First Rain: the afternoon.
+	var second := String(Shot.arg("mission", "1")) in ["2", "roots_wind"]
+	main.sky.set_local_hour(main.oasis_dir, 13.0 if second else 8.4)
 	var shrines: Array = main.village.call("pois_of", TribeDefs.Poi.SHRINE) if main.village else []
 	if main.heroine and not shrines.is_empty():
 		main.heroine.call("place", (shrines[0].pos as Vector3).normalized(), main.heroine.get("facing"))
@@ -195,17 +205,36 @@ func _start_mission() -> void:
 		_durations.append([id, dt])
 		print("[test] t=%6.1f (wall %4ds) STEP DONE  %s after %.1f s" % [t, _wall(), id, dt]))
 	director.mission_completed.connect(_on_mission_completed)
+	director.mission_started.connect(_on_mission_started)
+	director.chain = Shot.args.has("chain")
 	director.start(main)
-	fr = director.mission as FirstRain
-	print("[test] places: shrine %.0f m from the arrival, %d fields, marked field %.0f m from the site, spring spot %.0f m from the site, %d slope waypoints" % [
-		fr.shrine_distance(), fr.fields.size(), fr._dist(fr.field.center, main.site_dir) if not fr.field.is_empty() else -1.0,
-		fr._dist(fr.spring_spot, main.site_dir), fr.slope_points.size()])
 	_watchdog()
-	if not Shot.args.has("no-autoplay"):
+	if Shot.args.has("wind-shot"):
+		_wind_shot()
+	elif not Shot.args.has("no-autoplay"):
 		_autoplay()
 
 
+## Notes the places a mission picked (and keeps fr / rw pointing at the one running).
+func _on_mission_started(id: StringName) -> void:
+	fr = director.mission as FirstRain
+	rw = director.mission as RootsWind
+	print("[test] t=%6.1f (wall %4ds) MISSION START %s" % [t, _wall(), id])
+	if fr:
+		print("[test] places: shrine %.0f m from the arrival, %d fields, marked field %.0f m from the site, spring spot %.0f m from the site, %d slope waypoints" % [
+			fr.shrine_distance(), fr.fields.size(), fr._dist(fr.field.center, main.site_dir) if not fr.field.is_empty() else -1.0,
+			fr._dist(fr.spring_spot, main.site_dir), fr.slope_points.size()])
+	if rw:
+		var c := rw.crossing()
+		print("[test] places: %d fields; the Pale Reach %.0f m out; slope %.0f m from the fields, marsh band %.0f m (%d points); crossing %s" % [
+			rw.fields.size(), rw._dist(rw.reach, rw.fields_c), rw._dist(rw.slope, rw.fields_c), rw._dist(rw.wall.centre, rw.fields_c),
+			(rw.wall.points as Array).size(), "%s over %.0f m of water, %.0f m from the village" % [c.kind, c.gap_m, rw._dist(c.near, rw._village_dir())] if not c.is_empty() else "none"])
+
+
 func _on_mission_completed() -> void:
+	if director.chain and director.next_mission != &"":
+		print("[test] t=%6.1f (wall %4ds) MISSION COMPLETE %s: the next follows" % [t, _wall(), director.mission_id])
+		return
 	_done = true
 	print("[test] t=%6.1f (wall %4ds) MISSION COMPLETE" % [t, _wall()])
 	var total := 0.0
@@ -272,6 +301,29 @@ func _autoplay() -> void:
 				await _play_green(s)
 			&"awakening":
 				await _play_awakening(s)
+			# M8: Roots Against the Wind
+			&"wind_rises":
+				await _wait(3.0)
+				await _capture("wind_rises")
+			&"bind_slope":
+				await _play_bind(s)
+			&"green_wall":
+				await _play_wall(s)
+			&"hold_storm":
+				await _play_storm(s)
+			&"bridge":
+				await _play_bridge(s)
+			&"walk_in":
+				await _wait(8.0)
+				await _capture("walk_in", rw.cross.get("near", rw.fields_c), 60.0)
+			&"build_totem":
+				await _play_totem(s)
+			&"new_home":
+				await _wait(30.0)
+				await _capture("new_home")
+			&"celebration":
+				await _wait(10.0)
+				await _capture("dusk")
 		await _until_step_over(s)
 
 
@@ -397,7 +449,7 @@ func _cast(id: StringName, dir: Vector3) -> bool:
 	if main.caster.selected != id:
 		main.caster.select(id)
 		await _wait(1.0)
-	var ok: bool = main.caster.try_cast(id, fr._ground(dir.normalized()))
+	var ok: bool = main.caster.try_cast(id, _ground(dir.normalized()))
 	print("[test] t=%6.1f cast %s %s%s" % [t, id, "ok" if ok else "REFUSED", " (waited %.0f s for mana)" % waited if waited > 0.0 else ""])
 	# M7 spells: beyond Liora's reach the click is an order; like a player, wait until she has cast it.
 	if ok and main.caster.has_method("has_order") and main.caster.has_order():
@@ -407,6 +459,135 @@ func _cast(id: StringName, dir: Vector3) -> bool:
 			await _wait(0.5)
 		print("[test] t=%6.1f   %s after %.1f s" % [t, "cast" if not main.caster.has_order() else "STILL WALKING", t - t0])
 	return ok
+
+
+# --- M8: Roots Against the Wind ------------------------------------------------------------------
+
+## --wind-shot: the storm near the fields and a root bridge to the far shore, two captures, then quit.
+func _wind_shot() -> void:
+	while not (director.current and director.current.id == &"hold_storm" and director.active):
+		await _wait(0.5)
+	rw.wind.along = maxf(rw.wind.target_m() - 30.0, 0.0)
+	var c := rw.crossing()
+	if not c.is_empty():
+		rw._spawn_newcomers()
+		var tip := MissionPlaces.move(data, c.far, MissionPlaces.toward(c.far, c.near), 0.8)
+		var id := int(main.world.call("add_bridge", c.near, tip, 5.0, 3.0))
+		print("[test] t=%6.1f bridge %d over %.0f m to the %s" % [t, id, c.gap_m, c.kind])
+	await _wait(8.0)
+	print("[test] t=%6.1f front at %.0f m of %.0f, strength %.2f, the fields keep %.0f%%" % [t, rw.wind.along,
+		rw.wind.storm_to, rw.wind.strength, rw.life_kept() * 100.0])
+	if rw.wind.fx:
+		rw.wind.fx.call("fast_forward", 7.0, 0.5)
+	var side := MissionPlaces.turn(rw.fields_c, rw.upwind, 90.0)
+	var at := MissionPlaces.move(data, MissionPlaces.move(data, rw.fields_c, rw.upwind, 5.0), side, 45.0)
+	_look_at(at, rw.wind.centre(), 70.0)
+	await _capture("storm")
+	if not c.is_empty():
+		if rw._smoke:
+			rw._smoke.call("fast_forward", 8.0, 0.6)
+		var mid := MissionPlaces.mean([c.near, c.far])
+		var back := MissionPlaces.move(data, mid, MissionPlaces.turn(mid, MissionPlaces.toward(c.near, c.far), 90.0), 30.0)
+		_look_at(back, mid, 55.0)
+		await _capture("bridge")
+		print("[test] t=%6.1f linked: %d waypoints" % [t, MissionPlaces.linked(data, c.near, c.far, c.far_pts, c.wait).size()])
+	get_tree().quit()
+
+
+## The camera above `from`, looking toward `to` (snapped, for a capture).
+func _look_at(from: Vector3, to: Vector3, alt: float) -> void:
+	var cam: PlanetCamera = main.camera
+	cam.locked = false
+	cam.look_from(from, alt, MissionDirector.heading_toward(from, to), -18.0)
+	cam.snap()
+
+## The slope: Rootbind on the marker, again after a while if the roots aren't there yet.
+func _play_bind(s: MissionStep) -> void:
+	await _wait(_think)
+	_look(rw.slope, 70.0)
+	await _capture("slope", rw.slope, 70.0)
+	while director.current == s and director.active:
+		await _cast(&"rootbind", rw.slope)
+		await _wait(22.0)
+		print("[test] t=%6.1f slope roots %.2f of %.2f" % [t, rw.slope_roots(), RootsWind.SLOPE_ROOTS])
+
+
+## The green wall: Wetland on the band, then on its barest point.
+func _play_wall(s: MissionStep) -> void:
+	await _wait(_think)
+	var target: Vector3 = rw.wall.centre
+	while director.current == s and director.active:
+		await _cast(&"wetland", target)
+		await _wait(20.0)
+		print("[test] t=%6.1f marsh on %d of %d band points (need %d)" % [t, rw.wall_marshed(), (rw.wall.points as Array).size(), rw.wall_needed()])
+		for p: Vector3 in rw.wall.points:
+			if main.data.cover_at(p).r < RootsWind.WALL_MARSH:
+				target = p
+				break
+	await _capture("wall", rw.wall.centre, 80.0)
+
+
+## The storm: watch the fields, rain on them when they suffer (and sow again after, if it came to that).
+func _play_storm(s: MissionStep) -> void:
+	var shot := false
+	var last_rain := -INF
+	while director.current == s and director.active:
+		await _wait(3.0)
+		var k := rw.life_kept()
+		print("[test] t=%6.1f storm %.0f%%, front at %.0f m of %.0f, strength %.2f; the fields keep %.0f%% of their life" % [t,
+			rw.wind.progress() * 100.0, rw.wind.along, rw.wind.storm_to, rw.wind.strength, k * 100.0])
+		if not shot and rw.wind.progress() > 0.45:
+			shot = true
+			await _capture("storm", rw.wind.centre(), 90.0)
+		if k < (0.85 if not rw.wind.is_over() else RootsWind.KEEP_LIFE) and t - last_rain > 20.0:
+			await _cast(&"rain", rw.fields_c)
+			last_rain = t
+			if rw.wind.is_over():
+				await _wait(6.0)
+				await _cast(&"seed", rw.fields_c)
+
+
+## The bridge: Liora goes to the near shore and casts Rootbind on the water by the far side (again from the
+## bridge's end when one isn't enough).
+func _play_bridge(s: MissionStep) -> void:
+	await _wait(_think)
+	var c := rw.cross
+	await _capture("far_shore", MissionPlaces.mean([c.near, c.far]), 90.0)
+	var from: Vector3 = c.near
+	while director.current == s and director.active:
+		var target := MissionPlaces.move(main.data, c.far, MissionPlaces.toward(c.far, from), 1.5)
+		if MissionPlaces.dist(main.data, from, target) > 38.0:
+			target = MissionPlaces.move(main.data, from, MissionPlaces.toward(from, c.far), 36.0)
+		print("[test] t=%6.1f bridge from %.0f m to %.0f m out (gap %.0f m)" % [t, 0.0, MissionPlaces.dist(main.data, from, target), c.gap_m])
+		await _cast(&"rootbind", target)
+		await _wait(18.0)
+		if director.current != s:
+			break
+		# Walk out to the end of what has grown, and go on from there.
+		var end := from
+		for k in 40:
+			var p := MissionPlaces.move(main.data, from, MissionPlaces.toward(from, c.far), k * 1.0)
+			if main.data.height_at(p) > 0.3:
+				end = p
+			else:
+				break
+		if MissionPlaces.dist(main.data, end, from) > 3.0:
+			main.heroine.call("walk_to", end, true)
+			from = end
+			await _wait(10.0)
+	await _capture("bridge", MissionPlaces.mean([c.near, c.far]), 70.0)
+
+
+## Build Here: on open ground near the village (a few tries round it, as a player would).
+func _play_totem(s: MissionStep) -> void:
+	await _wait(_think)
+	var c: Vector3 = (main.village.get("center") as Vector3).normalized()
+	var k := 0
+	while director.current == s and director.active and k < 12:
+		var spot := MissionPlaces.move(main.data, c, MissionPlaces.turn(c, MissionPlaces.toward(c, rw.fields_c), 180.0 + k * 50.0), 30.0 + (k % 3) * 6.0)
+		await _cast(&"totem_build", spot)
+		await _wait(6.0)
+		k += 1
 
 
 ## Points the camera where a player would be looking (eased).

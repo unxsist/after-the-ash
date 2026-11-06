@@ -16,6 +16,8 @@ extends RefCounted
 ##   child     Candy, "Young and Sweet": a bright, giggly girl
 ##   gatherer  Jessica, "Playful, Bright, Warm": a lively young woman
 ##   villager_f / villager_m   Matilda / Chris: everyone else, for barks
+##   nahla     M8: a wanderer of the Tide, speaking the Tide tongue (the Bloom tongue's sea-going cousin, also
+##             from the Old Tongue) in a voice of her own (art/audio/voices_tide.py)
 ##   liora     the heroine (the player): silent, for a line of hers shown in the dialogue box
 ## All villagers speak the made-up Bloom tongue (eleven_v4 with a Finnish accent); the text on screen is
 ## what they mean. Its one real word is her name, Liora ("my light"): some clips say it, and play when a
@@ -30,6 +32,8 @@ const ALL := {
 	&"elder": {"name": "Elder Oru", "style": &"villager", "voice": &"elder", "portrait": "elder"},
 	&"child": {"name": "Mimi", "style": &"villager", "voice": &"child", "portrait": "child"},
 	&"gatherer": {"name": "Sela", "style": &"villager", "voice": &"gatherer", "portrait": "gatherer"},
+	# M8, Mission 2: a wanderer of the Tide tribe (a new voice speaking the Tide tongue, art/audio/voices_tide.py).
+	&"nahla": {"name": "Nahla", "style": &"villager", "voice": &"nahla", "portrait": "nahla"},
 	&"villager": {"name": "Villager", "style": &"villager", "voice": &"villager", "portrait": ""},
 	&"villager_f": {"name": "Villager", "style": &"villager", "voice": &"villager_f", "portrait": ""},
 	&"villager_m": {"name": "Villager", "style": &"villager", "voice": &"villager_m", "portrait": ""},
