@@ -276,6 +276,27 @@ func set_channeling(on: bool) -> void:
 		_play(&"idle")
 
 
+## M8 integration: poses her by someone else's clock (the opening's waking): `clip` held at `at` seconds, until
+## release_clip(). False if the model has no such clip.
+func hold_clip(clip: StringName, at: float) -> bool:
+	if _anim == null or not _anim.has_animation(clip):
+		return false
+	if _state != &"held" or _anim.assigned_animation != clip:
+		_state = &"held"
+		_anim.play(clip, 0.0)
+		_anim.pause()
+	_anim.seek(at, true)
+	return true
+
+
+## Back to standing idle (with a soft blend) after hold_clip().
+func release_clip(blend := 0.8) -> void:
+	if _state != &"held":
+		return
+	_state = &"idle"
+	_anim.play(&"idle", blend)
+
+
 ## World position of the staff's ember (where cast light starts).
 func staff_tip() -> Vector3:
 	if _tip_bone < 0:
@@ -794,6 +815,7 @@ func _make_motes() -> GPUParticles3D:
 	m.set_shader_parameter("energy", 1.3)
 	m.set_shader_parameter("min_pixels", 1.3)
 	m.set_shader_parameter("soft_distance", 0.05)
+	m.set_shader_parameter("near_fade", 2.0)  # M8 integration: no big blobs in front of a close camera
 	var quad := QuadMesh.new()
 	quad.material = m
 	p.draw_pass_1 = quad

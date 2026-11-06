@@ -28,7 +28,7 @@ BRAID_S = (0.0, 0.16, 0.34, 0.52, 0.72, 1.0)
 # Clip lengths (seconds) and the gaits' speeds (m/s): Godot moves her at WALK_SPEED and RUN_SPEED
 # (src/heroine/heroine.gd). Milestone 7: a brisk walk (two 0.70 m steps in 28 frames, 1.5 m/s, twice
 # M6's 0.73 m/s) and a run (two 1.25 m steps in 18 frames, 4.17 m/s, with a flight phase).
-CLIPS = {"idle": 4.0, "look": 6.0, "walk": 28 / 30, "run": 18 / 30, "cast": 1.6, "channel": 2.0}
+CLIPS = {"idle": 4.0, "look": 6.0, "walk": 28 / 30, "run": 18 / 30, "cast": 1.6, "channel": 2.0, "wake": 17.0}
 WALK_STEP = 0.70
 WALK_SPEED = 2 * WALK_STEP / CLIPS["walk"]
 RUN_STEP = 1.25
@@ -852,6 +852,48 @@ def pose_channel(t):
     return p
 
 
+def pose_wake(t):
+    """M8 integration, the opening's close-up (src/intro/opening.gd plays it by the opening's clock, 66 s + t): she
+    stands asleep on her staff with her head bowed and her left hand hanging; she lifts her head (1.2 s), raises her
+    left hand to chest height, palm up (3.8 s), looks down into it while the leaf falls and the bud opens (6.2 s), and
+    looks up (15.6 s). No looping. It ends close to idle, which takes over with a soft blend."""
+    p = Pose()
+    lift = ss(1.2, 4.2, t)
+    rise = ss(3.8, 6.4, t)
+    into_palm = ss(6.2, 7.8, t) * (1.0 - ss(15.2, 16.2, t))
+    up = ss(15.6, 16.8, t)
+    asleep = 1.0 - lift
+    b = math.sin(TAU * t / 4.6)
+    # One deep breath as she wakes.
+    gasp = ss(1.4, 2.8, t) * (1.0 - ss(2.8, 5.0, t))
+    # (+X tips a bone back: forward and down is negative.)
+    p.hips = np.array([0.0, 0.0, -0.004 - 0.02 * asleep + 0.002 * b])
+    p.rot("Spine", X, -1.0 - 4.0 * asleep)
+    p.rot("Chest", X, -1.0 * asleep)
+    p.rot("UpperChest", X, -0.8 - 5.0 * asleep + 3.5 * gasp - 2.0 * into_palm)
+    p.rot("Neck", X, -9.0 * asleep - 3.0 * into_palm + 5.0 * up)
+    p.rot("Head", X, -19.0 * asleep - 16.0 * into_palm + 14.0 * up + 0.8 * math.sin(TAU * t / 6.1))
+    p.rot("Head", Z, 7.0 * into_palm + 1.2 * asleep)
+    p.rot("Head", Y, 3.0 * asleep - 2.0 * into_palm)
+    p.rot("Chest", Z, 3.0 * rise - 3.0 * up)
+    _breath(p, t, 4.6, 0.9 + 0.8 * gasp)
+    fk(p)
+    _plant_feet(p)
+    _right_hand_hold(p, lift=0.0, sway=0.6 * b)
+    # The left hand: up from her side to before her chest, palm up, fingers forward and a little in.
+    H = D.HAND[-1]
+    w0 = D.WRIST[-1]
+    w1 = np.array([-0.135, 0.275, 1.235 + 0.004 * b - 0.04 * up])
+    bow = np.array([-0.05, 0.03, 0.0]) * math.sin(math.pi * rise)  # the hand comes up in a soft curve
+    wrist_l = w0 + (w1 - w0) * rise + bow
+    R_up = frame(D.norm(np.array([0.3, 0.95, 0.1])), np.array([0.0, 0.0, 1.0])) @ frame(H["f"], H["n"]).T
+    arm_ik(p, -1, wrist_l, _slerp(np.eye(3), R_up, rise), np.array([-0.75, -0.45, -0.5]))
+    p.rot("LeftFingers1", H["t"], 6.0 * asleep + 13.0 * rise + 1.0 * b)
+    p.rot("LeftFingers2", H["t"], 14.0 * rise)
+    p.rot("LeftThumb1", H["n"], -8.0 * rise)
+    return p
+
+
 def _slerp(Ra, Rb, t):
     Rrel = Ra.T @ Rb
     ang = math.acos(np.clip((np.trace(Rrel) - 1) / 2, -1, 1))
@@ -1172,6 +1214,7 @@ def animate(rig):
         "run": (pose_run, 7, np.array([0.0, -1.0, 0.05]) * 2.6),
         "cast": (pose_cast, 1, None),
         "channel": (pose_channel, 4, np.array([0.0, -0.3, 0.2])),
+        "wake": (pose_wake, 1, None),
     }
     for name, (fn, loops, wind) in specs.items():
         poses = simulate(fn, CLIPS[name], loops, wind_dir=wind)
