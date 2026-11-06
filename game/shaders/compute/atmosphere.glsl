@@ -647,15 +647,17 @@ vec3 site_column(vec3 ro, vec3 rd, float scene_t, float tmean, float tc) {
 	float pix = t * 2.0 / (abs(P.proj[1][1]) * P.screen.y);
 	float r_core = max(0.7, pix * 1.2);
 	float flow = textureLod(shape_tex, vec3(dist * 0.035 + 0.1, s * 0.012 - P.cam_pos.w * 0.055, 0.37), 0.0).g;
-	float flow2 = textureLod(shape_tex, vec3(dist * 0.012 + 0.6, s * 0.005 - P.cam_pos.w * 0.03, 0.71), 0.0).b;
 	float core = exp(-pow(dist / r_core, 2.0)) * mix(0.7 / r_core, 1.0, 0.3);
-	float sleeve = exp(-pow(dist / max(2.6, pix * 2.5), 2.0)) * (0.35 + 0.65 * flow);
-	float halo = exp(-dist / 6.0) * (0.45 + 0.55 * flow2);
+	// A long tail, not a gaussian: the tone curve crushes faint light to black at a sharp knee, and a steep falloff
+	// crossing that knee shows on a night sky as a hard edge beside the column.
+	float d2 = dist / max(1.3, pix * 1.5);
+	float glow = (0.35 + 0.65 * flow) / (1.0 + d2 * d2);
 	// over a dark sky all of this is added to next to nothing: at night it needs far less to read as bright
 	float day = smoothstep(-0.05, 0.25, dot(axis, P.sun.xyz));
-	vec3 col = vec3(1.0, 0.95, 0.84) * core * 3.2 + vec3(1.0, 0.8, 0.5) * sleeve * mix(0.3, 0.75, day)
-		+ vec3(1.0, 0.68, 0.34) * halo * mix(0.035, 0.12, day);
-	return col * along * vis * P.beam.w * mix(0.55, 1.0, day);
+	vec3 col = vec3(1.0, 0.95, 0.84) * core * 3.2 + vec3(1.0, 0.78, 0.46) * glow * mix(0.34, 0.8, day);
+	// brightest where it leaves the ground
+	float foot = 1.0 + 1.6 * exp(-s / 12.0);
+	return col * along * vis * P.beam.w * mix(0.55, 1.0, day) * foot;
 }
 
 void main() {

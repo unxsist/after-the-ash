@@ -73,8 +73,6 @@ const DAIS_TOP := 0.55
 ## Radius kept free of scattered vegetation and rocks.
 const EXCLUSION_M := 40.0
 const BEAM_HEIGHT := 620.0
-## The part of the column with real geometry and flowing light on it, up close.
-const BEAM_FOOT := 34.0
 
 ## Stones around the ring: [model, angle (deg, 0 = +Z, the open side), radius offset, yaw jitter,
 ## lean (deg), pose]. pose: "" standing, "fallen" lying with its glyphs to the sky, "broken" (stone d,
@@ -984,12 +982,10 @@ func _build_beam() -> void:
 	add_child(_beam)
 	var wisps: Texture2D = load(TEX + "site_echo_wisps.png")
 	var shafts: Texture2D = load(TEX + "site_light_shafts.png")
-	# Up close: light flowing up the foot of the column. The column itself, all the way into the sky, is drawn by the
-	# atmosphere pass (AtmosphereEffect.beam, see _part_clouds).
+	# The column itself, from its foot all the way into the sky, is drawn by the atmosphere pass (AtmosphereEffect.beam, see
+	# _part_clouds): that pass paints clouds over anything without depth, even clouds far behind it, so a column made of
+	# meshes comes out cut in pieces with hard-edged cards around it. Only the flare on the dais is a mesh.
 	var specs := [
-		[0, 0.9, BEAM_FOOT, 0.0, 1.6],    # the bright core
-		[0, 2.2, BEAM_FOOT * 0.8, 0.0, 0.8],   # a softer sleeve
-		[1, 5.0, BEAM_FOOT * 0.7, 0.0, 0.4],
 		[2, 14.0, 1.0, 0.0, 1.1],    # the flare at its foot
 	]
 	for s in specs:

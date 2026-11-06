@@ -77,6 +77,8 @@ func _start() -> void:
 		OS.kill(OS.get_process_id())
 	main.sky.paused = true
 	main.sky.set_local_hour(site.center, float(Shot.arg("hour", "16.5")))
+	if Shot.args.has("no-glow"):  # to tell what the renderer's bloom adds from what the shaders do
+		main.environment.glow_enabled = false
 	if Shot.args.has("green"):
 		main._on_site_awakened()
 		main.world.fixed_steps_per_frame = 40
