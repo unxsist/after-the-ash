@@ -439,7 +439,8 @@ static func _wait_spot(g: Grid, lab: PackedInt32Array, l: int, far_cell: int) ->
 
 
 ## Whether land now links the home shore (`near`) with the other land (any of `far_pts`): a flood fill over the
-## current heights in a box around the crossing (a root bridge rises to half a metre above the water).
+## current heights in a box around the crossing (a root bridge rises to half a metre above the water; anything above
+## the sea counts, beaches too).
 ## Returns the path of directions from `from` (on the other land) to `near` when linked, else [].
 static func linked(planet: PlanetData, near: Vector3, far: Vector3, far_pts: Array, from := Vector3.ZERO) -> Array[Vector3]:
 	var span := dist(planet, near, far)
@@ -448,7 +449,7 @@ static func linked(planet: PlanetData, near: Vector3, far: Vector3, far_pts: Arr
 	var land := PackedByteArray()
 	land.resize(g.n * g.n)
 	for i in g.n * g.n:
-		land[i] = 1 if planet.height_at(g.dir_of(i)) > 0.25 else 0
+		land[i] = 1 if planet.height_at(g.dir_of(i)) > 0.05 else 0  # (beaches count: a bridge lands on them)
 	# From where they wait (when given), else from the far land's cells near the crossing, to the home shore.
 	var goal_xy := g.xy_of(maxi(g.index_of(near), 0))
 	var sets: Array[PackedInt32Array] = []

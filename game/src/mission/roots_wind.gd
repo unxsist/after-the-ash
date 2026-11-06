@@ -85,7 +85,7 @@ const LINES := {
 	"hint.wind.bridge": ["echo", "Choose Rootbind and click the water close to the other side. Liora walks to the shore first."],
 	"hint.wind.totem": ["echo", "Build Here waits with the totems on the vine. Press 9, then click open ground near the village."],
 	"hint.wind.mana": ["echo", "Your people's prayers fill your mana. Wait a breath, or call them to prayer."],
-	"mission2.complete.text": ["", "The ash wind broke on roots and reeds, and wanderers of the Tide found a home among the Bloom."],
+	"mission.wind.complete.text": ["", "The ash wind broke on roots and reeds, and wanderers of the Tide found a home among the Bloom."],
 }
 
 var title := TITLE
@@ -672,7 +672,7 @@ func summary() -> Dictionary:
 		rows.append("People: %d" % people)
 	return {
 		title = TITLE,
-		subtitle = d.text_of({key = "mission2.complete.text", text = LINES["mission2.complete.text"][1]}),
+		subtitle = d.text_of({key = "mission.wind.complete.text", text = LINES["mission.wind.complete.text"][1]}),
 		lines = rows,
 		unlock_note = "Every gift is awake now: Uplift and Volcano too",
 	}
