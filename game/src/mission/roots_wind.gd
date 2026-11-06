@@ -90,6 +90,8 @@ const LINES := {
 	"mission.wind.complete.text": ["", "The ash wind broke on roots and reeds, and wanderers of the Tide found a home among the Bloom."],
 }
 
+## The season a time-lapse holds (-1: none running).
+var _lapse_season := -1.0
 var title := TITLE
 var d: MissionDirector
 var main: Node
@@ -311,6 +313,7 @@ func _wind_rises() -> MissionStep:
 		# them, and it ran into the night long before its dusk at the fire. So a night passes, in a time-lapse.
 		var sky_node: Object = main.get("sky")
 		if sky_node and sky_node.has_method("local_hour") and not _morning():
+			_lapse_season = float(sky_node.get("season"))
 			sky_node.set("speed", DUSK_SPEED)
 			GameUI.notify("A night passes", &"info")
 		# Show the grey front on the horizon: from the fields, looking out toward the Pale Reach.
@@ -318,9 +321,13 @@ func _wind_rises() -> MissionStep:
 		d.nudge_camera(at, 75.0, MissionDirector.heading_toward(at, reach), 1.0)
 	s.intro = [{until = func() -> bool:
 		var sky_node: Object = main.get("sky")
+		if sky_node and _lapse_season >= 0.0:
+			sky_node.set("season", _lapse_season)  # (a time-lapse is one night, not a month: the speed moves the year too)
 		if _morning():
 			if sky_node and float(sky_node.get("speed")) > DAY_SPEED:
 				sky_node.set("speed", DAY_SPEED)
+			d.note(&"wind_rises", "morning: hour %.1f, season %.2f" % [float(sky_node.call("local_hour", _village_dir())) if sky_node else 0.0, float(sky_node.get("season")) if sky_node else 0.0])
+			_lapse_season = -1.0
 			return true
 		return false, max = 16.0}, {wait = 1.0}] + lines(["wind.rise.1", "wind.rise.2", "wind.rise.3", "wind.rise.4"])
 	return s
@@ -565,6 +572,7 @@ func _celebration() -> MissionStep:
 		if d.resuming:
 			return
 		if sky and not _dusk():
+			_lapse_season = float(sky.get("season"))
 			sky.set("speed", DUSK_SPEED)  # the day runs on to dusk, a time-lapse over the village
 		var fire := _fire_dir()
 		var c := _village_dir()
@@ -572,9 +580,12 @@ func _celebration() -> MissionStep:
 			MissionDirector.heading_toward(MissionPlaces.move(data, fire, MissionPlaces.toward(fire, c), -14.0), fire), -14.0, 0.7)
 		GameUI.set_hud_visible(false)
 	s.intro = [{until = func() -> bool:
+		if sky and _lapse_season >= 0.0:
+			sky.set("season", _lapse_season)
 		if _dusk():
 			if sky and float(sky.get("speed")) > DAY_SPEED:
 				sky.set("speed", DAY_SPEED)
+			_lapse_season = -1.0
 			return true
 		return false, max = 40.0}, {wait = 4.0}] + lines(["wind.dusk.1", "wind.dusk.2"]) + [{wait = 2.0}]
 	s.on_done = func() -> void:
