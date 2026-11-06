@@ -28,20 +28,23 @@ ONCE = {"lie"}
 # Clips a variant does without (Crowd falls back through TribeDefs.CLIP_FALLBACK): toddlers don't build.
 SKIP = {"toddler": {"build", "carry_pole"}}
 # Who carries a bundle of thatch rather than a pole (carry_pole; vbody.THATCH builds the matching prop).
-THATCH = {"woman", "elder_woman", "girl", "keeper", "mother"}
+THATCH = {"woman", "elder_woman", "girl", "keeper", "mother", "gatherer"}
 SIDE_SPEED = 0.33  # m/s the dance travels to the dancer's right (Tribe's ring: 0.11 rad/s at ~3 m)
 
-ELDERS = {"elder_woman", "elder_man", "keeper"}
+# M8: the named villagers move like a crowd variant; Elder Oru like an elder man who leans on his staff.
+ALIAS = {"ilu": "keeper", "oru": "elder_staff", "mimi": "girl", "sela": "gatherer"}
+ELDERS = {"elder_woman", "elder_man", "keeper", "elder_staff"}
 CHILDREN = {"girl", "boy", "toddler"}
-FEMALE = {"woman", "elder_woman", "girl", "keeper", "mother"}
-STAFF = {"elder_woman", "keeper"}
+FEMALE = {"woman", "elder_woman", "girl", "keeper", "mother", "gatherer"}
+STAFF = {"elder_woman", "keeper", "elder_staff"}
 # stride per walk cycle (m)
 STRIDE = {"woman": 1.0, "man": 1.08, "elder_woman": 0.7, "elder_man": 0.76, "girl": 0.74, "boy": 0.8,
-          "keeper": 0.78, "gatherer": 1.12, "mother": 0.94, "toddler": 0.34}
+          "keeper": 0.78, "gatherer": 1.12, "mother": 0.94, "toddler": 0.34, "elder_staff": 0.76}
 
 
 class Ctx:
     def __init__(self, variant, skel):
+        variant = ALIAS.get(variant, variant)
         self.v = variant
         self.sk = skel
         self.P = skel.P
@@ -49,7 +52,7 @@ class Ctx:
         self.toddler = variant == "toddler"
         self.child = variant in CHILDREN
         self.female = variant in FEMALE
-        self.stoop = {"elder_woman": 1.0, "elder_man": 1.0, "keeper": 0.4}.get(variant, 0.0)
+        self.stoop = {"elder_woman": 1.0, "elder_man": 1.0, "keeper": 0.4, "elder_staff": 0.6}.get(variant, 0.0)
         if variant == "keeper":
             self.tempo = 1.15
         else:
@@ -81,6 +84,7 @@ class Ctx:
 
 
 def clips_for(variant):
+    variant = ALIAS.get(variant, variant)
     return [c for c in CLIPS if c not in SKIP.get(variant, ())]
 
 
@@ -364,8 +368,8 @@ def arms_for(p, ctx, t, clip="idle"):
     if v == "woman":
         hips_hand(p, ctx, "L")
     elif v == "man":
-        thumbs_in_sash(p, ctx)
-        return True
+        # M8: a hand on the hip, at ease (thumbs in the sash looked stiff); from above it makes a clear shape
+        hips_hand(p, ctx, "R")
     elif v == "gatherer":
         strap_hold(p, ctx, "R")
     elif v == "elder_man":

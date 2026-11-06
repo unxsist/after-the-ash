@@ -43,6 +43,7 @@ NRM = {
 }
 ATLAS = {
     "compress/mode": "2",
+    "compress/high_quality": "true",
     "mipmaps/generate": "true",
     "process/fix_alpha_border": "false",
     "process/premult_alpha": "false",

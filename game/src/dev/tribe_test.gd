@@ -48,6 +48,7 @@ func _ready() -> void:
 # --- Lineup ------------------------------------------------------------------------------------------
 
 func _lineup() -> void:
+	LoadingScreen.finish()  # M8 villagers: the autoload covers the offscreen shot otherwise
 	var tod := String(Shot.arg("time", "day"))
 	_sky_and_lights(tod)
 	_ground()
@@ -55,6 +56,7 @@ func _lineup() -> void:
 	add_child(crowd)
 	crowd.setup(64)
 	crowd.follow_camera = true
+	crowd.idle_variety = not Shot.args.has("plain-idle")
 	if Shot.args.has("debug-view"):
 		for v in crowd._variants:
 			v.mat.set_shader_parameter("debug_view", int(Shot.arg("debug-view")))

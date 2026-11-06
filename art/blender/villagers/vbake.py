@@ -25,6 +25,9 @@ class Baked:
         self.nrm = []
         self.vis = []   # per frame (N,) 1 = visible
         self.clips = []  # dicts: name, start, frames, duration, speed
+        self.W = []     # per frame: bone world rotations (B, 3, 3), for rigid columns (M8)
+        self.H = []     # per frame: bone heads (B, 3)
+        self.bvis = []  # per frame: 1 = bone visible (props can hide) (B,)
 
 
 def weights_dense(m):
@@ -245,9 +248,11 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
         if once:
             dt = dur / (frames - 1)
         prev_yaw = None
+        prev_S = None
         for f, t, kept in clip_times(frames, once, loops_warm):
             pose = fn(ctx, t)
-            S = solve(sk, pose)
+            S = solve(sk, pose, prev_S)
+            prev_S = S
             if sim:
                 # substeps for stability
                 for k in range(3):
@@ -270,22 +275,75 @@ def bake(builder, clips=None, fps=FPS, loops_warm=2):
             out.pos.append(pos)
             out.nrm.append(nrm)
             out.vis.append(vis)
+            out.W.append(S.W.copy())
+            out.H.append(S.H.copy())
+            bv = np.ones(len(NAMES))
+            for pname in PROPS:
+                if not S.vis[pname]:
+                    bv[IDX[pname]] = 0.0
+            out.bvis.append(bv)
         out.clips.append(dict(name=clip, start=start, frames=frames, duration=dur, speed=ctx.speed(clip),
                               side=ctx.side_speed(clip), once=once))
         start += frames
     return out
 
 
-def shared_columns(baked, m, tol=2e-4):
-    """VAT columns: vertices that move exactly alike (UV seams of one smoothing group) share one column.
-    Returns (column per vertex, representative vertex per column)."""
+def rigid_vertices(baked, m, sk):
+    """M8: the smoothing groups skinned 100% to one bone need no per-vertex VAT column: the shader moves
+    them with that bone's rigid transform (a three-texel column: head + visibility, quaternion, rest head). Head,
+    hair, feet, beads and props become almost free in VAT memory, and they stay exactly rigid.
+
+    Returns bone index per vertex (-1 = per-vertex column). Cloth grids are never rigid (the baker pushes
+    them), nor are bones whose transform isn't a pure rotation while visible (the stretched stake)."""
+    n = len(m.co)
+    single = np.full(n, -1)
+    for i, wl in enumerate(m.w):
+        best = max(wl, key=lambda x: x[1])
+        if best[1] > 0.999:
+            single[i] = best[0]
+    grp = np.array(m.grp)
+    for piece in m.cloth:
+        for key in ("grid", "inner"):
+            arr = piece.get(key)
+            if arr is not None:
+                single[np.asarray(arr).reshape(-1)] = -1
+    W = np.array(baked.W)
+    bvis = np.array(baked.bvis)
+    pure = {}
+
+    def is_pure(b):
+        if b not in pure:
+            vis = bvis[:, b] > 0.5
+            ok = True
+            if vis.any():
+                M = W[vis, b]
+                ok = np.abs(np.einsum("fki,fkj->fij", M, M) - np.eye(3)).max() < 2e-3
+            pure[b] = bool(ok)
+        return pure[b]
+    out = np.full(n, -1)
+    for g in np.unique(grp):
+        ids = np.nonzero(grp == g)[0]
+        bones = np.unique(single[ids])
+        if len(bones) == 1 and bones[0] >= 0 and is_pure(int(bones[0])):
+            out[ids] = bones[0]
+    return out
+
+
+def shared_columns(baked, m, sk=None, tol=2e-4):
+    """VAT columns: vertices that move exactly alike (UV seams of one smoothing group) share one column,
+    and rigid groups use a three-texel bone column after the per-vertex ones.
+    Returns (column per vertex, representative vertex per per-vertex column, bone per vertex or -1, rigid bones
+    in column order). The first bone column starts at len(representatives)."""
     canon = weld_map(m)
     pos = np.array(baked.pos)
     nrm = np.array(baked.nrm)
     vis = np.array(baked.vis)
+    rigid = rigid_vertices(baked, m, sk) if baked.W else np.full(len(canon), -1)
     col = np.full(len(canon), -1)
     reps = []
     for i in range(len(canon)):
+        if rigid[i] >= 0:
+            continue
         c = canon[i]
         if c != i and col[c] >= 0:
             if (np.abs(pos[:, i] - pos[:, c]).max() < tol and np.abs(nrm[:, i] - nrm[:, c]).max() < 1e-3
@@ -294,4 +352,27 @@ def shared_columns(baked, m, tol=2e-4):
                 continue
         col[i] = len(reps)
         reps.append(i)
-    return col, np.array(reps)
+    bones = sorted(int(b) for b in np.unique(rigid) if b >= 0)
+    for k, b in enumerate(bones):
+        col[rigid == b] = len(reps) + 3 * k
+    return col, np.array(reps, int), rigid, bones
+
+
+def quat_from_matrices(M):
+    """Quaternions (x, y, z, w) of rotation matrices (F, 3, 3)."""
+    q = np.zeros((len(M), 4))
+    for i, r in enumerate(M):
+        t = np.trace(r)
+        if t > 0:
+            s = math.sqrt(t + 1.0) * 2
+            q[i] = [(r[2, 1] - r[1, 2]) / s, (r[0, 2] - r[2, 0]) / s, (r[1, 0] - r[0, 1]) / s, 0.25 * s]
+        elif r[0, 0] > r[1, 1] and r[0, 0] > r[2, 2]:
+            s = math.sqrt(1.0 + r[0, 0] - r[1, 1] - r[2, 2]) * 2
+            q[i] = [0.25 * s, (r[0, 1] + r[1, 0]) / s, (r[0, 2] + r[2, 0]) / s, (r[2, 1] - r[1, 2]) / s]
+        elif r[1, 1] > r[2, 2]:
+            s = math.sqrt(1.0 + r[1, 1] - r[0, 0] - r[2, 2]) * 2
+            q[i] = [(r[0, 1] + r[1, 0]) / s, 0.25 * s, (r[1, 2] + r[2, 1]) / s, (r[0, 2] - r[2, 0]) / s]
+        else:
+            s = math.sqrt(1.0 + r[2, 2] - r[0, 0] - r[1, 1]) * 2
+            q[i] = [(r[0, 2] + r[2, 0]) / s, (r[1, 2] + r[2, 1]) / s, 0.25 * s, (r[1, 0] - r[0, 1]) / s]
+    return q

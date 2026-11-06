@@ -28,9 +28,9 @@ static func stage_of(age: float) -> StringName:
 
 static func sex_of(variant: StringName, rng: RandomNumberGenerator) -> StringName:
 	match variant:
-		&"woman", &"mother", &"gatherer", &"girl", &"elder_woman", &"keeper":
+		&"woman", &"mother", &"gatherer", &"girl", &"elder_woman", &"keeper", &"ilu", &"mimi", &"sela":  # M8: named villagers
 			return &"f"
-		&"man", &"boy", &"elder_man":
+		&"man", &"boy", &"elder_man", &"oru":
 			return &"m"
 	return &"f" if rng.randf() < 0.5 else &"m"
 
@@ -39,9 +39,9 @@ static func stage_of_variant(variant: StringName) -> StringName:
 	match variant:
 		&"toddler":
 			return &"toddler"
-		&"girl", &"boy":
+		&"girl", &"boy", &"mimi":
 			return &"child"
-		&"elder_woman", &"elder_man", &"keeper":
+		&"elder_woman", &"elder_man", &"keeper", &"ilu", &"oru":
 			return &"elder"
 	return &"adult"
 

@@ -45,6 +45,9 @@ const DANCE_OMEGA := 0.11  # rad/s the dancing ring turns
 ## Who lives in the village at the start (variant, share). Variants the crowd lacks are skipped.
 const VARIANT_MIX := [[&"woman", 0.17], [&"man", 0.18], [&"elder_woman", 0.07], [&"elder_man", 0.07],
 	[&"girl", 0.1], [&"boy", 0.1], [&"keeper", 0.04], [&"gatherer", 0.1], [&"mother", 0.09], [&"toddler", 0.08]]
+## M8 villagers: the people of the story live in the village, each with a look of their own (they don't grow up or
+## pass of old age; thirst and hunger still count).
+const NAMED_PEOPLE := {&"ilu": "Ilu", &"oru": "Oru", &"mimi": "Mimi", &"sela": "Sela"}
 
 ## Milestone 6 pacing (game days; a game day is 8 real minutes at speed 1).
 const MAX_PEOPLE := 200
@@ -249,7 +252,10 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 	var mix_total := 0.0
 	for m in mix:
 		mix_total += float(m[1])
-	for i in mini(count, MAX_PEOPLE):
+	var named_n := NAMED_PEOPLE.size() if count >= 12 else 0  # M8 villagers: part of the head count
+	if named_n > 0:
+		_add_named_people()
+	for i in mini(count - named_n, MAX_PEOPLE):
 		var r := _rng.randf() * mix_total
 		var v: StringName = &"woman"
 		for m in mix:
@@ -298,6 +304,40 @@ func setup(p_data: PlanetData, p_village: Node, count: int) -> void:
 		load_state(d)
 	set_process(true)
 	populated.emit()
+
+
+## M8 villagers: adds the named villagers who aren't here yet (at a new game, or in a save from before them).
+func _add_named_people() -> Array[Agent]:
+	var added: Array[Agent] = []
+	for v: StringName in NAMED_PEOPLE:
+		if not crowd.has_variant(v):
+			continue
+		var there := false
+		for a in _agents:
+			there = there or a.variant == v
+		if there:
+			continue
+		var a := _new_agent(v, Population.start_age(v, _rng))
+		_names.erase(a.name)
+		a.name = NAMED_PEOPLE[v]
+		_names[a.name] = true
+		a.water = _rng.randf_range(0.7, 0.95)
+		a.food = _rng.randf_range(0.7, 1.0)
+		a.mood = _rng.randf_range(0.6, 0.8)
+		a.size = 1.0
+		a.xy = (_poi_xy(_fire) if _fire >= 0 else Vector2.ZERO) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(6.0, 9.0)
+		a.ground = _height(a.xy)
+		a.ground_goal = a.ground
+		added.append(a)
+	return added
+
+
+## M8 villagers: where a named villager is now (Vector3.INF if not in the village), for cutscenes and missions.
+func named_transform(variant: StringName) -> Transform3D:
+	for a in _agents:
+		if a.variant == variant:
+			return _xform(a)
+	return Transform3D(Basis.IDENTITY, Vector3.INF)
 
 
 ## Milestone 6: the tribe at a glance, for the HUD and the mission:
@@ -715,11 +755,12 @@ func _wanderers() -> void:
 	var from_ang := _rng.randf() * TAU
 	var n := _rng.randi_range(4, 6)
 	var looks := [&"woman", &"man", &"gatherer", &"man", &"woman", &"girl"]
-	for i in n:
+	var returning := _add_named_people()  # M8 villagers: the people of the story come back with them
+	for i in n + returning.size():
 		var v: StringName = looks[i % looks.size()]
 		if not crowd.has_variant(v):
 			v = &"woman"
-		var a := _new_agent(v, Population.start_age(v, _rng))
+		var a: Agent = returning[i - n] if i >= n else _new_agent(v, Population.start_age(v, _rng))
 		a.water = 0.7
 		a.food = 0.65
 		a.mood = 0.45
@@ -916,7 +957,7 @@ func _update_person(a: Agent) -> void:
 		crowd.set_flag(a.h, WEARY_FLAG, weak)
 		if a.state == State.WALK:
 			_play_walk(a)
-	if Population.stage_of(a.age) != a.stage and not a.grow_pending:
+	if Population.stage_of(a.age) != a.stage and not a.grow_pending and not NAMED_PEOPLE.has(a.variant):  # M8 villagers
 		a.grow_pending = true
 
 
@@ -925,15 +966,18 @@ func _life_events(dd: float) -> void:
 	# after days of hard need, one at a time.
 	var worst: Agent = null
 	var worst_r := 1.0
+	var others := false  # M8 villagers: the people of the story fade last, the mission still needs them
+	for a in _agents:
+		others = others or (not a.fading and not NAMED_PEOPLE.has(a.variant))
 	for a in _agents:
 		if a.fading:
 			continue
 		# The Shrine Keeper speaks in the story: she doesn't pass of old age (thirst and hunger still count).
-		if a.stage == &"elder" and a.age >= a.lifespan and a.variant != &"keeper" and day - _last_fade > FADE_GAP:
+		if a.stage == &"elder" and a.age >= a.lifespan and a.variant != &"keeper" and not NAMED_PEOPLE.has(a.variant) and day - _last_fade > FADE_GAP:  # M8 villagers
 			_begin_fade(a, &"age")
 			continue
 		var r := a.distress / maxf(a.frailty, 0.1)
-		if r >= worst_r:
+		if r >= worst_r and (not others or not NAMED_PEOPLE.has(a.variant)):
 			worst_r = r
 			worst = a
 	if worst and day - _last_fade > FADE_GAP:
@@ -1287,11 +1331,11 @@ func _work_prefs(a: Agent) -> Dictionary:
 			return {Poi.FIELD: 1.0, Poi.WOODPILE: 1.2, Poi.GROVE: 1.0, Poi.WATER: 0.3}
 		&"woman":
 			return {Poi.FIELD: 1.4, Poi.WOODPILE: 0.3, Poi.GROVE: 0.6, Poi.WATER: 1.0}
-		&"elder_woman", &"elder_man":
+		&"elder_woman", &"elder_man", &"oru":
 			return {Poi.FIELD: 1.0, Poi.WOODPILE: 0.15, Poi.GROVE: 0.3, Poi.WATER: 0.4}
-		&"keeper":
+		&"keeper", &"ilu":
 			return {Poi.FIELD: 0.6, Poi.WATER: 0.4}
-		&"gatherer":
+		&"gatherer", &"sela":
 			return {Poi.FIELD: 0.7, Poi.WOODPILE: 0.4, Poi.GROVE: 1.5, Poi.WATER: 0.8}
 		&"mother":
 			return {Poi.FIELD: 1.3, Poi.WATER: 1.0}
@@ -1328,7 +1372,7 @@ func _decide(a: Agent, warm := false) -> void:
 		w[&"work"] *= 0.5
 		w[&"worship"] *= 1.7
 		w[&"gather"] *= 1.4
-	if a.variant == &"keeper":
+	if a.variant == &"keeper" or a.variant == &"ilu":
 		w[&"worship"] = w[&"worship"] * 2.5 + 0.15  # the shrine keepers tend the shrine through the day
 	if a.toddler:
 		w[&"work"] = 0.0
@@ -2538,6 +2582,7 @@ func load_state(d: Dictionary) -> void:
 		a.weak = a.water < TribeNeeds.NEED_LOW or a.food < TribeNeeds.NEED_LOW
 		a.hard = a.water <= 0.01 or a.food <= 0.01
 		crowd.set_flag(a.h, WEARY_FLAG, a.weak)
+	_add_named_people()  # M8 villagers
 	needs.load_state(d.get("needs", {}))
 	_wanderers_at = float(d.get("wanderers_at", -1.0))
 	_dry_days = float(d.get("dry_days", 0.0))

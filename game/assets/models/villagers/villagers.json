@@ -2,38 +2,71 @@
  "fps": 15,
  "variants": {
   "woman": {
-   "vertices": 2525,
-   "triangles": 3648,
-   "columns": 2257,
+   "vertices": 5520,
+   "triangles": 8565,
+   "columns": 2349,
+   "rigid_bones": 13,
    "frames": 498,
-   "height": 2.023,
+   "height": 2.036,
    "parts": [
     {
      "name": "apron",
-     "p": 0.4
+     "p": 0.3
     },
     {
      "name": "shawl",
-     "p": 0.6
+     "p": 0.35
     },
     {
-     "name": "headband",
+     "name": "second strand",
+     "p": 0.5
+    },
+    {
+     "name": "braid",
+     "p": 0.3
+    },
+    {
+     "name": "curls",
+     "p": 0.25
+    },
+    {
+     "name": "top bun",
+     "p": 0.2
+    },
+    {
+     "name": "long waves",
+     "p": 0.15
+    },
+    {
+     "name": "headwrap",
+     "p": 0.15
+    },
+    {
+     "name": "overskirt",
      "p": 0.3
     }
    ],
-   "exclusive": [],
+   "groups": [
+    [
+     4,
+     5,
+     6,
+     7,
+     8
+    ]
+   ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 876,
-    "arms, hands, legs": 738,
-    "jewellery": 256,
-    "hair": 516,
+    "head": 692,
+    "clothes": 1972,
+    "arms, hands, legs": 1268,
+    "jewellery": 1204,
+    "hair": 2509,
     "props": 920
    },
    "stake": [
-    0.058,
-    0.773,
-    0.445
+    0.056,
+    0.746,
+    0.429
    ],
    "clips": {
     "idle": {
@@ -159,38 +192,79 @@
    }
   },
   "man": {
-   "vertices": 2192,
-   "triangles": 3194,
-   "columns": 1960,
+   "vertices": 4456,
+   "triangles": 6948,
+   "columns": 2234,
+   "rigid_bones": 14,
    "frames": 498,
-   "height": 2.57,
+   "height": 2.498,
    "parts": [
     {
      "name": "vest",
-     "p": 0.7
+     "p": 0.3
     },
     {
-     "name": "headband",
+     "name": "tunic",
      "p": 0.4
     },
     {
-     "name": "shoulder cloth",
+     "name": "cross sash",
      "p": 0.3
+    },
+    {
+     "name": "topknot",
+     "p": 0.3
+    },
+    {
+     "name": "curls",
+     "p": 0.3
+    },
+    {
+     "name": "tail",
+     "p": 0.2
+    },
+    {
+     "name": "headband",
+     "p": 0.2
+    },
+    {
+     "name": "cape",
+     "p": 0.2
+    },
+    {
+     "name": "leaf kilt",
+     "p": 0.2
+    },
+    {
+     "name": "leg wraps",
+     "p": 0.5
     }
    ],
-   "exclusive": [],
+   "groups": [
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     4,
+     5,
+     6,
+     7
+    ]
+   ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 760,
-    "arms, hands, legs": 850,
-    "jewellery": 148,
-    "hair": 290,
+    "head": 692,
+    "clothes": 2236,
+    "arms, hands, legs": 1412,
+    "jewellery": 596,
+    "hair": 1208,
     "props": 804
    },
    "stake": [
-    0.06,
-    0.8,
-    0.46
+    0.058,
+    0.772,
+    0.444
    ],
    "clips": {
     "idle": {
@@ -316,43 +390,53 @@
    }
   },
   "elder_woman": {
-   "vertices": 2356,
-   "triangles": 3488,
-   "columns": 2097,
+   "vertices": 4321,
+   "triangles": 6827,
+   "columns": 1957,
+   "rigid_bones": 13,
    "frames": 498,
-   "height": 1.927,
+   "height": 1.936,
    "parts": [
     {
      "name": "bun",
-     "p": 0.5
+     "p": 0.45
     },
     {
      "name": "headscarf",
-     "p": 0.5
+     "p": 0.35
     },
     {
      "name": "apron",
-     "p": 0.4
+     "p": 0.35
+    },
+    {
+     "name": "long waves",
+     "p": 0.2
+    },
+    {
+     "name": "second strand",
+     "p": 0.5
     }
    ],
-   "exclusive": [
+   "groups": [
     [
      1,
-     2
+     2,
+     4
     ]
    ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 800,
-    "arms, hands, legs": 710,
-    "jewellery": 232,
-    "hair": 412,
+    "head": 692,
+    "clothes": 1628,
+    "arms, hands, legs": 1160,
+    "jewellery": 1180,
+    "hair": 1175,
     "props": 992
    },
    "stake": [
-    0.055,
-    0.682,
-    0.406
+    0.053,
+    0.659,
+    0.392
    ],
    "clips": {
     "idle": {
@@ -478,34 +562,56 @@
    }
   },
   "elder_man": {
-   "vertices": 2160,
-   "triangles": 3202,
-   "columns": 1935,
+   "vertices": 3603,
+   "triangles": 5728,
+   "columns": 1678,
+   "rigid_bones": 12,
    "frames": 498,
-   "height": 2.504,
+   "height": 2.434,
    "parts": [
     {
      "name": "mantle",
-     "p": 0.65
+     "p": 0.6
     },
     {
      "name": "headband",
-     "p": 0.3
+     "p": 0.5
+    },
+    {
+     "name": "full beard",
+     "p": 0.6
+    },
+    {
+     "name": "short beard",
+     "p": 0.4
+    },
+    {
+     "name": "top bun",
+     "p": 0.5
     }
    ],
-   "exclusive": [],
+   "groups": [
+    [
+     2,
+     5
+    ],
+    [
+     3,
+     4
+    ]
+   ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 860,
-    "arms, hands, legs": 710,
-    "jewellery": 148,
-    "hair": 338,
+    "head": 692,
+    "clothes": 1580,
+    "arms, hands, legs": 1196,
+    "jewellery": 572,
+    "hair": 884,
     "props": 804
    },
    "stake": [
-    0.059,
-    0.724,
-    0.43
+    0.057,
+    0.698,
+    0.415
    ],
    "clips": {
     "idle": {
@@ -631,15 +737,16 @@
    }
   },
   "girl": {
-   "vertices": 2311,
-   "triangles": 3286,
-   "columns": 2074,
+   "vertices": 4598,
+   "triangles": 7111,
+   "columns": 1610,
+   "rigid_bones": 11,
    "frames": 498,
-   "height": 1.42,
+   "height": 1.442,
    "parts": [
     {
      "name": "flower crown",
-     "p": 0.6
+     "p": 0.45
     },
     {
      "name": "apron",
@@ -647,22 +754,45 @@
     },
     {
      "name": "shawl",
+     "p": 0.2
+    },
+    {
+     "name": "pigtails",
+     "p": 0.3
+    },
+    {
+     "name": "curls",
+     "p": 0.3
+    },
+    {
+     "name": "braid",
      "p": 0.25
+    },
+    {
+     "name": "bob",
+     "p": 0.15
     }
    ],
-   "exclusive": [],
+   "groups": [
+    [
+     4,
+     5,
+     6,
+     7
+    ]
+   ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 654,
-    "arms, hands, legs": 766,
-    "jewellery": 120,
-    "hair": 484,
+    "head": 692,
+    "clothes": 1230,
+    "arms, hands, legs": 1172,
+    "jewellery": 600,
+    "hair": 2497,
     "props": 920
    },
    "stake": [
-    0.037,
-    0.489,
-    0.281
+    0.035,
+    0.472,
+    0.271
    ],
    "clips": {
     "idle": {
@@ -788,34 +918,53 @@
    }
   },
   "boy": {
-   "vertices": 2066,
-   "triangles": 2918,
-   "columns": 1818,
+   "vertices": 3498,
+   "triangles": 5448,
+   "columns": 1292,
+   "rigid_bones": 12,
    "frames": 498,
-   "height": 1.793,
+   "height": 1.772,
    "parts": [
     {
      "name": "headband",
-     "p": 0.45
+     "p": 0.3
     },
     {
      "name": "vest",
      "p": 0.35
+    },
+    {
+     "name": "tufts",
+     "p": 0.4
+    },
+    {
+     "name": "curls",
+     "p": 0.35
+    },
+    {
+     "name": "topknot",
+     "p": 0.25
     }
    ],
-   "exclusive": [],
+   "groups": [
+    [
+     3,
+     4,
+     5
+    ]
+   ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 472,
-    "arms, hands, legs": 850,
-    "jewellery": 136,
-    "hair": 314,
+    "head": 692,
+    "clothes": 1076,
+    "arms, hands, legs": 1172,
+    "jewellery": 548,
+    "hair": 1156,
     "props": 804
    },
    "stake": [
-    0.039,
-    0.524,
-    0.302
+    0.038,
+    0.506,
+    0.291
    ],
    "clips": {
     "idle": {
@@ -941,30 +1090,31 @@
    }
   },
   "keeper": {
-   "vertices": 2687,
-   "triangles": 3746,
-   "columns": 2413,
+   "vertices": 4925,
+   "triangles": 7635,
+   "columns": 2066,
+   "rigid_bones": 13,
    "frames": 498,
-   "height": 2.128,
+   "height": 2.055,
    "parts": [
     {
      "name": "mantle",
-     "p": 0.4
+     "p": 0.45
     }
    ],
-   "exclusive": [],
+   "groups": [],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 940,
-    "arms, hands, legs": 682,
-    "jewellery": 332,
-    "hair": 470,
-    "props": 980
+    "head": 692,
+    "clothes": 1720,
+    "arms, hands, legs": 1160,
+    "jewellery": 1728,
+    "hair": 1331,
+    "props": 1004
    },
    "stake": [
-    0.057,
-    0.707,
-    0.42
+    0.055,
+    0.682,
+    0.406
    ],
    "clips": {
     "idle": {
@@ -1090,38 +1240,61 @@
    }
   },
   "gatherer": {
-   "vertices": 1992,
-   "triangles": 2866,
-   "columns": 1756,
+   "vertices": 4450,
+   "triangles": 6796,
+   "columns": 1486,
+   "rigid_bones": 14,
    "frames": 498,
-   "height": 2.59,
+   "height": 2.136,
    "parts": [
     {
-     "name": "satchel",
-     "p": 0.75
+     "name": "headwrap",
+     "p": 0.45
     },
     {
-     "name": "arm bands",
-     "p": 0.6
+     "name": "curls",
+     "p": 0.3
+    },
+    {
+     "name": "tail",
+     "p": 0.25
+    },
+    {
+     "name": "basket",
+     "p": 0.55
+    },
+    {
+     "name": "satchel",
+     "p": 0.4
     },
     {
      "name": "beads",
+     "p": 0.6
+    },
+    {
+     "name": "arm bands",
      "p": 0.5
     }
    ],
-   "exclusive": [],
+   "groups": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 468,
-    "arms, hands, legs": 822,
-    "jewellery": 196,
-    "hair": 234,
-    "props": 804
+    "head": 692,
+    "clothes": 1254,
+    "arms, hands, legs": 1412,
+    "jewellery": 676,
+    "hair": 1842,
+    "props": 920
    },
    "stake": [
-    0.062,
-    0.827,
-    0.475
+    0.06,
+    0.798,
+    0.459
    ],
    "clips": {
     "idle": {
@@ -1247,44 +1420,50 @@
    }
   },
   "mother": {
-   "vertices": 2347,
-   "triangles": 3430,
-   "columns": 2083,
+   "vertices": 3681,
+   "triangles": 5756,
+   "columns": 1631,
+   "rigid_bones": 12,
    "frames": 498,
-   "height": 2.006,
+   "height": 2.018,
    "parts": [
     {
      "name": "apron",
-     "p": 0.55
+     "p": 0.5
     },
     {
      "name": "headscarf",
-     "p": 0.65
+     "p": 0.4
     },
     {
-     "name": "bun",
-     "p": 0.35
+     "name": "top bun",
+     "p": 0.3
+    },
+    {
+     "name": "braid",
+     "p": 0.3
     }
    ],
-   "exclusive": [
+   "groups": [
     [
      2,
-     3
+     3,
+     4
     ]
    ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 588,
+    "head": 692,
+    "clothes": 1292,
     "baby": 246,
-    "arms, hands, legs": 766,
-    "jewellery": 156,
-    "hair": 412,
+    "arms, hands, legs": 1304,
+    "jewellery": 576,
+    "hair": 726,
     "props": 920
    },
    "stake": [
-    0.057,
-    0.764,
-    0.44
+    0.055,
+    0.738,
+    0.424
    ],
    "clips": {
     "idle": {
@@ -1410,24 +1589,38 @@
    }
   },
   "toddler": {
-   "vertices": 1099,
-   "triangles": 1626,
-   "columns": 966,
+   "vertices": 2297,
+   "triangles": 3742,
+   "columns": 921,
+   "rigid_bones": 4,
    "frames": 458,
-   "height": 0.817,
+   "height": 0.833,
    "parts": [
+    {
+     "name": "sprout",
+     "p": 0.6
+    },
+    {
+     "name": "curls",
+     "p": 0.4
+    },
     {
      "name": "beads",
      "p": 0.4
     }
    ],
-   "exclusive": [],
+   "groups": [
+    [
+     1,
+     2
+    ]
+   ],
    "tris_by_part": {
-    "head": 342,
-    "clothes": 264,
-    "arms, hands, legs": 794,
-    "jewellery": 60,
-    "hair": 166
+    "head": 692,
+    "clothes": 512,
+    "arms, hands, legs": 1208,
+    "jewellery": 504,
+    "hair": 826
    },
    "clips": {
     "idle": {
@@ -1537,6 +1730,586 @@
      "once": true
     }
    }
+  },
+  "ilu": {
+   "vertices": 5547,
+   "triangles": 8461,
+   "columns": 2138,
+   "rigid_bones": 13,
+   "frames": 498,
+   "height": 2.055,
+   "parts": [],
+   "groups": [],
+   "tris_by_part": {
+    "head": 692,
+    "clothes": 1720,
+    "arms, hands, legs": 1160,
+    "jewellery": 2096,
+    "hair": 1789,
+    "props": 1004
+   },
+   "stake": [
+    0.055,
+    0.682,
+    0.406
+   ],
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 4.14,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 1.15,
+     "speed": 0.6783,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 1.242,
+     "speed": 0.5527,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.725,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 2.3,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 5.98,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 5.52,
+     "speed": 0.0,
+     "side": 0.33
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 5.52,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 6.9,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 8.28,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 2.76,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.242,
+     "speed": 0.5527,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.84,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.759,
+     "speed": 1.6443,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 6.9,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 8.28,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.45,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
+    }
+   }
+  },
+  "oru": {
+   "vertices": 4417,
+   "triangles": 6949,
+   "columns": 2017,
+   "rigid_bones": 13,
+   "frames": 498,
+   "height": 2.434,
+   "parts": [],
+   "groups": [],
+   "tris_by_part": {
+    "head": 692,
+    "clothes": 1580,
+    "arms, hands, legs": 1196,
+    "jewellery": 1148,
+    "hair": 1365,
+    "props": 968
+   },
+   "stake": [
+    0.057,
+    0.698,
+    0.415
+   ],
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 4.608,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 1.28,
+     "speed": 0.5938,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 1.3824,
+     "speed": 0.4838,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.92,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 2.56,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 6.656,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 6.144,
+     "speed": 0.0,
+     "side": 0.33
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 6.144,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 7.68,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 9.216,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 3.072,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.3824,
+     "speed": 0.4838,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 2.048,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.8448,
+     "speed": 1.4394,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 7.68,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 9.216,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.84,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
+    }
+   }
+  },
+  "mimi": {
+   "vertices": 4732,
+   "triangles": 7406,
+   "columns": 1170,
+   "rigid_bones": 12,
+   "frames": 498,
+   "height": 1.426,
+   "parts": [],
+   "groups": [],
+   "tris_by_part": {
+    "head": 692,
+    "clothes": 864,
+    "arms, hands, legs": 1172,
+    "jewellery": 548,
+    "hair": 3210,
+    "props": 920
+   },
+   "stake": [
+    0.033,
+    0.446,
+    0.256
+   ],
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 2.952,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 0.82,
+     "speed": 0.9024,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 0.8856,
+     "speed": 0.7353,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.23,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 1.64,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 4.264,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 3.936,
+     "speed": 0.0,
+     "side": 0.33
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 3.936,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 4.92,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 5.904,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 1.968,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 0.8856,
+     "speed": 0.7353,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.312,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.5412,
+     "speed": 2.5979,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 4.92,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 5.904,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 2.46,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
+    }
+   }
+  },
+  "sela": {
+   "vertices": 4190,
+   "triangles": 6430,
+   "columns": 1635,
+   "rigid_bones": 14,
+   "frames": 498,
+   "height": 2.136,
+   "parts": [],
+   "groups": [],
+   "tris_by_part": {
+    "head": 692,
+    "clothes": 1686,
+    "arms, hands, legs": 1412,
+    "jewellery": 700,
+    "hair": 1020,
+    "props": 920
+   },
+   "stake": [
+    0.06,
+    0.798,
+    0.459
+   ],
+   "clips": {
+    "idle": {
+     "start": 0,
+     "frames": 32,
+     "duration": 3.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "walk": {
+     "start": 32,
+     "frames": 16,
+     "duration": 1.0,
+     "speed": 1.12,
+     "side": 0.0
+    },
+    "carry": {
+     "start": 48,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.9126,
+     "side": 0.0
+    },
+    "chop": {
+     "start": 64,
+     "frames": 22,
+     "duration": 1.5,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "farm": {
+     "start": 86,
+     "frames": 28,
+     "duration": 2.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "pray": {
+     "start": 114,
+     "frames": 44,
+     "duration": 5.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "dance": {
+     "start": 158,
+     "frames": 64,
+     "duration": 4.8,
+     "speed": 0.0,
+     "side": 0.33
+    },
+    "sit": {
+     "start": 222,
+     "frames": 40,
+     "duration": 4.8,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "talk": {
+     "start": 262,
+     "frames": 40,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "stretch": {
+     "start": 302,
+     "frames": 48,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "build": {
+     "start": 350,
+     "frames": 24,
+     "duration": 2.4,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "carry_pole": {
+     "start": 374,
+     "frames": 16,
+     "duration": 1.08,
+     "speed": 0.9126,
+     "side": 0.0
+    },
+    "cheer": {
+     "start": 390,
+     "frames": 20,
+     "duration": 1.6,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "run": {
+     "start": 410,
+     "frames": 12,
+     "duration": 0.66,
+     "speed": 3.2242,
+     "side": 0.0
+    },
+    "look_up": {
+     "start": 422,
+     "frames": 24,
+     "duration": 6.0,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "weary": {
+     "start": 446,
+     "frames": 24,
+     "duration": 7.2,
+     "speed": 0.0,
+     "side": 0.0
+    },
+    "lie": {
+     "start": 470,
+     "frames": 28,
+     "duration": 3.0,
+     "speed": 0.0,
+     "side": 0.0,
+     "once": true
+    }
+   }
   }
  },
  "clips": [
@@ -1568,6 +2341,10 @@
   "keeper",
   "gatherer",
   "mother",
-  "toddler"
+  "toddler",
+  "ilu",
+  "oru",
+  "mimi",
+  "sela"
  ]
 }
