@@ -175,7 +175,7 @@ void fragment() {
 	float ao = COLOR.b * (0.75 + 0.25 * smoothstep(0.1, 0.5, lum));
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
-	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * ao;
+	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * max(ao, 0.3);  // (M8 world: the floor: baked AO near 0 made pitch-black patches with hard edges)
 }
 
 // M8 world: the planet's own shadow and the clouds' (see bark.gdshader).

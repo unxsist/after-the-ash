@@ -74,7 +74,34 @@ float caustic_net(vec2 uv, float t, int iterations) {
 }
 
 // Sea foam: a lacy web of bubbles (Voronoi cell borders) broken up by noise. 0..1.
+// M8 world: the lace is a GPT-image of real sea foam (assets/textures/terrain/foam_lace.png, about 6 m a tile, set by
+// Terrain.gd): one or two planar projections and two layers drifting apart, so it keeps changing. It replaced a Voronoi
+// web that read as cracked glass from every play camera, and costs a quarter of it (a 3x3x3 cell search per pixel).
+uniform sampler2D foam_lace_tex : filter_linear_mipmap, repeat_enable;
+uniform bool has_foam_lace = false;
+
+float foam_lace_tex2(vec2 q, float t) {
+	float a = texture(foam_lace_tex, q / 6.1 + vec2(t * 0.011, t * 0.006)).r;
+	float b = texture(foam_lace_tex, q.yx / 4.3 + vec2(0.37 - t * 0.008, 0.71 + t * 0.013)).r;
+	return clamp(a * 0.75 + a * b * 1.1 + b * 0.12, 0.0, 1.0);
+}
+
 float foam_lace(vec3 p, float t) {
+	if (has_foam_lace) {
+		vec3 an = abs(normalize(p));
+		float m = max(an.x, max(an.y, an.z));
+		// The plane the surface faces most, the next one blending in only near the cube's diagonals.
+		float f = an.y >= m ? foam_lace_tex2(p.xz, t) : (an.x >= m ? foam_lace_tex2(p.zy, t) : foam_lace_tex2(p.xy, t));
+		vec3 r = an;
+		if (an.y >= m) r.y = -1.0; else if (an.x >= m) r.x = -1.0; else r.z = -1.0;
+		float m2 = max(r.x, max(r.y, r.z));
+		float k = 0.5 * (1.0 - smoothstep(0.0, 0.06, m - m2));
+		if (k > 0.002) {
+			float f2 = r.y >= m2 ? foam_lace_tex2(p.xz, t) : (r.x >= m2 ? foam_lace_tex2(p.zy, t) : foam_lace_tex2(p.xy, t));
+			f = mix(f, f2, k);
+		}
+		return f;
+	}
 	// Warped cells of uneven line width, and the web only holds together in patches: a whole web of straight
 	// borders reads as cracked tiles on every beach.
 	vec3 warp = vec3(vnoise(p * 0.8), vnoise(p * 0.8 + 7.1), vnoise(p * 0.8 + 13.7)) - 0.5;
@@ -197,6 +224,9 @@ vec2 ripple_layer(vec2 uv, float t, float cell, float seed) {
 vec2 rain_ripples(vec2 uv, float t, float amount) {
 	vec2 s = ripple_layer(uv, t, 0.32, 1.0);
 	s += ripple_layer(uv * 1.27 + vec2(0.37, 0.61), t * 1.13, 0.32, 7.0) * step(0.35, amount);
+	// M8 world: big rings of about 1.2 m that the far cameras can see, each one a clean circle (the playtest's "faint
+	// chop": 1.9 m cells gave rings of 70 cm, too thin and too many to read as rings from 40-100 m).
+	s += ripple_layer(uv * 0.91 + vec2(0.71, 0.23), t * 0.5, 4.4, 19.0) * 3.2;
 	// Wide rings on top: the small ones (10 cm) can't be seen from the player's cameras.
 	s += ripple_layer(uv + vec2(0.13, 0.47), t * 0.62, 1.9, 13.0) * 2.4;
 	return s * amount;

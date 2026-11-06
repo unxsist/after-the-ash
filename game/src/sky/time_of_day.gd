@@ -130,9 +130,9 @@ func _apply(delta: float) -> void:
 	# Near the ground the light takes on the local sun's color: warm and dim at dawn and dusk.
 	var e := focus.dot(sun_dir)
 	var low := clampf(1.0 - focus_altitude / 900.0, 0.0, 1.0)
-	var warm := (1.0 - smoothstep(0.02, 0.45, e)) * low
+	var warm := (1.0 - smoothstep(0.02, 0.36, e)) * low
 	# M8 world: a deeper gold low down (it used to stop at a pale peach, and the golden hour looked washed out).
-	sun.light_color = Color(1.0, 0.965, 0.9).lerp(Color(1.0, 0.56, 0.27), warm)
+	sun.light_color = Color(1.0, 0.965, 0.9).lerp(Color(1.0, 0.62, 0.35), warm)
 	sun.light_energy = 1.3 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
 	# M8 world: a low sun is the drama of the day, long shadows and lit crests. Its light meets the ground at a shallow
 	# angle, so against the sky light it would go flat (the land lost all its shape at the golden hours).
@@ -187,7 +187,7 @@ func _apply_grade(e: float, low: float, storm := 0.0) -> void:
 	atmosphere.grade_shadow = Color(1, 1, 1).lerp(shadow, low)
 	atmosphere.grade_light = Color(1, 1, 1).lerp(light, low)
 	if environment:
-		var sat := 1.04 * day + 1.2 * golden + 1.14 * dusk + 0.84 * dark  # (the eye loses colour by moonlight)
+		var sat := 1.04 * day + 1.1 * golden + 1.1 * dusk + 0.84 * dark  # (the eye loses colour by moonlight)
 		environment.adjustment_saturation = lerpf(1.08, lerpf(sat, 0.92, storm), low)
 		environment.adjustment_contrast = lerpf(1.1, 1.1 * day + 1.16 * golden + 1.12 * dusk + 1.1 * dark, low)
 

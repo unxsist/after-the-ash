@@ -13,8 +13,8 @@ render_mode cull_back, specular_disabled;
 
 uniform sampler2D fibre_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D fibre_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 surface_color : source_color = vec4(0.74, 0.8, 0.88, 1.0);
-uniform vec4 deep_color : source_color = vec4(0.42, 0.54, 0.68, 1.0);
+uniform vec4 surface_color : source_color = vec4(0.84, 0.87, 0.91, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.56, 0.64, 0.73, 1.0);  // (M8 world: selenite, not sapphire)
 uniform float depth_scale = 0.18;          // parallax depth of the inner layer (UV units)
 uniform vec4 transmit_color : source_color = vec4(0.85, 0.95, 1.0, 1.0);
 uniform float transmission : hint_range(0.0, 3.0) = 1.2;
@@ -22,7 +22,7 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.18;
 uniform float glint : hint_range(0.0, 4.0) = 1.4;
 uniform float reflection : hint_range(0.0, 2.0) = 0.45;
 // Night glow (scaled by 1 - daylight()).
-uniform vec4 glow_color : source_color = vec4(0.34, 0.62, 1.0, 1.0);
+uniform vec4 glow_color : source_color = vec4(0.42, 0.64, 0.95, 1.0);
 uniform float glow_night = 0.8;
 uniform float glow_day = 0.04;
 uniform float glow_pulse = 0.15;

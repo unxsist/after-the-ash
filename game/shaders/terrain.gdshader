@@ -617,7 +617,7 @@ void fragment() {
 		// (M8 world: the beds follow the height smoothed over about 7 m (h + lap3 = the mean of the four 3-texel taps) and a
 		// finer wobble. On the true height, every rill cut in a cliff bent them into sharp zig-zags, like a child's drawing.)
 		// (And long, gentle warps: beds that wander 5 m up and down every 25 m read as contour lines.)
-		float sh = h + lap3 + (fbm2o(p * 0.012) - 0.5) * 3.5 + (fbm2o(p * 0.05 + 3.0) - 0.5) * 0.5 + (vnoise(p * 0.35) - 0.5) * 0.4 + (vnoise(p * 1.4 + 3.0) - 0.5) * 0.18;
+		float sh = h + lap3 * 0.3 + (fbm2o(p * 0.012) - 0.5) * 3.5 + (fbm2o(p * 0.05 + 3.0) - 0.5) * 0.5 + (vnoise(p * 0.35) - 0.5) * 0.4 + (vnoise(p * 1.4 + 3.0) - 0.5) * 0.18;
 		float bedf = sh / 1.45;
 		float id = floor(bedf);
 		float f = fract(bedf);

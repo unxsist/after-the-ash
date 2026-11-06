@@ -318,7 +318,7 @@ def bloom_willow():
     tree("bloom_willow", 93, [Stem(trunk, 0.36, limbs=limbs, roots=5)],
          [((0, 0, 7.0), (4.6, 4.4, 2.6)), ((1.2, 0.6, 8.2), (2.6, 2.6, 1.6)),
           ((-1.6, -1.0, 6.6), (2.6, 2.6, 1.8))],
-         n_attr=1000, n_cards=300, card_size=(1.2, 1.7), leaf_mats=["leaves"], height=9.2,
+         n_attr=1000, n_cards=420, card_size=(1.2, 1.7), leaf_mats=["leaves"], height=9.2, min_radius=0.065,  # (M8 world: no stubs above the crown: the thin wood ends inside it)
          step=0.32, influence=2.4, kill=0.5, tropism=0.25, clumps=14, clump_r=(1.2, 1.9),
          ridges=0.07, root_reach=(2.0, 3.2), wiggle_amp=0.25, bulge=0.3,
          hang={"count": 400, "width": 0.85, "ground": 0.5, "length": (0.35, 0.97), "segs": 4,

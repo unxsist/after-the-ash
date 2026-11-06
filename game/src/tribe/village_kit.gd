@@ -128,7 +128,7 @@ func set_glow(glow: float, embers: float) -> void:
 	# (M8 world: from 3.2 and 2.6. The night exposure is 2.1, and AgX bleaches past about 2: the lanterns were white bulbs.)
 	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 1.5 * glow)
 	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 1.8 * glow)
-	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 2.2 * embers)
+	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 1.5 * embers)
 
 
 static func _find_mesh(n: Node) -> MeshInstance3D:
@@ -201,7 +201,7 @@ func _build_materials() -> void:
 	var fire := FIRE_COLOR
 	materials = {
 		# Daub: the GPT clay is orange; pull it toward the concept's warm tan and cream.
-		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 1.22,
+		"daub": _surface(TEX + "village_daub_wall", {uv_scale = 0.5, saturation = 0.95, brightness = 1.02,
 			tint = Color(1.12, 1.0, 0.8), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.14}),
 		"wattle": _surface(TEX + "village_wattle", {uv_scale = 1.1, roughness_value = 0.9, normal_strength = 1.2,
 			saturation = 0.85}),
@@ -222,9 +222,8 @@ func _build_materials() -> void:
 			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
 		# M8 world: lighter and warmer (the platforms read as near-black drums from the player's cameras), moss in the
 		# upper courses. The moss_amount path needs the world-up normal, and faces lean back only a little: mostly tops.
-		"stonewall": _surface(TEX + "village_stone", {uv_scale = 0.75, roughness_value = 0.9, normal_strength = 1.2,
-			brightness = 1.75, saturation = 0.85, tint = Color(1.06, 1.0, 0.9), hue_variation = 0.1,
-			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.5}),
+		"stonewall": _surface(TEX + "village_stone_wall", {uv_scale = 0.5, roughness_value = 0.9, normal_strength = 1.2,
+			hue_variation = 0.1, moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.5}),
 		"carved_stone": _surface(TEX + "village_carved_stone", {uv_scale = 1.0, roughness_value = 0.85,
 			normal_strength = 1.3, saturation = 0.85}),
 		"cloth": _surface(TEX + "village_banners", {cells = 4.0, sway = 0.12, flutter = 0.03,

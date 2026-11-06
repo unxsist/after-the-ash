@@ -160,7 +160,9 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 			emission += emit_color.rgb * e * (0.25 + 0.75 * low) * (0.5 + 0.5 * l);
 		} else {
 			// Embers: glowing cracks in the charcoal.
-			float crack = 1.0 - smoothstep(0.06, 0.2, l);
+			// (M8 world: glowing only in patches: every dark furrow of the bark glowing read as a ladder of orange stripes.)
+				float ember_patch = smoothstep(0.1, 0.75, sin(obj.x * 7.3 + obj.y * 5.1 + 1.7) * sin(obj.z * 6.7 + obj.y * 4.3) + 0.45);
+				float crack = (1.0 - smoothstep(0.05, 0.16, l)) * ember_patch;
 			float pulse = 0.7 + 0.3 * sin(time * 1.7 + obj.x * 9.0 + obj.z * 7.0);
 			emission += emit_color.rgb * e * (0.04 + crack * crack * 1.2) * pulse;
 		}

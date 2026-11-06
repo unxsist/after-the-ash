@@ -40,6 +40,7 @@ func setup(planet_data: PlanetData, terrain_material: ShaderMaterial, water: Sha
 		material.set_shader_parameter("ash_macro", load("res://assets/textures/terrain/ash_macro.png"))
 		material.set_shader_parameter("ash_macro_n", load("res://assets/textures/terrain/ash_macro_n.png"))
 		material.set_shader_parameter("has_ash_macro", true)
+	_apply_foam([material, water_material])
 	for quads in LOD_QUADS:
 		_meshes.append(_grid_mesh(quads))
 	var size := 1.0 / CHUNKS_PER_FACE
@@ -88,8 +89,21 @@ func link_world(world: Node, atmosphere_effect: Object, ocean: GeometryInstance3
 		water_material.set_shader_parameter("has_flow", true)
 	if ocean and ocean.material_override is ShaderMaterial:
 		ocean_material = ocean.material_override
+		_apply_foam([ocean_material])
 	_quality = -1
 	_apply_quality()
+
+
+## M8 world: the foam lace (terrain_common.gdshaderinc) on the ground's swash, the rivers and the sea.
+func _apply_foam(mats: Array) -> void:
+	const FOAM := "res://assets/textures/terrain/foam_lace.png"
+	if not ResourceLoader.exists(FOAM):
+		return
+	var tex: Texture2D = load(FOAM)
+	for m in mats:
+		if m:
+			(m as ShaderMaterial).set_shader_parameter("foam_lace_tex", tex)
+			(m as ShaderMaterial).set_shader_parameter("has_foam_lace", true)
 
 
 func _process(_delta: float) -> void:

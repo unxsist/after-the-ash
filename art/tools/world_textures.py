@@ -1,4 +1,4 @@
-"""M8 world: post-processing for the world part's generated textures, on the build PC (no system Python there):
+﻿"""M8 world: post-processing for the world part's generated textures, on the build PC (no system Python there):
 
     blender -b --python art/tools/world_textures.py -- ash_macro foam timber yard ash arrays
 
@@ -166,11 +166,18 @@ def cmd_ash_macro():
     save(TERRAIN / "ash_macro.png", to_srgb(lin))
     h = height_of(lin, ((1.0, 5.0, 0.7), (5.0, 24.0, 1.0), (24.0, 90.0, 0.8)))
     save(TERRAIN / "ash_macro_n.png", normal_of(h, 1.5) * 0.5 + 0.5)
+    for f in ("ash_macro", "ash_macro_n"):
+        p = TERRAIN / f"{f}.png.import"
+        if p.exists():
+            p.unlink()  # (Godot's defaults have no mipmaps)
+    imports(TERRAIN / "ash_macro.png")
+    imports(TERRAIN / "ash_macro_n.png", normal=True)
 
 
 def cmd_foam():
     rgb = seamless(source("world_foam_lace", "foam_lace.png"))
     save(TERRAIN / "foam_lace.png", rgb @ LUMA)
+    imports(TERRAIN / "foam_lace.png")
 
 
 def cmd_timber():
@@ -210,7 +217,60 @@ def cmd_ash():
     terrain_maps("ash", "world_ash_powder", "ash_powder.png", ((0.7, 3.0, 0.3), (3.0, 14.0, 0.9), (14.0, 60.0, 1.0)),
                  1.0, 0.93, -0.04, 0.46, glints=1.0)
     terrain_maps("ash_crust", "world_ash_crust", "ash_crust.png", ((0.7, 3.0, 0.5), (2.0, 10.0, 1.0), (10.0, 40.0, 0.6)),
-                 1.25, 0.86, -0.05, 0.36, glints=0.5)
+                 1.25, 0.86, -0.05, 0.34, glints=0.5)
+
+
+IMPORT = """[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+
+[params]
+
+compress/mode=2
+compress/high_quality={hq}
+compress/lossy_quality=0.7
+compress/normal_map={nm}
+mipmaps/generate=true
+mipmaps/limit=-1
+process/fix_alpha_border=true
+detect_3d/compress_to=0
+"""
+
+
+def imports(path, normal=False):
+    """A VRAM-compressed import with mipmaps, kept if Godot already wrote one with those settings."""
+    imp = Path(str(path) + ".import")
+    if imp.exists() and "compress/mode=2" in imp.read_text():
+        return
+    imp.write_text(IMPORT.format(hq="false", nm=1 if normal else 0))  # (as the kit's other textures)
+
+
+def surface(job, file, out, nstr, bands, flat=120.0, flat_k=0.7):
+    rgb = seamless(source(job, file))
+    lin = flatten(to_lin(rgb), flat, flat_k)
+    a = VILLAGE / f"{out}.png"
+    n = VILLAGE / f"{out}_n.png"
+    save(a, to_srgb(lin))
+    save(n, normal_of(height_of(lin, bands), nstr) * 0.5 + 0.5)
+    imports(a)
+    imports(n, normal=True)
+
+
+def cmd_daub():
+    surface("world_daub_wall", "daub_wall.png", "village_daub_wall", 0.8, ((0.7, 3.0, 0.7), (3.0, 14.0, 1.0), (14.0, 60.0, 0.7)))
+
+
+def cmd_stone():
+    # (Flatter than the others: the joints must stay dark but no stone may stand out when it repeats.)
+    surface("world_stone_wall", "stone_wall.png", "village_stone_wall", 1.3, ((0.7, 3.0, 0.5), (3.0, 14.0, 1.0), (14.0, 60.0, 1.0)),
+            flat=90.0, flat_k=0.85)
+
+
+def cmd_cliff():
+    # Strata along the image X axis, as the shader's side projections want them.
+    terrain_maps("cliff", "world_cliff_face", "cliff_face.png", ((0.7, 3.0, 0.6), (3.0, 16.0, 1.0), (16.0, 64.0, 0.9)),
+                 1.5, 0.82, -0.08, 0.2)
 
 
 def cmd_arrays():
@@ -221,14 +281,14 @@ def cmd_arrays():
         strip = load(path)
         h = strip.shape[1]
         for i, m in enumerate(mats):
-            if m["name"] in ("ash", "ash_crust"):
+            if m["name"] in ("ash", "ash_crust", "cliff"):
                 strip[i * h:(i + 1) * h] = load(TERRAIN / m[key])
                 print(f"  slice {i}: {m['name']}")
         save(path, strip)
 
 
 CMDS = {"ash_macro": cmd_ash_macro, "foam": cmd_foam, "timber": cmd_timber, "yard": cmd_yard, "ash": cmd_ash,
-        "arrays": cmd_arrays}
+        "cliff": cmd_cliff, "daub": cmd_daub, "stone": cmd_stone, "arrays": cmd_arrays}
 
 for arg in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []:
     print("==", arg)
