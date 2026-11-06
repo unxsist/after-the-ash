@@ -538,8 +538,23 @@ func _arrival() -> MissionStep:
 		if heroine:
 			heroine.call("set_idle_spot", heroine.get("dir"))
 	# A breath after the descent to take in the village before the voice comes.
-	s.intro = [{wait = 1.5}] + lines(["arrival.1", "arrival.2", "arrival.3", "arrival.4", "arrival.5"])
+	var keys := arrival_keys(main.get("opening_said") if main else null)
+	s.intro = [{wait = 1.5}] + lines(keys)
+	if keys.size() < ARRIVAL.size():
+		d.note(&"arrival", "the opening said the rest: %s" % ", ".join(keys))
 	return s
+
+
+## M8 opening: the arrival's lines, leaving out what the opening already said (Main's `opening_said`): its last line
+## is arrival.1, and its memory of the fall says arrival.2 in two parts (opening.2 and opening.3). Whole when the
+## opening was skipped before them or didn't play (Continue, --no-intro).
+const ARRIVAL := ["arrival.1", "arrival.2", "arrival.3", "arrival.4", "arrival.5"]
+const SAID_AS := {"arrival.2": "opening.3"}
+
+
+static func arrival_keys(said: Variant) -> Array:
+	var heard: PackedStringArray = said if said is PackedStringArray else PackedStringArray()
+	return ARRIVAL.filter(func(k: String) -> bool: return not (k in heard or String(SAID_AS.get(k, "")) in heard))
 
 
 func _walk_shrine() -> MissionStep:

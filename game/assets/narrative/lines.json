@@ -7,7 +7,8 @@
 		"An optional {emotion} tag at the start of a text picks the voice: greet, happy, worried, question, thanks, awe, calm,",
 		"and for the echo also stir, warm, sorrow, urgent. Without a tag the voice follows the punctuation.",
 		"Dialogue.line('bark.child') picks one of bark.child.1..N at random; Dialogue.sequence('arrival') returns arrival.1..N in order.",
-		"The heroine is Liora ('my light'). Villagers call her Liora; the echo calls her 'little flame' and says her name only once, at the awakening. Never write 'the heroine' in player-facing text."
+		"The heroine is Liora ('my light'). Villagers call her Liora; the echo calls her 'little flame' and says her name only once, at the awakening. Never write 'the heroine' in player-facing text.",
+		"opening.* are the opening cutscene's lines (src/intro/opening.gd); it also says arrival.1, and the First Rain's arrival then leaves out the lines the opening said."
 	],
 	"lines": {
 		"mission.title": "The First Rain",
@@ -28,6 +29,10 @@
 		"arrival.3": {"speaker": "echo", "text": "{calm}Nothing grows in the ash. The water sleeps, and your people wait."},
 		"arrival.4": {"speaker": "echo", "text": "{warm}But you carry the Bloom. Where you walk, life remembers itself."},
 		"arrival.5": {"speaker": "echo", "text": "{question}Your people have gathered at the shrine by the sacred tree. Will you go to them?"},
+
+		"opening.1": {"speaker": "echo", "text": "{sorrow}…once, I sang rain onto small worlds."},
+		"opening.2": {"speaker": "echo", "text": "{warm}This world was green once."},
+		"opening.3": {"speaker": "echo", "text": "{sorrow}Then the sky broke, and ash fell like snow."},
 
 		"shrine.go.1": {"speaker": "echo", "text": "{calm}Click on the ground to walk there. Follow the column of light to the shrine."},
 		"shrine.meet.1": {"speaker": "keeper", "text": "{greet}Ah, there you are, Liora! The tree said you would come. It said so very quietly, but it said so."},

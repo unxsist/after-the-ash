@@ -47,6 +47,15 @@ var _rain := 0.0
 var _river := 0.0
 var _lava := 0.0
 var _muted := false
+## M8 opening: multipliers on the music and the ambience (the opening is music-free and starts in near silence).
+var music_duck := 1.0:
+	set(v):
+		music_duck = clampf(v, 0.0, 1.0)
+		_update_targets()
+var ambience_duck := 1.0:
+	set(v):
+		ambience_duck = clampf(v, 0.0, 1.0)
+		_update_targets()
 
 
 func _ready() -> void:
@@ -165,7 +174,8 @@ func _update_targets() -> void:
 
 
 func _set_target(id: String, value: float) -> void:
-	_layers[id]["target"] = clampf(value, 0.0, 1.0)
+	var duck := music_duck if _layers[id]["bus"] == BUS_MUSIC else ambience_duck  # M8 opening
+	_layers[id]["target"] = clampf(value * duck, 0.0, 1.0)
 
 
 func _apply(delta: float) -> void:
