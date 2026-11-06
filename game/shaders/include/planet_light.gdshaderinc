@@ -87,7 +87,7 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
 	vec3 day_sky = vec3(0.33, 0.42, 0.58);
-	vec3 dusk_sky = vec3(0.60, 0.34, 0.30);
+	vec3 dusk_sky = vec3(0.44, 0.30, 0.38);  // (M8 world: rose-violet: shadows stay cool against the low sun)
 	// M7 light: a soft blue night (a touch brighter and bluer than M6), more so under the moon.
 	vec3 night_sky = vec3(0.026, 0.038, 0.076);
 	vec3 sky = mix(night_sky, day_sky, day) + dusk_sky * dusk * 0.55;

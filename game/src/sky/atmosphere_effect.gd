@@ -33,6 +33,8 @@ var cloud_detail_scale := 1.0 / 17.0
 var grade_shadow := Color(1, 1, 1)
 var grade_light := Color(1, 1, 1)
 var grade_range := Vector2(0.02, 0.9)
+## How overcast the sky is at the camera's focus (0..1, TimeOfDay): a storm's grey veil over the whole sky.
+var overcast := 0.0
 var cloud_wind := Vector3.ZERO
 var weather_rotation := 0.0
 var cloud_steps := 96
@@ -454,7 +456,7 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize
 	f.append_array([csize.x, csize.y, 0.0, 0.0])
 	for c in [_prev_view_proj.x, _prev_view_proj.y, _prev_view_proj.z, _prev_view_proj.w]:
 		f.append_array([c.x, c.y, c.z, c.w])
-	f.append_array([1.0 if _hist_valid else 0.0, CLOUD_HISTORY_WEIGHT, 0.0, 0.0])
+	f.append_array([1.0 if _hist_valid else 0.0, CLOUD_HISTORY_WEIGHT, overcast, 0.0])
 	f.append_array([grade_shadow.r, grade_shadow.g, grade_shadow.b, grade_range.x])
 	f.append_array([grade_light.r, grade_light.g, grade_light.b, grade_range.y])
 	return f.to_byte_array()

@@ -189,11 +189,11 @@ func _build_materials() -> void:
 		# the huts read as roofs from the god camera.
 		"roof": _surface(TEX + "village_living_roof", {uv_scale = 0.62, roughness_value = 0.95,
 			normal_strength = 1.0, saturation = 0.85, brightness = 1.12, tint = Color(1.18, 1.08, 0.74),
-			hue_variation = 0.18}),
+			hue_variation = 0.18, seasonal = 1.0}),
 		"roof_grass": _foliage(VEG + "grass_clump.png", {tint = Color(0.98, 0.9, 0.55), wind_bend = 0.12,
 			flutter = 0.02, alpha_cut = 0.4, translucency = 0.7, translucency_color = Color(0.85, 0.75, 0.3)}),
 		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.3, uv_scale2 = Vector2(1.0, 1.6),
-			roughness_value = 0.95, normal_strength = 1.2, tint = Color(1.1, 0.95, 0.7)}),
+			roughness_value = 0.95, normal_strength = 1.2, saturation = 0.72, brightness = 1.05, tint = Color(1.04, 0.97, 0.82)}),
 		"stone": _surface(VEG + "rock_surface", {triplanar = 1.4, roughness_value = 0.85,
 			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
 		"stonewall": _surface(TEX + "village_stone", {uv_scale = 0.75, roughness_value = 0.9, normal_strength = 1.2}),
@@ -221,7 +221,7 @@ func _build_materials() -> void:
 		"totem": _surface(TEX + "village_totem", {roughness_value = 0.8, normal_strength = 1.3}),
 		# Platform tops (Village terraces): turf round the huts, trodden earth, tilled fields.
 		"terrace_turf": _surface(TEX + "village_meadow", {uv_scale = 0.36, roughness_value = 0.95,
-			tint = Color(0.93, 1.0, 0.8), saturation = 0.98, normal_strength = 0.8}),
+			tint = Color(0.93, 1.0, 0.8), saturation = 0.98, normal_strength = 0.8, seasonal = 1.0}),
 		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
 			tint = Color(0.92, 0.86, 0.78)}),
 		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on

@@ -1,4 +1,4 @@
-extends Node
+﻿extends Node
 ## Dev (`--perf-views=SPEC`, Milestone 7 light): several screenshots from one run of main.tscn, so the
 ## planet loads once instead of once per picture (a load takes minutes on lavapipe).
 ##   SPEC         comma-separated shots: `view@hour[:quality][:frames][:tag+tag]`, for example
@@ -38,7 +38,7 @@ var _rain: Array = []
 
 func _process(_d: float) -> void:
 	# (Weather rewrites the natural storms every frame.)
-	if not _rain.is_empty():
+	if main.get("atmosphere"):
 		main.get("atmosphere").natural_storms = _rain
 
 
@@ -70,6 +70,11 @@ func _run() -> void:
 	var sky: TimeOfDay = main.get("sky")
 	var atmo: AtmosphereEffect = main.get("atmosphere")
 	var base_season: float = sky.season
+	if clean and main.get("village"):
+		var ids := {}
+		for rec: Dictionary in main.get("village").get("buildings"):
+			ids[rec.id] = int(ids.get(rec.id, 0)) + 1
+		print("perf-views: buildings ", ids)
 	for spec in String(Shot.arg("perf-views", "village@8.5")).split(",", false):
 		var parts := spec.split(":")
 		var vh := parts[0].split("@")
@@ -84,7 +89,21 @@ func _run() -> void:
 		var preset: Array = VIEWS.get(view, [42.0, -22.0])
 		var focus: Vector3 = main.get("oasis_dir")
 		var village: Node3D = main.get("village")
-		if view in ["village", "village-far", "plaza"] and village:
+		if view.begins_with("b-") and village:
+			# M8: a close-up of a village building or prop by kit id (b-ID, or b-ID-N for its Nth copy), 10 m away.
+			var want := view.substr(2)
+			var nth := 0
+			if want.get_slice("-", want.get_slice_count("-") - 1).is_valid_int():
+				nth = int(want.get_slice("-", want.get_slice_count("-") - 1))
+				want = want.substr(0, want.rfind("-"))
+			for rec: Dictionary in village.get("buildings"):
+				if rec.id == want:
+					if nth == 0:
+						focus = rec.dir
+						break
+					nth -= 1
+			preset = [10.0, -16.0]
+		elif view in ["village", "village-far", "plaza"] and village:
 			focus = (village.get("center") as Vector3).normalized()
 		elif view == "site" and main.get("site"):
 			focus = main.get("site_dir")
@@ -125,7 +144,7 @@ func _run() -> void:
 			img.save_jpg(path, 0.95)
 		else:
 			img.save_png(path)
-		print("perf-views: saved %s (%d frames, %.1f s)" % [path, frames, (Time.get_ticks_msec() - t0) / 1000.0])
+		print("perf-views: saved %s (%d frames, %.1f s) storms %s" % [path, frames, (Time.get_ticks_msec() - t0) / 1000.0, str(atmo.natural_storms)])
 	# Exit hard, like Shot: a clean quit of the planet on lavapipe can hold the heavy-job lock for minutes.
 	OS.kill(OS.get_process_id())
 
@@ -192,3 +211,4 @@ func _steepest(c: Vector3) -> Vector3:
 			best_s = s
 			best = d
 	return best
+

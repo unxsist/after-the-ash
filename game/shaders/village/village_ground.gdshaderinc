@@ -41,6 +41,10 @@ void fragment() {
 	vec3 c = mix(vec3(dot(t.rgb, vec3(0.3, 0.59, 0.11))), t.rgb, saturation) * tint.rgb;
 	c = mix(c, c * wear_tint.rgb, COLOR.g * (0.6 + 0.4 * n2));
 	if (seasonal > 0.0) {
+		// M8 world: the lawn isn't a carpet: broad, soft drifts of deeper green and sunlit dry grass (the same image, far
+		// down its mips, as smooth noise), like terrain.gdshader's meadows around it.
+		float drift = textureLod(albedo_tex, UV * 0.0171 + vec2(0.13, 0.41), 6.0).g + textureLod(albedo_tex, UV * 0.0417, 5.0).r - textureLod(albedo_tex, vec2(0.5), 11.0).g * 2.0;
+		c *= mix(vec3(0.74, 0.92, 0.72), vec3(1.14, 1.06, 0.74), smoothstep(-0.05, 0.05, drift * 1.6));
 		float winter = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));
 		float autumn = smoothstep(0.45, 0.6, season) * (1.0 - smoothstep(0.85, 0.95, season));
 		float spring = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);

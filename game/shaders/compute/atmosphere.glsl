@@ -477,7 +477,7 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float e = dot(up, P.sun.xyz);
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
-	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55
+	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.44, 0.30, 0.38) * dusk * 0.55
 		+ vec3(0.085, 0.115, 0.22) * smoothstep(-0.34, -0.1, e) * (1.0 - smoothstep(-0.08, 0.1, e));
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
 	return mix(vec3(0.26, 0.23, 0.20) * day * 0.48, sky, hemi);
@@ -625,7 +625,10 @@ vec3 rainbow(vec3 ro, vec3 rd, float scene_t) {
 		bow += hue_rgb(mix(0.0, 0.78, clamp(x2, 0.0, 1.0))) * band2 * 0.35;
 	}
 	bow += vec3(0.5) * (1.0 - smoothstep(30.0, 40.5, a)) * smoothstep(5.0, 25.0, a) * 0.15; // bright inside
-	return bow * mask * P.sun.w * 0.018 * smoothstep(-0.02, 0.15, sun_up);
+	// M8 world: a rainbow is a breath of colour in the rain against dark air, not a painted band: much weaker over the
+	// land, and it needs the sun, so it fades as the storm closes in over the viewer.
+	float ground = scene_t < 1e8 ? 0.22 : 1.0;
+	return bow * mask * ground * (1.0 - 0.75 * P.resolve.z) * P.sun.w * 0.012 * smoothstep(-0.02, 0.15, sun_up);
 }
 
 void main() {
@@ -759,6 +762,16 @@ void main() {
 		bg /= 1.0 + veil * P.extra.y;
 	}
 	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
+	// M8 world: a storm's sky. The clouds part around the player's view (see march_clouds), so without this the sky
+	// over a downpour stayed blue. The sky and the clouds in it sink to a slate veil (lit by what's left of the day);
+	// nearby land gets a little of it too, as rain haze.
+	if (P.resolve.z > 0.001) {
+		float dayk = smoothstep(-0.15, 0.25, dot(normalize(ro), P.sun.xyz));
+		float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+		vec3 slate = mix(vec3(0.04, 0.05, 0.07), vec3(0.25, 0.29, 0.35), dayk) * (0.55 + 0.6 * min(lum * 1.1, 1.0));
+		float veil = sky ? 0.86 : 0.24 * (1.0 - exp(-scene_t * 0.006));
+		col = mix(col, slate, veil * P.resolve.z);
+	}
 	col += rainbow(ro, rd, scene_t) * tc;
 	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;
 	// M8 world: the grade, before the tone mapper: shadows lean to the sky's colour, lights to the sun's (TimeOfDay

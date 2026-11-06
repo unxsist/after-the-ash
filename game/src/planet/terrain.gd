@@ -35,6 +35,11 @@ func setup(planet_data: PlanetData, terrain_material: ShaderMaterial, water: Sha
 	material.set_shader_parameter("height_map", data.height_texture)
 	material.set_shader_parameter("surface_map", data.surface_texture)
 	material.set_shader_parameter("texel_angle", PI * 0.5 / PlanetData.FACE_SIZE)
+	# M8 world: the dead land's large-scale colour and shape (terrain.gdshader; art/tools/world_textures.py).
+	if ResourceLoader.exists("res://assets/textures/terrain/ash_macro.png") and Shot.arg("textures", "1") != "0":
+		material.set_shader_parameter("ash_macro", load("res://assets/textures/terrain/ash_macro.png"))
+		material.set_shader_parameter("ash_macro_n", load("res://assets/textures/terrain/ash_macro_n.png"))
+		material.set_shader_parameter("has_ash_macro", true)
 	for quads in LOD_QUADS:
 		_meshes.append(_grid_mesh(quads))
 	var size := 1.0 / CHUNKS_PER_FACE
