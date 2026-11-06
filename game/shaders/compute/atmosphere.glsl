@@ -49,8 +49,11 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 cloud_size; // xy = size of the cloud texture
 	mat4 prev_view_proj; // last frame's world to clip, for the clouds' history
 	vec4 resolve;    // x = the history is valid, y = its weight
-	vec4 grade_shadow; // M8 world: rgb = tint of the shadows, w = the luminance where it ends
+	// M8 world's params (the order among other parts' additions doesn't matter, as long as atmosphere_effect.gd's
+	// _params() appends in the same order; resolve.zw and cloud_size.zw are not used here):
+	vec4 grade_shadow; // rgb = tint of the shadows, w = the luminance where it ends
 	vec4 grade_light;  // rgb = tint of the lights, w = the luminance where it is full
+	vec4 weather;      // x = how overcast the sky is at the camera's focus (0..1); yzw unused
 } P;
 #if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
@@ -646,7 +649,7 @@ vec3 rainbow(vec3 ro, vec3 rd, float scene_t) {
 	// M8 world: a rainbow is a breath of colour in the rain against dark air, not a painted band: much weaker over the
 	// land, and it needs the sun, so it fades as the storm closes in over the viewer.
 	float ground = scene_t < 1e8 ? 0.22 : 1.0;
-	return bow * mask * ground * (1.0 - 0.75 * P.resolve.z) * P.sun.w * 0.012 * smoothstep(-0.02, 0.15, sun_up);
+	return bow * mask * ground * (1.0 - 0.75 * P.weather.x) * P.sun.w * 0.012 * smoothstep(-0.02, 0.15, sun_up);
 }
 
 void main() {
@@ -783,7 +786,7 @@ void main() {
 	// M8 world: a storm's sky. The clouds part around the player's view (see march_clouds), so without this the sky
 	// over a downpour stayed blue. The sky and the clouds in it sink to a slate veil (lit by what's left of the day);
 	// nearby land gets a little of it too, as rain haze.
-	if (P.resolve.z > 0.001) {
+	if (P.weather.x > 0.001) {
 		float dayk = smoothstep(-0.15, 0.25, dot(normalize(ro), P.sun.xyz));
 		float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
 		vec3 slate = mix(vec3(0.04, 0.05, 0.07), vec3(0.25, 0.29, 0.35), dayk) * (0.62 + 0.42 * min(lum, 1.0));
@@ -799,7 +802,7 @@ void main() {
 			slate *= mix(1.32, 0.56, belly) * mix(1.12, 0.84, smoothstep(0.1, 0.8, elev));
 		}
 		float veil = sky ? 0.9 : 0.24 * (1.0 - exp(-scene_t * 0.006));
-		col = mix(col, slate, veil * P.resolve.z);
+		col = mix(col, slate, veil * P.weather.x);
 	}
 	col += rainbow(ro, rd, scene_t) * tc;
 	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;
