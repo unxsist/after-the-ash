@@ -134,8 +134,8 @@ func _probe(plan: String) -> void:
 func _ring_log(site: Vector3) -> void:
 	while true:
 		var life := _ring_mean(site, 30.0, 1)
-		print("[probe] t=%5.0f (wall %4ds) ring30 life %.3f (main's test)  moist %.2f  ash %.2f  wet %.2f | ring15 life %.2f | ring45 life %.2f | world life %.3f" % [
-			t, _wall(), life, _ring_mean(site, 30.0, 2), _ring_mean(site, 30.0, 3), _ring_mean(site, 30.0, 4),
+		print("[probe] t=%5.0f (wall %4ds) site %s ring30 life %.3f (main test)  moist %.2f  ash %.2f  wet %.2f | ring15 life %.2f | ring45 life %.2f | world life %.3f" % [
+			t, _wall(), main.site.get("state"), life, _ring_mean(site, 30.0, 2), _ring_mean(site, 30.0, 3), _ring_mean(site, 30.0, 4),
 			_ring_mean(site, 15.0, 1), _ring_mean(site, 45.0, 1), data.life_fraction])
 		await _wait(5.0)
 

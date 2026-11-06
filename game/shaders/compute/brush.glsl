@@ -37,6 +37,8 @@ const int RAIN = 5;     // a soaking: metres of rain per second at the centre (t
 const int WETLAND = 6;  // marsh per second at the centre: wet ground, ground water, shallow hollows for pools
 const int ROOTBIND = 7; // roots per second at the centre: bind the soil against erosion
 const int BRIDGE = 8;   // a root bridge's growing tip: raises the ground toward `amount` (m above sea level)
+const int STILLNESS = 10; // the Stillness holds a place until she heals it (Main, on a new journey): life gone, ash
+                          // back, the soil and the ground water dry. Sets the state at once, whatever the amount.
 const int ASH_WIND = 9; // the Stillness's ash front (Mission 2): an ellipse across its path (radius = half its
                         // width, half as deep along the path), travelling along p1 (an angle in the centre's
                         // tangent frame, AshWind.frame()). On dry, bare, unrooted land it lays `amount` ash per
@@ -104,6 +106,12 @@ void main() {
 			cv.g = min(cv.g + amt * f, 1.0);
 			eco.g = max(eco.g, 0.2 * f);
 			eco.b = max(eco.b, 0.3 * f);
+		} else if (type == STILLNESS) {
+			float f = (1.0 - smoothstep(0.72, 1.0, t + snoise(d * 24.0) * 0.08)) * step(0.3, h);
+			eco.r = mix(eco.r, max(eco.r, 0.62 + 0.14 * snoise(d * 31.0)), f);
+			eco.g *= 1.0 - f;
+			eco.b = mix(eco.b, min(eco.b, 0.22), f);
+			cv.a *= 1.0 - f;
 		} else if (type == ASH_WIND) {
 			vec3 c = a.xyz;
 			vec3 tt = normalize(cross(c, abs(c.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));

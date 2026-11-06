@@ -16,7 +16,7 @@ signal started
 ## WETLAND makes marsh (holds shallow pools, grows life fast, spreads along wet ground), ROOTBIND binds the
 ## soil against erosion. BRIDGE is the growing tip of a root bridge (add_bridge), not a spell brush.
 ## M8: ASH_WIND is the Stillness's ash front (AshWind, Mission 2): ash and wilting on dry, bare, unrooted land.
-enum Brush { WATER, LIFE, UPLIFT, LAVA, CONE, RAIN, WETLAND, ROOTBIND, BRIDGE, ASH_WIND }
+enum Brush { WATER, LIFE, UPLIFT, LAVA, CONE, RAIN, WETLAND, ROOTBIND, BRIDGE, ASH_WIND, STILLNESS }
 
 const MAX_BRUSHES := 16
 const READBACK_INTERVAL := 2.0
