@@ -69,6 +69,11 @@ static func materials() -> Dictionary:
 			tint = Color(1.15, 1.08, 0.96), normal_depth = 1.5, roughness = 0.42, specular = 0.5, sheen = 0.1,
 			flutter = 0.0, rim_strength = 0.2,
 		}),
+		"carving": cloth.call({
+			albedo_tex = _t("wood_carving"), normal_tex = _t("wood_carving_n"), uv_scale = Vector2(1.0, 1.0),
+			tint = Color(0.84, 0.84, 0.76), normal_depth = 1.8, roughness = 0.46, specular = 0.35, sheen = 0.1,
+			wrap = 0.15, flutter = 0.0, rim_strength = 0.3,
+		}),
 		"wood": cloth.call({
 			albedo_tex = _t("wood2"), normal_tex = _t("wood2_n"), uv_scale = Vector2(1.0, 1.0),
 			tint = Color(0.84, 0.84, 0.76), normal_depth = 1.4, roughness = 0.5, specular = 0.35, sheen = 0.1,

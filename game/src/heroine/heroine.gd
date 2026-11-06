@@ -770,8 +770,8 @@ func _make_motes() -> GPUParticles3D:
 	pm.tangential_accel_max = 0.15
 	pm.damping_min = 0.02
 	pm.damping_max = 0.06
-	pm.scale_min = 0.025
-	pm.scale_max = 0.05
+	pm.scale_min = 0.018  # M8: smaller and softer by day (they read as white stars around her)
+	pm.scale_max = 0.038
 	pm.anim_offset_max = 1.0
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.2, 0.7, 1.0])
@@ -791,7 +791,7 @@ func _make_motes() -> GPUParticles3D:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/fx/fx_glow.gdshader")
 	m.set_shader_parameter("tex", load("res://assets/fx/sparkle.png"))
-	m.set_shader_parameter("energy", 2.2)
+	m.set_shader_parameter("energy", 1.3)
 	m.set_shader_parameter("min_pixels", 1.3)
 	m.set_shader_parameter("soft_distance", 0.05)
 	var quad := QuadMesh.new()

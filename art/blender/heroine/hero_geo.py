@@ -469,7 +469,7 @@ def mantle_motifs(mantle, normals):
     part = M.Part("mantle_motif", "thread")
     for phi_c, z0, height in ((math.pi, 0.40, 0.54), (math.pi - 0.70, 0.50, 0.36), (-math.pi + 0.70, 0.50, 0.36)):
         # Fine enough to follow the deep folds (a coarser patch cuts through them).
-        cols, rows = 21, 53
+        cols, rows = 15, 41
         span = MOTIF_W + 0.10                  # the patch covers the motif plus a margin (texture units)
         tex_w = span * height / MOTIF_H        # metres
         # Start just above the ragged hem under the whole patch.
@@ -1016,7 +1016,7 @@ def flow_lock(root, side, max_len, clearance, fn, step=0.011, wave=0.0, seed=0.0
         d = target - p0
         d = d / max(np.linalg.norm(d), 1e-9)
         # Near the centre line the hair falls away from the part first.
-        d = d + np.array([side * part * 0.8 * float(ss(0.03, 0.0, abs(p0[0]))), 0.0, 0.0])
+        d = d + np.array([side * part * 0.3 * float(ss(0.03, 0.0, abs(p0[0]))), 0.0, 0.0])
         d = d - nr * np.dot(d, nr)
         d /= max(np.linalg.norm(d), 1e-9)
         t_side = np.cross(nr, d)
@@ -1276,7 +1276,7 @@ def braid_ornaments(path, side, tag):
         # Threaded on a strand at the braid's surface, alternating a little around it.
         a = (k % 3 - 1) * 0.5
         d = D.norm(d * math.cos(a) + np.cross(t[i], d) * math.sin(a))
-        c = path[i] + d * ((0.0215 + (0.0145 - 0.0215) * u) * 0.92 + r * 0.60)
+        c = path[i] + d * ((0.0215 + (0.0145 - 0.0215) * u) * 1.0 + r * 0.72)
         scale = (1.0, 1.0, 0.82) if kind != "clay" else (1.0, 1.0, 1.25)
         verts, faces = sphere(np.zeros(3), r, 10, 6, scale=scale)
         # Bead axis along the braid.
@@ -1442,7 +1442,7 @@ def staff_parts():
     out = []
     wood = M.Part("staff", "wood")
     # Three strands twisting around each other up the shaft, swelling a little toward the crown.
-    n = 150
+    n = 110
     s = np.linspace(0.004, STAFF_SHAFT + 0.03, n)
     swell = ss(1.42, 1.70, s)
     for i in range(3):
@@ -1488,6 +1488,16 @@ def staff_parts():
     stem.add(verts, faces, uv, None, _cols(len(verts), ao=0.9))
     stem.weights["Staff"] = np.ones(stem.n)
     out.append(stem)
+    # M8: carved collars where the strands are bound: lozenges and small leaves cut by a knife (wood_carving.png).
+    carve = M.Part("staff_carving", "carving")
+    for s0, s1 in ((1.17, 1.31), (0.60, 0.70)):
+        path = np.array([B + A * (s0 + (s1 - s0) * k / 6) for k in range(7)])
+        # Swelling a little in the middle, as if turned on a lathe.
+        rad = 0.0185 + 0.0014 * np.sin(np.linspace(0.0, math.pi, 7))
+        verts, faces, uv = M.tube(path, rad, 14, v_scale=1 / 0.11)
+        carve.add(verts, faces, uv * [2.0, 1.0], None, _cols(len(verts), ao=0.95))
+    carve.weights["Staff"] = np.ones(carve.n)
+    out.append(carve)
     # Leather: a long criss-cross wrap at the grip, and thin bands.
     lea = M.Part("staff_wrap", "wrap")
     s0, s1 = grip_s - 0.16, grip_s + 0.10
@@ -1498,7 +1508,8 @@ def staff_parts():
     out.append(lea)
     bands = M.Part("staff_bands", "leather")
     for s0, s1, r in ((grip_s - 0.172, grip_s - 0.160, 0.0196), (grip_s + 0.100, grip_s + 0.112, 0.0194),
-                      (0.52, 0.545, 0.0176), (0.57, 0.58, 0.0172), (1.40, 1.425, 0.0190), (STAFF_SHAFT - 0.085, STAFF_SHAFT - 0.06, 0.0205)):
+                      (0.595, 0.603, 0.0196), (0.697, 0.705, 0.0196), (1.165, 1.173, 0.0196), (1.307, 1.315, 0.0196),
+                      (1.45, 1.47, 0.0198), (STAFF_SHAFT - 0.085, STAFF_SHAFT - 0.06, 0.0215)):
         path = np.array([B + A * (s0 + (s1 - s0) * k / 2) for k in range(3)])
         verts, faces, uv = M.tube(path, r, 10, v_scale=1 / 0.06)
         bands.add(verts, faces, uv, None, _cols(len(verts), ao=0.85))
@@ -1560,7 +1571,7 @@ def accessory_parts():
 
 PREVIEW = {
     "hair_card": (0.07, 0.05, 0.04), "amber": (0.9, 0.45, 0.1), "gold": (0.9, 0.66, 0.28), "thread": (0.85, 0.65, 0.25), "wrap": (0.3, 0.2, 0.12),
-    "clasp": (0.3, 0.2, 0.12), "lash": (0.03, 0.02, 0.02), "skin": (0.55, 0.33, 0.21), "eye": (0.25, 0.16, 0.08), "robe": (0.86, 0.80, 0.66), "over": (0.30, 0.42, 0.20),
+    "carving": (0.62, 0.5, 0.36), "clasp": (0.3, 0.2, 0.12), "lash": (0.03, 0.02, 0.02), "skin": (0.55, 0.33, 0.21), "eye": (0.25, 0.16, 0.08), "robe": (0.86, 0.80, 0.66), "over": (0.30, 0.42, 0.20),
     "mantle": (0.22, 0.32, 0.16), "sash": (0.78, 0.53, 0.20), "leather": (0.40, 0.25, 0.14), "hair": (0.07, 0.05, 0.04),
     "wood": (0.62, 0.50, 0.36), "ember": (1.0, 0.5, 0.12), "leaf": (0.35, 0.55, 0.2),
 }

@@ -188,7 +188,7 @@ def sd_head(p):
     d = smin(d, ell(p, (0, -0.004, 1.305), (0.150, 0.094, 0.128)), 0.05)
     d = smin(d, cone(pm, (0.018, 0.048, 1.398), (0.150, 0.010, 1.425), 0.0075, 0.009), 0.012)
     d = smin(d, ell(pm, (0.050, 0.044, 1.258), (0.050, 0.044, 0.046)), 0.045)  # bust
-    d = smin(d, ell(pm, (0.168, -0.008, 1.372), (0.046, 0.050, 0.062)), 0.035)  # deltoid
+    d = smin(d, ell(pm, (0.166, -0.008, 1.368), (0.042, 0.046, 0.056)), 0.035)  # deltoid
     s = D.SHOULDER[1]
     e = D.ELBOW[1]
     d = smin(d, cone(pm, s, s + (e - s) * 0.35, 0.040, 0.036), 0.03)
@@ -210,7 +210,7 @@ def sd_torso(p):
     d = smin(d, ell(p, (0, -0.004, 1.305), (0.150, 0.094, 0.128)), 0.05)
     d = smin(d, ell(p, (0, -0.006, 1.215), (0.128, 0.088, 0.13)), 0.05)
     d = smin(d, ell(pm, (0.050, 0.044, 1.258), (0.050, 0.044, 0.046)), 0.045)
-    d = smin(d, ell(pm, (0.168, -0.008, 1.372), (0.046, 0.050, 0.062)), 0.035)
+    d = smin(d, ell(pm, (0.166, -0.008, 1.368), (0.042, 0.046, 0.056)), 0.035)
     d = smin(d, ell(p, (0, -0.006, 1.065), (0.112, 0.080, 0.11)), 0.06)
     d = smin(d, ell(p, (0, -0.014, 0.925), (0.162, 0.112, 0.125)), 0.06)
     d = smin(d, ell(pm, (0.088, 0.0, 0.80), (0.075, 0.080, 0.16)), 0.05)  # thighs
@@ -247,7 +247,7 @@ def sd_arm(p, side):
     pm = p.copy()
     if side < 0:
         pm[:, 0] = -pm[:, 0]  # deltoid and torso defined on +X
-    d = ell(pm, (0.168, -0.008, 1.372), (0.046, 0.050, 0.062))
+    d = ell(pm, (0.166, -0.008, 1.368), (0.042, 0.046, 0.056))
     d = smin(d, ell(p, (0, -0.004, 1.305), (0.150, 0.094, 0.128)), 0.05)
     # Upper arm: a tapered round cone, biceps in front, triceps behind.
     d = smin(d, cone(p, s, e, 0.038, 0.0285), 0.03)
@@ -697,7 +697,7 @@ def clip_m(p):
     # gap opens between the roll and the shoulders).
     keep_cowl = sd_cowl(p) - 0.009
     return _keep(z - 1.50, np.minimum(neck_hole(p, 0.064, 1.38), keep_cowl), hem_m(phi) - z,
-                 np.minimum(front, sd_cowl(p) - 0.0015))
+                 np.minimum(front, sd_cowl(p) - 0.016))
 
 
 def sd_mantle(p):

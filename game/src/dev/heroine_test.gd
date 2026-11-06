@@ -119,7 +119,21 @@ func _run_group(anim: String, cams: String, turns: Array[float], ats: Array[floa
 				await _start(anim)
 				_place_camera(cam_name, turn)
 				await _wait_until(at)
+				if Shot.args.has("measure-gpu"):
+					await _measure_gpu("%s%s %s %d" % [tag, anim, cam_name, int(turn)])
 				await _capture("%s_%s%s_%s_%03d_%04.2f.jpg" % [_base, tag, anim, cam_name, int(turn), at])
+
+
+## M8: --measure-gpu prints the GPU time of a framing before capturing it (the turntable is almost only her).
+func _measure_gpu(label: String) -> void:
+	var rid := (Shot.ui_parent() as SubViewport).get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	await _frames(20)
+	var total := 0.0
+	for i in 60:
+		await get_tree().process_frame
+		total += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	print("heroine_test: gpu %s %.2f ms" % [label, total / 60.0])
 
 
 var _light_nodes: Array[Node] = []

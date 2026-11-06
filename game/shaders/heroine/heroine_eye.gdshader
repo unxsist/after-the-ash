@@ -11,6 +11,7 @@ uniform float catchlight : hint_range(0.0, 4.0) = 1.6;
 uniform float iris_depth : hint_range(0.0, 0.2) = 0.06;
 uniform float iris_bright : hint_range(0.5, 2.0) = 1.25;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
+uniform float iris_saturation : hint_range(0.0, 1.5) = 0.82;
 uniform vec4 lid_color : source_color = vec4(0.47, 0.30, 0.22, 1.0);
 // Where the iris has turned to, in UV units (the heroine aims it at a nearby camera): +x = her right,
 // -y = up.
@@ -33,6 +34,7 @@ void fragment() {
 	vec2 uv = UV - gaze - vt * iris_depth * iris;
 	vec3 col = texture(iris_tex, uv).rgb;
 	col *= mix(0.8, iris_bright, iris);
+	col = mix(mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, iris_saturation), col, 1.0 - iris);
 	// The sclera: a soft warm off-white (never paper white), darker toward the corners.
 	float corner = smoothstep(0.30, 0.70, abs(c.x));
 	col = mix(col, col * vec3(0.74, 0.66, 0.62) * mix(0.9, 0.75, corner), 1.0 - iris);
