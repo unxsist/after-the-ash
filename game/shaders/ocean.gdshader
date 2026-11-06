@@ -34,6 +34,8 @@ const float TEXEL = 0.003068;
 
 varying vec3 v_world;
 varying float v_cloud;
+// M8 world: how much of the sun's mirror image this pixel keeps (see light()).
+varying float v_glint;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -188,6 +190,10 @@ void fragment() {
 	SPECULAR = 0.5 * (1.0 - foam);
 	NORMAL = vn;
 	EMISSION = mix(water + refl * fres, vec3(0.0), foam) + foam_col * foam * sky_ambient(v_world, up);
+	// M8 world: far off the waves are sub-pixel, so the rough far water spreads the sun's image over half the sea:
+	// at a low sun that wide lobe, Fresnel near 1 at grazing, is the flat pale pink sheet. A real sea far away keeps a
+	// glitter path; the waves' shadowing takes most of the rest. Near water keeps its full sparkle.
+	v_glint = mix(1.0, 0.16, smoothstep(40.0, 260.0, dist));
 }
 
 void light() {
@@ -195,5 +201,7 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		shade *= v_cloud * planet_shadow(v_world, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
 	}
-	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
+	vec3 spec = vec3(0.0);
+	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, spec);
+	SPECULAR_LIGHT += spec * v_glint;
 }

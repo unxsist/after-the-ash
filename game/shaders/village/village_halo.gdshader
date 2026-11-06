@@ -11,7 +11,7 @@ uniform sampler2D tex : source_color, hint_default_black, filter_linear_mipmap, 
 uniform vec4 color : source_color = vec4(1.0, 0.56, 0.24, 1.0);
 uniform float energy = 0.0;
 // Far away a halo keeps at least this many pixels (and dims only partly), so lanterns stay visible.
-uniform float min_pixels = 4.0;
+uniform float min_pixels = 9.0;  // (M8 world: from 4: at night from the far camera the village should read as lit)
 uniform float soft_distance = 0.35;
 
 varying float v_dim;

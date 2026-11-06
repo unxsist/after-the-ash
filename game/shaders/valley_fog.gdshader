@@ -45,7 +45,9 @@ void fog() {
 	float n2 = texture(cloud_shape, p * 0.043 - drift * 0.03 + vec3(0.37)).g;
 	float banks = smoothstep(0.28, 0.8, n * 0.75 + n2 * 0.4);
 	// (Thin over open water: mist belongs in the valleys, and a lit sheet over the sea washes out the whole view.)
-	float over_land = mix(0.3, 1.0, smoothstep(0.0, 3.0, ground));
+	// (M8 world: from 0.3: seen at the grazing angle of a far sea, a 4.5 m layer is hundreds of metres of mist, the flat
+	// pale sheet over the water at dawn.)
+	float over_land = mix(0.04, 1.0, smoothstep(0.0, 3.0, ground));
 	float d = density * strength * amount * layer * hugging * banks * over_land;
 	DENSITY = d;
 	// Godot lights the fog with the sun wherever the sun's shadow map says so, and the planet itself never reaches

@@ -612,8 +612,10 @@ void fragment() {
 	// moss (where life is) or ash (where it is not) settles on the ledges.
 	if (rock > 0.01) {
 		float vis = 1.0 - smoothstep(0.35, 1.1, h_px);  // strata alias away beyond a few pixels per bed
-		// (M8 world: a finer wobble, or the beds follow the height map's 1.2 m triangles in hard zig-zags.)
-		float sh = h + (fbm2o(p * 0.04) - 0.5) * 5.0 + (vnoise(p * 0.35) - 0.5) * 0.5 + (vnoise(p * 1.4 + 3.0) - 0.5) * 0.22;
+		// (M8 world: the beds follow the height smoothed over about 7 m (h + lap3 = the mean of the four 3-texel taps) and a
+		// finer wobble. On the true height, every rill cut in a cliff bent them into sharp zig-zags, like a child's drawing.)
+		// (And long, gentle warps: beds that wander 5 m up and down every 25 m read as contour lines.)
+		float sh = h + lap3 + (fbm2o(p * 0.012) - 0.5) * 7.0 + (fbm2o(p * 0.05 + 3.0) - 0.5) * 0.9 + (vnoise(p * 0.35) - 0.5) * 0.4 + (vnoise(p * 1.4 + 3.0) - 0.5) * 0.18;
 		float bedf = sh / 1.45;
 		float id = floor(bedf);
 		float f = fract(bedf);
@@ -638,7 +640,8 @@ void fragment() {
 		vec3 ledge_moss = mix(vec3(0.05, 0.085, 0.025), vec3(0.1, 0.13, 0.04), bn2);
 		float green = smoothstep(0.08, 0.4, life + moist * 0.15) * (1.0 - ash * 0.7);
 		albedo = mix(albedo, ledge_moss, top * green * 0.85);
-		albedo = mix(albedo, ash_col * 1.1, top * ash * (1.0 - green) * 0.75);
+		// (M8 world: the ash on the ledges comes and goes along them; an unbroken pale line reads as an outline.)
+		albedo = mix(albedo, ash_col * 1.1, top * ash * (1.0 - green) * 0.6 * smoothstep(0.38, 0.62, bn2 + (vnoise(p * 0.6) - 0.5) * 0.4));
 		rough = mix(rough, 0.9, top * 0.5);
 		nrm = normalize(nrm + up * top * 1.6 - up * undercut * 0.5);
 		dbg.r = rock;

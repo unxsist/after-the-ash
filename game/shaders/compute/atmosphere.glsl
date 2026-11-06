@@ -224,12 +224,12 @@ float cloud_density(vec3 p, bool detail) {
 	float base = remap(s.r, fbm_w - 1.0, 1.0, 0.0, 1.0);
 	base = clamp(remap(base * profile, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0);
 	if (base <= 0.0 || !detail) return base;
-	// M8 world: cauliflower billows, a third of the shape noise's size, carved into the silhouette. Without them the
-	// outline is the shape noise's one big soft lobe, and every cloud reads as a smooth kidney bean. Only where the
-	// cloud is thin: the hearts stay solid.
+	// M8 world: cauliflower billows, lobes of about 14 m (the shape noise at 3.3 times its density) carved into the
+	// silhouette. Without them the outline is the shape noise's one big soft lobe, and every cloud reads as a smooth
+	// kidney bean. Only where the cloud is thin: the hearts stay solid. Stronger low in the cloud, wispier on top.
 	vec4 bw = textureLod(shape_tex, p * P.cloud.z * 3.3 + P.cloud_wind.xyz * 1.6 + vec3(0.37, 0.11, 0.73), 0.0);
-	float billow = bw.g * 0.6 + bw.b * 0.3 + bw.a * 0.1;
-	base = clamp(remap(base, (1.0 - billow) * 0.5 * (1.0 - smoothstep(0.0, 0.6, hf) * 0.35), 1.0, 0.0, 1.0), 0.0, 1.0);
+	float billow = bw.r * 0.75 + bw.g * 0.25;
+	base = clamp(remap(base, (1.0 - billow) * 0.62 * (1.0 - smoothstep(0.25, 0.9, hf) * 0.4), 1.0, 0.0, 1.0), 0.0, 1.0);
 	if (base <= 0.0) return 0.0;
 	vec3 dq = p * P.cloud.w + P.cloud_wind.xyz * 3.0;
 	vec3 dn = textureLod(detail_tex, dq, 0.0).rgb;
@@ -242,8 +242,11 @@ float cloud_density(vec3 p, bool detail) {
 	float dmod = mix(dfbm, 1.0 - dfbm, clamp(hf * 5.0, 0.0, 1.0));
 	// Strong edge erosion: wispy, torn edges instead of cotton balls; dense cores stay.
 	float eroded_d = clamp(remap(base, dmod * 0.92, 1.0, 0.0, 1.0), 0.0, 1.0);
+	// (M8 world: a steep rise, so the edge follows the detail noise's threshold: crisp, sculpted outlines. On the slow
+	// rise of the big shape noise every cloud had a wide soft rim and looked out of focus.)
+	eroded_d = clamp(eroded_d * 2.0, 0.0, 1.0);
 	// (Dense hearts, not thin veils: an optically thin cloud has no shaded side, it reads as a flat pale blob.)
-	return eroded_d * (0.55 + 2.6 * eroded_d);
+	return eroded_d * (0.5 + 1.1 * eroded_d);
 }
 
 // Cloud shell segment along a ray, clipped to the scene.
@@ -338,12 +341,14 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 				float tau = ld * sigma;
 				float scatter;
 				if (octaves <= 1) {
-					scatter = max(exp(-tau), exp(-tau * 0.25) * 0.5) * ph;
+					scatter = max(exp(-tau), exp(-tau * 0.2) * 0.62) * ph;  // (M8 world: see below)
 				} else {
 					// Octaves of multiple scattering: light that bounced inside the cloud reaches deeper
 					// and spreads wider, so interiors glow and the sunward edges keep their silver.
-					scatter = exp(-tau) * ph * 1.5 + 0.3 * exp(-tau * 0.25) * ph1;
-					if (octaves > 2) scatter += 0.12 * exp(-tau * 0.0625) * ph2;
+					// (M8 world: more of the bounced light, reaching further in: with crisp edges the hearts went dark
+					// behind a thin white rim, like a sticker. Real cumulus glows through.)
+					scatter = exp(-tau) * ph * 1.3 + 0.52 * exp(-tau * 0.2) * ph1;
+					if (octaves > 2) scatter += 0.14 * exp(-tau * 0.0625) * ph2;
 				}
 				float powder = 1.0 - exp(-dens * sigma * 12.0);
 				// (Below the point where tops burn out to flat white, so the shading between sun and shade stays visible.)
@@ -578,14 +583,15 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 		float n2 = textureLod(shape_tex, vec3(lon * 11.0 - time * 0.009, lat * 0.8 + 0.3, 0.5), 0.0).g;
 		float curtain = pow(clamp(n * 1.35 - 0.35, 0.0, 1.0), 3.0) * pow(clamp(n2 * 1.5 - 0.2, 0.0, 1.0), 2.0);
 		float hf = clamp((r - R - 92.0) / 58.0, 0.0, 1.0);
-		vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.6, 0.25, 0.9), smoothstep(0.35, 0.95, hf));
+		// (M8 world: a cooler, softer green, and the curtain's base glows less: from high up it was a neon patch.)
+		vec3 c = mix(vec3(0.2, 0.85, 0.6), vec3(0.5, 0.3, 0.95), smoothstep(0.25, 0.85, hf));
 		acc += c * curtain * oval * night * pow(1.0 - hf, 1.2) * smoothstep(0.0, 0.08, hf);
 	}
 	// Seen from below, through the air: fainter and thinner than from orbit.
 	float inside = 1.0 - smoothstep(R + 60.0, R + 160.0, length(ro));
 	// From the ground only on a dark night sky (never in a twilight or day sky).
 	float cam_night = smoothstep(-0.1, -0.35, dot(normalize(ro), P.sun.xyz));
-	return acc * dt * 0.011 * mix(1.0, 0.5 * cam_night, inside);
+	return acc * dt * 0.0062 * mix(1.0, 0.8 * cam_night, inside);
 }
 
 vec3 hue_rgb(float h) {

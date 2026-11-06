@@ -125,8 +125,9 @@ func veg(id: String) -> Array:
 
 ## Sets the village's light: lanterns and interiors glow with `glow` (0..1), embers with `embers`.
 func set_glow(glow: float, embers: float) -> void:
-	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 3.2 * glow)
-	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 2.6 * glow)
+	# (M8 world: warmer nights: lanterns from 3.2, interiors from 2.6.)
+	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 4.2 * glow)
+	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 3.6 * glow)
 	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 2.2 * embers)
 
 

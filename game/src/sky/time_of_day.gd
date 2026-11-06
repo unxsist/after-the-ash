@@ -187,7 +187,7 @@ func _apply_grade(e: float, low: float, storm := 0.0) -> void:
 	atmosphere.grade_shadow = Color(1, 1, 1).lerp(shadow, low)
 	atmosphere.grade_light = Color(1, 1, 1).lerp(light, low)
 	if environment:
-		var sat := 1.04 * day + 1.2 * golden + 1.14 * dusk + 1.0 * dark
+		var sat := 1.04 * day + 1.2 * golden + 1.14 * dusk + 0.84 * dark  # (the eye loses colour by moonlight)
 		environment.adjustment_saturation = lerpf(1.08, lerpf(sat, 0.92, storm), low)
 		environment.adjustment_contrast = lerpf(1.1, 1.1 * day + 1.16 * golden + 1.12 * dusk + 1.1 * dark, low)
 
