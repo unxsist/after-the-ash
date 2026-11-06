@@ -15,7 +15,7 @@ void vertex() {
 	MODELVIEW_MATRIX = mv * mat4(vec4(s, 0, 0, 0), vec4(0, s, 0, 0), vec4(0, 0, s, 0), vec4(0, 0, 0, 1));
 	v_world = MODEL_MATRIX[3].xyz;
 	float d = length(CAMERA_POSITION_WORLD - v_world);
-	v_fade = smoothstep(0.8, 3.0, d) * (1.0 - smoothstep(12.0, 26.0, d)) * COLOR.a;
+	v_fade = smoothstep(0.8, 3.0, d) * (1.0 - smoothstep(30.0, 55.0, d)) * COLOR.a;
 }
 
 void fragment() {
