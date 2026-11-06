@@ -174,6 +174,29 @@ func _bloom(file: String) -> Material:
 	return load(path) if ResourceLoader.exists(path) else null
 
 
+## M8 world: the sacred tree's leaves (only it uses this slot): fresh light green among the blossom, and evergreen with
+## its blossom through autumn and winter: the village's heart stays alive when the land sleeps.
+func _sacred_leaves() -> Material:
+	var src := _bloom("leaves_broad_a")
+	if src == null:
+		return null
+	var m := src.duplicate() as ShaderMaterial
+	m.set_shader_parameter("tint", Color(1.18, 1.24, 0.92))
+	m.set_shader_parameter("ambient_strength", 1.25)
+	m.set_shader_parameter("deciduous", 0.0)
+	return m
+
+
+## M8 world: the blossom on the sacred tree stays through the year (the same material drops its petals on wild trees).
+func _sacred_blossom() -> Material:
+	var src := _bloom("leaves_blossom")
+	if src == null:
+		return null
+	var m := src.duplicate() as ShaderMaterial
+	m.set_shader_parameter("deciduous", 0.0)
+	return m
+
+
 func _build_materials() -> void:
 	var fire := FIRE_COLOR
 	materials = {
@@ -242,8 +265,8 @@ func _build_materials() -> void:
 		"grass": _bloom("grass"),
 		"flowers": _bloom("flowers"),
 		"ivy": _bloom("leaves_bush"),
-		"leaves": _bloom("leaves_broad_a"),
-		"blossom": _bloom("leaves_blossom"),
+		"leaves": _sacred_leaves(),
+		"blossom": _sacred_blossom(),
 		"bark": _bloom("bark_broadleaf"),
 		"herbs": _foliage(VEG + "fern_frond.png", {tint = Color(0.78, 0.82, 0.55), wind_bend = 0.05,
 			flutter = 0.03, alpha_cut = 0.4, translucency = 0.6, dry_color = Color(0.85, 0.75, 0.45)}),

@@ -131,8 +131,9 @@ def shrine():
     height = 9.0
     reach = max(Vector((n.p.x, n.p.y)).length for n in nodes)
     vt.build_bark(g, nodes, kit.m("bark"), height, reach, 0.045, crown, flare=1.1, rng=trng)
-    vt.build_crown(g, order, crown, [kit.m("leaves"), kit.m("blossom")], 760, (0.9, 1.35), height, reach, trng,
-                   mat_weights=[0.55, 0.45], clumps=20, clump_crown=clump, ao_floor=0.3)
+    # (M8 world: from 760 cards, 55% leaves: the village's heart should read as a tree in blossom, not dark leaves with pink specks.)
+    vt.build_crown(g, order, crown, [kit.m("leaves"), kit.m("blossom")], 880, (0.9, 1.35), height, reach, trng,
+                   mat_weights=[0.26, 0.74], clumps=20, clump_crown=clump, ao_floor=0.38)
     # roots spilling over the dais
     for k in range(7):
         a = 2 * math.pi * k / 7 + trng.uniform(-0.2, 0.2)
