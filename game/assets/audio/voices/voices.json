@@ -1622,6 +1622,54 @@
 				"text": "Vaneia hama\u2026 oma, naeli."
 			},
 			{
+				"duration": 5.18,
+				"emotion": "sorrow",
+				"file": "echo_voice/opening_1.ogg",
+				"key": "opening.1",
+				"line": "\u2026once, I sang rain onto small worlds.",
+				"lufs": -19.0,
+				"peak": -6.3,
+				"size": "",
+				"speech": 4.62,
+				"stems": {
+					"chimes": -22.5,
+					"reverb": -15.6
+				},
+				"text": "\u2026Auru\u2026 ema hama isua, ela veia, veia."
+			},
+			{
+				"duration": 3.71,
+				"emotion": "warm",
+				"file": "echo_voice/opening_2.ogg",
+				"key": "opening.2",
+				"line": "This world was green once.",
+				"lufs": -18.9,
+				"peak": -3.1,
+				"size": "",
+				"speech": 3.08,
+				"stems": {
+					"chimes": -22.7,
+					"reverb": -15.8
+				},
+				"text": "Ela veia\u2026 nalua, auru."
+			},
+			{
+				"duration": 5.28,
+				"emotion": "sorrow",
+				"file": "echo_voice/opening_3.ogg",
+				"key": "opening.3",
+				"line": "Then the sky broke, and ash fell like snow.",
+				"lufs": -19.0,
+				"peak": -3.3,
+				"size": "",
+				"speech": 4.54,
+				"stems": {
+					"chimes": -22.6,
+					"reverb": -15.6
+				},
+				"text": "Ela sae liruu\u2026 shaela, shaela, shaela."
+			},
+			{
 				"duration": 2.54,
 				"emotion": "calm",
 				"file": "echo_voice/any_calm_s1.ogg",
