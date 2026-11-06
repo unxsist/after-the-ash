@@ -26,6 +26,8 @@ const STORM_PAST_M := 32.0
 const STORM_SECONDS := 90.0
 ## The fields must keep this share of their life (the life they had when the storm began).
 const KEEP_LIFE := 0.6
+## The welcome starts when Nahla is this close to the village's heart (m).
+const WELCOME_M := 36.0
 ## The bound slope: mean roots (cover .g) over 9 points within SLOPE_R m.
 const SLOPE_R := 6.0
 const SLOPE_ROOTS := 0.4
@@ -476,7 +478,11 @@ func _walk_in() -> MissionStep:
 		return p + p.normalized() * 3.0 if p != Vector3.ZERO else Vector3.INF
 	s.marker_label = "Nahla"
 	s.done = func() -> bool:
-		return tribe == null or not tribe.has_method("newcomers_arrived") or bool(tribe.call("newcomers_arrived")) or d.step_clock > 240.0
+		if tribe == null or not tribe.has_method("newcomers_arrived") or bool(tribe.call("newcomers_arrived")) or d.step_clock > 240.0:
+			return true
+		# (M8 integration: the welcome begins as Nahla comes up into the village, not two and a half minutes later at the fire.)
+		var p: Vector3 = tribe.call("newcomer_pos", 0)
+		return p != Vector3.ZERO and _dist(p.normalized(), _village_dir()) < WELCOME_M
 	s.on_done = func() -> void:
 		joined = true
 		_stop_smoke()
