@@ -132,14 +132,22 @@ void fragment() {
 	}
 	foam = clamp(foam, 0.0, 1.0) * 0.9;
 	// Rain rings on the sea while it rains here.
+	float rain_ring = 0.0;
 	float rain = rain_at(up);
 	if (rain > 0.02 && dist < 115.0) {
 		vec3 au = abs(up);
 		int ax = au.x > au.y ? (au.x > au.z ? 0 : 2) : (au.y > au.z ? 1 : 2);
 		vec3 ta = ax == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 		vec3 tb = ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-		vec2 rs = rain_ripples(vec2(dot(v_world, ta), dot(v_world, tb)), TIME, rain) * (1.0 - smoothstep(70.0, 115.0, dist));
-		n = normalize(n - (ta * rs.x + tb * rs.y) * 0.7);
+		vec2 uv_r = vec2(dot(v_world, ta), dot(v_world, tb));
+		vec2 big = rain_rings_big(uv_r, TIME, rain) * (1.0 - smoothstep(70.0, 115.0, dist));
+		// (the small rings alias into chop beyond about 35 m: they stop there)
+		vec2 rs = big + (dist < 38.0 ? rain_ripples(uv_r, TIME, rain) * (1.0 - smoothstep(18.0, 38.0, dist)) : vec2(0.0));
+		// M8 world: rain beats the small waves flat, so the rings stand out against a calmer surface; looking down from the
+		// play cameras Fresnel hides a tilted normal, so the rings also lift the water's colour a little (pale circles).
+		n = normalize(mix(n, up, rain * 0.72));
+		n = normalize(n - (ta * rs.x + tb * rs.y) * 0.9);
+		rain_ring = clamp(length(big) * 5.0, 0.0, 1.0);
 	}
 
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
@@ -191,6 +199,7 @@ void fragment() {
 	SPECULAR = 0.5 * (1.0 - foam);
 	NORMAL = vn;
 	EMISSION = mix(water + refl * fres, vec3(0.0), foam) + foam_col * foam * sky_ambient(v_world, up);
+	EMISSION += vec3(0.5, 0.58, 0.66) * sky_ambient(v_world, up) * rain_ring * 0.55 * (1.0 - foam);
 	// M8 world: far off the waves are sub-pixel, so the rough far water spreads the sun's image over half the sea:
 	// at a low sun that wide lobe, Fresnel near 1 at grazing, is the flat pale pink sheet. A real sea far away keeps a
 	// glitter path; the waves' shadowing takes most of the rest. Near water keeps its full sparkle.

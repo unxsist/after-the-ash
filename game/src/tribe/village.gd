@@ -1241,7 +1241,8 @@ func _garden() -> void:
 	for id in shrubs:
 		_plant(id, shrubs[id], 320.0, true)
 	for id in trees:
-		_plant(id, trees[id], 900.0, true)
+		_plant_tree(id, trees[id])
+	_composed_planting(spots, trees.bloom_blossom.size())
 	print("village: garden %d grass, %d flowers, %d ferns, meadow %s, %d shrubs, %d trees" % [grass.size(), flowers.size(),
 		ferns.size(), meadow.keys().map(func(k: String) -> String: return "%s %d" % [k.trim_prefix("meadow_"), meadow[k].size()]),
 		shrubs.bloom_bush_wide.size() + shrubs.bloom_bush_round.size(),
@@ -1406,7 +1407,8 @@ func _veg_xf(p: Vector2, s0: float, s1: float, sink := 0.04) -> Transform3D:
 
 
 ## One MultiMesh of a Bloom vegetation model (materials and its node transform baked by VillageKit.veg).
-func _plant(id: String, xforms: Array, view_range: float, shadows: bool) -> void:
+## M8 world: `range_begin` > 0 makes it the far half of a pair (see _plant_tree).
+func _plant(id: String, xforms: Array, view_range: float, shadows: bool, range_begin := 0.0) -> void:
 	if xforms.is_empty():
 		return
 	var v := kit.veg(id)
@@ -1421,10 +1423,13 @@ func _plant(id: String, xforms: Array, view_range: float, shadows: bool) -> void
 	var origin: Vector3 = (xforms[0] as Transform3D).origin
 	for i in xforms.size():
 		var xf: Transform3D = xforms[i]
+		var at := xf.origin
 		xf.origin -= origin
 		mm.set_instance_transform(i, xf * local)
-		# Fully grown, alive, no ash (see foliage.gdshader): only the variation seed.
-		mm.set_instance_custom_data(i, Color(_rng.randf() * 0.999, 0.0, 0.0, 0.0))
+		# Fully grown, alive, no ash (see foliage.gdshader): only the variation seed, from the place (so a tree's near and
+		# far meshes agree).
+		_rng.randf()
+		mm.set_instance_custom_data(i, Color(fposmod(at.x * 12.9898 + at.y * 4.1414 + at.z * 78.233, 1.0) * 0.999, 0.0, 0.0, 0.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Garden_" + id
 	mmi.multimesh = mm
@@ -1432,10 +1437,116 @@ func _plant(id: String, xforms: Array, view_range: float, shadows: bool) -> void
 	mmi.visibility_range_end = view_range
 	mmi.visibility_range_end_margin = view_range * 0.15
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if range_begin > 0.0:
+		mmi.visibility_range_begin = range_begin
+		mmi.visibility_range_begin_margin = range_begin * 0.15
 	add_child(mmi)
 	mmi.global_position = origin
-	var reach := 3.4 if id in ["bloom_blossom", "bloom_beech", "bloom_cypress"] else (1.1 if id.begins_with("bloom_bush") else 0.3)
+	var reach := 6.0 if id.begins_with("bloom_oak") else (3.4 if id in ["bloom_blossom", "bloom_beech", "bloom_cypress", "bloom_birch", "bloom_blossom_far", "bloom_beech_far", "bloom_cypress_far", "bloom_birch_far"] else (1.1 if id.begins_with("bloom_bush") else 0.3))
 	_garden_reg(mmi, xforms, reach)
+
+
+## M8 world: the planted trees had no far mesh (8-9 k triangles each, in the shadow map too, out to 900 m): the near mesh
+## to 150 m, then the same far mesh the wild trees use (about 1 k). This pays for the composition below.
+func _plant_tree(id: String, xforms: Array) -> void:
+	_plant(id, xforms, 150.0, true)
+	var state := _rng.state
+	if ResourceLoader.exists("res://assets/models/bloom/%s_far.tscn" % id):
+		_plant(id + "_far", xforms, 900.0, true, 150.0)
+	_rng.state = state
+
+
+## M8 world: composition. Seven blossom trees stood alone at even spacing on a bare lawn. Now the clearing has a shape: a
+## few great oaks frame it, the blossom trees gather into small orchards with shrubs and flowers under them, birch
+## clumps stand at the rim, and banks of shrubs soften the edge where the lawn meets the wild. `spots`: the trees so
+## far, the first `n_blossom` of them blossom trees. The random stream is restored, so nothing after the garden changes.
+func _composed_planting(spots: Array[Vector2], n_blossom: int) -> void:
+	var state := _rng.state
+	var R := radius_m
+	var blossom: Array = []
+	var oaks: Array = []
+	var birches: Array = []
+	var flowers: Array = []
+	var bushes := {"bloom_bush_round": [], "bloom_bush_wide": [], "bloom_broom": []}
+	var under := func(q: Vector2, count: int, r0: float, r1: float) -> void:
+		for k in count:
+			var a := _rng.randf() * TAU
+			var p := q + Vector2(cos(a), sin(a)) * _rng.randf_range(r0, r1)
+			if _garden_free(p, 0.7):
+				var id := "bloom_bush_wide" if _rng.randf() < 0.45 else ("bloom_bush_round" if _rng.randf() < 0.7 else "bloom_broom")
+				bushes[id].append(_veg_xf(p, 0.5, 0.82))
+		for k in count * 3:
+			var a := _rng.randf() * TAU
+			var p := q + Vector2(cos(a), sin(a)) * _rng.randf_range(r0 * 0.6, r1 + 1.5)
+			if _garden_free(p, 0.4):
+				flowers.append(_veg_xf(p, 0.6, 1.0))
+	# Orchards: one or two younger blossom trees beside each old one, shrubs and flowers under them.
+	var seeds: Array[Vector2] = spots.slice(0, n_blossom)
+	for s in seeds:
+		for k in _rng.randi_range(1, 2):
+			for tries in 12:
+				var a := _rng.randf() * TAU
+				var q := s + Vector2(cos(a), sin(a)) * _rng.randf_range(3.8, 5.6)
+				if _garden_free(q, 1.6) and _tree_clear(q, 2.6, spots, 3.4):
+					spots.append(q)
+					blossom.append(_veg_xf(q, 0.42, 0.58, 0.1))
+					under.call(q, 1, 1.2, 2.6)
+					break
+		under.call(s, 3, 1.6, 3.4)
+	# Great oaks: far apart, well out from the plaza, crowns clear of every roof.
+	var oak_at: Array[Vector2] = []
+	for k in 500:
+		if oak_at.size() >= 4:
+			break
+		var a := _rng.randf() * TAU
+		var q := Vector2(cos(a), sin(a)) * _rng.randf_range(R * 0.45, R * 0.98)
+		if not _garden_free(q, 2.2) or not _tree_clear(q, 4.6, spots, 7.0):
+			continue
+		var far_enough := true
+		for o in oak_at:
+			far_enough = far_enough and o.distance_to(q) > 26.0
+		if not far_enough:
+			continue
+		oak_at.append(q)
+		spots.append(q)
+		oaks.append(_veg_xf(q, 0.62, 0.86, 0.14))
+		under.call(q, 3, 3.0, 5.2)
+	# Birch clumps toward the rim.
+	var birch_at: Array[Vector2] = []
+	for k in 300:
+		if birch_at.size() >= 4:
+			break
+		var a := _rng.randf() * TAU
+		var q := Vector2(cos(a), sin(a)) * _rng.randf_range(R * 0.6, R * 1.0)
+		if _garden_free(q, 1.4) and _tree_clear(q, 2.2, spots + birch_at, 12.0):
+			birch_at.append(q)
+			birches.append(_veg_xf(q, 0.55, 0.78, 0.1))
+			under.call(q, 1, 1.4, 2.8)
+	spots.append_array(birch_at)
+	# Banks of shrubs where the lawn frays into the wild, in drifts.
+	var drift := FastNoiseLite.new()
+	drift.seed = 417
+	drift.frequency = 0.06
+	var banked := 0
+	for k in 1400:
+		if banked >= 46:
+			break
+		var a := _rng.randf() * TAU
+		var q := Vector2(cos(a), sin(a)) * _rng.randf_range(R * 0.68, R * 1.0)
+		if drift.get_noise_2d(q.x, q.y) < 0.12 or not _garden_free(q, 0.9):
+			continue
+		var id := "bloom_bush_round" if _rng.randf() < 0.5 else ("bloom_bush_wide" if _rng.randf() < 0.75 else "bloom_broom")
+		bushes[id].append(_veg_xf(q, 0.6, 1.05))
+		banked += 1
+	_plant_tree("bloom_blossom", blossom)
+	_plant_tree("bloom_oak", oaks)
+	_plant_tree("bloom_birch", birches)
+	for id: String in bushes:
+		_plant(id, bushes[id], 320.0, true)
+	_plant("bloom_flowers", flowers, 160.0, false)
+	print("village: composed %d blossom, %d oaks, %d birches, %d shrubs, %d flowers" % [blossom.size(), oaks.size(), birches.size(),
+		bushes.bloom_bush_round.size() + bushes.bloom_bush_wide.size() + bushes.bloom_broom.size(), flowers.size()])
+	_rng.state = state
 
 
 ## One MultiMesh of a kit model planted like vegetation (the meadow's clumps): no shadows.
@@ -1463,7 +1574,7 @@ func _garden_reg(mmi: MultiMeshInstance3D, xforms: Array, reach: float) -> void:
 ## Milestone 6: the village's own plants within `r` of `c` (crowns included) make way for a new building.
 func _clear_garden(c: Vector2, r: float) -> int:
 	var n := 0
-	var m := r + 3.4
+	var m := r + 6.2  # (M8 world: from 3.4: oaks reach 6 m)
 	for j in range(floori((c.y - m) / 4.0), floori((c.y + m) / 4.0) + 1):
 		for i in range(floori((c.x - m) / 4.0), floori((c.x + m) / 4.0) + 1):
 			var key := Vector2i(i, j)

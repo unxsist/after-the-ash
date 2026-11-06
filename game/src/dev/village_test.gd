@@ -275,6 +275,7 @@ func _kit_gallery() -> void:
 	var life := VillageLife.new()
 	life.kit = kit
 	add_child(life)
+	LoadingScreen.call("_hide")  # (M8 world: the loading art covered the shot)
 	var focus := String(Shot.arg("kit-focus", ""))
 	var z := -26.0
 	var placed := {}

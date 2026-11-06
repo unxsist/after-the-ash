@@ -52,8 +52,8 @@ void fragment() {
 		c = mix(c, c * vec3(1.04, 1.16, 0.82), spring * 0.6 * seasonal);
 		float l = dot(c, vec3(0.3, 0.59, 0.11));
 		c = mix(c, vec3(l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * 0.82 * seasonal);
-		// Frost in patches, from the same broad drift as the green, about half of the lawn (see the terrain's).
-		float frost = winter * 0.8 * smoothstep(-0.02, 0.05, drift + (n1 - 0.25) * 0.12) * seasonal;
+		// Hoar frost in broad soft drifts, on the grass tips (the same idea as the terrain's: no hard white patches).
+		float frost = winter * mix(0.14, 0.5, smoothstep(-0.14, 0.16, drift)) * (0.55 + 0.45 * smoothstep(0.08, 0.3, l)) * seasonal;
 		c = mix(c, vec3(0.82, 0.86, 0.92), frost);
 	}
 	ALBEDO = c;

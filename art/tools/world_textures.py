@@ -260,6 +260,202 @@ def cmd_stone():
             flat=90.0, flat_k=0.85)
 
 
+VEG = ROOT / "game/assets/textures/vegetation"
+BLOOM_MATS = ROOT / "game/assets/models/bloom/materials"
+
+
+def cmd_thatch():
+    surface("world_thatch", "thatch.png", "village_thatch", 1.3, ((0.7, 3.0, 0.8), (3.0, 12.0, 1.0), (12.0, 48.0, 0.6)))
+
+
+def cmd_reed():
+    surface("world_reed_mat", "reed_mat.png", "village_reed_mat", 1.0, ((0.7, 2.5, 0.8), (2.5, 10.0, 1.0), (10.0, 40.0, 0.3)))
+
+
+def cmd_pottery():
+    # Four strips, each wrapping left to right: seamless only across X, per strip, and nothing bleeds between strips.
+    rgb = source("world_pottery", "pottery.png")
+    lin = to_lin(rgb)
+    h = height_of(lin, ((0.7, 2.5, 0.7), (2.5, 10.0, 1.0)))
+    save(VILLAGE / "village_pottery.png", to_srgb(lin))
+    save(VILLAGE / "village_pottery_n.png", normal_of(h, 0.45) * 0.5 + 0.5)
+
+
+def cmd_cloth():
+    rgb = seamless(source("world_cloth", "cloth.png"))
+    save(VILLAGE / "village_cloth.png", to_srgb(flatten(to_lin(rgb), 150.0, 0.5)))
+
+
+def cmd_canopy():
+    rgb = seamless(source("world_canopy", "canopy.png"))
+    save(VILLAGE / "village_canopy.png", to_srgb(to_lin(rgb)))
+
+
+def cmd_bark():
+    rgb = seamless(source("world_bark_broad", "bark_broad.png"))
+    lin = flatten(to_lin(rgb), 150.0, 0.7)
+    save(VEG / "bark_broadleaf7.png", to_srgb(lin))
+    h = height_of(lin, ((0.7, 3.0, 0.5), (3.0, 16.0, 1.0), (16.0, 60.0, 0.8)))
+    save(VEG / "bark_broadleaf7_n.png", normal_of(h, 1.5) * 0.5 + 0.5)
+
+
+def cmd_rock():
+    rgb = seamless(source("world_rock_warm", "rock_warm.png"))
+    lin = flatten(to_lin(rgb), 150.0, 0.8)
+    save(VEG / "rock_warm.png", to_srgb(lin))
+    h = height_of(lin, ((0.7, 3.0, 0.7), (3.0, 16.0, 1.0), (16.0, 60.0, 0.7)))
+    save(VEG / "rock_warm_n.png", normal_of(h, 1.2) * 0.5 + 0.5)
+    imports(VEG / "rock_warm.png")
+    imports(VEG / "rock_warm_n.png", normal=True)
+
+
+# --- Foliage atlases (as art/tools/veg_process.py, which needs scipy and PIL; the build PC has only Blender's numpy) ---------
+
+ISO = 0.5
+RAMP_PX = 5
+
+
+def neighbours(a):
+    return [np.roll(a, s, ax) for ax in (0, 1) for s in (-1, 1)]
+
+
+def near_distance(mask, n):
+    """Distance in pixels to the nearest True pixel, up to n (4-neighbour steps, good enough for a short ramp)."""
+    d = np.where(mask, 0.0, float(n + 1))
+    for _ in range(n + 1):
+        nb = np.min(np.stack(neighbours(d), 0), 0) + 1.0
+        d = np.minimum(d, nb)
+    return d
+
+
+def bleed(rgb, a):
+    """Push-pull fill: transparent pixels get the colour of the nearest solid ones (no dark or key-coloured mip edges)."""
+    w = (a > 0.5).astype(np.float32)
+    levels = [(rgb * w[..., None], w)]
+    while levels[-1][1].shape[0] > 1:
+        c, ww = levels[-1]
+        h = c.shape[0] // 2
+        levels.append((c.reshape(h, 2, h, 2, 3).sum((1, 3)), ww.reshape(h, 2, h, 2).sum((1, 3))))
+    col = levels[-1][0] / np.maximum(levels[-1][1], 1e-6)[..., None]
+    for c, ww in reversed(levels[:-1]):
+        up = col.repeat(2, 0).repeat(2, 1)
+        mine = c / np.maximum(ww, 1e-6)[..., None]
+        k = np.clip(ww, 0, 1)[..., None]
+        col = mine * k + up * (1 - k)
+    return np.where((a > 0.5)[..., None], rgb, col)
+
+
+def resample(tile, w, h):
+    """Bilinear resize of an H x W x C array."""
+    sh, sw = tile.shape[:2]
+    ys = np.clip((np.arange(h) + 0.5) / h * sh - 0.5, 0, sh - 1)
+    xs = np.clip((np.arange(w) + 0.5) / w * sw - 0.5, 0, sw - 1)
+    y0, x0 = np.floor(ys).astype(int), np.floor(xs).astype(int)
+    y1, x1 = np.minimum(y0 + 1, sh - 1), np.minimum(x0 + 1, sw - 1)
+    fy, fx = (ys - y0)[:, None, None], (xs - x0)[None, :, None]
+    return (tile[y0][:, x0] * (1 - fx) + tile[y0][:, x1] * fx) * (1 - fy) + (tile[y1][:, x0] * (1 - fx) + tile[y1][:, x1] * fx) * fy
+
+
+def mip_chain(a):
+    out = [a]
+    while out[-1].shape[0] > 1:
+        x = out[-1]
+        h = x.shape[0] // 2
+        out.append(x.reshape(h, 2, h, 2).mean((1, 3)))
+    return out
+
+
+def coverage_scales(alpha, levels=12):
+    """Per mip, the alpha multiplier that keeps mip 0's coverage at the cut (see veg_process.py)."""
+    chain = mip_chain(alpha)
+    c0 = (chain[0] >= ISO).mean()
+
+    def bound(a, upper):
+        lo, hi = 0.25, 6.0
+        for _ in range(30):
+            mid = (lo + hi) * 0.5
+            c = (a * mid >= ISO).mean()
+            if c < c0 or (upper and c <= c0):
+                lo = mid
+            else:
+                hi = mid
+        return lo if upper else hi
+    out = [min(0.5 * (bound(a, False) + bound(a, True)), 4.0) for a in chain[:levels]]
+    while len(out) < levels:
+        out.append(out[-1])
+    return [round(min(x / out[0], 4.0), 4) for x in out]
+
+
+def spray_atlas(job, file, key, name, margin=10):
+    """A 2 x 2 spray atlas from a flat key colour: each spray re-laid to fill its quadrant, resting on its bottom edge,
+    with a crisp silhouette, colour bled under the alpha, a distance ramp in the alpha (mips keep the shape), and the
+    stalk points and coverage that the Blender scripts and the foliage shader use."""
+    rgb = load(INBOX / job / file)[..., :3]
+    print(f"{job}/{file}: {rgb.shape[1]}x{rgb.shape[0]}")
+    bg = np.array(key, np.float32) / 255.0
+    a = np.clip((np.linalg.norm(rgb - bg, axis=-1) - 0.18) / 0.22, 0.0, 1.0)
+    if bg[1] > 0.5:  # green key: only at the edge, or the young leaves lose their colour
+        spill = np.clip(rgb[..., 1] - np.maximum(rgb[..., 0], rgb[..., 2]), 0.0, None)
+        rgb = rgb.copy()
+        rgb[..., 1] -= spill * (1.0 - a)
+    else:  # magenta
+        spill = np.clip(np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1], 0.0, None)
+        rgb = rgb - spill[..., None] * np.array([1.0, 0.0, 1.0], np.float32) * (1.0 - a[..., None] * 0.5)
+    rgba = np.dstack([np.clip(rgb, 0.0, 1.0), a])
+    n = rgba.shape[0]
+    q = n // 2
+    out = np.zeros_like(rgba)
+    stalks = []
+    for qy in range(2):
+        for qx in range(2):
+            tile = rgba[qy * q:(qy + 1) * q, qx * q:(qx + 1) * q]
+            m = tile[..., 3] > 0.5
+            rows = np.nonzero(m.sum(1) >= 2)[0]
+            cols = np.nonzero(m.sum(0) >= 2)[0]
+            y0, y1, x0, x1 = rows.min(), rows.max() + 1, cols.min(), cols.max() + 1
+            bx = np.nonzero(m[y1 - 7:y1].any(0))[0].mean()
+            sc = min((q - 2 * margin) / (y1 - y0), (q - 2 * margin) / (x1 - x0))
+            w, h = max(1, round((x1 - x0) * sc)), max(1, round((y1 - y0) * sc))
+            kx, ky = (q - w) // 2, q - margin - h
+            out[qy * q + ky:qy * q + ky + h, qx * q + kx:qx * q + kx + w] = resample(tile[y0:y1, x0:x1], w, h)
+            stalks.append([round(float((kx + (bx - x0) * sc) / q), 4), round(float((ky + h) / q), 4)])
+    m = out[..., 3] > 0.55
+    eroded = np.min(np.stack(neighbours(m), 0), 0)
+    mask = eroded | (out[..., 3] > 0.97)
+    col = bleed(out[..., :3], mask.astype(np.float32))
+    sd = np.where(mask, near_distance(~mask, RAMP_PX + 2) - 0.5, -(near_distance(mask, RAMP_PX + 2) - 0.5))
+    alpha = np.clip(ISO + sd / (2 * RAMP_PX), 0.0, 1.0).astype(np.float32)
+    # Sprays are authored in sRGB and stay there (the importer treats the PNG as colour).
+    save(VEG / f"{name}.png", np.dstack([col, alpha]))
+    cov = coverage_scales(alpha)
+    # atlas.json (the stalk points) and coverage.json for the build scripts, the materials for the shader.
+    ap = VEG / "atlas.json"
+    atlas = json.loads(ap.read_text())
+    atlas[name]["stalk"] = stalks
+    ap.write_text(json.dumps(atlas, indent=1, sort_keys=True) + "\n")
+    cp = VEG / "coverage.json"
+    covs = json.loads(cp.read_text())
+    covs[name] = cov
+    cp.write_text(json.dumps(covs, indent=1, sort_keys=True) + "\n")
+    arr = "PackedFloat32Array(" + ", ".join(str(x) for x in cov) + ")"
+    for mat in BLOOM_MATS.glob("*.tres"):
+        s = mat.read_text()
+        if f"vegetation/{name}.png" in s and "alpha_mip_scale" in s:
+            import re
+            mat.write_text(re.sub(r"shader_parameter/alpha_mip_scale = PackedFloat32Array\([^)]*\)",
+                                  f"shader_parameter/alpha_mip_scale = {arr}", s))
+            print(f"  coverage in {mat.name}")
+    print(f"  stalks {stalks}")
+
+
+def cmd_leaf_oak():
+    spray_atlas("world_leaf_oak", "leaf_oak.png", (255, 0, 255), "leaf_oak7")
+
+
+def cmd_leaf_blossom():
+    spray_atlas("world_leaf_blossom", "leaf_blossom.png", (0, 255, 0), "leaf_blossom7")
+
+
 def cmd_cliff():
     # Strata along the image X axis, as the shader's side projections want them.
     terrain_maps("cliff", "world_cliff_face", "cliff_face.png", ((0.7, 3.0, 0.6), (3.0, 16.0, 1.0), (16.0, 64.0, 0.9)),
@@ -281,7 +477,9 @@ def cmd_arrays():
 
 
 CMDS = {"ash_macro": cmd_ash_macro, "foam": cmd_foam, "timber": cmd_timber, "yard": cmd_yard, "ash": cmd_ash,
-        "cliff": cmd_cliff, "daub": cmd_daub, "stone": cmd_stone, "arrays": cmd_arrays}
+        "cliff": cmd_cliff, "daub": cmd_daub, "stone": cmd_stone, "thatch": cmd_thatch, "reed": cmd_reed,
+        "pottery": cmd_pottery, "cloth": cmd_cloth, "canopy": cmd_canopy, "bark": cmd_bark, "rock": cmd_rock,
+        "leaf_oak": cmd_leaf_oak, "leaf_blossom": cmd_leaf_blossom, "arrays": cmd_arrays}
 
 for arg in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []:
     print("==", arg)

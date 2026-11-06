@@ -180,7 +180,9 @@ void fragment() {
 	// Rain rings on the water while it rains here.
 	float rain = rain_at(up);
 	if (rain > 0.02 && dist < 110.0) {
-		vec2 rs = rain_ripples(pm, TIME, rain) * (1.0 - smoothstep(65.0, 110.0, dist)) * (1.0 - fall);
+		// (M8 world: see ocean.gdshader: the small rings alias beyond about 35 m.)
+		vec2 rs = (rain_rings_big(pm, TIME, rain) + (dist < 38.0 ? rain_ripples(pm, TIME, rain) * (1.0 - smoothstep(18.0, 38.0, dist)) : vec2(0.0)))
+			* (1.0 - smoothstep(65.0, 110.0, dist)) * (1.0 - fall);
 		n = normalize(n - (t * rs.x + b * rs.y) * 0.8);
 	}
 

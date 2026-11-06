@@ -72,7 +72,7 @@ def sea_stack_sdf(seed=11):
         zw = z + 0.6 * np.sin(z * 0.55 + 1.3) + 0.35 * nz.fbm(P * 0.1, 2)
         layer, fr = strata(zw, 1.5, nz, P, wobble=0.1)
         r1, r2 = hash1(layer), hash1(layer + 37.0)
-        step = 1.0 + 0.1 * (r1 - 0.5)
+        step = 1.0 + 0.05 * (r1 - 0.5)
         q = np.stack([x / step + 0.14 * (r2 - 0.5), y / step - 0.1 * (r1 - 0.5), z], 1)
         # masses: (centre x, y, half x at the base, half x at the top, half y base, half y top, height)
         d = None
@@ -92,11 +92,12 @@ def sea_stack_sdf(seed=11):
         apron = box(P, (0.2, 0.0, -0.8), (4.2, 3.2, 1.25), 0.4) + 0.5 * nz.fbm(P * 0.45 + 9.0, 3)
         d = smin(d, apron, 0.25)
         # ledges at the bedding joints, vertical joints into blocks, weathering and grain
-        d += 0.13 * bevel(fr, 0.1) * (r1 > 0.25)
-        jx = np.abs(np.sin((x + 0.5 * nz.perlin(P * 0.3)) * 1.25 + r1 * 6.0))
-        jy = np.abs(np.sin((y + 0.5 * nz.perlin(P * 0.3 + 5.0)) * 1.45 + r2 * 6.0))
-        d += 0.1 * np.clip(1.0 - np.minimum(jx, jy) * 7.0, 0.0, 1.0)
-        d += 0.14 * nz.fbm(P * 0.55, 4) + 0.035 * nz.fbm(P * 2.2, 3)
+        # (Weak: strong regular joints and ledges read as a masonry tower from the village camera.)
+        d += 0.06 * bevel(fr, 0.1) * (r1 > 0.45)
+        jx = np.abs(np.sin((x + 1.1 * nz.perlin(P * 0.22)) * 0.85 + r1 * 6.0))
+        jy = np.abs(np.sin((y + 1.1 * nz.perlin(P * 0.22 + 5.0)) * 0.95 + r2 * 6.0))
+        d += 0.05 * np.clip(1.0 - np.minimum(jx, jy) * 6.0, 0.0, 1.0)
+        d += 0.26 * nz.fbm(P * 0.42, 4) + 0.05 * nz.fbm(P * 1.8, 3)
         d += 0.04 * cracks(nz, P + 7.0, 0.8)
         return d
     return f, (-5.4, -4.4, -2.6), (5.4, 4.4, 11.4)

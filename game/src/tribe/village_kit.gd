@@ -181,7 +181,7 @@ func _sacred_leaves() -> Material:
 	if src == null:
 		return null
 	var m := src.duplicate() as ShaderMaterial
-	m.set_shader_parameter("tint", Color(1.18, 1.24, 0.92))
+	m.set_shader_parameter("tint", Color(0.98, 1.02, 0.82))  # (from 1.18, 1.24, 0.92: lime patches over the blossom)
 	m.set_shader_parameter("ambient_strength", 1.25)
 	m.set_shader_parameter("deciduous", 0.0)
 	return m
@@ -224,7 +224,7 @@ func _build_materials() -> void:
 		# M8 world: lighter and warmer (the platforms read as near-black drums from the player's cameras), moss in the
 		# upper courses. The moss_amount path needs the world-up normal, and faces lean back only a little: mostly tops.
 		"stonewall": _surface(TEX + "village_stone_wall", {uv_scale = 0.5, roughness_value = 0.9, normal_strength = 1.2,
-			hue_variation = 0.1, moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.5}),
+			hue_variation = 0.1, moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.16}),  # (from 0.5: the steps read as green ramps)
 		"carved_stone": _surface(TEX + "village_carved_stone", {uv_scale = 1.0, roughness_value = 0.85,
 			normal_strength = 1.3, saturation = 0.85}),
 		"cloth": _surface(TEX + "village_banners", {cells = 4.0, sway = 0.12, flutter = 0.03,

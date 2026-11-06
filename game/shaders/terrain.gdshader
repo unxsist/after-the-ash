@@ -754,9 +754,11 @@ void fragment() {
 		// The meadows die back to straw, and frost lies on them in patches.
 		float straw_l = dot(albedo, vec3(0.3, 0.59, 0.11));
 		albedo = mix(albedo, vec3(straw_l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * lush * 0.82);
-		// (M8 world: broader drifts, more of it: a meadow under hoar frost is the beauty of a winter morning, bare straw the
-		// drab of it. Dead land takes a little too.)
-		snow = max(snow, winter * 0.8 * max(lush, 0.35) * smoothstep(0.34, 0.56, fbm3_lod(p * 0.17, 1.0 - smoothstep(60.0, 120.0, view_d)) * 0.6 + bn2 * 0.4));  // frost
+		// (M8 world: hoar frost lies on the whole meadow, thicker in broad soft drifts and on the tips of the grass (the
+		// texture's bright parts), never in hard white patches. Dead land takes a little too.)
+		float frost_drift = smoothstep(0.28, 0.72, fbm3_lod(p * 0.09, 1.0 - smoothstep(60.0, 120.0, view_d)) * 0.7 + bn2 * 0.3);
+		float frost_tip = 0.55 + 0.9 * smoothstep(0.05, 0.3, dot(albedo, vec3(0.3, 0.59, 0.11)));
+		snow = max(snow, winter * max(lush, 0.3) * mix(0.14, 0.5, frost_drift) * min(frost_tip, 1.0));
 		vec3 snow_col = mix(vec3(0.82, 0.86, 0.92), vec3(0.95, 0.96, 0.98), fbm3(p * 1.7));
 		albedo = mix(albedo, snow_col, snow);
 		rough = mix(rough, 0.55, snow);

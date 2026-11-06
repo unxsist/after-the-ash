@@ -33,30 +33,51 @@ def fire_ring():
     rng = random.Random(5)
     kit = vk.Kit("fire_ring")
     g = kit.geo
-    for a, p in ring_points(13, 1.0, 0.0, 0.08, rng):
-        s = rng.uniform(0.2, 0.3)
-        vk.stone(g, p, (s * 1.25, s, s * 0.85), rng, kit.m("stone"), subdiv=1, lump=0.2, sink=s * 0.2,
-                 tint=(0.9, 0.86, 0.8), half=True, rot=Matrix.Rotation(a + rng.uniform(-0.3, 0.3), 3, "Z"))
-    # charcoal bed with glowing cracks
-    vk.lathe(g, [(0.0, 0.1), (0.35, 0.09), (0.7, 0.05), (0.88, 0.0), (0.92, -0.06)], 16, kit.m("ember"),
-             lambda i, t, a: C((1, 1, 1), 1.0), rfn=lambda i, a, p: 0.03 * vk.n3(p, 4.0, 1.0) if i < 4 else 0.0)
-    # the log teepee: charred, glowing at the foot
-    n = 7
+    # M8 world: a hearth people built and use. Split fieldstones of many sizes, sooted on the inside, an uneven ring
+    # (it was 13 equal smooth blobs); pale ash inside it; a stack of charred logs with embers only low down (every log
+    # glowing along half its length read as orange stripes); a tidy stack of spare wood.
+    for a, p in ring_points(17, 1.02, 0.0, 0.1, rng):
+        s = rng.choice((0.15, 0.19, 0.24, 0.3)) * rng.uniform(0.92, 1.1)
+        soot = rng.uniform(0.62, 0.86)
+        vk.stone(g, p, (s * rng.uniform(1.0, 1.4), s * rng.uniform(0.8, 1.05), s * rng.uniform(0.62, 0.95)), rng, kit.m("stone"),
+                 subdiv=2, lump=0.3, sink=s * 0.2, tint=(soot, soot * 0.96, soot * 0.9), half=True,
+                 rot=Matrix.Rotation(a + rng.uniform(-0.5, 0.5), 3, "Z"))
+    # pale ash out to the stones, charcoal and embers in the middle
+    vk.lathe(g, [(0.96, -0.05), (0.8, 0.03), (0.56, 0.065), (0.42, 0.07)], 18, kit.m("daub"),
+             lambda i, t, a: C((0.36, 0.4, 0.5), lerp(0.75, 0.5, t)), rfn=lambda i, a, p: 0.03 * vk.n3(p, 3.0, 2.0))
+    vk.lathe(g, [(0.46, 0.06), (0.3, 0.09), (0.0, 0.1)], 14, kit.m("ember"),
+             lambda i, t, a: C((1, 1, 1), 1.0), rfn=lambda i, a, p: 0.03 * vk.n3(p, 4.0, 1.0) if i < 2 else 0.0)
+    # the log stack: thick logs laid log-cabin low down, thinner ones leaning in over them
+    for z, a0 in ((0.14, 0.4), (0.27, 2.0)):
+        for sgn in (1, -1):
+            d = Vector((math.cos(a0), math.sin(a0), 0))
+            o = Vector((-d.y, d.x, 0)) * 0.3 * sgn
+            r = rng.uniform(0.07, 0.09)
+            p0, p1 = o - d * rng.uniform(0.42, 0.56), o + d * rng.uniform(0.42, 0.56)
+            vk.cylinder(g, p0 + Vector((0, 0, z)), p1 + Vector((0, 0, z)), r, r * 0.9, 6, kit.m("wood"),
+                        col=lambda f, an: C((0.26, 0.21, 0.18), lerp(0.55, 0.85, 0.5 + 0.5 * math.sin(an))), cap0=True, cap1=True,
+                        cap_mat=kit.m("ember"))
+    n = 6
     for k in range(n):
-        a = 2 * math.pi * k / n + rng.uniform(-0.15, 0.15)
-        foot = Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 0.05))
-        top = Vector((math.cos(a + 0.4) * 0.08, math.sin(a + 0.4) * 0.08, 0.85 + rng.uniform(-0.1, 0.1)))
-        mid = foot.lerp(top, 0.45)
-        r = rng.uniform(0.06, 0.085)
-        vk.cylinder(g, foot, mid, r, r * 0.95, 6, kit.m("ember"), cap0=True, cap1=False)
-        vk.cylinder(g, mid, top, r * 0.95, r * 0.75, 6, kit.m("wood"),
-                    col=lambda f, an: C((0.45, 0.38, 0.33), lerp(0.6, 1.0, f)), cap1=True, cap_mat=kit.m("ember"))
-    # a few spare logs lying by the ring
-    for k in range(3):
-        a = 2.3 + k * 0.35
-        p0 = Vector((math.cos(a) * 1.45, math.sin(a) * 1.45, 0.07))
-        d = Vector((-math.sin(a), math.cos(a), 0)) * 0.45
-        vk.log_piece(g, p0 - d, p0 + d, 0.075, kit, rng, tint=(0.95, 0.88, 0.8), end_tint=(0.95, 0.85, 0.7))
+        a = 2 * math.pi * k / n + rng.uniform(-0.25, 0.25)
+        foot = Vector((math.cos(a) * rng.uniform(0.34, 0.5), math.sin(a) * rng.uniform(0.34, 0.5), 0.1))
+        top = Vector((math.cos(a + 0.5) * 0.1, math.sin(a + 0.5) * 0.1, rng.uniform(0.62, 0.92)))
+        mid = foot.lerp(top, 0.2)
+        r = rng.uniform(0.042, 0.066)
+        vk.cylinder(g, foot, mid, r, r * 0.95, 5, kit.m("ember"), cap0=True, cap1=False)
+        vk.cylinder(g, mid, top, r * 0.95, r * 0.72, 5, kit.m("wood"),
+                    col=lambda f, an: C((0.2, 0.17, 0.15), lerp(0.5, 0.9, f)), cap1=True, cap_mat=kit.m("logend"),
+                    cap_col=C((0.3, 0.25, 0.22)))
+    # spare wood, stacked by the ring: three logs below, two above, one on top
+    a = 2.75
+    side = Vector((-math.sin(a), math.cos(a), 0))
+    c0 = Vector((math.cos(a) * 1.5, math.sin(a) * 1.5, 0.0))
+    for row, count in enumerate((3, 2, 1)):
+        for k in range(count):
+            o = Vector((math.cos(a), math.sin(a), 0)) * (k - (count - 1) * 0.5) * 0.16
+            p0 = c0 + o + Vector((0, 0, 0.075 + row * 0.13))
+            d = side * rng.uniform(0.42, 0.48)
+            vk.log_piece(g, p0 - d, p0 + d, 0.075, kit, rng, tint=(0.95, 0.88, 0.8), end_tint=(0.95, 0.85, 0.7), split=row == 2)
     kit.meta = {"radius": 1.6, "light": vk.to_godot(Vector((0, 0, 0.75))), "flame": vk.to_godot(Vector((0, 0, 0.12)))}
     return kit
 
@@ -432,39 +453,14 @@ def well():
                      sides=8, plain_foot=0.6, knob=False)
     vk.log_piece(g, Vector((-1.55, 0.1, 2.12)), Vector((1.55, 0.1, 2.12)), 0.075, kit, rng, tint=(0.9, 0.84, 0.76))
     for sgn in (1, -1):
-        corners = [Vector((-1.75, 0.1 + sgn * 1.05, 1.95)), Vector((1.75, 0.1 + sgn * 1.05, 1.95)),
-                   Vector((1.75, 0.1 + sgn * 0.02, 2.62)), Vector((-1.75, 0.1 + sgn * 0.02, 2.62))]
-        if (corners[1] - corners[0]).cross(corners[3] - corners[0]).z < 0:
-            corners = [corners[1], corners[0], corners[3], corners[2]]  # counter-clockwise from above
-        n = (corners[1] - corners[0]).cross(corners[3] - corners[0]).normalized()
-        # a living top (moss and grass, planar UVs like the huts' domes) over straw
-        ids = [g.vert(c, n, (c.x, c.y), C((0.8, 0.9, 0.62), 1.0)) for c in corners]
-        g.face(ids, kit.m("roof"))
-        for k in range(12):
-            f, h = rng.random(), rng.random()
-            q = corners[0].lerp(corners[1], f).lerp(corners[3].lerp(corners[2], f), h) + n * 0.02
-            vk.tuft(g, q, (n + Vector((0, 0, 0.6))).normalized(), kit.m("roof_grass" if k % 4 else "flowers"), rng,
-                    rng.uniform(0.26, 0.38), 0.42, cards=2, bend=0.2, ao0=0.6)
-        ids = [g.vert(c - n * 0.2, -n, (c.x, abs(c.y - 0.1)), C((1, 0.96, 0.88), 0.45)) for c in corners]
-        g.face(ids[::-1], kit.m("thatch"))
-        e0, e1 = sorted(corners, key=lambda c: c.z)[:2]  # the eave edge
-        lip = [e0, e1, e1 - n * 0.2, e0 - n * 0.2]
-        side = Vector((0, sgn, -0.4)).normalized()
-        if (lip[1] - lip[0]).cross(lip[3] - lip[0]).dot(side) < 0:
-            lip = [lip[1], lip[0], lip[3], lip[2]]
-        ids = [g.vert(c, side, (c.x, (c - lip[0]).length), C((1, 0.96, 0.88), 0.85)) for c in lip]
-        g.face(ids, kit.m("thatch_rim"))
-        # straw rolls along the eave and down both gable edges
-        drop = -n * 0.1 + side * 0.04
-        vk.straw_roll(g, kit, e0 + drop, e1 + drop, 0.15, rng)
-        hi = sorted(corners, key=lambda c: c.z)[2:]
-        for lo_c in (e0, e1):
-            hi_c = min(hi, key=lambda c: (c - lo_c).length)
-            vk.straw_roll(g, kit, lo_c + drop, hi_c - n * 0.1, 0.13, rng)
-    vk.log_piece(g, Vector((-1.8, 0.1, 2.66)), Vector((1.8, 0.1, 2.66)), 0.08, kit, rng, tint=(0.9, 0.84, 0.74))
-    for k in range(8):
-        vk.tuft(g, Vector((rng.uniform(-1.6, 1.6), 0.1 + rng.uniform(-0.08, 0.08), 2.68)), Vector((0, 0, 1)),
-                kit.m("roof_grass"), rng, 0.28, 0.36, cards=2)
+        # (M8 world: real thatch courses instead of a flat moss quad in a rope frame, see vk.thatch_roof)
+        vk.thatch_roof(g, kit, rng, Vector((-1.75, 0.1 + sgn * 1.1, 1.95)), Vector((1.75, 0.1 + sgn * 1.1, 1.95)),
+                       Vector((1.75, 0.1 + sgn * 0.02, 2.62)), Vector((-1.75, 0.1 + sgn * 0.02, 2.62)), courses=4, thick=0.085,
+                       tufts=2)
+    vk.straw_roll(g, kit, Vector((-1.78, 0.1, 2.72)), Vector((1.78, 0.1, 2.72)), 0.1, rng)
+    for k in range(4):
+        vk.tuft(g, Vector((rng.uniform(-1.6, 1.6), 0.1 + rng.uniform(-0.08, 0.08), 2.78)), Vector((0, 0, 1)),
+                kit.m("roof_grass"), rng, 0.24, 0.34, cards=2)
     vk.log_piece(g, Vector((-1.38, 0.1, 1.45)), Vector((1.38, 0.1, 1.45)), 0.09, kit, rng, tint=(0.88, 0.8, 0.7))
     vk.cylinder(g, Vector((-0.12, 0.1, 1.45)), Vector((0.12, 0.1, 1.45)), 0.14, 0.14, 8, kit.m("rope"),
                 col=C((0.82, 0.72, 0.52), 0.85), cap0=True, cap1=True)
@@ -645,10 +641,15 @@ def clutter_lantern_post():
     rng = random.Random(96)
     kit = vk.Kit("lantern_post")
     g = kit.geo
-    vk.cylinder(g, Vector((0, 0, -0.35)), Vector((0, 0, 2.1)), 0.08, 0.065, 7, kit.m("carved"),
-                col=lambda f, a: C((0.95, 0.88, 0.78), lerp(0.55, 1.0, smoothstep(0.0, 0.25, f))), cap1=True, rings=2)
-    arm0, arm1 = Vector((0, 0.02, 1.95)), Vector((0, 0.55, 2.05))
-    vk.cylinder(g, arm0, arm1, 0.035, 0.03, 5, kit.m("wood"), col=C((0.9, 0.8, 0.7), 0.9), cap1=True)
+    # (M8 world: a carved trim post, a knob on top and a braced arm with a lashing, not a stick with a stick on it)
+    vk.trim_post(g, kit, Vector((0, 0, -0.35)), Vector((0, 0, 2.1)), 0.075, 2, rng, sides=7, plain_foot=0.55, knob=True)
+    arm0, arm1 = Vector((0, -0.06, 1.92)), Vector((0, 0.6, 2.02))
+    vk.cylinder(g, arm0, arm1, 0.035, 0.03, 5, kit.m("wood"), col=C((0.9, 0.8, 0.7), 0.9), cap0=True, cap1=True,
+                cap_mat=kit.m("logend"))
+    vk.cylinder(g, Vector((0, 0.03, 1.5)), Vector((0, 0.34, 1.98)), 0.022, 0.02, 5, kit.m("wood"), col=C((0.86, 0.76, 0.66), 0.85),
+                cap1=False)
+    vk.cylinder(g, Vector((0, 0, 1.86)), Vector((0, 0, 1.98)), 0.088, 0.088, 7, kit.m("rope"),
+                col=C((0.82, 0.72, 0.52), 0.9), cap0=True, cap1=True)
     glow = vk.gourd_lantern(g, kit, arm1 - Vector((0, 0.03, 0.03)), length=0.25, scale=1.0, rng=rng)
     for a, p in ring_points(5, 0.22, 0.0, 0.2, rng):
         s = rng.uniform(0.1, 0.15)

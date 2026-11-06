@@ -128,7 +128,7 @@ vec3 sky_estimate(vec3 dir, vec3 up, vec3 sun_dir) {
 	// way, gold and ember low down right under it. (One wide orange lobe made every far sea a flat pink sheet.)
 	float low_k = (1.0 - h) * (1.0 - h);
 	sky = mix(sky, vec3(0.10, 0.15, 0.34), dusk * 0.8);
-	sky += vec3(0.62, 0.26, 0.30) * dusk * ts * ts * low_k * 0.55;
+	sky += vec3(0.36, 0.25, 0.44) * dusk * ts * ts * low_k * 0.45;  // (a dusky mauve: a rose lobe here was the pink band in the sea at 18:00)
 	sky += vec3(1.0, 0.44, 0.14) * dusk * pow(ts, 12.0) * low_k * 1.9;
 	sky += vec3(0.01, 0.015, 0.03) * (1.0 - day);
 	return sky * 1.15;
@@ -224,12 +224,17 @@ vec2 ripple_layer(vec2 uv, float t, float cell, float seed) {
 vec2 rain_ripples(vec2 uv, float t, float amount) {
 	vec2 s = ripple_layer(uv, t, 0.32, 1.0);
 	s += ripple_layer(uv * 1.27 + vec2(0.37, 0.61), t * 1.13, 0.32, 7.0) * step(0.35, amount);
-	// M8 world: big rings of about 1.2 m that the far cameras can see, each one a clean circle (the playtest's "faint
-	// chop": 1.9 m cells gave rings of 70 cm, too thin and too many to read as rings from 40-100 m).
-	s += ripple_layer(uv * 0.91 + vec2(0.71, 0.23), t * 0.5, 4.4, 19.0) * 3.2;
 	// Wide rings on top: the small ones (10 cm) can't be seen from the player's cameras.
 	s += ripple_layer(uv + vec2(0.13, 0.47), t * 0.62, 1.9, 13.0) * 2.4;
 	return s * amount;
+}
+
+// M8 world: rings for the play cameras, up to about 1.7 m across, each one a clean circle. From 40-100 m the small rings
+// above alias into the "faint chop", so `rain_ripples` fades out there and only these remain.
+vec2 rain_rings_big(vec2 uv, float t, float amount) {
+	vec2 s = ripple_layer(uv * 0.91 + vec2(0.71, 0.23), t * 0.5, 4.4, 19.0);
+	s += ripple_layer(uv * 0.73 + vec2(0.17, 0.83), t * 0.41, 4.4, 23.0) * 0.8;
+	return s * amount * 3.2;
 }
 
 // ---- Screen-space reflections (M7 ground) ---------------------------------------------------------

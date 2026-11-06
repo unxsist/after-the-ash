@@ -143,20 +143,18 @@
   "surfaces": [
    "wattle",
    "wood",
-   "roof",
    "thatch",
    "cloth",
    "rope",
    "logend",
    "clay",
-   "flowers",
    "herbs",
    "roof_grass",
    "thatch_rim",
    "reed",
    "herbs_dry"
   ],
-  "tris": 2188,
+  "tris": 2376,
   "work": [
    [
     0.3,
@@ -241,12 +239,13 @@
   ],
   "radius": 1.6,
   "surfaces": [
+   "daub",
    "wood",
    "stone",
    "logend",
    "ember"
   ],
-  "tris": 1218
+  "tris": 4248
  },
  "firewood": {
   "radius": 0.6,
@@ -3511,8 +3510,8 @@
   "lanterns": [
    [
     0.0,
-    1.561,
-    -0.52
+    1.531,
+    -0.57
    ]
   ],
   "radius": 0.4,
@@ -3521,9 +3520,11 @@
    "carved",
    "stone",
    "gourd",
-   "rope"
+   "rope",
+   "logend",
+   "trim"
   ],
-  "tris": 532
+  "tris": 645
  },
  "lookout_tower": {
   "footprint": 1.6,
@@ -3706,7 +3707,6 @@
   "surfaces": [
    "daub",
    "wood",
-   "roof",
    "thatch",
    "stone",
    "logend",
@@ -3718,7 +3718,7 @@
    "pottery",
    "thatch_rim"
   ],
-  "tris": 5457,
+  "tris": 5359,
   "work": [
    [
     0.85,
@@ -4231,7 +4231,6 @@
    "wattle",
    "wood",
    "carved",
-   "roof",
    "thatch",
    "rope",
    "logend",
@@ -4244,7 +4243,7 @@
    "trim",
    "canopy"
   ],
-  "tris": 2372,
+  "tris": 2286,
   "work": [
    [
     0.0,
@@ -4276,7 +4275,6 @@
   "surfaces": [
    "wood",
    "carved",
-   "roof",
    "thatch",
    "stone",
    "carved_stone",
@@ -4291,7 +4289,7 @@
    "thatch_rim",
    "trim"
   ],
-  "tris": 2304,
+  "tris": 2292,
   "water": [
    0.0,
    0.0,

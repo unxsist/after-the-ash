@@ -34,12 +34,16 @@ const VIEWS := {
 
 var main: Node
 var _rain: Array = []
+var _no_aura := false
 
 
 func _process(_d: float) -> void:
 	# (Weather rewrites the natural storms every frame.)
 	if main.get("atmosphere"):
 		main.get("atmosphere").natural_storms = _rain
+	var hero: Node3D = main.get("heroine")
+	if hero and hero.get("_aura"):
+		(hero.get("_aura") as Decal).visible = not _no_aura
 
 
 func _ready() -> void:
@@ -129,6 +133,7 @@ func _run() -> void:
 					sky.season = 0.55
 		sky.set_local_hour(focus, hour)
 		_rain = [{dir = focus, radius = 0.22, intensity = 0.8, flash = 0.0}] if "rain" in tags else []
+		_no_aura = "noaura" in tags  # (Liora's ground glow off, to see what makes a light)
 		if clean:
 			main.get("caster").set("enabled", false)
 			for n in get_tree().get_nodes_in_group(&"hud"):

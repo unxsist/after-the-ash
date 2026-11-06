@@ -16,4 +16,4 @@ shader_parameter/hue_variation = 0.1
 shader_parameter/deciduous = 1.0
 shader_parameter/autumn_pick = 0.45
 shader_parameter/translucency_color = Color(0.55, 0.75, 0.2, 1.0)
-shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 1.0286, 1.0515, 1.0119, 0.957, 1.0574, 1.4228, 1.6462, 1.6574, 1.6574)
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 0.9688, 0.9117, 0.9573, 1.0332, 1.1018, 1.0255, 1.054, 0.9837, 0.9837)
