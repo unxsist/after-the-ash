@@ -2,6 +2,7 @@
 
 Newest first.
 
+- [Milestone 8: beauty, an opening, and a story](2026-11-06-beauty-and-story.md) — every character and asset made prettier (Liora, the villagers and the named four, the fallen god and the echo, wildlife, the world); an 89 s opening cutscene; the story proposal; the First Rain revised and Mission 2, Roots Against the Wind
 - [The opening](2026-11-06-the-opening.md) — after Begin, 89 seconds: the echo in the dark, the grey world past the moon, the fall as painted gold panels, down through the clouds to the village, Liora wakes and a bud opens in her palm, and the camera rises into the First Rain; hold to skip
 - [The first two missions](2026-11-06-missions-1-and-2.md) — the First Rain asks for real work on the hill; Roots Against the Wind: an ash wind from the Pale Reach, roots and a marsh against it, a root bridge to wanderers of the Tide, a new home; the campaign chains and saves its place
 - [The first real playtest, on a gaming PC](2026-11-06-first-real-playtest.md) — real frame times on the RX 9070 XT (High 110–330 fps at 1440p); real caustics, lava with cracks, cleaner brooks, no white sea at low sun, shaped clouds, seasons; D3D12 sim fixed; the sacred site and storms survive Continue
