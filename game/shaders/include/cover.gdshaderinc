@@ -29,16 +29,17 @@ float cover_fbm(vec3 x) {
 	return cover_noise(x) * 0.55 + cover_noise(x * 2.03 + 11.7) * 0.3 + cover_noise(x * 4.1 + 3.1) * 0.15;
 }
 
-void apply_cover(vec3 dir, inout vec3 albedo, inout float rough, inout vec3 normal) {
+void apply_cover(vec3 dir, float damp_scale, inout vec3 albedo, inout float rough, inout vec3 normal) {
 	if (!has_cover) return;
 	vec4 c = texture(cover_map, dir);
 	if (c.r + c.g + c.b + c.a < 0.01) return;
 	vec3 p = dir * planet_radius;   // meters on the ground (sea level is close enough for patterns)
 
 	// Damp soil: darker and less matte, the soaked look after rain.
-	float damp = c.a * (0.85 + 0.3 * cover_noise(p * 0.35));
+	// (M8 world: damp_scale from terrain.gdshader; damp isn't a film of water, so no satin shine: rougher than 0.55.)
+	float damp = c.a * damp_scale * (0.85 + 0.3 * cover_noise(p * 0.35));
 	albedo *= 1.0 - 0.32 * damp;
-	rough = mix(rough, 0.55, damp * 0.6);
+	rough = mix(rough, 0.72, damp * 0.6);
 
 	// Marsh: olive moss tussocks and dark peaty mud, with a sheen of water in the low spots between them.
 	float marsh = smoothstep(0.08, 0.6, c.r + (cover_fbm(p * 0.22) - 0.5) * 0.3);

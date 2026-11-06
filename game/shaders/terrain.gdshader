@@ -918,7 +918,10 @@ void fragment() {
 	// M7 cover (dynamics): marsh, roots, burn scars and the damp soil's darkening, on the finished ground.
 	// (Called before the wet ground below, not after it: the wet film and puddles lie on top of the marsh and
 	// roots, and the include's damp satin roughness would otherwise dull every puddle.)
-	apply_cover(d, albedo, rough, nrm);  // M7 cover
+	// (M8 world: ash drinks water: the ground water under dead land, a sim state, hardly shows on it. It covered most of
+	// the dead land, darkened and glossy all the time: the "wet clay" look.)
+	float damp_scale = mix(1.0, 0.22, ash_w * (1.0 - life));
+	apply_cover(d, damp_scale, albedo, rough, nrm);  // M7 cover
 
 	// ---- Wet ground (M7) ------------------------------------------------------------------------------
 	// Soaked ground darkens (porous soil, sand and ash most), turns glossy and mirrors the sky; hollows hold
@@ -930,7 +933,10 @@ void fragment() {
 	// (M8 world: a soft ramp, broken up by noise. A hard one drew thin pale contour lines of old water over the dead
 	// land, and they shone at dusk and at night.)
 	float soak = max(s2.g, smoothstep(0.001, 0.03, film) * smoothstep(0.25, 0.6, bn2 + film * 8.0));
-	float damp_soil = has_cover ? cov.a * 0.7 : smoothstep(0.6, 1.0, moist) * (1.0 - ash_w * 0.5) * life * 0.3;
+	float damp_soil = has_cover ? cov.a * 0.7 * damp_scale : smoothstep(0.6, 1.0, moist) * (1.0 - ash_w * 0.5) * life * 0.3;
+	// M8 world: damp soil only darkens. Only a film of water (`gloss`: what ran here, the rain falling now) shines: wet
+	// ground mirroring the sky at grazing angles read paler than dry ground, like marble veins over the land.
+	float gloss = clamp(max(soak, rain * 0.8), 0.0, 1.0) * (1.0 - under);
 	// Ash is bone dry unless water reached it. (M8 world: moisture alone doesn't count: the dead land holds 0.3-0.7 of it
 	// from the start, and this ramp made ALL of it wet: darkened, glossy and mirroring the sky, the "grey dough" look.)
 	float wet_ash = has_cover ? 0.0 : smoothstep(0.8, 1.0, moist) * ash_w * flat_ground * (1.0 - life);
@@ -939,17 +945,19 @@ void fragment() {
 	if (wetness > 0.01) {
 		// The cover include already darkened damp soil by about 0.32 x cover.a: add only the rest.
 		float dark = wetness * mix(0.25, 0.55, porous);
-		albedo *= min((1.0 - dark) / (1.0 - 0.32 * cov.a), 1.0);
+		albedo *= min((1.0 - dark) / (1.0 - 0.32 * cov.a * damp_scale), 1.0);
 		albedo = mix(albedo, albedo * albedo * 4.0, wetness * 0.12);   // a little richer, more saturated
-		rough = mix(rough, 0.14, wetness * mix(0.75, 0.55, porous));
+		rough = mix(rough, 0.14, gloss * mix(0.75, 0.55, porous));
 		// Water fills the fine relief: the bumps soften under a film.
-		nrm = normalize(mix(nrm, n, wetness * 0.35));
+		nrm = normalize(mix(nrm, n, gloss * 0.35));
 		// Puddles: soaked hollows on gentle ground hold a still film that mirrors the sky.
 		float hollow = clamp(lap1 * 9.0 + lap3 * 2.0 + (bn2 - 0.5) * 0.7 + (fbm2o(p * 0.6) - 0.5) * 0.5, -1.0, 1.0);
 		// Only water makes puddles: what the sim left here, or rain falling now (then the deepest hollows).
 		float wet_src = max(soak, rain * 0.6);
 		float puddle = smoothstep(0.55, 0.9, wet_src + hollow * 0.5) * smoothstep(0.1, 0.4, wet_src)
 			* (1.0 - smoothstep(0.02, 0.06, slope)) * (1.0 - rock) * (1.0 - beach) * (1.0 - smoothstep(0.004, 0.008, film));
+		// (M8 world: ash drinks a trickle: it holds puddles only while the rain falls on it.)
+		puddle *= mix(1.0, smoothstep(0.05, 0.4, rain), ash_w);
 		vec3 pn = up;
 		if (rain > 0.02 && view_d < 45.0) {
 			vec2 ruv = ax0 == 0 ? p.zy : (ax0 == 1 ? p.xz : p.xy);
@@ -974,7 +982,7 @@ void fragment() {
 		// Glossy wet ground reflects a blurred sky; puddles a sharp one. (M8 world: damp rough ground is darker, it
 		// never mirrors the sky at full strength: wet rock read paler than dry rock, like marble veins.)
 		fres = mix(min(fres, 0.3), fres, puddle);
-		float mirror = mix(wetness * 0.28, 1.0, puddle);
+		float mirror = mix(gloss * 0.28, 1.0, puddle);
 		wet_sheen += sky_estimate(reflect(-V, wet_n), up, sun_direction) * fres * mirror;
 		dbg_wet = vec2(wetness, puddle);
 	}
@@ -1022,6 +1030,15 @@ void fragment() {
 	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
 	EMISSION += lava_glow;
 	EMISSION += blight_glow * (1.0 - daylight(p)) * (0.7 + 0.3 * sin(TIME * 0.8 + fbm3(p * 0.1) * 6.0));
+	// (M8 world dev: 8 = the sim's wetness in red, a thin water film in green, moisture in blue, unlit.)
+	if (debug_view == 8) {
+		ALBEDO = vec3(0.0);
+		EMISSION = vec3(s2.g, smoothstep(0.0, 0.01, film), moist);
+	}
+	if (debug_view == 9) {
+		ALBEDO = vec3(0.0);
+		EMISSION = vec3(cov.a, cov.r, cov.g);
+	}
 
 	// Caustics: sunlight focused by the waves dances on the shallow seabed, and (M7) on the beds of rivers,
 	// lakes and deep puddles. Two drifting webs on high and ultra, one on medium, none on low.
