@@ -175,6 +175,7 @@ class StubVillage extends Node3D:
 
 class StubMain extends Node:
 	var data: PlanetData
+	var soundscape: Soundscape
 	var camera: PlanetCamera
 	var heroine: Node3D
 	var village: Node3D
@@ -214,6 +215,8 @@ func _main() -> StubMain:
 	m.add_child(m.tribe)
 	m.sky = StubSky.new()
 	m.add_child(m.sky)
+	m.soundscape = Soundscape.new()
+	m.add_child(m.soundscape)
 	return m
 
 
@@ -298,6 +301,9 @@ func _endings() -> void:
 	_check(late.said == PackedStringArray(["opening.1", "opening.2", "opening.3"]) and FirstRain.arrival_keys(late.said) == ["arrival.1", "arrival.3", "arrival.4", "arrival.5"],
 		"skipped late it said %s: the arrival still asks \"you hear me?\"" % [late.said])
 	_check(late.quiet, "a skip silences the echo mid-line")
+	_check(early.music_off and late.music_off and watched.state.music == 1.0 and watched.state.ambience == 1.0
+		and Opening.ambience_at(4.0) < 0.2 and Opening.ambience_at(35.0) < 0.5 and Opening.ambience_at(60.0) == 1.0,
+		"no music during it (and near silence in the black); the soundscape is whole again after")
 
 
 ## Plays the opening on a fresh stand-in world; skips at `skip_at` (holding Esc when `hold`, else skip()), or watches
@@ -312,6 +318,7 @@ func _play(skip_at: float, hold: bool) -> Dictionary:
 	while o.active and (skip_at < 0.0 or o.t < skip_at):
 		await get_tree().process_frame
 	out.at = o.t
+	out.music_off = m.soundscape.music_duck == 0.0
 	if o.active and hold:
 		var esc := InputEventKey.new()
 		esc.physical_keycode = KEY_ESCAPE
@@ -342,7 +349,7 @@ func _play(skip_at: float, hold: bool) -> Dictionary:
 		hero_dir = hero.dir, hero_facing = hero.facing, channeling = hero.channeling, idle = hero.idle_spot,
 		fx_gone = not is_instance_valid(o.fx) or o.fx.is_queued_for_deletion(),
 		hud = GameUI.is_hud_visible(), prayer_after = tribe.prayer_until - tribe.clock,
-		active = o.active,
+		active = o.active, music = m.soundscape.music_duck, ambience = m.soundscape.ambience_duck,
 	}
 	m.queue_free()
 	await get_tree().process_frame

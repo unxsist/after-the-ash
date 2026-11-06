@@ -125,6 +125,7 @@ var _players: Array[AudioStreamPlayer] = []
 var _base_fov := GAME_FOV
 var _ending := false
 var _skip_t := -1.0
+var _held_buttons: Array[int] = []  # mouse buttons pressed during the opening (their releases are swallowed)
 var _streams := {}  # sound id -> AudioStream
 
 
@@ -266,6 +267,11 @@ func apply_at(at: float) -> void:
 	if fx:
 		fx.apply_at(at)
 	_liora_at(at)
+	# Music-free (the soundscape's themes wait for the game); near silence in the black, a hush under the panels.
+	var ss: Node = main.get("soundscape")
+	if ss and "music_duck" in ss:
+		ss.set("music_duck", 0.0)
+		ss.set("ambience_duck", ambience_at(at))
 	# Down through the clouds: no parting over the shrine until the camera is under them.
 	var atmo: Variant = main.get("atmosphere")
 	if atmo and at >= _shot(&"descent").x - 1.0 and at < _shot(&"village").x:
@@ -302,6 +308,12 @@ func _sound(id: String, db: float) -> void:
 			p.volume_db = db
 			p.play()
 			return
+
+
+## How much of the soundscape's ambience plays at `at`: almost none in the black, a hush under the memory.
+static func ambience_at(at: float) -> float:
+	var a := lerpf(0.1, 1.0, smoothstep(8.5, 11.5, at))
+	return a * lerpf(1.0, 0.3, smoothstep(22.5, 25.0, at) * (1.0 - smoothstep(45.5, 48.0, at)))
 
 
 static func hour_at(at: float) -> float:
@@ -469,7 +481,19 @@ func _set_blink(v: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not active:
+		# A mouse button held to skip: its release isn't a click in the game.
+		var mb := event as InputEventMouseButton
+		if mb and mb.button_index in _held_buttons:
+			_held_buttons.erase(mb.button_index)
+			if not mb.pressed:
+				get_viewport().set_input_as_handled()
 		return
+	var mbp := event as InputEventMouseButton
+	if mbp:
+		if mbp.pressed and not mbp.button_index in _held_buttons:
+			_held_buttons.append(mbp.button_index)
+		elif not mbp.pressed:
+			_held_buttons.erase(mbp.button_index)
 	var key := event as InputEventKey
 	if key and key.physical_keycode in [KEY_F11, KEY_F12, KEY_F9]:
 		return  # fullscreen, screenshots and the perf overlay stay available
@@ -551,6 +575,10 @@ func finish(was_skipped: bool) -> void:
 	camera.pitch_override = 0.0
 	camera.look_from(_hero_dir, GAME_ALT, _game_heading, GAME_TILT)
 	camera.snap()
+	var ss: Node = main.get("soundscape")
+	if ss and "music_duck" in ss:
+		ss.set("music_duck", 1.0)
+		ss.set("ambience_duck", 1.0)
 	var tribe: Node = main.get("tribe")
 	if was_skipped and tribe and tribe.has_method("call_to_prayer"):
 		tribe.call("call_to_prayer", _shrine_point, PRAYER_AFTER)

@@ -64,19 +64,22 @@ opening was skipped before those lines, or didn't play, the arrival plays in ful
 - **Three new echo lines** in the Old Tongue (`opening.1–3`). The opening
   also says the existing `arrival.1`.
 - **Seven sounds** (ElevenLabs): a chime, the memory's shimmer, the swell of the fall,
-  ash like snow, the descent, the leaf crumbling and the bud opening.  There is no music yet.
+  ash like snow, the descent, the leaf crumbling and the bud opening. 
+- **No music**: the soundscape's themes stay silent until the hand-over (`Soundscape.music_duck`). Its ambience is
+  near silent in the black and hushed under the panels (`ambience_duck`).
 - **The bud**: `art/blender/intro_bud.py` writes `assets/models/intro/bud.glb`.
 - The skip ring reuses the spell bar's painted slot ring.
 
 ## Checks
 
-- `opening_test`: 26 checks pass. They cover:
+- `opening_test`: 27 checks pass. They cover:
   - The shots run back to back, and the length is between 75 and 90 s.
   - Lines don't overlap, and each has its voice.
   - The camera never jumps unless black or a panel hides it, never goes underground, and ends exactly in the
     game view.
   - Watching, a held Esc at 9 s, and skip() at 76 s end in the same state.
   - The arrival keeps the right lines.
+  - There is no music during the opening, and the soundscape is whole again after it.
 - `compile_check`, `dialogue_test`, `menus_test -- --selftest` and `mission_logic_test` (63 checks) still pass.
 - A run of the real game at 8x speed (`--intro=continue`) played the whole opening and handed over. The First Rain
   started with arrival.3–5, and then "Walk Liora to the shrine".
