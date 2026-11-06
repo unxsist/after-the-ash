@@ -278,10 +278,15 @@ func _make_wind() -> void:
 	d.add_child(wind)
 	wind.setup(data, main.get("world"), reach, fields_c, STORM_PAST_M)
 	wind.weakened.connect(func(_s: float) -> void:
-		if not _broke_told:
-			_broke_told = true
+		if _broke_told:
+			return
+		_broke_told = true
+		# The reeds' line only where it broke on them (it can also break on wet fields or the green hill).
+		if not wall.is_empty() and _dist(wind.centre(), wall.centre) < AshWind.P.half_width_m * 1.1:
 			d.celebrate("The marsh breaks the wind")
-			d.say(lines(["wind.storm.break"])))
+			d.say(lines(["wind.storm.break"]))
+		else:
+			d.celebrate("Wet, living ground breaks the wind"))
 
 
 func _wind_rises() -> MissionStep:
