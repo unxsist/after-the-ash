@@ -48,6 +48,7 @@ func _ready() -> void:
 # --- Lineup ------------------------------------------------------------------------------------------
 
 func _lineup() -> void:
+	LoadingScreen.finish()  # M8 villagers: the autoload covers the offscreen shot otherwise
 	var tod := String(Shot.arg("time", "day"))
 	_sky_and_lights(tod)
 	_ground()
