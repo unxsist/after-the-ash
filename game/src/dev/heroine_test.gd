@@ -174,6 +174,7 @@ func _place_camera(cam_name: String, turn: float) -> void:
 		"bust": [1.6, 1.38, 1.5, 0.0],
 		"staff": [0.95, 1.84, 1.86, 0.0],
 		"feet": [1.3, 0.22, 0.55, 0.0],
+		"top": [1.7, 1.25, 3.3, 0.0],  # M8: from above, as the god's-eye cameras see her
 		"close": [3.6, 1.0, 1.25, 0.0],
 		"mid": [11.0, 0.9, 6.0, 0.0],
 		"side": [7.5, 1.3, 2.4, 0.0],

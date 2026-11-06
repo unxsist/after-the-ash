@@ -2,7 +2,7 @@
 // the cloth with its own weights and sway, flutter with it, and sit a hair toward the camera so they
 // never sink into it. The thread glints along its satin stitches.
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_back;
 
 #include "res://shaders/heroine/heroine_common.gdshaderinc"
 

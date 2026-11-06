@@ -22,6 +22,8 @@ uniform float self_light : hint_range(0.0, 1.0) = 0.55;
 
 varying vec3 v_strand;
 varying float v_jitter;
+varying float v_cap;
+uniform float saturation : hint_range(0.0, 1.5) = 0.72;
 
 void vertex() {
 	VERTEX += hero_flutter(VERTEX, COLOR, MODEL_MATRIX, TIME);
@@ -32,7 +34,10 @@ void vertex() {
 void fragment() {
 	vec2 uv = UV * uv_scale;
 	vec4 h = texture(hair_tex, uv);
-	vec3 albedo = h.rgb * tint.rgb;
+	// M8: blue 0 = the cap under the locks: dark depth, no sheen. Saturation keeps her hair brown, not red.
+	v_cap = 1.0 - clamp(COLOR.b * 2.0, 0.0, 1.0);
+	vec3 albedo = h.rgb * tint.rgb * mix(1.0, 0.42, v_cap);
+	albedo = mix(vec3(dot(albedo, vec3(0.3, 0.59, 0.11))), albedo, saturation);
 	ALBEDO = albedo;
 	NORMAL_MAP = texture(hair_normal, uv).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
@@ -64,5 +69,5 @@ void light() {
 	vec3 t2 = normalize(t + NORMAL * (shift2 + v_jitter * 0.05));
 	float vis = smoothstep(-0.1, 0.3, ndl);
 	vec3 s = spec1.rgb * kk(t1, h, gloss1) + spec2.rgb * ALBEDO * 1.6 * kk(t2, h, gloss2);
-	SPECULAR_LIGHT += LIGHT_COLOR * s * spec_strength * vis * shade * 0.25;
+	SPECULAR_LIGHT += LIGHT_COLOR * s * spec_strength * vis * shade * 0.25 * (1.0 - v_cap);
 }

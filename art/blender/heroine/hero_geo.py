@@ -383,14 +383,14 @@ SASH_KNOT_PHI = 0.46   # the knot sits at her right front (as on the concept)
 def sash_knot():
     out = []
     phi0 = SASH_KNOT_PHI
-    pk = _on_surface(S.s_raw, phi0, 1.045, 0.010)
+    pk = _on_surface(S.s_raw, phi0, 1.045, 0.005)
     p = M.Part("sash_knot", "sash")
     fwd = D.norm(np.array([math.sin(phi0), math.cos(phi0), 0.0]))
     side = np.cross(np.array([0, 0, 1.0]), fwd)
     Rk = np.stack([side, fwd, np.array([0, 0, 1.0])], 1)
     # A knot of two lobes and the wrap that binds them.
-    for c, r, sc in (((0.0, 0.002, -0.002), 0.019, (1.0, 0.72, 1.3)), ((-0.024, -0.003, 0.006), 0.020, (1.25, 0.56, 0.85)),
-                     ((0.024, -0.004, -0.004), 0.018, (1.2, 0.52, 0.8))):
+    for c, r, sc in (((0.0, 0.003, -0.002), 0.017, (1.0, 0.56, 1.3)), ((-0.026, -0.001, 0.005), 0.020, (1.35, 0.42, 0.82)),
+                     ((0.026, -0.002, -0.004), 0.018, (1.3, 0.40, 0.78))):
         verts, faces = sphere(np.zeros(3), r, 14, 9, scale=sc)
         # Pulled creases running around the knot.
         lat = np.arctan2(verts[:, 2], verts[:, 0])
@@ -424,7 +424,9 @@ def sash_knot():
         verts[:, 1] += (0.0045 * np.sin(cc * math.pi * 2 + rr * 7.0 + k) + 0.0022 * np.sin(cc * math.pi * 5 - rr * 11.0)) * (0.35 + rr)
         p = M.Part(f"sash_end{k}", "sash")
         p.add(verts, M.grid_faces(rows, cols), np.array(uvs), None, _cols(len(verts), sway=np.array(sway), ao=0.85))
-        R.weights_chain(p, [("Hips", 0.0)] + [(f"SashEnd{j}", (j - 0.5) / 2.0) for j in (1, 2)], np.array(sway))
+        # M8: they ride on the robes (the same weights as the cloth under them), so they never sink into it; the shader's
+        # flutter keeps them alive.
+        R.weights_garment(p, "over")
         out.append(p)
     return out
 
@@ -466,7 +468,8 @@ def mantle_motifs(mantle, normals):
     W = {b: w for b, w in mantle.weights.items()}
     part = M.Part("mantle_motif", "thread")
     for phi_c, z0, height in ((math.pi, 0.40, 0.54), (math.pi - 0.70, 0.50, 0.36), (-math.pi + 0.70, 0.50, 0.36)):
-        cols, rows = 7, 17
+        # Fine enough to follow the deep folds (a coarser patch cuts through them).
+        cols, rows = 21, 53
         span = MOTIF_W + 0.10                  # the patch covers the motif plus a margin (texture units)
         tex_w = span * height / MOTIF_H        # metres
         # Start just above the ragged hem under the whole patch.
@@ -503,7 +506,7 @@ def mantle_motifs(mantle, normals):
             for b in W:
                 wts[b].append(float(W[b][tri] @ bary))
             cols_.append(mantle.col[tri].T @ bary)
-        base = part.add(np.array(verts), M.grid_faces(rows, cols), np.array(uvs), None, np.array(cols_))
+        base = part.add(np.array(verts), [tuple(reversed(f_)) for f_ in M.grid_faces(rows, cols)], np.array(uvs), None, np.array(cols_))
         for b in W:
             if b not in part.weights:
                 part.weights[b] = np.zeros(part.n)
@@ -713,16 +716,23 @@ def sandals():
         center = a + fw * 0.058
         center[2] = 0.012   # inside the foot, so the outline's rays start from within it
         foot = lambda q, s_=side: S.sd_foot(q, s_)
-        # Sole: the foot's outline just above the ground plus a margin, with a small bevel.
+        # Sole: the foot's footprint (its silhouette from above, toes included) plus a margin, with a small bevel.
         n_out = 44
         outline = []
+        radii = np.linspace(0.015, 0.22, 165)
         for k in range(n_out):
             ang = TAU * k / n_out
             d = fw * math.cos(ang) + sd * math.sin(ang)
-            outline.append(_ray_out(foot, center, d, 0.0035))
+            best = 0.015
+            for zz in (0.008, 0.014, 0.022, 0.032, 0.045):
+                q_ = center * [1, 1, 0] + np.outer(radii, d) + np.array([0, 0, zz])
+                inside = S.sd_foot(q_, side) < 0.004
+                if inside.any():
+                    best = max(best, float(radii[np.nonzero(inside)[0].max()]))
+            outline.append(center * [1, 1, 0] + d * best)
         outline = np.array(outline)
-        # Smooth the outline a little: the toes leave notches a sole wouldn't follow.
-        for _ in range(3):
+        # Smooth the outline: the toes leave notches a sole wouldn't follow.
+        for _ in range(4):
             outline = outline * 0.5 + (np.roll(outline, 1, 0) + np.roll(outline, -1, 0)) * 0.25
         centre_flat = center * [1, 1, 0]
         rim_in = centre_flat + (outline * [1, 1, 0] - centre_flat) * 0.985
@@ -749,15 +759,17 @@ def sandals():
         out.append(p)
         # Straps.
         straps = []
-        for t, w in ((0.116, 0.0058), (0.082, 0.0048), (0.046, 0.0062)):
+        for t, w in ((0.122, 0.0060), (0.085, 0.0050), (0.048, 0.0062)):
             c0 = a + fw * t
-            c0[2] = 0.0
+            c0[2] = 0.018
             pts = []
             for k in range(17):
                 ang = math.pi * k / 16
                 d = sd * math.cos(ang) + np.array([0, 0, 1.0]) * math.sin(ang)
-                pts.append(_ray_out(foot, c0 + [0, 0, 0.004], d, 0.0009))
-            straps.append((np.array(pts), w))
+                pts.append(_ray_out(foot, c0, d, 0.0009))
+            # Down to the sole at both ends.
+            pts = [pts[0] * [1, 1, 0] + np.array([0, 0, 0.004])] + pts + [pts[-1] * [1, 1, 0] + np.array([0, 0, 0.004])]
+            straps.append((resample(np.array(pts), 19), w))
         # Around the heel, from the sole's sides.
         c0 = a - fw * 0.012
         c0[2] = 0.040
@@ -790,8 +802,8 @@ def sandals():
 
 # --- Hair ----------------------------------------------------------------------------------------
 
-BRAID_CTRL = [(0.056, -0.052, 1.556), (0.068, -0.032, 1.506), (0.082, 0.000, 1.470), (0.098, 0.042, 1.420),
-              (0.106, 0.085, 1.330), (0.098, 0.110, 1.205), (0.094, 0.116, 1.075), (0.092, 0.118, 0.985)]
+BRAID_CTRL = [(0.056, -0.052, 1.556), (0.068, -0.032, 1.510), (0.080, 0.004, 1.482), (0.092, 0.048, 1.436),
+              (0.103, 0.090, 1.345), (0.098, 0.112, 1.205), (0.094, 0.116, 1.075), (0.092, 0.118, 0.985)]
 
 
 def braid_path(side):
@@ -805,9 +817,11 @@ def braid_path(side):
         return np.minimum(d, S.sd_cowl(q))
     path = push_out(path, clear, 0.0185)
     # Smooth after the push so the braid flows.
-    for _ in range(6):
+    for _ in range(40):
         path[1:-1] = path[1:-1] * 0.5 + (path[:-2] + path[2:]) * 0.25
-    path = push_out(path, clear, 0.018)
+    path = push_out(path, clear, 0.015)
+    for _ in range(10):
+        path[1:-1] = path[1:-1] * 0.5 + (path[:-2] + path[2:]) * 0.25
     return resample(path, 110)
 
 
@@ -1112,7 +1126,7 @@ def hair_parts(sdf):
     az = np.arctan2(qn @ e2, qn @ e1)
     uv0 = np.stack([az / TAU * 5.0, theta / np.pi * 2.2], 1)
     p.wrap_u[0] = 5.0
-    p.add(v, [tuple(x) for x in f], uv0, None, _cols(len(v), ao=bake_ao(v, n, 0.6)))
+    p.add(v, [tuple(x) for x in f], uv0, None, _cols(len(v), ao=bake_ao(v, n, 0.6), b=0.0))
     p.weights["Head"] = np.ones(p.n)
     out.append(p)
     out += hair_cards(v)
@@ -1262,7 +1276,7 @@ def braid_ornaments(path, side, tag):
         # Threaded on a strand at the braid's surface, alternating a little around it.
         a = (k % 3 - 1) * 0.5
         d = D.norm(d * math.cos(a) + np.cross(t[i], d) * math.sin(a))
-        c = path[i] + d * ((0.0215 + (0.0145 - 0.0215) * u) * 0.78 + r * 0.42)
+        c = path[i] + d * ((0.0215 + (0.0145 - 0.0215) * u) * 0.92 + r * 0.60)
         scale = (1.0, 1.0, 0.82) if kind != "clay" else (1.0, 1.0, 1.25)
         verts, faces = sphere(np.zeros(3), r, 10, 6, scale=scale)
         # Bead axis along the braid.

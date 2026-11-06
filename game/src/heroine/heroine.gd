@@ -938,4 +938,4 @@ func _update_glow(delta: float) -> void:
 	_aura.emission_energy = lerpf(near_e, far_e, far)
 	var size := lerpf(3.6, 11.0, far)
 	_aura.size = Vector3(size, 3.0 + far * 3.0, size)
-	HeroineLooks.set_all(&"ember_pos", Vector4(tip.x, tip.y, tip.z, lerpf(0.35, 0.06, day) * (1.0 + pulse * 2.0)))
+	HeroineLooks.set_all(&"ember_pos", Vector4(tip.x, tip.y, tip.z, lerpf(0.2, 0.05, day) * (1.0 + pulse * 2.0)))  # M8: softer on her face at night

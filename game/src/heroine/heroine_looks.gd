@@ -38,7 +38,7 @@ static func materials() -> Dictionary:
 			tint = Color(1.0, 1.0, 0.88), normal_depth = 0.7, roughness = 0.92, sheen = 0.6,
 			sheen_tint = Color(0.82, 0.92, 0.66), wrap = 0.3, lining = Color(0.55, 0.6, 0.5),
 			trim_tex = _t("trim"), trim = 1.0, trim_tint = Color(1.2, 1.02, 0.74), ash = 0.75,
-			ash_color = Color(0.4, 0.41, 0.38), flutter = 0.02, rim_strength = 0.35,
+			ash_color = Color(0.4, 0.41, 0.38), flutter = 0.02, rim_strength = 0.35, far_lift = 0.8,
 			hem_mask = hem, tear = 1.0, tear_zone = 0.03, stain_tex = stain, stain_scale = 1.7, macro = 0.8,
 		}),
 		"mantle": cloth.call({
@@ -46,7 +46,7 @@ static func materials() -> Dictionary:
 			tint = Color(0.74, 0.78, 0.68), normal_depth = 0.85, roughness = 0.96, sheen = 0.8,
 			sheen_tint = Color(0.72, 0.84, 0.58), wrap = 0.3, lining = Color(0.5, 0.45, 0.38),
 			trim_tex = _t("trim"), trim = 1.0, trim_tint = Color(1.08, 0.9, 0.62), ash = 0.95,
-			ash_color = Color(0.3, 0.3, 0.29), flutter = 0.05, rim_strength = 0.4,
+			ash_color = Color(0.3, 0.3, 0.29), flutter = 0.05, rim_strength = 0.4, far_lift = 0.9,
 			hem_mask = hem, tear = 1.0, tear_zone = 0.045, stain_tex = stain, stain_scale = 1.7, macro = 1.0,
 		}),
 		"sash": cloth.call({
@@ -56,7 +56,7 @@ static func materials() -> Dictionary:
 		}),
 		"leather": cloth.call({
 			albedo_tex = _t("leather"), normal_tex = _t("leather_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(1.2, 1.05, 0.92), normal_depth = 1.2, roughness = 0.6, specular = 0.4, sheen = 0.2,
+			tint = Color(0.82, 0.68, 0.58), normal_depth = 1.2, roughness = 0.6, specular = 0.4, sheen = 0.2,
 			flutter = 0.02, rim_strength = 0.3,
 		}),
 		"wrap": cloth.call({
@@ -76,13 +76,13 @@ static func materials() -> Dictionary:
 		}),
 		"hair": _mat("heroine_hair", {
 			hair_tex = _t("hair_strands"), hair_normal = _t("hair_strands_n"), uv_scale = Vector2(1.0, 1.0),
-			tint = Color(0.72, 0.66, 0.66), spec_strength = 0.22, spec1 = Color(0.8, 0.7, 0.6), gloss1 = 90.0,
-			flutter = 0.02, rim_strength = 0.15,
+			tint = Color(0.72, 0.66, 0.66), spec_strength = 0.15, spec1 = Color(0.8, 0.7, 0.6), gloss1 = 90.0,
+			flutter = 0.02, rim_strength = 0.15, far_lift = 1.0,
 		}),
 		"hair_card": _mat("heroine_hair_card", {
 			hair_tex = _t("hair_locks"), tint = Color(0.62, 0.58, 0.6), spec_strength = 0.24,
 			spec1 = Color(0.8, 0.7, 0.6), flutter = 0.03,
-			alpha_cut = 0.42, rim_strength = 0.2,
+			alpha_cut = 0.42, rim_strength = 0.2, far_lift = 1.0, ambient_strength = 1.35,
 		}),
 		# M8: the lashes share the hair card shader, nearly black, no flutter.
 		"lash": _mat("heroine_hair_card", {
@@ -90,7 +90,7 @@ static func materials() -> Dictionary:
 			rim_strength = 0.0, root_dark = 0.0,
 		}),
 		"leaf": _mat("heroine_leaf", {kit_tex = _t("kit"), flutter = 0.015, rim_strength = 0.2}),
-		"amber": _mat("heroine_amber", {flutter = 0.02, rim_strength = 0.15}),
+		"amber": _mat("heroine_amber", {amber = Color(0.8, 0.46, 0.12), deep = Color(0.4, 0.15, 0.04), flutter = 0.02, rim_strength = 0.15}),
 		"thread": _mat("heroine_thread", {motif_tex = _t("motif"), flutter = 0.05, rim_strength = 0.3}),
 		# Plain gold (the thread shader without a motif): the earrings' wire.
 		"gold": _mat("heroine_thread", {thread_tint = Color(0.9, 0.66, 0.28), lift = 0.0, flutter = 0.02, rim_strength = 0.2}),

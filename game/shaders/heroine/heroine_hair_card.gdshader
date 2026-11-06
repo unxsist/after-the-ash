@@ -23,6 +23,7 @@ uniform vec4 backlight_color : source_color = vec4(0.75, 0.42, 0.22, 1.0);
 // M8: how dark the roots get, and each lock's own tone (vertex blue), so the layers read as separate locks.
 uniform float root_dark : hint_range(0.0, 1.0) = 0.22;
 uniform float tone_range : hint_range(0.0, 1.0) = 0.28;
+uniform float saturation : hint_range(0.0, 1.5) = 0.72;
 
 varying vec3 v_strand;
 varying float v_root;
@@ -44,6 +45,7 @@ void fragment() {
 	v_root = 1.0 - smoothstep(0.0, 0.35, UV.y);
 	float tone = 1.0 + (COLOR.b - 0.5) * 2.0 * tone_range;
 	vec3 albedo = h.rgb * tint.rgb * tone * (1.0 - v_root * root_dark);
+	albedo = mix(vec3(dot(albedo, vec3(0.3, 0.59, 0.11))), albedo, saturation);
 	ALBEDO = albedo;
 	ROUGHNESS = 0.55;
 	float ao = COLOR.g * mix(1.0, 0.75, v_root);

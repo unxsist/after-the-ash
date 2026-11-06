@@ -187,7 +187,6 @@ def sd_head(p):
     d = smin(d, cone(pm, (0.0, -0.035, 1.462), (0.135, -0.022, 1.412), 0.040, 0.030), 0.04)
     d = smin(d, ell(p, (0, -0.004, 1.305), (0.150, 0.094, 0.128)), 0.05)
     d = smin(d, cone(pm, (0.018, 0.048, 1.398), (0.150, 0.010, 1.425), 0.0075, 0.009), 0.012)
-    d = smax(d, -ell(p, (0, 0.060, 1.398), (0.008, 0.005, 0.008)), 0.008)  # jugular notch
     d = smin(d, ell(pm, (0.050, 0.044, 1.258), (0.050, 0.044, 0.046)), 0.045)  # bust
     d = smin(d, ell(pm, (0.168, -0.008, 1.372), (0.046, 0.050, 0.062)), 0.035)  # deltoid
     s = D.SHOULDER[1]
@@ -331,16 +330,16 @@ def sd_foot(p, side):
     d = smin(d, sphere(p, a + sd * 0.016 - np.array([0, 0, 0.004]), 0.020), 0.012)  # outer ankle bone
     d = smin(d, sphere(p, a - sd * 0.014 + np.array([0, 0, 0.002]), 0.019), 0.012)
     heel = a - fw * 0.035 + np.array([0, 0, -0.045])
-    d = smin(d, sphere(p, heel, 0.031), 0.02)
-    ball = D.BALL[side] + np.array([0, 0, 0.012])
-    d = smin(d, cone(p, heel + fw * 0.02 + np.array([0, 0, 0.012]), ball, 0.030, 0.026), 0.025)
-    d = smin(d, ell(p, a + fw * 0.06 + np.array([0, 0, -0.03]), (0.034, 0.06, 0.026), yaw), 0.02)  # instep
+    d = smin(d, sphere(p, heel, 0.029), 0.02)
+    ball = D.BALL[side] + np.array([0, 0, 0.006])
+    d = smin(d, cone(p, heel + fw * 0.02 + np.array([0, 0, 0.012]), ball, 0.027, 0.0205), 0.022)
+    d = smin(d, ell(p, a + fw * 0.06 + np.array([0, 0, -0.032]), (0.0285, 0.06, 0.022), yaw), 0.02)  # instep
     # Toes: big toe on the inside, four smaller ones fanning out.
     toes = [(-0.021, 0.056, 0.0108), (-0.002, 0.050, 0.0072), (0.0115, 0.044, 0.0068),
             (0.0235, 0.037, 0.0064), (0.0335, 0.028, 0.0060)]
     for ox, ln, r in toes:
-        b = ball + sd * ox + fw * 0.004
-        tip = b + fw * ln + np.array([0, 0, -0.006])
+        b = ball + sd * ox + fw * 0.004 + np.array([0, 0, -0.006])
+        tip = b + fw * ln + np.array([0, 0, -0.008])
         d = smin(d, cone(p, b, tip, r * 1.05, r * 0.85), 0.0032)
     # Flatten the sole.
     d = smax(d, 0.0015 - p[:, 2], 0.004)
@@ -596,7 +595,7 @@ def cowl_path(roll=0):
     a = np.abs(phis) / np.pi
     t = np.clip(a / 0.55, 0.0, 1.0)
     zc = 1.372 + (1.446 - 1.372) * t * t * (3 - 2 * t) - dz + 0.004 * np.sin(a * 9.0 + seed)
-    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.070, 0.080, 0.094, 0.084)) + dr * np.clip(a / 0.3, 0.25, 1.0)
+    rho = np.interp(a, (0.0, 0.15, 0.5, 1.0), (0.070, 0.080, 0.092, 0.073)) + dr * np.clip(a / 0.3, 0.25, 1.0)
     path = np.stack([np.sin(phis) * rho, AXIS_Y + np.cos(phis) * rho, zc], 1)
     return _cowl_rest(path, cowl_radius(a, roll)), a
 
