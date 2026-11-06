@@ -449,40 +449,41 @@ static func linked(planet: PlanetData, near: Vector3, far: Vector3, far_pts: Arr
 	land.resize(g.n * g.n)
 	for i in g.n * g.n:
 		land[i] = 1 if planet.height_at(g.dir_of(i)) > 0.25 else 0
-	# Start on the far land (its cells near the crossing), reach the home shore.
-	var start := PackedInt32Array()
+	# From where they wait (when given), else from the far land's cells near the crossing, to the home shore.
+	var goal_xy := g.xy_of(maxi(g.index_of(near), 0))
+	var sets: Array[PackedInt32Array] = []
 	var origin := g.index_of(from) if from != Vector3.ZERO else -1
 	if origin >= 0 and land[origin] == 1:
-		start.append(origin)
+		sets.append(PackedInt32Array([origin]))
+	var others := PackedInt32Array()
 	for p: Vector3 in far_pts:
 		var i := g.index_of(p)
 		if i >= 0 and land[i] == 1:
-			start.append(i)
-	var goal_xy := g.xy_of(maxi(g.index_of(near), 0))
+			others.append(i)
+	sets.append(others)
 	var prev := PackedInt32Array()
-	prev.resize(g.n * g.n)
-	prev.fill(-2)
-	var q := PackedInt32Array()
-	for s in start:
-		if prev[s] == -2:
-			prev[s] = -1
-			q.append(s)
-	if origin >= 0 and prev[origin] == -1:
-		# Walk from where they wait: search from there first.
-		q.remove_at(q.find(origin))
-		q.insert(0, origin)
-	var h := 0
 	var hit := -1
-	while h < q.size():
-		var u := q[h]
-		h += 1
-		if g.xy_of(u).distance_to(goal_xy) < 3.0:
-			hit = u
+	for start in sets:
+		prev.resize(g.n * g.n)
+		prev.fill(-2)
+		var q := PackedInt32Array()
+		for st in start:
+			if prev[st] == -2:
+				prev[st] = -1
+				q.append(st)
+		var h := 0
+		while h < q.size():
+			var u := q[h]
+			h += 1
+			if g.xy_of(u).distance_to(goal_xy) < 3.0:
+				hit = u
+				break
+			for v in g.neighbours(u):
+				if land[v] == 1 and prev[v] == -2:
+					prev[v] = u
+					q.append(v)
+		if hit >= 0:
 			break
-		for v in g.neighbours(u):
-			if land[v] == 1 and prev[v] == -2:
-				prev[v] = u
-				q.append(v)
 	var out: Array[Vector3] = []
 	if hit < 0:
 		return out

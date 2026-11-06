@@ -314,8 +314,10 @@ func _run_step(s: MissionStep) -> void:
 func _finish() -> void:
 	note("mission", "complete")
 	finished = true
-	if not mission_id in done_missions:
-		done_missions.append(mission_id)
+	# The campaign is a line: a mission done means the ones before it are too (a dev start at Mission 2).
+	for id in MISSIONS.slice(0, MISSIONS.find(mission_id) + 1):
+		if not id in done_missions:
+			done_missions.append(id)
 	var info: Dictionary = mission.call("summary") if mission.has_method("summary") else {}
 	var next := _after(mission_id) if chain else &""
 	next_mission = next

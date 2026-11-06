@@ -398,6 +398,8 @@ func _hold_storm() -> MissionStep:
 			lines = lines(["wind.storm.hurt"]), action = func() -> void: d.caster.select(&"rain")},
 	]
 	s.on_done = func() -> void:
+		if d.resuming:
+			return
 		d.note(&"hold_storm", "the fields kept %.0f%% of their life (lowest %.0f%%); the front lost %.0f%% of its strength" % [
 			life_kept() * 100.0, _life_low * 100.0, (wind.absorbed if wind else 0.0) * 100.0])
 	s.toast = "The fields held"
