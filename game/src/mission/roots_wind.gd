@@ -40,9 +40,9 @@ const DUSK := 18.2
 const DUSK_SPEED := 40.0
 ## The newcomers: Nahla of the Tide and two children (sea-washed undyed cloth and sage, no Bloom greens).
 const NEWCOMERS := [
-	{variant = "woman", name = "Nahla", age = 30.0, dyes = [12, 9, 2, 12]},
-	{variant = "girl", name = "Noa", age = 9.0, dyes = [9, 12, 2, 9]},
-	{variant = "boy", name = "Rii", age = 7.0, dyes = [12, 9, 12, 2]},
+	{variant = "woman", name = "Nahla", age = 30.0, dyes = [12, 12, 9, 13]},  # undyed linen, a sage shawl, a Tide-teal headwrap
+	{variant = "girl", name = "Noa", age = 9.0, dyes = [9, 12, 13, 9]},
+	{variant = "boy", name = "Rii", age = 7.0, dyes = [12, 9, 13, 2]},
 ]
 
 ## Lines by key in the shared script (assets/narrative/lines.json); here key -> [speaker, fallback text].
