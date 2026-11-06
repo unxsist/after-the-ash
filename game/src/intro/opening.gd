@@ -76,6 +76,11 @@ const CLOSE_SIDE := 0.35
 const CLOSE_HEIGHT := 1.45
 const CLOSE_FOV := 30.0
 const FACE_HEIGHT := 1.52
+## While her hand is in the shot: the camera steps back and down, widens, and aims this far from her face to her palm.
+const HAND_BACK := 0.3
+const HAND_DROP := 0.12
+const HAND_FOV := 5.0
+const HAND_AIM := 0.42
 
 var main: Node
 var data: PlanetData
@@ -385,20 +390,21 @@ func _village_pos(u: float) -> Vector3:
 	return dir * (data.radius + _ground(dir) + lerpf(VILLAGE_ALT[0], VILLAGE_ALT[1], u))
 
 
-## The close-up at time `at`: {pos, target, fov}. The camera pushes in slowly; it frames her face, then her face and
-## hand while the leaf falls, turns to ash and the bud opens, then her face again as she looks up.
+## The close-up at time `at`: {pos, target, fov}. On her face as she wakes; it eases back and down to hold her face and
+## open hand while the leaf falls, turns to ash and the bud opens (HAND_*), then in on her face as she looks up.
 func _close_pose(at: float) -> Dictionary:
 	var close := _shot(&"liora")
 	var u := clampf((at - close.x) / (close.y - close.x), 0.0, 1.0)
 	var k := smoothstep(0.0, 1.0, u)
 	var dist := lerpf(CLOSE_DIST[0], CLOSE_DIST[1], k)
-	var hand := smoothstep(OpeningFx.LEAF_FROM + 1.5, OpeningFx.LEAF_LAND, at) * (1.0 - smoothstep(OpeningFx.BUD_OPEN + 0.4, LOOK_UP - 0.4, at))
-	var bud := smoothstep(OpeningFx.BUD_FROM - 0.6, OpeningFx.BUD_OPEN, at) * (1.0 - smoothstep(OpeningFx.BUD_OPEN + 0.4, LOOK_UP - 0.4, at))
+	var hand := smoothstep(OpeningFx.LEAF_FROM + 1.0, OpeningFx.LEAF_LAND - 1.0, at) * (1.0 - smoothstep(OpeningFx.BUD_OPEN + 0.6, LOOK_UP - 0.2, at))
+	var bud := smoothstep(OpeningFx.BUD_FROM - 0.6, OpeningFx.BUD_OPEN, at) * (1.0 - smoothstep(OpeningFx.BUD_OPEN + 0.6, LOOK_UP - 0.2, at))
 	var face := feet + up * FACE_HEIGHT + away * 0.04
 	var palm := fx.palm() if fx else feet + up * 1.18 + away * 0.32
-	var target := face.lerp(face.lerp(palm, 0.6), hand)
-	var pos := feet + away * (dist - 0.25 * bud) + side * CLOSE_SIDE * dist / CLOSE_DIST[0] + up * (CLOSE_HEIGHT - 0.14 * hand)
-	return {pos = pos, target = target, fov = CLOSE_FOV - 3.0 * bud + 1.0 * smoothstep(LOOK_UP, close.y, at)}
+	var target := face.lerp(face.lerp(palm, HAND_AIM), hand)
+	dist += HAND_BACK * hand - 0.3 * bud
+	var pos := feet + away * dist + side * CLOSE_SIDE * dist / CLOSE_DIST[0] + up * (CLOSE_HEIGHT - HAND_DROP * hand)
+	return {pos = pos, target = target, fov = CLOSE_FOV + HAND_FOV * hand - 2.5 * bud + smoothstep(LOOK_UP, close.y, at)}
 
 
 func _look(pos: Vector3, target: Vector3, up_hint: Vector3) -> Transform3D:

@@ -38,6 +38,11 @@ def _mesh(name: str, bm: bmesh.types.BMesh) -> bpy.types.Object:
 	me = bpy.data.meshes.new(name)
 	bm.to_mesh(me)
 	bm.free()
+	# The colours as the one active and render colour attribute (else glTF gets a white COLOR_0 first).
+	col = me.color_attributes.get("Col")
+	if col:
+		me.color_attributes.active_color = col
+		me.color_attributes.render_color_index = me.color_attributes.active_color_index
 	ob = bpy.data.objects.new(name, me)
 	bpy.context.scene.collection.objects.link(ob)
 	return ob
@@ -160,7 +165,8 @@ def main() -> None:
 		ob.select_set(True)
 	os.makedirs(os.path.dirname(OUT), exist_ok=True)
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
-		export_normals=True, export_texcoords=False, export_vertex_color="ACTIVE", export_materials="EXPORT",
+		export_normals=True, export_texcoords=False, export_vertex_color="ACTIVE", export_all_vertex_colors=False,
+		export_materials="EXPORT",
 		export_image_format="NONE", export_animations=False)
 	print("wrote", OUT)
 

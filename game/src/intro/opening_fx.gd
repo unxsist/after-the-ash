@@ -234,7 +234,7 @@ func _apply_bud(at: float) -> void:
 			(_bud_parts.Tip as Node3D).scale = Vector3.ONE * lerpf(0.55, 1.0, open)
 		_bud_mat.set_shader_parameter("glow", glow * fade)
 	_light.global_position = p + o.up * 0.04
-	_light.light_energy = glow * fade * 0.9
+	_light.light_energy = glow * fade * 0.6
 	_sparkles.global_position = p + o.up * 0.03
 	_sparkles.emitting = (at > BUD_FROM + 0.6 and at < BUD_OPEN + 1.0) or (lift > 0.0 and fade > 0.2)
 
