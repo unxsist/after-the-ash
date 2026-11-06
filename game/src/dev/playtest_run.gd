@@ -13,6 +13,7 @@ extends Node
 ##            number and a heat map, per preset
 ##   rain     a natural shower: --weather, the shower over the camera, at several distances
 ##   aim      each spell's aim area on the real planet, in and out of reach (the marker placed by hand)
+##   savecheck  with --save: a volcano, then a save; run again with --continue: is it all still there?
 ##   pops     a slow climb and flights across the cube-face seams, looking for frames that jump (LOD pops, seams)
 ##   save     saves the world (use --save too); a later run with --continue carries on from it
 ##
@@ -88,6 +89,8 @@ func _run() -> void:
 				await _save()
 			"pops":
 				await _pops()
+			"savecheck":
+				await _savecheck()
 			"aim":
 				await _aim()
 	print("playtest: done")
@@ -608,3 +611,53 @@ func _aim() -> void:
 			await _shot("%s_%s" % [id, "far" if far else "near"])
 	caster.select(&"")
 	sky.paused = false
+
+
+# --- Save and Continue -----------------------------------------------------------------------------------
+
+func _savecheck() -> void:
+	var note := _out.get_base_dir().path_join("savecheck.cfg")
+	var cfg := ConfigFile.new()
+	if Shot.args.has("continue"):
+		cfg.load(note)
+		var d: Vector3 = cfg.get_value("s", "dir")
+		await _look_at_spot(d)
+		await _seconds(3.0)
+		_report_spot("continued", d)
+		print("playtest: saved  h %.2f basalt %.2f life %.3f mana %.1f people %d hour %.2f" % [cfg.get_value("s", "h"), cfg.get_value("s", "basalt"),
+			cfg.get_value("s", "life"), cfg.get_value("s", "mana"), cfg.get_value("s", "people"), cfg.get_value("s", "hour")])
+		await _shot("continued")
+		return
+	var spot := _spot_for(&"volcano")
+	var dir := spot.normalized()
+	_stand_near(dir)
+	await _look_at_spot(dir)
+	caster.mana = SpellDefs.MANA_MAX
+	caster.try_cast(&"volcano", spot, true)
+	await _seconds(25.0)
+	_report_spot("before save", dir)
+	await _shot("before_save")
+	var tribe: Node = main.get("tribe")
+	cfg.set_value("s", "dir", dir)
+	cfg.set_value("s", "h", data.height_at(dir))
+	cfg.set_value("s", "basalt", data.surface2_at(dir).r)
+	cfg.set_value("s", "life", data.life_fraction)
+	cfg.set_value("s", "mana", caster.mana)
+	cfg.set_value("s", "people", (tribe.get("_agents") as Array).size() if tribe else 0)
+	cfg.set_value("s", "hour", sky.local_hour(main.oasis_dir))
+	cfg.save(note)
+	if SaveGame.autosave():
+		await SaveGame.saved
+	print("playtest: saved")
+
+
+func _look_at_spot(dir: Vector3) -> void:
+	camera.look_from(dir, 60.0, deg_to_rad(25.0), -10.0)
+	camera.snap()
+	await _frames(20)
+
+
+func _report_spot(label: String, dir: Vector3) -> void:
+	var tribe: Node = main.get("tribe")
+	print("playtest: %s  h %.2f basalt %.2f life %.3f mana %.1f people %d hour %.2f" % [label, data.height_at(dir), data.surface2_at(dir).r,
+		data.life_fraction, caster.mana, (tribe.get("_agents") as Array).size() if tribe else 0, sky.local_hour(main.oasis_dir)])
