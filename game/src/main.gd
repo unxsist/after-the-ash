@@ -63,6 +63,10 @@ func _ready() -> void:
 		var run: Node = load("res://src/dev/perf_run.gd").new()
 		run.set("main", self)
 		add_child(run)
+	if Shot.args.has("hero-shots"):  # M8 integration: composed stills for the reports (src/dev/hero_shots.gd)
+		var hero_shots: Node = load("res://src/dev/hero_shots.gd").new()
+		hero_shots.set("main", self)
+		add_child(hero_shots)
 	if Shot.args.has("perf-views"):  # M7 light: several screenshots from one run (src/dev/perf_views.gd)
 		var views: Node = load("res://src/dev/perf_views.gd").new()
 		views.set("main", self)
@@ -112,6 +116,7 @@ func _build_environment() -> void:
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = preload("res://shaders/space_sky.gdshader")
 	sky_mat.set_shader_parameter("galaxy_tex", load("res://assets/textures/sky/galaxy_band.png"))
+	sky_mat.set_shader_parameter("moon_tex", load("res://assets/textures/sky/moon_disc.png"))
 	sky_mat.set_shader_parameter("nebula_a", load("res://assets/textures/sky/nebula_violet.png"))
 	sky_mat.set_shader_parameter("nebula_b", load("res://assets/textures/sky/nebula_teal.png"))
 	sky_mat.set_shader_parameter("nebula_c", load("res://assets/textures/sky/nebula_ember.png"))
@@ -293,6 +298,7 @@ var _warming := false
 ## Clicks walk Liora and casts go through her. The caster (made when the world starts) and Liora (made with
 ## the settlement) can come in either order, so both places link them.
 func _link_hero() -> void:
+	_still_the_hill()
 	if caster and heroine and heroine.has_method("play_cast") and heroine.has_signal("cast_arrived"):
 		caster.hero = heroine
 	# Milestone 6 (mana and magic): worship motes from the tribe, totems into the village, call to prayer and
@@ -304,6 +310,18 @@ func _link_hero() -> void:
 		GameUI.track_hero(heroine)
 	if Shot.args.has("hero-check"):
 		print("hero-check: caster.hero linked = ", caster != null and caster.hero == heroine and heroine != null)
+
+
+## M8 integration: on a new journey the fallen god's hill lies dead until she heals it (docs/story.md: "The ash is
+## thick"). Without this its damp soil and the life the generator left there grow back by themselves in seconds, and the
+## First Rain's climb had nothing left to do. Runs once both the world and the site exist.
+func _still_the_hill() -> void:
+	if _hill_stilled or world == null or site == null or SaveGame.continuing or site.get("state") != &"dormant":
+		return
+	if not String(Shot.arg("mission", "1")) in ["1", "first_rain"]:
+		return
+	_hill_stilled = true
+	world.add_effect(WorldSim.Brush.STILLNESS, site_dir, HILL_STILL_M, 1.0, 0.25)
 
 
 func _build_settlement() -> void:
@@ -813,6 +831,7 @@ func begin_descent() -> void:
 
 ## Control passes to the player: the camera is theirs, spells and the pause menu wake, the mission begins.
 func _hand_over() -> void:
+	_handed_over = true
 	camera.ease_rate = 7.0
 	camera.locked = false
 	if caster:
@@ -825,6 +844,10 @@ func _hand_over() -> void:
 ## stay in `opening_said` (the First Rain's arrival leaves them out).
 var opening: Opening
 var opening_said: PackedStringArray = []
+## M8 integration: play has begun (see _hand_over; the site can wake by the land's life only from here on).
+var _handed_over := false
+var _hill_stilled := false
+const HILL_STILL_M := 54.0
 
 
 func _play_opening() -> void:
@@ -937,8 +960,9 @@ func _process(_delta: float) -> void:
 			info.merge(tribe.call("summary"), true)
 		GameUI.set_world_info(info)
 		Perf.since(&"main.world_info", t0)
-	# The mission frames the camera first and wakes the site itself while it owns it.
-	if site and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant" \
+	# The mission frames the camera first and wakes the site itself while it owns it. M8 integration: nothing wakes it
+	# before play begins (on the title, the hill's own damp soil greened it and woke it within 16 s).
+	if site and _handed_over and Engine.get_process_frames() % 60 == 0 and site.get("state") == &"dormant" \
 			and not (is_instance_valid(mission) and mission.get("owns_site")):
 		# The site wakes when the land around it lives again.
 		var life := 0.0
@@ -948,6 +972,7 @@ func _process(_delta: float) -> void:
 			var o := (t * cos(k * TAU / 12.0) + b * sin(k * TAU / 12.0)) * 30.0 / data.radius
 			life += data.surface_at((site_dir + o).normalized()).g / 12.0
 		if life > 0.45:
+			print("site: the land around it lives (%.2f): it wakes" % life)
 			site.call("awaken")
 	if camera and sky:
 		sky.focus = camera.focus

@@ -276,6 +276,27 @@ func set_channeling(on: bool) -> void:
 		_play(&"idle")
 
 
+## M8 integration: poses her by someone else's clock (the opening's waking): `clip` held at `at` seconds, until
+## release_clip(). False if the model has no such clip.
+func hold_clip(clip: StringName, at: float) -> bool:
+	if _anim == null or not _anim.has_animation(clip):
+		return false
+	if _state != &"held" or _anim.assigned_animation != clip:
+		_state = &"held"
+		_anim.play(clip, 0.0)
+		_anim.pause()
+	_anim.seek(at, true)
+	return true
+
+
+## Back to standing idle (with a soft blend) after hold_clip().
+func release_clip(blend := 0.8) -> void:
+	if _state != &"held":
+		return
+	_state = &"idle"
+	_anim.play(&"idle", blend)
+
+
 ## World position of the staff's ember (where cast light starts).
 func staff_tip() -> Vector3:
 	if _tip_bone < 0:
@@ -794,6 +815,7 @@ func _make_motes() -> GPUParticles3D:
 	m.set_shader_parameter("energy", 1.3)
 	m.set_shader_parameter("min_pixels", 1.3)
 	m.set_shader_parameter("soft_distance", 0.05)
+	m.set_shader_parameter("near_fade", 2.0)  # M8 integration: no big blobs in front of a close camera
 	var quad := QuadMesh.new()
 	quad.material = m
 	p.draw_pass_1 = quad
@@ -933,8 +955,9 @@ func _update_glow(delta: float) -> void:
 	_embers_mat.set_shader_parameter("energy", lerpf(4.0, 1.6, day) * (1.0 + pulse * 2.0))
 	_halo_mat.set_shader_parameter("energy", lerpf(2.2, 0.9, day) * (1.0 + pulse * 2.5) * (1.0 + far * 2.0))
 	_halo_mat.set_shader_parameter("min_pixels", lerpf(5.0, 10.0, far))
-	var near_e := lerpf(1.0, 0.07, day)
-	var far_e := lerpf(1.6, 1.1, day)
+	# (M8 integration: the warm aura is a full pool of light, not thin tendrils: much lower energies.)
+	var near_e := lerpf(0.3, 0.03, day)
+	var far_e := lerpf(0.7, 0.55, day)
 	_aura.emission_energy = lerpf(near_e, far_e, far)
 	var size := lerpf(3.6, 11.0, far)
 	_aura.size = Vector3(size, 3.0 + far * 3.0, size)

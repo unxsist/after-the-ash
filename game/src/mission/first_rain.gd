@@ -517,10 +517,18 @@ func build() -> Array[MissionStep]:
 	return out
 
 
+## M8 integration: the sacred tree recovers as life returns, a step at a time (at once when a journey continues).
+func _tree_heals(to: float, secs := 7.0) -> void:
+	var v: Variant = d.main.get("village") if d.main else null
+	if v and v.has_method("set_tree_decline"):
+		v.call("set_tree_decline", to, 0.0 if d.resuming else secs)
+
+
 func _arrival() -> MissionStep:
 	var s := MissionStep.new(&"arrival")
 	s.on_enter = func() -> void:
 		_started_at = d.clock
+		_tree_heals(Opening.TREE_DECLINE, 0.0)
 		d.slow_day(DAY_SPEED)
 		d.lock_spells(SpellDefs.ORDER)
 		d.hold_heroine = true
@@ -599,7 +607,9 @@ func _rain_fields() -> MissionStep:
 		{after = 14.0, when = func() -> bool: return d.caster.selected == &"rain", lines = lines(["hint.rain.2"])},
 		{after = 50.0, idle = 15.0, lines = lines(["hint.rain.guide"]), action = _guide_rain},
 	]
-	s.on_done = func() -> void: d.clear_highlight(&"rain")
+	s.on_done = func() -> void:
+		d.clear_highlight(&"rain")
+		_tree_heals(0.72)
 	s.outro = lines(["rain.cast.1"]) + [
 		{until = fields_wet, max = 14.0},
 		{toast = "Rain falls on the fields"},
@@ -626,7 +636,9 @@ func _seed_fields() -> MissionStep:
 		{after = 55.0, idle = 15.0, when = func() -> bool: return is_damp(field.center), lines = lines(["hint.seed.guide"]),
 			action = _guide_seed},
 	]
-	s.on_done = func() -> void: d.clear_highlight(&"seed")
+	s.on_done = func() -> void:
+		d.clear_highlight(&"seed")
+		_tree_heals(0.56)
 	s.outro = [
 		{wait = 2.5},
 		{until = func() -> bool: return mean_around(_seed_pos.normalized(), 5.0, 1) > minf(_seed_life0 + 0.2, 0.9), max = 16.0},
@@ -655,7 +667,9 @@ func _spring_hill() -> MissionStep:
 			action = func() -> void: d.highlight_spell(&"spring")},
 		{after = 50.0, idle = 15.0, lines = lines(["hint.hill.2"]), action = _guide_spring},
 	]
-	s.on_done = func() -> void: d.clear_highlight(&"spring")
+	s.on_done = func() -> void:
+		d.clear_highlight(&"spring")
+		_tree_heals(0.42)
 	s.outro = [
 		{wait = 3.0},
 		{toast = "A spring flows on the hill"},
@@ -687,6 +701,7 @@ func _climb_slope() -> MissionStep:
 		{after = 30.0, idle = 6.0, when = func() -> bool: return d.caster.mana < SpellDefs.SPELLS[&"seed"].cost,
 			lines = lines(["hint.mana.1"])},
 	]
+	s.on_done = func() -> void: _tree_heals(0.28)
 	s.toast = "The green reaches the stones"
 	s.outro = lines(["hill.slope_done.1"])
 	return s
@@ -731,7 +746,9 @@ func _green_hill() -> MissionStep:
 		{after = 70.0, idle = 10.0, repeat = 70.0, when = func() -> bool: return d.clock - _best_at > 45.0,
 			lines = lines(["hint.hill.bare"]), action = _guide_bare},
 	]
-	s.on_done = func() -> void: GameUI.clear_marker(&"green_hill_bare")
+	s.on_done = func() -> void:
+		GameUI.clear_marker(&"green_hill_bare")
+		_tree_heals(0.14)
 	return s
 
 
@@ -757,6 +774,7 @@ func _awakening() -> MissionStep:
 			site.call("awaken")
 	s.done = func() -> bool: return site_state() == &"awake"
 	s.on_done = func() -> void:
+		_tree_heals(0.0, 9.0)
 		d.release_camera()
 		d.caster.enabled = true
 		GameUI.set_hud_visible(true)

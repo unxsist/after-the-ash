@@ -198,7 +198,7 @@ func _storm_here() -> float:
 	if atmosphere == null:
 		return 0.0
 	var s := 0.0
-	for st: Dictionary in atmosphere.storms + atmosphere.natural_storms:
+	for st: Dictionary in atmosphere.storms + atmosphere.natural_storms + ([atmosphere.ash_storm] if not atmosphere.ash_storm.is_empty() else []):
 		var d: Vector3 = st.dir
 		var r: float = maxf(float(st.get("radius", 0.2)), 0.01)
 		s = maxf(s, float(st.get("intensity", 0.0)) * (1.0 - smoothstep(r * 0.7, r * 1.5, focus.angle_to(d))))

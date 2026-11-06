@@ -204,7 +204,7 @@ func _build_ui() -> void:
 
 	var version := Label.new()
 	var v := String(ProjectSettings.get_setting("application/config/version", ""))
-	version.text = ("Version " + v if v != "" else "Milestone 7") + "  ·  the land answers"
+	version.text = ("Version " + v if v != "" else "Milestone 8") + "  ·  the first story"
 	version.add_theme_font_override("font", SERIF_ITALIC)
 	version.add_theme_font_size_override("font_size", 22)
 	version.add_theme_color_override("font_color", Color(STONE, 0.55))

@@ -96,6 +96,7 @@ func _ready() -> void:
 	_halo_mat.set_shader_parameter("color", Color(1.0, 0.85, 0.5))
 	_halo_mat.set_shader_parameter("size", 0.35)
 	_halo_mat.set_shader_parameter("min_pixels", 6.0)
+	_halo_mat.set_shader_parameter("near_fade", 4.0)  # M8 integration: no flare in the lens of a close camera
 	_halo_mat.set_shader_parameter("energy", 0.0)
 	_halo = MeshInstance3D.new()
 	_halo.name = "Flare"

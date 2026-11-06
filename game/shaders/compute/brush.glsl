@@ -37,6 +37,8 @@ const int RAIN = 5;     // a soaking: metres of rain per second at the centre (t
 const int WETLAND = 6;  // marsh per second at the centre: wet ground, ground water, shallow hollows for pools
 const int ROOTBIND = 7; // roots per second at the centre: bind the soil against erosion
 const int BRIDGE = 8;   // a root bridge's growing tip: raises the ground toward `amount` (m above sea level)
+const int STILLNESS = 10; // the Stillness holds a place until she heals it (Main, on a new journey): life gone, ash
+                          // back, the soil and the ground water dry. Sets the state at once, whatever the amount.
 const int ASH_WIND = 9; // the Stillness's ash front (Mission 2): an ellipse across its path (radius = half its
                         // width, half as deep along the path), travelling along p1 (an angle in the centre's
                         // tangent frame, AshWind.frame()). On dry, bare, unrooted land it lays `amount` ash per
@@ -104,23 +106,30 @@ void main() {
 			cv.g = min(cv.g + amt * f, 1.0);
 			eco.g = max(eco.g, 0.2 * f);
 			eco.b = max(eco.b, 0.3 * f);
+		} else if (type == STILLNESS) {
+			float f = (1.0 - smoothstep(0.72, 1.0, t + snoise(d * 24.0) * 0.08)) * step(0.3, h);
+			eco.r = mix(eco.r, max(eco.r, 0.62 + 0.14 * snoise(d * 31.0)), f);
+			eco.g *= 1.0 - f;
+			eco.b = mix(eco.b, min(eco.b, 0.22), f);
+			cv.a *= 1.0 - f;
 		} else if (type == ASH_WIND) {
 			vec3 c = a.xyz;
 			vec3 tt = normalize(cross(c, abs(c.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
 			vec3 bt = cross(c, tt);
 			vec3 along = tt * cos(b.w) + bt * sin(b.w);
 			vec3 q = d - c * dot(d, c);
-			float e = length(vec2(dot(q, along) / (a.w * 0.5), dot(q, cross(c, along)) / a.w));
-			float f = 1.0 - smoothstep(0.45, 1.0, e + snoise(d * 22.0) * 0.15);
+			float e = length(vec2(dot(q, along) / (a.w * 0.75), dot(q, cross(c, along)) / a.w));
+			float f = 1.0 - smoothstep(0.7, 1.0, e + snoise(d * 22.0) * 0.15);
 			if (f <= 0.0) continue;
-			float soaked = smoothstep(0.42, 0.75, eco.b);
+			float soaked = smoothstep(0.72, 0.95, eco.b);  // (rain-soaked: ordinary damp soil, about 0.7 here, shelters nothing)
 			float pooled = smoothstep(0.004, 0.03, w);
-			float shelter = clamp(max(max(cv.r, cv.g) * 1.4, max(soaked, pooled)), 0.0, 1.0);
+			// (Bound roots shelter: Rootbind's, not the half-strength roots any old growth has grown by itself.)
+			float shelter = clamp(max(max(cv.r * 1.4, smoothstep(0.5, 0.85, cv.g)), max(soaked, pooled)), 0.0, 1.0);
 			float expo = (1.0 - shelter) * step(0.3, h) * f;
-			float young = 1.0 - 0.65 * smoothstep(0.6, 0.95, eco.g);
+			float young = 1.0 - 0.35 * smoothstep(0.6, 0.95, eco.g);
 			eco.r += amt * expo * (1.0 - 0.6 * eco.g);
 			eco.g -= p.dt * b.z * expo * young * eco.g;
-			eco.b -= amt * 0.5 * expo;
+			eco.b -= amt * 1.3 * expo;  // (it dries the soil hard: that is what stops the soil's own growth under it)
 		} else if (type == BRIDGE) {
 			// The tip of a growing root bridge: a rounded causeway of rooted ground up to `amount` (absolute
 			// height), rising quickly under the tip. Water on it runs off by itself.

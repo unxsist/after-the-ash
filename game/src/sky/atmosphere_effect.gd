@@ -35,6 +35,11 @@ var grade_light := Color(1, 1, 1)
 var grade_range := Vector2(0.02, 0.9)
 ## How overcast the sky is at the camera's focus (0..1, TimeOfDay): a storm's grey veil over the whole sky.
 var overcast := 0.0
+## M8 integration: 1 lets clouds press up against the lens, for a camera that flies through them (the opening's
+## descent); 0 keeps them clear of a camera in the cloud layer, so the player can see.
+var cloud_press := 0.0
+## M8 integration: a bank of cloud over focus_point: x = its angular radius (rad), y = its coverage (0 = none).
+var cloud_bank := Vector2.ZERO
 var cloud_wind := Vector3.ZERO
 var weather_rotation := 0.0
 var cloud_steps := 96
@@ -71,6 +76,9 @@ var echo_sphere := Vector4.ZERO
 var storms: Array = []
 ## Natural showers (Weather); merged with `storms`, at most 4 in total.
 var natural_storms: Array = []
+## M8 integration: the low dark bank over the ash wind's front (AshWindFx), a storm with no rain: {dir, radius, intensity,
+## flash = -1}. Empty = none. A negative flash marks it dry (no rainbow, no lightning).
+var ash_storm := {}
 ## Light shafts (crepuscular rays) toward the sun.
 var shafts_enabled := true
 var shaft_intensity := 0.9
@@ -445,7 +453,7 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize
 	f.append_array([1.0 if clouds_enabled else 0.0, star_veil, debug_view, atmosphere_steps])
 	f.append_array([focus_point.x, focus_point.y, focus_point.z, focus_clear])
 	var radii := [0.0, 0.0, 0.0, 0.0]
-	var all_storms: Array = storms + natural_storms
+	var all_storms: Array = ([ash_storm] if not ash_storm.is_empty() else []) + storms + natural_storms
 	var flashes := [0.0, 0.0, 0.0, 0.0]
 	for i in 4:
 		if i < all_storms.size():
@@ -472,5 +480,5 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize
 	# M8 world's params (the order among other parts' additions doesn't matter, if the shader's Params agree):
 	f.append_array([grade_shadow.r, grade_shadow.g, grade_shadow.b, grade_range.x])
 	f.append_array([grade_light.r, grade_light.g, grade_light.b, grade_range.y])
-	f.append_array([overcast, 0.0, 0.0, 0.0])
+	f.append_array([overcast, cloud_press, cloud_bank.x, cloud_bank.y])
 	return f.to_byte_array()

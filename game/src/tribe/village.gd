@@ -140,6 +140,10 @@ var _start := {}
 
 ## Lays the village out around `center_dir` (a unit direction) and builds it. Emits `built` (deferred,
 ## so callers may connect right after calling).
+## M8 integration: see set_tree_decline().
+var tree_decline := 0.0
+var _decline_tween: Tween
+
 func build(planet: PlanetData, center_dir: Vector3, radius: float, scatter_node: Scatter = null) -> void:
 	data = planet
 	scatter = scatter_node
@@ -222,6 +226,29 @@ func add_totem(kind: StringName, dir: Vector3) -> int:
 ## day), from each field's area and its ground's life, moisture and wetness.
 func field_yield() -> float:
 	return growth.field_yield() if growth else 0.0
+
+
+## M8 integration: how far the sacred tree has declined (0 alive .. 1 almost bare): its crown thins and fades. Its two
+## materials are its own (VillageKit), so the change is one shader parameter. `secs` > 0 eases there.
+func set_tree_decline(v: float, secs := 0.0) -> void:
+	if _decline_tween:
+		_decline_tween.kill()
+		_decline_tween = null
+	if secs <= 0.0 or not is_inside_tree():
+		_apply_tree_decline(v)
+		return
+	_decline_tween = create_tween()
+	_decline_tween.tween_method(_apply_tree_decline, tree_decline, v, secs).set_trans(Tween.TRANS_SINE)
+
+
+func _apply_tree_decline(v: float) -> void:
+	tree_decline = v
+	if kit == null:
+		return
+	for key: String in ["leaves", "blossom"]:
+		var m: ShaderMaterial = kit.materials.get(key) as ShaderMaterial
+		if m:
+			m.set_shader_parameter(&"decline", v)
 
 
 func _exit_tree() -> void:

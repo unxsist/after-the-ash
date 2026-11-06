@@ -26,6 +26,8 @@ const STORM_PAST_M := 32.0
 const STORM_SECONDS := 90.0
 ## The fields must keep this share of their life (the life they had when the storm began).
 const KEEP_LIFE := 0.6
+## The welcome starts when Nahla is this close to the village's heart (m).
+const WELCOME_M := 36.0
 ## The bound slope: mean roots (cover .g) over 9 points within SLOPE_R m.
 const SLOPE_R := 6.0
 const SLOPE_ROOTS := 0.4
@@ -40,9 +42,9 @@ const DUSK := 18.2
 const DUSK_SPEED := 40.0
 ## The newcomers: Nahla of the Tide and two children (sea-washed undyed cloth and sage, no Bloom greens).
 const NEWCOMERS := [
-	{variant = "woman", name = "Nahla", age = 30.0, dyes = [12, 9, 2, 12]},
-	{variant = "girl", name = "Noa", age = 9.0, dyes = [9, 12, 2, 9]},
-	{variant = "boy", name = "Rii", age = 7.0, dyes = [12, 9, 12, 2]},
+	{variant = "woman", name = "Nahla", age = 30.0, dyes = [12, 12, 9, 13]},  # undyed linen, a sage shawl, a Tide-teal headwrap
+	{variant = "girl", name = "Noa", age = 9.0, dyes = [9, 12, 13, 9]},
+	{variant = "boy", name = "Rii", age = 7.0, dyes = [12, 9, 13, 2]},
 ]
 
 ## Lines by key in the shared script (assets/narrative/lines.json); here key -> [speaker, fallback text].
@@ -88,6 +90,8 @@ const LINES := {
 	"mission.wind.complete.text": ["", "The ash wind broke on roots and reeds, and wanderers of the Tide found a home among the Bloom."],
 }
 
+## The season a time-lapse holds (-1: none running).
+var _lapse_season := -1.0
 var title := TITLE
 var d: MissionDirector
 var main: Node
@@ -305,10 +309,27 @@ func _wind_rises() -> MissionStep:
 			return
 		_make_wind()
 		wind.gather(0.0)
+		# M8 integration: Mission 2 has a day of its own. It comes after the First Rain's afternoon and the free play between
+		# them, and it ran into the night long before its dusk at the fire. So a night passes, in a time-lapse.
+		var sky_node: Object = main.get("sky")
+		if sky_node and sky_node.has_method("local_hour") and not _morning():
+			_lapse_season = float(sky_node.get("season"))
+			sky_node.set("speed", DUSK_SPEED)
+			GameUI.notify("A night passes", &"info")
 		# Show the grey front on the horizon: from the fields, looking out toward the Pale Reach.
 		var at := MissionPlaces.move(data, fields_c, upwind, -12.0)
 		d.nudge_camera(at, 75.0, MissionDirector.heading_toward(at, reach), 1.0)
-	s.intro = [{wait = 1.0}] + lines(["wind.rise.1", "wind.rise.2", "wind.rise.3", "wind.rise.4"])
+	s.intro = [{until = func() -> bool:
+		var sky_node: Object = main.get("sky")
+		if sky_node and _lapse_season >= 0.0:
+			sky_node.set("season", _lapse_season)  # (a time-lapse is one night, not a month: the speed moves the year too)
+		if _morning():
+			if sky_node and float(sky_node.get("speed")) > DAY_SPEED:
+				sky_node.set("speed", DAY_SPEED)
+			d.note(&"wind_rises", "morning: hour %.1f, season %.2f" % [float(sky_node.call("local_hour", _village_dir())) if sky_node else 0.0, float(sky_node.get("season")) if sky_node else 0.0])
+			_lapse_season = -1.0
+			return true
+		return false, max = 16.0}, {wait = 1.0}] + lines(["wind.rise.1", "wind.rise.2", "wind.rise.3", "wind.rise.4"])
 	return s
 
 
@@ -381,10 +402,9 @@ func _hold_storm() -> MissionStep:
 		wind.speed = to / STORM_SECONDS
 		wind.start_storm(0.0, to)
 		d.note(&"hold_storm", "storm: %.0f m in %.0f s; the fields' life %.2f" % [to, STORM_SECONDS, _life0])
-		# Watch it come: from beside the fields, the Pale Reach on one side, the village on the other.
-		var side := MissionPlaces.turn(fields_c, upwind, 90.0)
-		var at := MissionPlaces.move(data, MissionPlaces.move(data, fields_c, upwind, 20.0), side, 25.0)
-		d.nudge_camera(at, 95.0, MissionDirector.heading_toward(at, fields_c), 1.0)
+		# Watch it come: from behind the fields, looking out at the wall coming over the land toward them.
+		var at := MissionPlaces.move(data, fields_c, upwind, -22.0)
+		d.nudge_camera(at, 88.0, MissionDirector.heading_toward(at, reach), 1.0)
 	s.intro = lines(["wind.storm.1"])
 	s.objective = "Hold through the storm: keep the fields alive"
 	s.progress = func() -> float:
@@ -477,7 +497,11 @@ func _walk_in() -> MissionStep:
 		return p + p.normalized() * 3.0 if p != Vector3.ZERO else Vector3.INF
 	s.marker_label = "Nahla"
 	s.done = func() -> bool:
-		return tribe == null or not tribe.has_method("newcomers_arrived") or bool(tribe.call("newcomers_arrived")) or d.step_clock > 240.0
+		if tribe == null or not tribe.has_method("newcomers_arrived") or bool(tribe.call("newcomers_arrived")) or d.step_clock > 240.0:
+			return true
+		# (M8 integration: the welcome begins as Nahla comes up into the village, not two and a half minutes later at the fire.)
+		var p: Vector3 = tribe.call("newcomer_pos", 0)
+		return p != Vector3.ZERO and _dist(p.normalized(), _village_dir()) < WELCOME_M
 	s.on_done = func() -> void:
 		joined = true
 		_stop_smoke()
@@ -548,6 +572,7 @@ func _celebration() -> MissionStep:
 		if d.resuming:
 			return
 		if sky and not _dusk():
+			_lapse_season = float(sky.get("season"))
 			sky.set("speed", DUSK_SPEED)  # the day runs on to dusk, a time-lapse over the village
 		var fire := _fire_dir()
 		var c := _village_dir()
@@ -555,15 +580,27 @@ func _celebration() -> MissionStep:
 			MissionDirector.heading_toward(MissionPlaces.move(data, fire, MissionPlaces.toward(fire, c), -14.0), fire), -14.0, 0.7)
 		GameUI.set_hud_visible(false)
 	s.intro = [{until = func() -> bool:
+		if sky and _lapse_season >= 0.0:
+			sky.set("season", _lapse_season)
 		if _dusk():
 			if sky and float(sky.get("speed")) > DAY_SPEED:
 				sky.set("speed", DAY_SPEED)
+			_lapse_season = -1.0
 			return true
 		return false, max = 40.0}, {wait = 4.0}] + lines(["wind.dusk.1", "wind.dusk.2"]) + [{wait = 2.0}]
 	s.on_done = func() -> void:
 		d.release_camera()
 		GameUI.set_hud_visible(true)
 	return s
+
+
+## The morning Mission 2 begins in (it's also fine later in the morning).
+func _morning() -> bool:
+	var sky: Object = main.get("sky")
+	if sky == null or not sky.has_method("local_hour"):
+		return true
+	var h: float = sky.call("local_hour", _village_dir())
+	return h >= 8.6 and h < 10.6
 
 
 func _dusk() -> bool:

@@ -29,6 +29,12 @@ func active() -> bool:
 	return args.has("shot")
 
 
+## Shooting while the game runs at its real pace on a real GPU (--realtime, --intro-rec): particles, toasts and the sim
+## behave as they do for a player. Otherwise, shots are slow frames, and effects are driven by hand.
+func slow_frames() -> bool:
+	return active() and not args.has("realtime") and not args.has("intro-rec")
+
+
 func arg(key: String, default: Variant = null) -> Variant:
 	return args.get(key, default)
 

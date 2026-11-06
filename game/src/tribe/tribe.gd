@@ -332,6 +332,28 @@ func _add_named_people() -> Array[Agent]:
 	return added
 
 
+## Dev (src/dev/hero_shots.gd): a named villager stands at `dir`, facing `toward`, until the run ends.
+func pose_for_shot(variant: StringName, dir: Vector3, toward: Vector3) -> void:
+	for a in _agents:
+		if a.variant != variant and a.name != String(variant):
+			continue
+		a.xy = _to_plane(dir)
+		a.ground = _height(a.xy)
+		a.ground_goal = a.ground
+		a.held = true
+		a.state = State.ACT
+		a.on_arrive = &"act"
+		a.activity = &"wait"
+		a.clip = &"idle"
+		a.timer = 1e9
+		var f := _to_plane(toward) - a.xy
+		a.want_heading = f.angle()
+		a.heading = a.want_heading
+		crowd.play(a.h, a.clip, 1.0)
+		crowd.set_xform(a.h, _xform(a))
+		return
+
+
 ## M8 villagers: where a named villager is now (Vector3.INF if not in the village), for cutscenes and missions.
 func named_transform(variant: StringName) -> Transform3D:
 	for a in _agents:
@@ -853,7 +875,7 @@ func walk_in(path: Array) -> void:
 		a.clip = &"idle"
 		a.timer = _rng.randf_range(6.0, 12.0)
 		a.face = (fire - spot).normalized()
-		a.pace = 0.85 if not a.child else 1.0
+		a.pace = 1.9  # (M8 integration: at their weary 0.85, the walk over the bridge took four minutes, past the step's limit)
 		a.goal_poi = -1
 		_play_walk(a)
 	_assign_homes()

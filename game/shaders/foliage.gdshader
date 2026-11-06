@@ -50,6 +50,9 @@ uniform float flutter = 0.06;
 // Ash dusting (INSTANCE_CUSTOM.y, plus a base amount for always-dusty assets).
 uniform vec4 ash_color : source_color = vec4(0.5, 0.5, 0.49, 1.0);
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
+// M8 integration: a dying plant (the sacred tree until the First Rain heals it, Village.set_tree_decline): most of its
+// cards gone one by one, what's left dry and faded.
+uniform float decline : hint_range(0.0, 1.0) = 0.0;
 
 // --- Growth and withering (identical in foliage, bark, crystal and rock.gdshader) ---------------------
 // INSTANCE_CUSTOM.x = growth seconds (integer part) + variation seed (fraction); .z = birth time and
@@ -171,6 +174,9 @@ void fragment() {
 	float s_spr = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
 	ALPHA *= 1.0 - deciduous * smoothstep(0.15 + card * 0.7, 0.3 + card * 0.7, s_win * (0.8 + v_seed * 0.35));
 
+	if (decline > 0.0) {
+		ALPHA *= 1.0 - smoothstep(0.0, 0.1, decline * 1.1 - fract(card * 3.7 + v_seed));
+	}
 	vec3 col = tex.rgb * tint.rgb;
 	// Far away the texture's leaf-to-leaf contrast and the per-card variation settle toward the mean, so
 	// distant crowns read as calm masses lit by their bent normals instead of crawling speckle.
@@ -213,6 +219,9 @@ void fragment() {
 	float lum = dot(col, vec3(0.3, 0.59, 0.11));
 	float ash = clamp(v_ash * (0.75 + 0.5 * dot(wn, up)), 0.0, 1.0) * 0.88;
 	col = mix(col, ash_color.rgb * (0.6 + lum * 1.2), ash);
+	if (decline > 0.0) {
+		col = mix(col, mix(vec3(lum), vec3(0.5, 0.42, 0.28) * (0.5 + lum * 1.2), 0.6), decline);
+	}
 	ALBEDO = col;
 	ROUGHNESS = 0.8;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);

@@ -16,10 +16,13 @@ const BUD_FROM := 77.6
 const BUD_OPEN := 80.2
 ## As she looks up (Opening.LOOK_UP) the bud's light lifts off her palm and is gone by LIFT_GONE.
 const LIFT_GONE := 85.5
-const LEAF_SIZE := 0.085
+const LEAF_SIZE := 0.17
 ## Where the leaf starts, from her palm: behind her (toward the tree), to her side, above (m).
 const LEAF_START := Vector3(-0.6, 3.1, 0.8)
-const BUD_SCALE := 1.0
+const BUD_SCALE := 1.35
+## A soft warm key on her face for the close-up (she wakes on a shaded path, facing away from the morning sun).
+const KEY_ENERGY := 2.2
+const KEY_FROM := Vector3(2.4, 1.1, -1.3)  # from her face: along `away` (toward the camera), up, along `side`
 const BUD_MODEL := "res://assets/models/intro/bud.glb"
 ## The leaves fold shut by this much about their hinges (art/blender/intro_bud.py).
 const FOLD := 65.0
@@ -33,6 +36,7 @@ var _bud: Node3D
 var _bud_mat: ShaderMaterial
 var _bud_parts := {}
 var _light: OmniLight3D
+var _key: SpotLight3D
 var _sparkles: GPUParticles3D
 var _lift_from := Vector3.INF
 var _burst_done := false
@@ -110,6 +114,16 @@ func _ready() -> void:
 	_light.shadow_enabled = false
 	_light.visible = false
 	add_child(_light)
+	_key = SpotLight3D.new()
+	_key.light_color = Color(1.0, 0.91, 0.78)
+	_key.spot_range = 6.0
+	_key.spot_angle = 26.0
+	_key.spot_attenuation = 0.5
+	_key.spot_angle_attenuation = 1.6
+	_key.light_energy = 0.0
+	_key.light_specular = 0.4
+	_key.visible = false
+	add_child(_key)
 
 
 ## Particles in world space: a billboarded painted sheet (2x2 cells for the ash), tinted, alpha or additive.
@@ -137,6 +151,7 @@ func _particles(tex_path: String, amount: int, life: float, tint: Color, add: bo
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if add else BaseMaterial3D.BLEND_MODE_MIX
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true  # (else every particle is the full 1 m quad, whatever its scale)
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = MenuStyle.tex(tex_path)
 	mat.albedo_color = tint
@@ -168,6 +183,14 @@ func palm() -> Vector3:
 func apply_at(at: float) -> void:
 	_apply_leaf(at)
 	_apply_bud(at)
+	var k := smoothstep(64.0, 67.5, at) * (1.0 - smoothstep(Opening.WAKE_END, 85.0, at))
+	_key.visible = k > 0.0
+	if k > 0.0:
+		var o := opening
+		var face := o.feet + o.up * 1.42
+		var from := face + o.away * KEY_FROM.x + o.up * KEY_FROM.y + o.side * KEY_FROM.z
+		_key.global_transform = Transform3D(Basis.looking_at(face - from, o.up), from)
+		_key.light_energy = KEY_ENERGY * k
 
 
 func _apply_leaf(at: float) -> void:
@@ -191,8 +214,12 @@ func _apply_leaf(at: float) -> void:
 	# It rocks with the swing (its face tilting toward the way it slides), turns slowly, and lies flat at the end.
 	var roll := cos(phase) * 1.0 * swing
 	var pitch := sin(phase * 0.5) * 0.5 * swing
-	var b := Basis(o.side, o.up, -o.away).rotated(o.up, 1.2 * (1.0 - u) + 0.4).rotated(o.away, roll).rotated(o.side, pitch)
-	_leaf.global_transform = Transform3D(b, pos)
+	# (M8 integration: tipped toward the camera, as in a cupped palm. A flat card seen from a level camera is edge-on: it never showed.)
+	var to_cam: Vector3 = (o.camera.global_position - pos).normalized() if o.camera else o.away
+	var n := (o.up * 0.55 + to_cam * 0.85).normalized()
+	var x := (o.side - n * o.side.dot(n)).normalized().rotated(n, 1.2 * (1.0 - u) + 0.4)
+	var b := Basis(x, n, x.cross(n)).rotated(o.away, roll).rotated(o.side, pitch)
+	_leaf.global_transform = Transform3D(b, pos + o.up * 0.03)
 	_leaf_mat.set_shader_parameter("ash", smoothstep(ASH_FROM, ASH_TO, at))
 	_leaf_mat.set_shader_parameter("burn", smoothstep(ASH_TO, CRUMBLE_TO, at))
 	if at >= ASH_TO and not _burst_done:
@@ -212,15 +239,15 @@ func _apply_bud(at: float) -> void:
 		return
 	var o := opening
 	var lift := smoothstep(Opening.LOOK_UP - 0.2, LIFT_GONE, at)
+	# The bud stays in her palm (the hand lowers out of the shot with it); its light is what lifts away.
 	var p := palm()
 	if at >= Opening.LOOK_UP - 0.2:
 		if _lift_from == Vector3.INF:
 			_lift_from = p
-		p = _lift_from + o.up * 0.35 * lift + o.away * 0.05 * lift
 	var grow := smoothstep(BUD_FROM, BUD_FROM + 1.4, at)
 	var open := smoothstep(BUD_FROM + 0.9, BUD_OPEN, at)
-	var glow := smoothstep(BUD_FROM + 0.4, BUD_OPEN, at) * (1.0 - 0.6 * smoothstep(BUD_OPEN, BUD_OPEN + 1.2, at)) + lift * 1.2
-	var fade := 1.0 - smoothstep(Opening.LOOK_UP + 1.0, LIFT_GONE, at)
+	var glow := smoothstep(BUD_FROM + 0.4, BUD_OPEN, at) * (1.0 - 0.6 * smoothstep(BUD_OPEN, BUD_OPEN + 1.2, at))
+	var fade := 1.0 - smoothstep(Opening.LOOK_UP + 0.4, Opening.WAKE_END + 0.6, at)
 	var s := maxf(BUD_SCALE * grow * fade, 0.001)
 	if _bud:
 		# Upright on her palm, the leaves spreading across the camera's view.
@@ -233,10 +260,11 @@ func _apply_bud(at: float) -> void:
 		if _bud_parts.has("Tip"):
 			(_bud_parts.Tip as Node3D).scale = Vector3.ONE * lerpf(0.55, 1.0, open)
 		_bud_mat.set_shader_parameter("glow", glow * fade)
-	_light.global_position = p + o.up * 0.04
-	_light.light_energy = glow * fade * 0.6
-	_sparkles.global_position = p + o.up * 0.03
-	_sparkles.emitting = (at > BUD_FROM + 0.6 and at < BUD_OPEN + 1.0) or (lift > 0.0 and fade > 0.2)
+	var lifted := (_lift_from if _lift_from != Vector3.INF else p) + o.up * 0.5 * lift + o.away * 0.08 * lift
+	_light.global_position = lifted + o.up * 0.04
+	_light.light_energy = (glow * fade + lift * (1.0 - lift) * 1.2) * 0.32
+	_sparkles.global_position = lifted + o.up * 0.03
+	_sparkles.emitting = (at > BUD_FROM + 0.6 and at < BUD_OPEN + 1.0) or (lift > 0.0 and lift < 0.9)
 
 
 ## Dev: a seek (the ash burst has passed or not).
