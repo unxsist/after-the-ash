@@ -227,7 +227,8 @@ func _layout() -> void:
 	y += 42.0
 	if _subtitle.visible:
 		_subtitle.position = Vector2(960 - _subtitle.size.x * 0.5, y)
-		y += 40.0 + maxi(_subtitle.get_line_count(), 1) * (_subtitle.get_line_height() + 2)
+		# (from the font: the label hasn't shaped its new text yet at this point)
+		y += 34.0 + M.SERIF_ITALIC.get_multiline_string_size(_subtitle.text, HORIZONTAL_ALIGNMENT_CENTER, _subtitle.size.x, 36).y
 	else:
 		y += 20.0
 	_rows.position = Vector2(960 - _rows.size.x * 0.5, y)

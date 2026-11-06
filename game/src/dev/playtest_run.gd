@@ -12,6 +12,7 @@ extends Node
 ##   shimmer  the camera held still: per-pixel frame-to-frame difference (what flickers under the AA), as a
 ##            number and a heat map, per preset
 ##   rain     a natural shower: --weather, the shower over the camera, at several distances
+##   aim      each spell's aim area on the real planet, in and out of reach (the marker placed by hand)
 ##   pops     a slow climb and flights across the cube-face seams, looking for frames that jump (LOD pops, seams)
 ##   save     saves the world (use --save too); a later run with --continue carries on from it
 ##
@@ -87,6 +88,8 @@ func _run() -> void:
 				await _save()
 			"pops":
 				await _pops()
+			"aim":
+				await _aim()
 	print("playtest: done")
 	OS.kill(OS.get_process_id())
 
@@ -572,3 +575,36 @@ func _pop_path(label: String, frames: int, move: Callable) -> void:
 		prev = a
 		prev_full = img
 	print("playtest: pops %s: %d spikes in %d frames" % [label, spikes, frames])
+
+
+# --- The aim ---------------------------------------------------------------------------------------
+
+func _aim() -> void:
+	sky.paused = true
+	var hero: Node3D = main.get("heroine")
+	var start: Vector3 = hero.global_position.normalized()
+	var t := start.cross(Vector3.UP).normalized()
+	var r := data.radius
+	camera.look_from(start, 55.0, deg_to_rad(25.0), -22.0)
+	camera.snap()
+	sky.set_local_hour(start, 10.0)
+	await _frames(30)
+	var marker: TargetMarker = caster.get("_marker")
+	for id: StringName in [&"rain", &"seed", &"volcano", &"rootbind"]:
+		for far: bool in [false, true]:
+			var d := (start + t * (70.0 if far else 16.0) / r).normalized()
+			var target := d * (r + maxf(data.height_at(d), 0.0))
+			caster.select(id)
+			for i in 30:
+				marker.visible = true
+				marker.set_spell(id) if i == 0 else null
+				marker.place(target, d)
+				marker.set_valid(true)
+				if far:
+					marker.set_walk(hero.global_position, (start + t * 30.0 / r).normalized() * r)
+				else:
+					marker.clear_walk()
+				await get_tree().process_frame
+			await _shot("%s_%s" % [id, "far" if far else "near"])
+	caster.select(&"")
+	sky.paused = false
