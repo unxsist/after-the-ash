@@ -774,6 +774,7 @@ func _awakening() -> MissionStep:
 			site.call("awaken")
 	s.done = func() -> bool: return site_state() == &"awake"
 	s.on_done = func() -> void:
+		_tree_heals(0.0, 9.0)
 		d.release_camera()
 		d.caster.enabled = true
 		GameUI.set_hud_visible(true)

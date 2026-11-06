@@ -307,10 +307,22 @@ func _wind_rises() -> MissionStep:
 			return
 		_make_wind()
 		wind.gather(0.0)
+		# M8 integration: Mission 2 has a day of its own. It comes after the First Rain's afternoon and the free play between
+		# them, and it ran into the night long before its dusk at the fire. So a night passes, in a time-lapse.
+		var sky_node: Object = main.get("sky")
+		if sky_node and sky_node.has_method("local_hour") and not _morning():
+			sky_node.set("speed", DUSK_SPEED)
+			GameUI.notify("A night passes", &"info")
 		# Show the grey front on the horizon: from the fields, looking out toward the Pale Reach.
 		var at := MissionPlaces.move(data, fields_c, upwind, -12.0)
 		d.nudge_camera(at, 75.0, MissionDirector.heading_toward(at, reach), 1.0)
-	s.intro = [{wait = 1.0}] + lines(["wind.rise.1", "wind.rise.2", "wind.rise.3", "wind.rise.4"])
+	s.intro = [{until = func() -> bool:
+		var sky_node: Object = main.get("sky")
+		if _morning():
+			if sky_node and float(sky_node.get("speed")) > DAY_SPEED:
+				sky_node.set("speed", DAY_SPEED)
+			return true
+		return false, max = 16.0}, {wait = 1.0}] + lines(["wind.rise.1", "wind.rise.2", "wind.rise.3", "wind.rise.4"])
 	return s
 
 
@@ -569,6 +581,15 @@ func _celebration() -> MissionStep:
 		d.release_camera()
 		GameUI.set_hud_visible(true)
 	return s
+
+
+## The morning Mission 2 begins in (it's also fine later in the morning).
+func _morning() -> bool:
+	var sky: Object = main.get("sky")
+	if sky == null or not sky.has_method("local_hour"):
+		return true
+	var h: float = sky.call("local_hour", _village_dir())
+	return h >= 8.6 and h < 10.6
 
 
 func _dusk() -> bool:
