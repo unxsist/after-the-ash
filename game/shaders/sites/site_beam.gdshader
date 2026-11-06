@@ -23,6 +23,8 @@ uniform float energy = 4.0;
 uniform float flow_speed = 0.12;
 // Far away the column keeps at least this many pixels of width (dimmed to match), so it reads from orbit.
 uniform float min_pixels = 2.0;
+// Where the column starts to fade out on its way up (0..1 of `height`).
+uniform float fade_from = 0.55;
 
 varying float v_h;      // 0..1 up the column
 varying vec3 v_axis;
@@ -61,7 +63,7 @@ void fragment() {
 	// the climbing head of the column, brightest at its tip while it rises
 	float body = 1.0 - smoothstep(top - 0.04, top, h);
 	float tip = smoothstep(top - 0.06, top, h) * body * (1.0 - smoothstep(0.98, 1.0, rise)) * 3.0;
-	float fade = smoothstep(0.0, 0.004, h) * (1.0 - smoothstep(0.55, 1.0, h));
+	float fade = smoothstep(0.0, 0.004, h) * (1.0 - smoothstep(fade_from, 1.0, h));
 	float base_glow = 1.0 + 0.6 * exp(-h * 25.0);
 	vec3 col;
 	float a;

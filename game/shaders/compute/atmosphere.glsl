@@ -51,6 +51,7 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 resolve;    // x = the history is valid, y = its weight, z = the clearing's direction .z, w = its strength (M8 sacred)
 	vec4 beam;       // M8 sacred: an awake site's column of light. xyz = its foot (world), w = intensity (0 = none)
 	vec4 beam_shape; // x = how high it reaches now (m), y = the height it fades out by (m)
+	vec4 echo_sphere; // M8 sacred: xyz = where the fallen god's echo hangs in the sky, w = its radius (0 = none)
 } P;
 #if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
@@ -785,6 +786,14 @@ void main() {
 	col += rainbow(ro, rd, scene_t) * tc;
 	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;
 	col += site_column(ro, rd, scene_t, tmean, tc);  // M8 sacred
+	// M8 sacred: the echo has no depth, so to this pass it lies behind every cloud. Give back what the clouds took from it,
+	// unless they really are nearer than it.
+	if (sky && P.echo_sphere.w > 0.0) {
+		vec3 oc = P.echo_sphere.xyz - ro;
+		float tca = dot(oc, rd);
+		float off = length(oc - rd * tca) / P.echo_sphere.w;
+		col += bg * T * (1.0 - tc) * (1.0 - smoothstep(0.75, 1.0, off)) * smoothstep(tca - 20.0, tca + 20.0, tmean);
+	}
 	imageStore(color_image, px, vec4(col, scene.a));
 	float shaft = 0.0;
 	if (sky) {

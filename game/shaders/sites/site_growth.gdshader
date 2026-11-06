@@ -69,9 +69,11 @@ void fragment() {
 		w /= w.x + w.y + w.z;
 		vec3 p = v_world * tex_scale + v_seed * 7.0;
 		vec3 c = texture(tex, p.zy).rgb * w.x + texture(tex, p.xz).rgb * w.y + texture(tex, p.xy).rgb * w.z;
-		// a torn edge: the moss thins out in tufts at the rim
+		// a torn edge: the moss thins out in tufts at the rim, in big bites as well as small
 		float l = dot(c, vec3(0.333));
-		if (v_rim * 1.5 + (l - 0.3) * 1.4 < 0.3 || v_grow < 0.01) {
+		vec3 pb = p * 0.09;
+		float big = texture(tex, pb.zy).g * w.x + texture(tex, pb.xz).g * w.y + texture(tex, pb.xy).g * w.z;
+		if (v_rim * 1.5 + (l - 0.3) * 1.4 + (big - 0.33) * 3.2 < 0.42 || v_grow < 0.01) {
 			discard;
 		}
 		c *= tint.rgb * (0.85 + 0.3 * v_seed);

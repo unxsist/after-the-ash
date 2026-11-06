@@ -107,9 +107,11 @@ func _frame(view: String) -> void:
 		# the First Rain's own framing of the moment (first_rain.gd, _awakening)
 		var vill: Node3D = main.get("village")
 		var c: Vector3 = (vill.get("center") as Vector3).normalized() if vill else main.oasis_dir
+		# (kept in step with first_rain.gd, _awakening)
+		c = c.rotated(site.center, deg_to_rad(float(Shot.arg("aw-side", "-38"))))
 		var toward := (site.center - c).normalized()
-		var focus2 := site.center.rotated(site.center.cross(toward).normalized(), 14.0 / data.radius)
-		main.camera.look_from(focus2, 62.0, MissionDirector.heading_toward(c, site.center), -6.0)
+		var focus2 := site.center.rotated(site.center.cross(toward).normalized(), float(Shot.arg("aw-near", "10")) / data.radius)
+		main.camera.look_from(focus2, float(Shot.arg("aw-alt", "46")), MissionDirector.heading_toward(c, site.center), float(Shot.arg("aw-tilt", "2")))
 		main.camera.snap()
 		return
 	if view == "from-village":
@@ -158,6 +160,9 @@ func _run() -> void:
 				site.seek(float(parts[0].get_slice("@", 1)))
 			else:
 				site.set_state(StringName(parts[0]))
+			site._echo_speaking = Shot.args.has("echo-speak")  # the echo comes back over the head while it speaks
+			if Shot.args.has("say"):  # a line of dialogue on screen (with --ui=1), to judge its portrait
+				Dialogue.say(&"echo", String(Shot.arg("say")))
 			await _capture("%s_%s_%s_%04.1f.jpg" % [base, parts[0].replace("@", "_t"), view, hour], int(Shot.arg("frames", "10")))
 		return
 	var st := StringName(Shot.arg("state", "dormant"))

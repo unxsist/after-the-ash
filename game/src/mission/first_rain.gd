@@ -625,10 +625,11 @@ func _awakening() -> MissionStep:
 		if site_state() == &"awake":
 			return
 		# The mission's one cinematic: frame the site from the village side while it wakes.
-		var c := _village_dir()
+		# M8 sacred: from a little to the side and lower, or the column of light stands right in front of the god's face.
+		var c := _village_dir().rotated(site_dir, deg_to_rad(-38.0))
 		var toward := (site_dir - c).normalized()
-		var focus := site_dir.rotated(site_dir.cross(toward).normalized(), 14.0 / data.radius)
-		d.frame_camera(focus, 62.0, MissionDirector.heading_toward(c, site_dir), -6.0)
+		var focus := site_dir.rotated(site_dir.cross(toward).normalized(), 10.0 / data.radius)
+		d.frame_camera(focus, 46.0, MissionDirector.heading_toward(c, site_dir), 2.0)
 		d.caster.enabled = false
 		GameUI.set_hud_visible(false)
 		GameUI.notify("The fallen god awakens", &"success")

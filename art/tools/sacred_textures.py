@@ -7,8 +7,8 @@ Runs in Blender's Python, because the build PC has no other Python with image su
   stone         site_stone.png, site_stone_n.png    1024 limestone, seamless
   moss          site_moss.png, site_moss_n.png      1024 moss, seamless
   lichen        site_lichen.png                     1024 RGBA, alpha from the black background
-  echo          site_echo_face.png                  1024 grey-gold light on black (added to the scene)
-                ui/portraits/echo.png               the same art for the dialogue, 512
+  echo          site_echo_face.png                  1024 gold light on black, projected on the 3D echo. (The dialogue
+                                                    keeps ui/portraits/echo.png: its hair of light reads better in 2D.)
   bloom         site_bloom.png                      1024 RGBA, 2x2 plant cards, colour bled under the alpha
   vines         site_vines.png                      1024 RGBA, four vines, colour bled under the alpha
   butterflies   fauna/butterflies.png               512 RGBA, 2x2
@@ -26,7 +26,6 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 INBOX = os.path.join(ROOT, "art", "inbox")
 SITES = os.path.join(ROOT, "game", "assets", "textures", "sites")
 FAUNA = os.path.join(ROOT, "game", "assets", "textures", "fauna")
-UI = os.path.join(ROOT, "game", "assets", "ui", "portraits")
 
 
 def load(job, name, size):
@@ -144,9 +143,6 @@ def echo():
     px = load("sacred_03_echo_face", "echo_face_light.png", 1024)
     px[..., 3] = 1.0
     save(os.path.join(SITES, "site_echo_face.png"), px)
-    small = load("sacred_03_echo_face", "echo_face_light.png", 512)
-    small[..., 3] = 1.0
-    save(os.path.join(UI, "echo.png"), small)
 
 
 def cards(job, name, out_path, size):

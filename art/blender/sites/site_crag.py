@@ -59,7 +59,7 @@ def rock_detail(p):
     fr = zw / 2.7 - idx
     offset = hash1(idx) - 0.5
     along = np.clip(NZ.perlin(np.stack([x * 0.07, y * 0.07, idx * 0.61], 1)) * 2.4 + 0.1, 0.0, 1.0)
-    d = offset * 1.5 * along
+    d = offset * 2.3 * along
     # the sharp undercut joint between two beds, broken in places
     d = d + np.clip((0.12 - fr) / 0.12, 0.0, 1.0) * 0.35 * along
     # vertical joints: tall blocks with narrow fissures

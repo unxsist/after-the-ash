@@ -58,6 +58,8 @@ var clearing := Vector4.ZERO
 var beam := Vector4.ZERO
 var beam_top := 0.0
 var beam_fade := 620.0
+## M8 sacred: where the echo hangs in the sky: xyz = position, w = radius (0 = none). Only clouds nearer than it cover it.
+var echo_sphere := Vector4.ZERO
 ## Up to 4 storm clouds: {dir: Vector3, radius: float (rad), intensity: float}.
 var storms: Array = []
 ## Natural showers (Weather); merged with `storms`, at most 4 in total.
@@ -458,4 +460,5 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize
 	f.append_array([1.0 if _hist_valid else 0.0, CLOUD_HISTORY_WEIGHT, clearing.z, clearing.w])  # M8 sacred
 	f.append_array([beam.x, beam.y, beam.z, beam.w])  # M8 sacred
 	f.append_array([beam_top, beam_fade, 0.0, 0.0])
+	f.append_array([echo_sphere.x, echo_sphere.y, echo_sphere.z, echo_sphere.w])
 	return f.to_byte_array()

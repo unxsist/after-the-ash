@@ -65,8 +65,8 @@ const CHIN_Z := 13.2
 const CHIN_SINK := 0.9
 ## The echo's eye line over the head's origin, its scale (the mesh is the head's own, 24 m chin to crown), and how
 ## far it may turn to keep its face to the camera.
-const ECHO_OVER_HEAD := Vector3(0.0, 25.0, 4.0)
-const ECHO_SCALE := 0.78
+const ECHO_OVER_HEAD := Vector3(0.0, 25.5, 4.0)
+const ECHO_SCALE := 0.7
 const ECHO_MAX_YAW := 1.05
 const ECHO_MAX_PITCH := 0.42
 const DAIS_TOP := 0.55
@@ -89,6 +89,9 @@ const RING := [
 	["site_stone_c", 101.0, 0.5, 5.0, 3.0, ""],
 	["site_stone_a", 142.0, -0.4, -9.0, 11.0, ""],
 ]
+
+## The echo is speaking over the head, on camera: the dialogue leaves out its 2D face (one god, not two).
+static var echo_in_view := false
 
 var data: PlanetData
 var state: StringName = &"dormant"
@@ -159,8 +162,12 @@ func build(planet: PlanetData, dir: Vector3, scatter: Scatter = null) -> void:
 		_clear_scatter(scatter)
 	var dialogue: Node = get_node_or_null("/root/Dialogue")
 	if dialogue:
-		dialogue.connect("line_started", func(speaker: StringName, _text: String) -> void: _echo_speaking = speaker == &"echo")
-		dialogue.connect("line_finished", func(_speaker: StringName, _text: String) -> void: _echo_speaking = false)
+		dialogue.connect("line_started", func(speaker: StringName, _text: String) -> void:
+			_echo_speaking = speaker == &"echo"
+			echo_in_view = _echo_speaking and state == &"awake" and _echo_on_camera())
+		dialogue.connect("line_finished", func(_speaker: StringName, _text: String) -> void:
+			_echo_speaking = false
+			echo_in_view = false)
 	_built = true
 	set_state(state)
 
@@ -216,6 +223,28 @@ func _process(delta: float) -> void:
 	if state == &"awakening" and running:
 		advance(delta)
 	_update_echo(delta)
+	var atmosphere: Variant = get_parent().get("atmosphere") if get_parent() else null
+	if atmosphere != null and "echo_sphere" in atmosphere:
+		var at := to_global(_echo.position + _echo.basis.y * 1.0)
+		atmosphere.echo_sphere = Vector4(at.x, at.y, at.z, 15.0 if _echo.visible else 0.0)
+
+
+func _exit_tree() -> void:
+	echo_in_view = false  # a static: it outlives the scene when Quit to Title reloads it
+	var atmosphere: Variant = get_parent().get("atmosphere") if get_parent() else null
+	if atmosphere != null and "clearing" in atmosphere:
+		atmosphere.clearing = Vector4.ZERO
+		atmosphere.beam = Vector4.ZERO
+		atmosphere.echo_sphere = Vector4.ZERO
+
+
+## Whether the face over the head can be seen from the player's camera, and isn't lost in the distance.
+func _echo_on_camera() -> bool:
+	var cam := Shot.view_camera()
+	if cam == null:
+		return false
+	var p := to_global(_echo_base)
+	return cam.is_position_in_frustum(p) and cam.global_position.distance_to(p) < 220.0
 
 
 ## The echo keeps its face to the camera (within reason), and once the site is awake it comes back while it speaks.
@@ -227,16 +256,14 @@ func _update_echo(delta: float) -> void:
 			var k := smoothstep(0.0, 1.0, _echo_speak)
 			_echo.visible = k > 0.0
 			_echo.position = _echo_base + Vector3(0.0, lerpf(-3.0, 0.0, k), 0.0)
-			_echo_mat.set_shader_parameter("intensity", k * 0.9)
+			_echo_mat.set_shader_parameter("intensity", k)
 			_echo_mat.set_shader_parameter("dissolve", 0.0)
 			_hair_mat.set_shader_parameter("intensity", k * 0.7)
 			_hair_mat.set_shader_parameter("dissolve", 0.0)
 			_halo_mat.set_shader_parameter("intensity", k * 0.7)
 	if not _echo.visible:
 		return
-	var cam := get_viewport().get_camera_3d()
-	if Shot.active():
-		cam = Shot.view_camera()
+	var cam := Shot.view_camera()
 	if cam == null:
 		return
 	var rel := to_local(cam.global_position) - _echo.position
@@ -351,7 +378,7 @@ func _apply(t: float) -> void:
 	_center_light.light_energy = _smooth(t, T_DAIS + 1.0, T_BEAM) * 1.6 + rise * (1.4 + bflash * 5.0) * (1.0 - settle * 0.3)
 	_center_light.visible = _center_light.light_energy > 0.01
 	# the clouds part around the column and stay open over the waking land; the column itself is drawn with the sky
-	_part_clouds(rise, (0.55 + bflash * 1.0) * (1.0 - settle * 0.3))
+	_part_clouds(rise, (0.55 + bflash * 0.8) * (1.0 - settle * 0.42))
 	# the echo
 	var e_in := _smooth(t, T_ECHO, T_ECHO + 1.8)
 	var e_dis := _ramp(t, T_ECHO + 3.8, T_ECHO + 5.4)
@@ -581,7 +608,7 @@ func _build_head() -> void:
 	_crag_mat.set_shader_parameter("ignite_mode", 1)
 	_crag_mat.set_shader_parameter("upright", 0.0)
 	_crag_mat.set_shader_parameter("tex_scale", 0.17)
-	_crag_mat.set_shader_parameter("tint", Color(0.80, 0.77, 0.72))
+	_crag_mat.set_shader_parameter("tint", Color(0.72, 0.69, 0.64))
 	_crag_mat.set_shader_parameter("detail_normal", 0.8)
 	_crag_mat.set_shader_parameter("glow_energy", 0.0)
 	_crag_mat.set_shader_parameter("streaks", 0.75)
@@ -950,10 +977,10 @@ func _build_beam() -> void:
 	# Up close: light flowing up the foot of the column. The column itself, all the way into the sky, is drawn by the
 	# atmosphere pass (AtmosphereEffect.beam, see _part_clouds).
 	var specs := [
-		[0, 0.9, BEAM_FOOT, 0.0, 3.0],    # the bright core
-		[0, 2.2, BEAM_FOOT * 0.8, 0.0, 1.0],   # a softer sleeve
-		[1, 5.0, BEAM_FOOT * 0.7, 0.0, 0.5],
-		[2, 14.0, 1.0, 0.0, 1.3],    # the flare at its foot
+		[0, 0.9, BEAM_FOOT, 0.0, 1.6],    # the bright core
+		[0, 2.2, BEAM_FOOT * 0.8, 0.0, 0.8],   # a softer sleeve
+		[1, 5.0, BEAM_FOOT * 0.7, 0.0, 0.4],
+		[2, 14.0, 1.0, 0.0, 1.1],    # the flare at its foot
 	]
 	for s in specs:
 		var m := ShaderMaterial.new()
@@ -963,6 +990,7 @@ func _build_beam() -> void:
 		m.set_shader_parameter("height", s[2])
 		m.set_shader_parameter("shaft_index", s[3])
 		m.set_shader_parameter("energy", s[4])
+		m.set_shader_parameter("fade_from", 0.05)  # it melts into the column the sky draws
 		m.set_shader_parameter("wisps", wisps)
 		m.set_shader_parameter("shafts", shafts)
 		m.set_shader_parameter("flare", load(FXTEX + "soft_glow.png"))
