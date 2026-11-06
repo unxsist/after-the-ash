@@ -177,7 +177,9 @@ void fragment() {
 	// well below 1 and it mirrors the sky higher up than the flat surface would. On this tiny planet the horizon is
 	// near, so without this every far sea at low sun turned into a milky white sheet.
 	float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-	fres = min(fres, mix(0.7, 0.4, far_k));
+	// (M8 world: less still at a low sun: the far sea toward it mirrored one pale band of sunset. The water's own colour
+	// takes over, and the sun's glitter path stays.)
+	fres = min(fres, mix(0.7, mix(0.2, 0.4, smoothstep(0.08, 0.5, dot(up, sun_direction))), far_k));
 	vec3 refl_dir = normalize(reflect(-V, n) + up * mix(0.12, 0.42, far_k));
 	vec3 refl = sky_estimate(refl_dir, up, sun_direction) * mix(0.75, 1.0, v_cloud) * (0.25 + 0.75 * day);
 	// Screen-space reflections of the coast: hills, cliffs and trees mirrored in the calm water near shore.
