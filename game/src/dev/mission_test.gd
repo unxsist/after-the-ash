@@ -488,6 +488,11 @@ func _wind_shot() -> void:
 		rw.wind.fx.call("fast_forward", 7.0, 0.5)
 	if Shot.args.has("realtime"):
 		# The player's views of the front: the mission's own, a closer one, a far one, and from the side.
+		if Shot.args.has("clean"):
+			Dialogue.stop()
+			GameUI.set_hud_visible(false)
+			for n in get_tree().get_nodes_in_group(&"hud"):
+				(n as CanvasItem).visible = false
 		var behind := MissionPlaces.move(data, rw.fields_c, rw.upwind, -22.0)
 		for v: Array in [[88.0, behind, "game"], [45.0, MissionPlaces.move(data, rw.wind.centre(), rw.wind.heading(), 45.0), "near"],
 				[170.0, MissionPlaces.move(data, rw.fields_c, rw.upwind, -40.0), "far"],
