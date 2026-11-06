@@ -61,7 +61,8 @@ const int LAYERS = 17;
 // (tile sizes from materials.json; ash is pale in the source and toned down to read against clouds).
 const float tile_m[17] = {5.0, 9.0, 4.0, 4.0, 5.0, 3.0, 3.0, 5.0, 5.0, 10.0, 4.0, 2.5, 4.0, 3.0, 3.0, 4.0, 5.0};
 const float normal_strength[17] = {0.55, 1.1, 0.7, 0.8, 0.7, 1.0, 0.8, 1.0, 1.0, 1.2, 0.6, 1.0, 1.1, 0.8, 0.8, 0.7, 0.9};
-const float albedo_scale[17] = {0.44, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.0};
+// (M8 world: ash from 0.44 and crust from 0.75: pale, luminous dead land, like the loading art; flat mid-grey was the drab of it.)
+const float albedo_scale[17] = {0.74, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 1.02, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.0};
 // How much a layer darkens when soaked (porous sand, soil and ash a lot, rock and pebbles less).
 const float porosity[17] = {0.75, 0.4, 0.45, 0.7, 0.7, 0.35, 0.4, 0.6, 0.35, 0.4, 0.3, 0.35, 0.3, 0.3, 0.5, 0.45, 0.6};
 // Far away a layer is sampled with tiles this many times larger: detail at the scale the eye can see,
@@ -616,7 +617,7 @@ void fragment() {
 		// (M8 world: the beds follow the height smoothed over about 7 m (h + lap3 = the mean of the four 3-texel taps) and a
 		// finer wobble. On the true height, every rill cut in a cliff bent them into sharp zig-zags, like a child's drawing.)
 		// (And long, gentle warps: beds that wander 5 m up and down every 25 m read as contour lines.)
-		float sh = h + lap3 + (fbm2o(p * 0.012) - 0.5) * 7.0 + (fbm2o(p * 0.05 + 3.0) - 0.5) * 0.9 + (vnoise(p * 0.35) - 0.5) * 0.4 + (vnoise(p * 1.4 + 3.0) - 0.5) * 0.18;
+		float sh = h + lap3 + (fbm2o(p * 0.012) - 0.5) * 3.5 + (fbm2o(p * 0.05 + 3.0) - 0.5) * 0.5 + (vnoise(p * 0.35) - 0.5) * 0.4 + (vnoise(p * 1.4 + 3.0) - 0.5) * 0.18;
 		float bedf = sh / 1.45;
 		float id = floor(bedf);
 		float f = fract(bedf);
@@ -634,17 +635,17 @@ void fragment() {
 		float joint = 1.0 - smoothstep(0.0, 0.035, abs(vnoise(up * (planet_radius + h * 0.25) * 1.2 + vec3(id * 13.1)) - 0.5));
 		albedo *= 1.0 - joint * 0.4 * vis * rock;
 		albedo *= 1.0 - smoothstep(0.55, 0.8, stain) * 0.3 * rock;
-		vec3 ash_col = vec3(0.2, 0.198, 0.19);
+		vec3 ash_col = vec3(0.34, 0.33, 0.315);
 		albedo = mix(albedo, ash_col, smoothstep(0.52, 0.78, fbm2o(qv * 1.6 + vec3(19.0))) * ash * 0.55 * rock);
-		albedo *= 1.0 - undercut * 0.36;
-		cav_extra *= 1.0 - undercut * 0.36;
+		albedo *= 1.0 - undercut * 0.24;
+		cav_extra *= 1.0 - undercut * 0.26;
 		vec3 ledge_moss = mix(vec3(0.05, 0.085, 0.025), vec3(0.1, 0.13, 0.04), bn2);
 		float green = smoothstep(0.08, 0.4, life + moist * 0.15) * (1.0 - ash * 0.7);
 		albedo = mix(albedo, ledge_moss, top * green * 0.85);
 		// (M8 world: the ash on the ledges comes and goes along them; an unbroken pale line reads as an outline.)
-		albedo = mix(albedo, ash_col * 1.1, top * ash * (1.0 - green) * 0.6 * smoothstep(0.38, 0.62, bn2 + (vnoise(p * 0.6) - 0.5) * 0.4));
+		albedo = mix(albedo, ash_col * 1.1, top * ash * (1.0 - green) * 0.35 * smoothstep(0.38, 0.62, bn2 + (vnoise(p * 0.6) - 0.5) * 0.4));
 		rough = mix(rough, 0.9, top * 0.5);
-		nrm = normalize(nrm + up * top * 1.6 - up * undercut * 0.5);
+		nrm = normalize(nrm + up * top * 0.9 - up * undercut * 0.35);  // (M8 world: from 1.6, 0.5: horizontal beds follow every gully, and strong ledges drew them as contour lines)
 		dbg.r = rock;
 	}
 
@@ -749,7 +750,9 @@ void fragment() {
 		// The meadows die back to straw, and frost lies on them in patches.
 		float straw_l = dot(albedo, vec3(0.3, 0.59, 0.11));
 		albedo = mix(albedo, vec3(straw_l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * lush * 0.82);
-		snow = max(snow, winter * 0.6 * lush * smoothstep(0.42, 0.66, fbm3(p * 0.4)));  // frost
+		// (M8 world: broader drifts, more of it: a meadow under hoar frost is the beauty of a winter morning, bare straw the
+		// drab of it. Dead land takes a little too.)
+		snow = max(snow, winter * 0.8 * max(lush, 0.35) * smoothstep(0.34, 0.56, fbm3_lod(p * 0.17, 1.0 - smoothstep(60.0, 120.0, view_d)) * 0.6 + bn2 * 0.4));  // frost
 		vec3 snow_col = mix(vec3(0.82, 0.86, 0.92), vec3(0.95, 0.96, 0.98), fbm3(p * 1.7));
 		albedo = mix(albedo, snow_col, snow);
 		rough = mix(rough, 0.55, snow);
@@ -762,7 +765,7 @@ void fragment() {
 
 	// Ash settles on the upward faces of rock.
 	float dust = ash * smoothstep(0.55, 0.9, dot(nrm, up)) * rock * 0.6;
-	albedo = mix(albedo, vec3(0.19, 0.19, 0.195), dust);
+	albedo = mix(albedo, vec3(0.34, 0.335, 0.33), dust);
 
 	// The shore.
 	if (h < 2.8 && h > -2.5) {

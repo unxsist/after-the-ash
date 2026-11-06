@@ -27,7 +27,7 @@ static func path_material() -> ShaderMaterial:
 	m.set_shader_parameter("normal_tex", load(TEX + "village_earth_path_n.png"))
 	m.set_shader_parameter("uv_scale", 0.45)
 	# Pale sandy earth like the concept (the GPT dirt is a warm red-brown).
-	m.set_shader_parameter("saturation", 0.62)
+	m.set_shader_parameter("saturation", 0.5)  # (M8 world: from 0.62)
 	m.set_shader_parameter("tint", Color(1.12, 1.0, 0.84))
 	m.render_priority = -2
 	return m
@@ -41,7 +41,7 @@ static func lane_material() -> ShaderMaterial:
 	m.set_shader_parameter("albedo_tex", load(TEX + "village_path_edged.png"))
 	m.set_shader_parameter("normal_tex", load(TEX + "village_path_edged_n.png"))
 	m.set_shader_parameter("uv_scale", 1.0)
-	m.set_shader_parameter("saturation", 0.8)
+	m.set_shader_parameter("saturation", 0.58)  # (M8 world: from 0.8: the lanes read as orange ribbons)
 	m.set_shader_parameter("tint", Color(1.08, 1.02, 0.9))
 	m.set_shader_parameter("wear_tint", Color(1.0, 0.97, 0.92))
 	m.set_shader_parameter("edge_soft", 0.3)

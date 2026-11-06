@@ -170,6 +170,7 @@ void fragment() {
 	col = mix(col, col * vec3(1.04, 1.16, 0.82), s_spr * 0.6);
 	col = mix(col, col * vec3(1.15, 0.95, 0.6), s_aut * 0.35);
 	col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), s_win * 0.82);
+	col = mix(col, vec3(0.8, 0.84, 0.9), s_win * 0.5 * smoothstep(0.35, 0.75, v_var));  // M8 world: hoar frost on some clumps
 	ALBEDO = col;
 	ROUGHNESS = 0.85;
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

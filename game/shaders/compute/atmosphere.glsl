@@ -786,7 +786,7 @@ void main() {
 	if (P.resolve.z > 0.001) {
 		float dayk = smoothstep(-0.15, 0.25, dot(normalize(ro), P.sun.xyz));
 		float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-		vec3 slate = mix(vec3(0.04, 0.05, 0.07), vec3(0.25, 0.29, 0.35), dayk) * (0.55 + 0.6 * min(lum * 1.1, 1.0));
+		vec3 slate = mix(vec3(0.04, 0.05, 0.07), vec3(0.25, 0.29, 0.35), dayk) * (0.62 + 0.42 * min(lum, 1.0));
 		float veil = sky ? 0.86 : 0.24 * (1.0 - exp(-scene_t * 0.006));
 		col = mix(col, slate, veil * P.resolve.z);
 	}
