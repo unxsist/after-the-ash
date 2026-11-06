@@ -77,6 +77,8 @@ vec3 growth_vertex(vec3 v, vec4 g, float seed) {
 
 varying vec3 v_obj_pos;
 varying vec3 v_obj_nrm;
+varying vec3 v_up;
+varying float v_cloud;
 varying float v_seed;
 varying float v_ash;
 
@@ -116,6 +118,9 @@ void vertex() {
 	v_seed = fract(INSTANCE_CUSTOM.x);
 	v_ash = clamp(INSTANCE_CUSTOM.y + ash_base, 0.0, 1.0);
 	VERTEX = growth_vertex(VERTEX, growth_state(INSTANCE_CUSTOM), v_seed);
+	vec3 world_v = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_up = normalize(world_v);
+	v_cloud = cloud_shadow(world_v);
 }
 
 void fragment() {
@@ -170,5 +175,14 @@ void fragment() {
 	float ao = COLOR.b * (0.75 + 0.25 * smoothstep(0.1, 0.5, lum));
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
-	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * ao;
+	EMISSION += ALBEDO * sky_ambient(world_pos, wn) * max(ao, 0.3);  // (M8 world: the floor: baked AO near 0 made pitch-black patches with hard edges)
+}
+
+// M8 world: the planet's own shadow and the clouds' (see bark.gdshader).
+void light() {
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		shade *= v_cloud * smoothstep(-0.05, 0.05, dot(v_up, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz));
+	}
+	planet_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, shade, ROUGHNESS, DIFFUSE_LIGHT, SPECULAR_LIGHT);
 }

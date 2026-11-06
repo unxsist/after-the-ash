@@ -15,7 +15,8 @@ extends Node
 ## JSON (relative paths: the repo root); --matrix-shots=DIR saves a JPG of each cell.
 ##
 ## Toggles: noclouds noatmo noshafts nocontact noao nossil nofog noshadow nofoliage nograss novillage notribe
-##          noocean nowater nosim noglow taa noaa q0 q1 q2 q3 (the last four: cloud detail only).
+##          noocean nowater nosim noglow taa noaa nopools nolights nohalos q0 q1 q2 q3 (the last four: cloud detail
+##          only).
 
 const VIEWS := {
 	"orbit": [1900.0, 0.0],
@@ -62,6 +63,19 @@ func _process(_d: float) -> void:
 		atmo.contact_steps = 0
 	if "noao" in _toggles:
 		atmo.ao_strength = 0.0
+	if "nossil" in _toggles:
+		(main.get("environment") as Environment).ssil_enabled = false
+	# (M8 world: the village's decals and lights, per pixel. VillageLife shows them again every frame.)
+	var village: Node3D = main.get("village")
+	var life: Variant = village.get("life") if village else null
+	if life:
+		if "nopools" in _toggles:
+			for rec: Dictionary in life.get("_pools"):
+				(rec.decal as Node3D).visible = false
+		if "nolights" in _toggles:
+			for rec: Dictionary in life.get("_lights"):
+				(rec.light as Node3D).visible = false
+			(life.get("_fire_light") as Node3D).visible = false
 
 
 func _run() -> void:

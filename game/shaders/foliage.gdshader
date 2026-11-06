@@ -101,6 +101,7 @@ vec3 growth_vertex(vec3 v, vec4 g, float seed) {
 }
 // --- end growth ---
 
+varying vec3 v_up;
 varying vec3 v_world_normal;
 varying float v_seed;
 varying float v_ash;
@@ -136,6 +137,7 @@ void vertex() {
 	float vdist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	off += NORMAL * fl * flutter * COLOR.a * (0.25 + strength) * (1.0 - smoothstep(30.0, 80.0, vdist));
 	VERTEX += off * growth_scale(v_growth);
+	v_up = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -223,15 +225,19 @@ void fragment() {
 }
 
 void light() {
+	// M8 world: the planet shades its own night side (terrain beyond the horizon never reaches the shadow map, so
+	// without this, blossoms lit up salmon pink by the sun under the world, and all night long).
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) shade *= smoothstep(-0.05, 0.05, dot(v_up, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz));
 	float ndl = dot(NORMAL, LIGHT);
 	float diff = clamp((ndl + wrap) / (1.0 + wrap), 0.0, 1.0);
 	diff *= diff * 0.6 + 0.4;
-	DIFFUSE_LIGHT += diff * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += diff * shade * LIGHT_COLOR / PI;
 	// Light shining through the leaves toward the viewer.
 	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.0);
 	float back = clamp(-ndl * 0.5 + 0.5, 0.0, 1.0);
-	DIFFUSE_LIGHT += BACKLIGHT * (through * (0.6 + 0.6 * back) + back * 0.2) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += BACKLIGHT * (through * (0.6 + 0.6 * back) + back * 0.2) * shade * LIGHT_COLOR / PI;
 	vec3 h = normalize(LIGHT + VIEW);
 	SPECULAR_LIGHT += pow(clamp(dot(NORMAL, h), 0.0, 1.0), 18.0) * sheen * clamp(ndl, 0.0, 1.0)
-			* ATTENUATION * LIGHT_COLOR / PI;
+			* shade * LIGHT_COLOR / PI;
 }

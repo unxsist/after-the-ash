@@ -464,6 +464,41 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
             sz = crng.uniform(0.14, 0.24)
             vk.stone(g, Vector((math.cos(a) * r, math.sin(a) * r, 0.0)), (sz * 1.3, sz, sz * 0.8), crng,
                      kit.m("stone"), subdiv=1, sink=sz * 0.25, half=True, flat=0.6, tint=(1.0, 0.95, 0.86))
+        # M8 world: work under way. From the god camera the plot was an empty earth plate with pegs too thin to see: now
+        # a heap of dug earth, a stack of hewn poles on sleepers, bundles of reed for the wall weaving, a heap of
+        # footing stones and a basket, with the first grass coming back round the edge.
+        t_mid = 0.5 * (runs[0][0] + runs[0][1])
+        heap = fp.p(t_mid + 1.0, -0.95, 0.0)
+        vk.stone(g, heap, (1.05, 0.8, 0.5), crng, kit.m("earth"), subdiv=2, lump=0.3, half=True, flat=0.5, sink=0.05, ao_base=0.45)
+        vk.stone(g, heap + Vector((0.7, 0.45, 0.0)), (0.55, 0.45, 0.28), crng, kit.m("earth"), subdiv=2, lump=0.3, half=True, flat=0.5,
+                 sink=0.03, ao_base=0.45)
+        sc = fp.p(t_mid - 1.1, -0.8, 0.0)
+        along = (fp.p(t_mid - 1.1, 0.0, 0.0) - Vector((0, 0, 0))).normalized()
+        across = Vector((-along.y, along.x, 0))
+        for off in (-0.55, 0.55):
+            p0 = sc + across * off
+            vk.log_piece(g, p0 - along * 0.42, p0 + along * 0.42, 0.05, kit, crng, tint=(0.78, 0.7, 0.6), sides=5)
+        for row, count in enumerate((5, 4, 2)):
+            for k in range(count):
+                o = along * ((k - (count - 1) * 0.5) * 0.13 + crng.uniform(-0.01, 0.01))
+                p0 = sc + o + Vector((0, 0, 0.11 + row * 0.105))
+                d = across * crng.uniform(0.95, 1.2)
+                vk.log_piece(g, p0 - d, p0 + d, 0.055, kit, crng, tint=(0.98, 0.92, 0.82), end_tint=(1.0, 0.9, 0.72), sides=5)
+        rb = fp.p(t_mid + 2.2, -0.75, 0.0)
+        ra = (fp.p(t_mid + 2.2, 0.0, 0.0) - Vector((0, 0, 0))).normalized()
+        rs = Vector((-ra.y, ra.x, 0))
+        for k, (x, z) in enumerate(((-0.17, 0.09), (0.0, 0.09), (0.17, 0.09), (-0.085, 0.235), (0.085, 0.235))):
+            p0 = rb + ra * x + Vector((0, 0, z))
+            d = rs * crng.uniform(0.75, 0.95)
+            vk.straw_roll(g, kit, p0 - d, p0 + d, 0.085, crng)
+        pile = fp.p(t_mid - 2.3, -0.7, 0.0)
+        for k in range(9):
+            a = crng.uniform(0, 2 * math.pi)
+            r = crng.uniform(0.0, 0.5)
+            sz = crng.uniform(0.13, 0.22)
+            vk.stone(g, pile + Vector((math.cos(a) * r, math.sin(a) * r, 0.04 + 0.1 * (0.5 - r))), (sz * 1.3, sz, sz * 0.8), crng,
+                     kit.m("stone"), subdiv=1, sink=sz * 0.1, half=True, flat=0.6, tint=(1.0, 0.95, 0.86))
+        vk.basket(g, kit, fp.p(t_mid + 1.0, -1.75, 0.0), crng, radius=0.24, height=0.3)
 
     # ---- flowers, grass and ferns at the foot of the wall (the village keeps its own garden)
     for t0, t1 in runs:
@@ -652,8 +687,11 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
 
     # chimney pot at the apex (smoke rises from here)
     apex = Vector((0, 0, roof_z(0.0) + lumps(0, 0.0)))
+
+    def lerp_soot(t):  # (M8 world: earthen below, sooted at the lip; it read as a bright red dot on every dome)
+        return (lerp(0.74, 0.3, t), lerp(0.7, 0.28, t), lerp(0.66, 0.27, t))
     vk.lathe(g, [(0.24, -0.25), (0.26, 0.05), (0.2, 0.22), (0.15, 0.3), (0.17, 0.36), (0.13, 0.37), (0.12, 0.2)],
-             10, kit.m("clay"), lambda i, t, an: C((0.95, 0.85, 0.75), lerp(0.7, 1.0, t)), center=apex)
+             10, kit.m("clay"), lambda i, t, an: C(lerp_soot(t), lerp(0.7, 1.0, t)), center=apex)
     meta["chimney"] = vk.to_godot(apex + Vector((0, 0, 0.4)))
     meta["lights"].append({"pos": vk.to_godot(Vector((0, 0, 1.1))), "kind": "inside"})
 
@@ -732,19 +770,21 @@ def roundhouse(asset_id, a, b, wall_h, roof_h, overhang, doors, seed, banner_cel
         vk.atlas_clump(g, kit, p - n * 0.04, cell, rng, rng.uniform(0.32, 0.44), 0.42, cards=2, bend=0.25, lean=0.2)
     # small cushions of blossom nestled in the moss, gathered in drifts (not big white blobs)
     placed = 0
-    for k in range(int(area * 8.0)):
-        if placed >= int(area * 2.6) + 6:
+    # (M8 world: many tiny points, loosely scattered: from 0.2-0.3 m cards in tight drifts, which read as flat pink stickers
+    # on the dome from the village camera.)
+    for k in range(int(area * 12.0)):
+        if placed >= int(area * 3.6) + 6:
             break
         th = rng.uniform(0, 2 * math.pi)
         s = math.sqrt(rng.uniform(0.02, 0.9))
         p, n = roof_point(th, s)
-        if vk.n3((p.x, p.y, 1.0), 0.9, rseed + 11) < 0.12:
+        if vk.n3((p.x, p.y, 1.0), 0.6, rseed + 11) < -0.08:
             continue
         placed += 1
-        for c in range(rng.choice((1, 2, 2, 3))):
-            q = p + vk.vc.rand_unit(rng) * 0.09
+        for c in range(rng.choice((1, 1, 2))):
+            q = p + vk.vc.rand_unit(rng) * 0.16
             q = q - n * n.dot(q - p)
-            vk.leaf_card(g, q + n * 0.05, (n * 1.6 + vk.vc.rand_unit(rng) * 0.4).normalized(), rng.uniform(0.2, 0.3),
+            vk.leaf_card(g, q + n * 0.06, (n * 1.6 + vk.vc.rand_unit(rng) * 0.4).normalized(), rng.uniform(0.13, 0.2),
                          kit.m("blossom"), rng, bend=0.05, ao=0.92, flutter=0.3)
     # ivy strands down over the eave (not in front of doors)
     n_ivy = int(perim / 2.2)

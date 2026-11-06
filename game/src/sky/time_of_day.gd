@@ -130,11 +130,22 @@ func _apply(delta: float) -> void:
 	# Near the ground the light takes on the local sun's color: warm and dim at dawn and dusk.
 	var e := focus.dot(sun_dir)
 	var low := clampf(1.0 - focus_altitude / 900.0, 0.0, 1.0)
-	var warm := (1.0 - smoothstep(0.02, 0.45, e)) * low
-	sun.light_color = Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
+	var warm := (1.0 - smoothstep(0.02, 0.36, e)) * low
+	# M8 world: a deeper gold low down (it used to stop at a pale peach, and the golden hour looked washed out).
+	sun.light_color = Color(1.0, 0.965, 0.9).lerp(Color(1.0, 0.62, 0.35), warm)
 	sun.light_energy = 1.3 * lerpf(1.0, smoothstep(-0.08, 0.12, e) * 0.75 + 0.25, low)
+	# M8 world: a low sun is the drama of the day, long shadows and lit crests. Its light meets the ground at a shallow
+	# angle, so against the sky light it would go flat (the land lost all its shape at the golden hours).
+	sun.light_energy *= lerpf(1.0, 1.0 + 1.25 * smoothstep(0.58, 0.16, e) * smoothstep(-0.04, 0.08, e), low)
 	var night := 1.0 - smoothstep(-0.05, 0.2, e)
-	moon.light_energy = 0.16 * night
+	moon.light_energy = 0.22 * night
+	# M8 world: under a storm the light goes flat and low, even with the clouds parted around the player's view.
+	var storm := _storm_here() * low
+	if atmosphere:
+		atmosphere.overcast = storm
+	sun.light_energy *= 1.0 - 0.62 * storm
+	moon.light_energy *= 1.0 - 0.7 * storm
+	_apply_grade(e, low, storm)
 	_apply_light_quality(e)
 
 	_cloud_drift += wind * delta * speed * 0.0025
@@ -154,6 +165,46 @@ func _apply(delta: float) -> void:
 		atmosphere.weather_rotation = _weather_rotation
 
 
+## M8 world: the final look, one palette through the day. `e` = sine of the sun's height at the focus, `low` = how
+## close to the ground the camera is. Key frames (shadow tint, light tint, saturation, contrast):
+##   day     shadows a touch cool, lights a touch warm: clean and rich
+##   golden  blue-violet shadows against amber lights: the complementary contrast of a low sun
+##   dusk    rose-violet: the land sinks into the blue hour while the sky still burns
+##   night   moonlit blue shadows; the lights stay neutral, so firelight keeps its own warmth
+func _apply_grade(e: float, low: float, storm := 0.0) -> void:
+	if atmosphere == null:
+		return
+	var golden := (1.0 - smoothstep(0.1, 0.55, e)) * smoothstep(-0.05, 0.1, e)
+	var dusk := (1.0 - smoothstep(-0.05, 0.1, e)) * smoothstep(-0.32, -0.12, e)
+	var dark := 1.0 - smoothstep(-0.32, -0.12, e)
+	var day := clampf(1.0 - golden - dusk - dark, 0.0, 1.0)
+	var shadow := Color(0.96, 0.985, 1.04) * day + Color(0.88, 0.92, 1.1) * golden + Color(0.95, 0.88, 1.08) * dusk + Color(0.93, 0.97, 1.07) * dark
+	var light := Color(1.015, 1.0, 0.975) * day + Color(1.06, 0.99, 0.88) * golden + Color(1.04, 0.95, 0.92) * dusk + Color(1.03, 1.0, 0.97) * dark
+	# A storm cools and mutes everything (and the wet ground gets to shine against it).
+	shadow = shadow.lerp(Color(0.92, 0.97, 1.06), storm)
+	light = light.lerp(Color(0.97, 0.99, 1.02), storm)
+	# From orbit the planet is one small jewel in space: the grade fades to neutral.
+	atmosphere.grade_shadow = Color(1, 1, 1).lerp(shadow, low)
+	atmosphere.grade_light = Color(1, 1, 1).lerp(light, low)
+	if environment:
+		# (Night keeps its saturation: desaturating it greyed the firelight, the one thing that must glow.)
+		var sat := 1.04 * day + 1.1 * golden + 1.04 * dusk + 1.08 * dark
+		environment.adjustment_saturation = lerpf(1.08, lerpf(sat, 0.92, storm), low)
+		environment.adjustment_contrast = lerpf(1.1, 1.1 * day + 1.16 * golden + 1.12 * dusk + 1.1 * dark, low)
+
+
+## How strongly a storm hangs over the focus (0..1): spells' and natural showers'.
+func _storm_here() -> float:
+	if atmosphere == null:
+		return 0.0
+	var s := 0.0
+	for st: Dictionary in atmosphere.storms + atmosphere.natural_storms:
+		var d: Vector3 = st.dir
+		var r: float = maxf(float(st.get("radius", 0.2)), 0.01)
+		s = maxf(s, float(st.get("intensity", 0.0)) * (1.0 - smoothstep(r * 0.7, r * 1.5, focus.angle_to(d))))
+	return clampf(s, 0.0, 1.0)
+
+
 ## M7 light: shadows, the mist and the atmosphere's cost follow the quality preset (GameSettings.preset()).
 func _apply_light_quality(e: float) -> void:
 	var p := GameSettings.preset()
@@ -166,6 +217,12 @@ func _apply_light_quality(e: float) -> void:
 	var mode := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if p.shadow_splits <= 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if sun.directional_shadow_mode != mode:
 		sun.directional_shadow_mode = mode
+	# M8 world: SSIL bounces light over a few metres: from the far cameras it's below what the eye can see, and costs
+	# about 0.25 ms. It fades out as the camera climbs (no pop), then stops. (Main's GameSettings sets it at startup.)
+	if environment:
+		var bounce := 1.0 - smoothstep(55.0, 90.0, focus_altitude)
+		environment.ssil_intensity = 1.1 * bounce
+		environment.ssil_enabled = p.ssil >= 0 and bounce > 0.0
 	var dist: float = clampf(focus_altitude * 4.0, 150.0, 900.0) * float(p.shadow_distance)
 	sun.directional_shadow_max_distance = dist
 	moon.directional_shadow_max_distance = dist * 0.6

@@ -13,17 +13,17 @@ render_mode cull_back, specular_disabled;
 
 uniform sampler2D fibre_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D fibre_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 surface_color : source_color = vec4(0.93, 0.94, 0.95, 1.0);
-uniform vec4 deep_color : source_color = vec4(0.66, 0.72, 0.78, 1.0);
+uniform vec4 surface_color : source_color = vec4(0.84, 0.87, 0.91, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.56, 0.64, 0.73, 1.0);  // (M8 world: selenite, not sapphire)
 uniform float depth_scale = 0.18;          // parallax depth of the inner layer (UV units)
 uniform vec4 transmit_color : source_color = vec4(0.85, 0.95, 1.0, 1.0);
 uniform float transmission : hint_range(0.0, 3.0) = 1.2;
 uniform float roughness : hint_range(0.0, 1.0) = 0.18;
 uniform float glint : hint_range(0.0, 4.0) = 1.4;
-uniform float reflection : hint_range(0.0, 2.0) = 0.6;
+uniform float reflection : hint_range(0.0, 2.0) = 0.45;
 // Night glow (scaled by 1 - daylight()).
-uniform vec4 glow_color : source_color = vec4(0.55, 0.78, 1.0, 1.0);
-uniform float glow_night = 1.4;
+uniform vec4 glow_color : source_color = vec4(0.42, 0.64, 0.95, 1.0);
+uniform float glow_night = 0.8;
 uniform float glow_day = 0.04;
 uniform float glow_pulse = 0.15;
 uniform vec4 ash_color : source_color = vec4(0.6, 0.6, 0.59, 1.0);
@@ -73,6 +73,7 @@ vec3 growth_vertex(vec3 v, vec4 g, float seed) {
 // --- end growth ---
 
 varying vec3 v_world_normal;
+varying vec3 v_up;
 varying float v_seed;
 varying float v_ash;
 varying flat vec4 v_growth;
@@ -82,6 +83,7 @@ void vertex() {
 	v_ash = clamp(INSTANCE_CUSTOM.y + ash_base, 0.0, 1.0);
 	v_growth = growth_state(INSTANCE_CUSTOM);
 	VERTEX = growth_vertex(VERTEX, v_growth, v_seed);
+	v_up = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -131,15 +133,18 @@ void fragment() {
 }
 
 void light() {
+	// M8 world: the planet shades its own night side (see foliage.gdshader).
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) shade *= smoothstep(-0.05, 0.05, dot(v_up, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz));
 	float ndl = dot(NORMAL, LIGHT);
-	DIFFUSE_LIGHT += clamp(ndl * 0.7 + 0.3, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += clamp(ndl * 0.7 + 0.3, 0.0, 1.0) * shade * LIGHT_COLOR / PI;
 	// Light passing through the blade.
 	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.0);
-	DIFFUSE_LIGHT += BACKLIGHT * (through * 0.7 + 0.15) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += BACKLIGHT * (through * 0.7 + 0.15) * shade * LIGHT_COLOR / PI;
 	// Sharp facet glints.
 	vec3 h = normalize(LIGHT + VIEW);
 	float a = ROUGHNESS * ROUGHNESS;
 	float nh = clamp(dot(NORMAL, h), 0.0, 1.0);
 	float d = a * a / (PI * pow(nh * nh * (a * a - 1.0) + 1.0, 2.0));
-	SPECULAR_LIGHT += d * glint * clamp(ndl, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR * 0.25;
+	SPECULAR_LIGHT += d * glint * clamp(ndl, 0.0, 1.0) * shade * LIGHT_COLOR * 0.25;
 }

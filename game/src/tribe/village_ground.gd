@@ -23,12 +23,12 @@ func _init(planet: PlanetData) -> void:
 static func path_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	m.set_shader_parameter("albedo_tex", load(TEX + "village_earth_path.png"))
-	m.set_shader_parameter("normal_tex", load(TEX + "village_earth_path_n.png"))
-	m.set_shader_parameter("uv_scale", 0.45)
+	m.set_shader_parameter("albedo_tex", load(TEX + "village_yard.png"))  # (M8 world: hand-packed loam, GPT image)
+	m.set_shader_parameter("normal_tex", load(TEX + "village_yard_n.png"))
+	m.set_shader_parameter("uv_scale", 0.33)
 	# Pale sandy earth like the concept (the GPT dirt is a warm red-brown).
-	m.set_shader_parameter("saturation", 0.62)
-	m.set_shader_parameter("tint", Color(1.12, 1.0, 0.84))
+	m.set_shader_parameter("saturation", 1.0)
+	m.set_shader_parameter("tint", Color(1.0, 0.98, 0.94))
 	m.render_priority = -2
 	return m
 
@@ -41,7 +41,7 @@ static func lane_material() -> ShaderMaterial:
 	m.set_shader_parameter("albedo_tex", load(TEX + "village_path_edged.png"))
 	m.set_shader_parameter("normal_tex", load(TEX + "village_path_edged_n.png"))
 	m.set_shader_parameter("uv_scale", 1.0)
-	m.set_shader_parameter("saturation", 0.8)
+	m.set_shader_parameter("saturation", 0.58)  # (M8 world: from 0.8: the lanes read as orange ribbons)
 	m.set_shader_parameter("tint", Color(1.08, 1.02, 0.9))
 	m.set_shader_parameter("wear_tint", Color(1.0, 0.97, 0.92))
 	m.set_shader_parameter("edge_soft", 0.3)
@@ -73,6 +73,7 @@ static func lawn_material() -> ShaderMaterial:
 	m.set_shader_parameter("edge_soft", 0.5)
 	m.set_shader_parameter("raggedness", 0.8)
 	m.set_shader_parameter("normal_strength", 0.9)
+	m.set_shader_parameter("seasonal", 1.0)  # M8 world
 	m.render_priority = -3
 	return m
 
@@ -134,7 +135,111 @@ var _top_h := INF
 ## World position on the ground under a direction (lifted).
 func ground(dir: Vector3, extra := 0.0) -> Vector3:
 	var h := data.height_at(dir) if _top_h == INF else _top_h
+	if hug > 0.0 and _top_h == INF:
+		h += hug * maxf(hollow(dir, h), 0.0)
 	return dir * (data.radius + h + lift + extra)
+
+
+## M8 world: how far the mean of the ground 1.2 m around stands above this point (> 0 in a hollow). The terrain's
+## triangles span about 1.2 m, so across a hollow they run this far above the true height: a sheet laid on the
+## true height shows them poking through as hard triangular shards. `hug` scales it into the lift.
+var hug := 0.0
+
+
+func hollow(dir: Vector3, h: float) -> float:
+	var up := dir.normalized()
+	var t := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := up.cross(t)
+	var k := 1.2 / data.radius
+	var acc := 0.0
+	for o: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		acc += data.height_at((up + (t * o.x + b * o.y) * k).normalized())
+	return acc * 0.25 - h
+
+
+## M8 world: the lawn. The coverage raster (1 m) is subdivided `sub` times, so the sheet follows the terrain's 1.2 m
+## triangles instead of cutting across them (terrain poked through it as dark shards by day and white ones in
+## winter), and it rides up out of the hollows (see hollow()). `dir_at` maps a local point to a direction, `p0` is the
+## raster's first cell centre and `step` its spacing; `t` and `b` are the local axes as directions. Heights come from
+## one pass over the grid, so this stays well under a second on the main thread.
+func add_lawn(dir_at: Callable, p0: Vector2, step: float, cover: PackedFloat32Array, wear: PackedFloat32Array, n: int,
+		origin: Vector3, t: Vector3, b: Vector3, solid: VillageGround = null, sub := 2) -> void:
+	var m := (n - 1) * sub + 1
+	var hs := PackedFloat32Array()
+	var a := PackedFloat32Array()
+	var w := PackedFloat32Array()
+	hs.resize(m * m)
+	a.resize(m * m)
+	w.resize(m * m)
+	hs.fill(-1e9)
+	var dirs: Array[Vector3] = []
+	dirs.resize(m * m)
+	var fs := 1.0 / sub
+	for j in m:
+		var cj := mini(j / sub, n - 2)
+		var fj := (j - cj * sub) * fs
+		for i in m:
+			var ci := mini(i / sub, n - 2)
+			var fi := (i - ci * sub) * fs
+			var k0 := cj * n + ci
+			var c0 := cover[k0]
+			var c1 := cover[k0 + 1]
+			var c2 := cover[k0 + n]
+			var c3 := cover[k0 + n + 1]
+			if c0 <= 0.0 and c1 <= 0.0 and c2 <= 0.0 and c3 <= 0.0:
+				continue
+			var k := j * m + i
+			a[k] = lerpf(lerpf(c0, c1, fi), lerpf(c2, c3, fi), fj)
+			w[k] = lerpf(lerpf(wear[k0], wear[k0 + 1], fi), lerpf(wear[k0 + n], wear[k0 + n + 1], fi), fj)
+			var d: Vector3 = dir_at.call(p0 + Vector2(i, j) * step * fs)
+			dirs[k] = d
+			hs[k] = data.height_at(d)
+	var index := PackedInt32Array()
+	index.resize(m * m)
+	index.fill(-1)
+	var solid_index := PackedInt32Array()
+	if solid:
+		solid_index.resize(m * m)
+		solid_index.fill(-1)
+	var span := step * fs * 2.0 * 2.0   # the central differences reach two cells either way
+	var emit := func(g: VillageGround, k: int, row: int, col: int) -> void:
+		var h: float = hs[k]
+		# Neighbours two cells off (about the terrain's triangle size); a missing one counts as level.
+		var left := hs[row * m + maxi(col - 2, 0)]
+		var right := hs[row * m + mini(col + 2, m - 1)]
+		var down := hs[maxi(row - 2, 0) * m + col]
+		var upw := hs[mini(row + 2, m - 1) * m + col]
+		left = h if left < -1e8 else left
+		right = h if right < -1e8 else right
+		down = h if down < -1e8 else down
+		upw = h if upw < -1e8 else upw
+		var d: Vector3 = dirs[k]
+		var tt := (t - d * d.dot(t)).normalized()
+		var bb := d.cross(tt)
+		if bb.dot(b) < 0.0:
+			bb = -bb
+		g._st.set_color(Color(clampf(a[k], 0.0, 1.0), w[k], 0.0, 1.0))
+		g._st.set_uv(p0 + Vector2(col, row) * step * fs)
+		g._st.set_normal((d - tt * (right - left) / span - bb * (upw - down) / span).normalized())
+		g._st.add_vertex(d * (data.radius + h + lift + 1.3 * maxf((left + right + down + upw) * 0.25 - h, 0.0)) - origin)
+		g._count += 1
+	for j in m - 1:
+		for i in m - 1:
+			var k := j * m + i
+			var q: Array[int] = [k, k + 1, k + m + 1, k + m]
+			if hs[k] < -1e8 or hs[k + 1] < -1e8 or hs[k + m] < -1e8 or hs[k + m + 1] < -1e8:
+				continue
+			if a[k] <= 0.0 and a[k + 1] <= 0.0 and a[k + m] <= 0.0 and a[k + m + 1] <= 0.0:
+				continue
+			var to_solid := solid != null and a[k] >= 0.98 and a[k + 1] >= 0.98 and a[k + m] >= 0.98 and a[k + m + 1] >= 0.98
+			var g: VillageGround = solid if to_solid else self
+			var map: PackedInt32Array = solid_index if to_solid else index
+			for v in q:
+				if map[v] < 0:
+					map[v] = g._count
+					emit.call(g, v, v / m, v % m)
+			g._st.add_index(map[k]); g._st.add_index(map[k + m]); g._st.add_index(map[k + 1])
+			g._st.add_index(map[k + 1]); g._st.add_index(map[k + m]); g._st.add_index(map[k + m + 1])
 
 
 ## Ground normal under a direction (from the height field).
@@ -159,9 +264,18 @@ func _vert(dir: Vector3, uv: Vector2, edge: float, wear: float, origin: Vector3)
 
 ## A strip along `pts` (ground directions), `width` metres across, fraying at the sides and ends.
 ## `normalized`: UV.x spans the strip 0..1 across (a lane texture with borders), UV.y = metres / 1.6.
-func add_strip(pts: Array, width: float, origin: Vector3, wear := 0.5, normalized := false) -> void:
-	if pts.size() < 2:
+func add_strip(pts_in: Array, width: float, origin: Vector3, wear := 0.5, normalized := false) -> void:
+	if pts_in.size() < 2:
 		return
+	# M8 world: rows every 0.6 m at most, as fine as the lawn beside it: long chords ran under the ground in every hollow,
+	# where the lawn, or the terrain itself, cut the lane off in a sawtooth edge.
+	var pts: Array = [pts_in[0]]
+	for i in range(1, pts_in.size()):
+		var a: Vector3 = pts_in[i - 1]
+		var b: Vector3 = pts_in[i]
+		var segs := clampi(ceili((b - a).length() * data.radius / 0.6), 1, 12)
+		for k in range(1, segs + 1):
+			pts.append(a.lerp(b, float(k) / segs).normalized())
 	var cols := 4
 	var along := 0.0
 	var rows: Array = []

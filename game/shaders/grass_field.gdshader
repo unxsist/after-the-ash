@@ -37,6 +37,8 @@ instance uniform vec4 rings;
 instance uniform vec4 clump;
 
 varying vec3 v_ground_n;
+varying vec3 v_up;
+varying float v_cloud;
 varying float v_dry;
 varying float v_shade;
 varying float v_var;
@@ -80,6 +82,8 @@ void vertex() {
 	float fade = (rings.x < 0.0 ? 1.0 : smoothstep(rings.x, rings.y, dist_focus))
 			* (1.0 - smoothstep(rings.z, rings.w, dist_focus));
 	v_ground_n = dir;
+	v_up = dir;
+	v_cloud = 1.0;
 	v_dry = 0.0;
 	v_shade = COLOR.b;
 	v_var = 0.5;
@@ -146,6 +150,12 @@ void vertex() {
 	v_ground_n = gn;
 	v_dry = clamp(1.0 - moist * 1.25 + ash * 0.8, 0.0, 1.0);
 	v_var = hash12(cellf + 7.7);
+	v_cloud = cloud_shadow(dir * (planet_radius + h));  // M8 world: blades glowed bright in the shade of a cloud
+	// M8 world: the "combed scales" on slopes from 45 m. Every clump is dark at its foot and bright at its tips, in a
+	// regular lattice, seen a little from above. Up close that's right; far off the feet are below a pixel and only the
+	// rows of light and dark remain, so the shade settles toward its mean and the field keeps its own colour drift.
+	float cdv = length(dir * (planet_radius + h) - INV_VIEW_MATRIX[3].xyz);
+	v_shade = mix(COLOR.b, mix(COLOR.b, 0.78, 0.82), smoothstep(16.0, 46.0, cdv));
 	}
 }
 
@@ -159,7 +169,8 @@ void fragment() {
 	float s_spr = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
 	col = mix(col, col * vec3(1.04, 1.16, 0.82), s_spr * 0.6);
 	col = mix(col, col * vec3(1.15, 0.95, 0.6), s_aut * 0.35);
-	col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), s_win * 0.82);
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.42, 1.08, 0.54) + vec3(0.045, 0.03, 0.01), s_win * 0.82);
+	col = mix(col, vec3(0.8, 0.84, 0.9), s_win * 0.16 * smoothstep(0.35, 0.75, v_var));  // M8 world: hoar frost on some clumps
 	ALBEDO = col;
 	ROUGHNESS = 0.85;
 	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -168,4 +179,18 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.5;
 	EMISSION += ALBEDO * sky_ambient(world_pos, v_ground_n) * v_shade;
 	BACKLIGHT = vec3(0.55, 0.7, 0.2) * translucency;
+}
+
+// M8 world: the planet's own shadow and the clouds' (the default light had neither: blades lit up by the sun under
+// the world, and glowing in the shade of a cloud).
+void light() {
+	float shade = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		shade *= v_cloud * smoothstep(-0.05, 0.05, dot(v_up, (INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz));
+	}
+	float ndl = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += clamp(ndl, 0.0, 1.0) * shade * LIGHT_COLOR / PI;
+	// Light through the blades, strongest looking toward the sun.
+	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.0);
+	DIFFUSE_LIGHT += BACKLIGHT * (through * 0.7 + 0.12) * shade * LIGHT_COLOR / PI;
 }

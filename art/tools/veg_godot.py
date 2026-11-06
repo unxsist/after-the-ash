@@ -128,7 +128,7 @@ MATERIALS.update({
     # Dead flora
     "bark_charred": ("ash", "bark", {
         "albedo_tex": "tex:bark_charred.png", "normal_tex": "tex:bark_charred_n.png", **DEAD,
-        "ash_base": 0.2, "roughness": 0.97, "normal_strength": 1.4, "hue_variation": 0.04}),
+        "ash_base": 0.2, "roughness": 0.97, "brightness": 1.7, "normal_strength": 1.4, "hue_variation": 0.04}),
     "bark_bleached": ("ash", "bark", {
         "albedo_tex": "tex:bark_olive.png", "normal_tex": "tex:bark_olive_n.png", **DEAD,
         "tint": (1.08, 1.06, 1.04, 1.0), "brightness": 1.25, "ash_base": 0.2, "roughness": 0.92,
@@ -151,13 +151,13 @@ MATERIALS.update({
         "albedo_tex": "tex:bark_broadleaf7.png", "normal_tex": "tex:bark_broadleaf7_n.png", **BARK,
         "moss_amount": 0.5, "tint": (0.68, 0.66, 0.62, 1.0), "wind_bend": 0.45}),
     "leaves_oak7": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_oak7.png", "tint": (1.0, 1.0, 0.92, 1.0), **SPRAY, "deciduous": 1.0,
+        "albedo_tex": "tex:leaf_oak7.png", "tint": (1.12, 1.14, 1.02, 1.0), **SPRAY, "deciduous": 1.0,
         "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0)}),
     "leaves_oak7_far": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_far7.png", "tint": (0.9, 0.94, 0.72, 1.0), **SPRAY, "deciduous": 1.0,
         "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0)}),
     "leaves_giant7": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_oak7.png", "tint": (0.94, 0.98, 0.84, 1.0), **SPRAY, "wind_bend": 0.25,
+        "albedo_tex": "tex:leaf_oak7.png", "tint": (1.05, 1.1, 0.94, 1.0), **SPRAY, "wind_bend": 0.25,
         "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35}),
     "leaves_giant7_far": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_far7.png", "tint": (0.85, 0.92, 0.66, 1.0), **SPRAY, "wind_bend": 0.25,
@@ -215,8 +215,10 @@ for _r, (_t, _extra) in ROCKS2.items():
         del _p["baked_normal"]
     MATERIALS[_r] = ("rocks", "rock", _p)
 for _r in ("rock_boulder_round", "rock_boulder_flat", "rock_medium_a", "rock_medium_b", "rock_cliff"):
+    # (M8 world: inland stone in warm rock_warm, art/tools/world_textures.py; the retired cliff keeps the old one.)
+    _t = "rock_surface" if _r == "rock_cliff" else "rock_warm"
     MATERIALS[_r] = ("rocks", "rock", {
-        "rock_tex": "tex:rock_surface.png", "rock_normal": "tex:rock_surface_n.png",
+        "rock_tex": f"tex:{_t}.png", "rock_normal": f"tex:{_t}_n.png",
         "moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png",
         "ash_normal": "tex:ash_dust_n.png",
         "baked_normal": f"res://assets/models/rocks/{_r}_n.png", "moss_amount": 0.45})

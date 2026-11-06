@@ -27,7 +27,14 @@ var clouds_enabled := true
 var cloud_coverage := 0.45
 var cloud_density := 0.05
 var cloud_shape_scale := 1.0 / 190.0
-var cloud_detail_scale := 1.0 / 22.0
+var cloud_detail_scale := 1.0 / 17.0
+## M8 world: the grade (TimeOfDay sets it per hour): tints of the shadows and the lights, and the luminance range
+## between them (see the composite in atmosphere.glsl).
+var grade_shadow := Color(1, 1, 1)
+var grade_light := Color(1, 1, 1)
+var grade_range := Vector2(0.02, 0.9)
+## How overcast the sky is at the camera's focus (0..1, TimeOfDay): a storm's grey veil over the whole sky.
+var overcast := 0.0
 var cloud_wind := Vector3.ZERO
 var weather_rotation := 0.0
 var cloud_steps := 96
@@ -390,7 +397,8 @@ func _light_shafts(buffers: RenderSceneBuffersRD, scene: RenderSceneDataRD, view
 	# Shafts are light scattered in the air: none from space.
 	var alt := cam.origin.length() - planet_radius
 	var in_air := 1.0 - smoothstep(atmosphere_height * 0.8, atmosphere_height * 2.2, alt)
-	var strength := shaft_intensity * vis * (0.35 + 0.65 * low) * in_air
+	# (M8 world: no sun to shaft under a storm: over its slate sky they read as a white waterfall.)
+	var strength := shaft_intensity * vis * (0.35 + 0.65 * low) * in_air * (1.0 - smoothstep(0.1, 0.6, overcast))
 	if strength <= 0.01:
 		return
 	var warm := Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.32), low)
@@ -461,4 +469,8 @@ func _params(proj: Projection, cam: Transform3D, size: Vector2i, div := 1, csize
 	f.append_array([beam.x, beam.y, beam.z, beam.w])  # M8 sacred
 	f.append_array([beam_top, beam_fade, 0.0, 0.0])
 	f.append_array([echo_sphere.x, echo_sphere.y, echo_sphere.z, echo_sphere.w])
+	# M8 world's params (the order among other parts' additions doesn't matter, if the shader's Params agree):
+	f.append_array([grade_shadow.r, grade_shadow.g, grade_shadow.b, grade_range.x])
+	f.append_array([grade_light.r, grade_light.g, grade_light.b, grade_range.y])
+	f.append_array([overcast, 0.0, 0.0, 0.0])
 	return f.to_byte_array()

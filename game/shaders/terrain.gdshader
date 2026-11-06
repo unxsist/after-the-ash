@@ -28,7 +28,8 @@ uniform float texel_angle = 0.003068;
 // 0 = normal, 1 = surface data (ash, life, moisture), 2 = layer weights (ash, rock, sand),
 // 3 = raw ash sample, 4 = v2 zones (red: cliff/strata, green: shore wet/swash, blue: dunes),
 // 5 = M7 wetness (blue: wet, cyan: puddles), 6 = M7 layers blended per pixel (1 red .. 4 white),
-// 7 = M7 cover (red: marsh, green: roots, blue: above the sea, grey lift: a bridge deck)
+// 7 = M7 cover (red: marsh, green: roots, blue: above the sea, grey lift: a bridge deck),
+// 8 = M8 unlit: the sim wetness (red), a thin water film (green), moisture (blue), 9 = M8 unlit: cover damp, marsh, roots
 uniform int debug_view = 0;
 
 // M7: GameSettings.quality (Terrain.gd sets it): 0 low, 1 medium, 2 high, 3 ultra. Texture lookups per
@@ -50,12 +51,19 @@ uniform int quality = 2;
 uniform bool use_textures = false;
 uniform sampler2DArray albedo_array : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normal_array : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+// M8 world: the dead land's large-scale look: a GPT-image aerial of wind-combed ash (colour, MACRO_TILE m per tile, its
+// flowing streaks along the prevailing wind) and a normal map derived from it, which breaks up the dough-smooth hills.
+uniform sampler2D ash_macro : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D ash_macro_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_ash_macro = false;
+const float MACRO_TILE = 170.0;
 const int LAYERS = 17;
 // Meters of ground per texture tile, normal-map strength and albedo scale, per layer
 // (tile sizes from materials.json; ash is pale in the source and toned down to read against clouds).
 const float tile_m[17] = {5.0, 9.0, 4.0, 4.0, 5.0, 3.0, 3.0, 5.0, 5.0, 10.0, 4.0, 2.5, 4.0, 3.0, 3.0, 4.0, 5.0};
 const float normal_strength[17] = {0.55, 1.1, 0.7, 0.8, 0.7, 1.0, 0.8, 1.0, 1.0, 1.2, 0.6, 1.0, 1.1, 0.8, 0.8, 0.7, 0.9};
-const float albedo_scale[17] = {0.44, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.0};
+// (M8 world: ash from 0.44 and crust from 0.75: pale, luminous dead land, like the loading art; flat mid-grey was the drab of it.)
+const float albedo_scale[17] = {0.74, 0.95, 1.05, 1.0, 0.8, 1.0, 1.0, 1.02, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.0};
 // How much a layer darkens when soaked (porous sand, soil and ash a lot, rock and pebbles less).
 const float porosity[17] = {0.75, 0.4, 0.45, 0.7, 0.7, 0.35, 0.4, 0.6, 0.35, 0.4, 0.3, 0.35, 0.3, 0.3, 0.5, 0.45, 0.6};
 // Far away a layer is sampled with tiles this many times larger: detail at the scale the eye can see,
@@ -264,7 +272,8 @@ void layer_sample(int layer, vec3 p, vec3 up, vec3 n, vec3 dpdx, vec3 dpdy, ivec
 	alb = vec4(a.rgb * albedo_scale[layer], a.a);
 	// Soft powder: the ash keeps its ripples but at a third less contrast than the source.
 	if (layer == 0) alb.rgb = mix(vec3(0.46 * albedo_scale[0]), alb.rgb, 0.68);
-	if (layer == 0 || layer == 7) alb.rgb *= vec3(1.0, 0.97, 0.92); // ash is warm grey, never snow
+	// (M8 world: the new ash images are warm mauve; under a warm sun that went flesh pink. Mostly grey, a breath of cool.)
+	if (layer == 0 || layer == 7) alb.rgb = mix(vec3(dot(alb.rgb, vec3(0.3, 0.59, 0.11))), alb.rgb, 0.45) * vec3(0.985, 0.99, 1.0);
 	nrm = normalize(n + nx);
 	rough = r;
 }
@@ -361,8 +370,9 @@ void fragment() {
 
 	// Break up every boundary with noise so blends never look like smooth gradients.
 	// (low: two octaves instead of four)
-	float bn = quality == 0 ? fbm2o(p * 0.12) : fbm3(p * 0.12);
-	float bn2 = quality == 0 ? fbm2o(p * 0.9 + 7.0) : fbm3(p * 0.9 + 7.0);
+	// (M8 world: the fine octaves stop at 130 m, and the finest noise, 1.1 m at its 4th octave, at 75 m.)
+	float bn = quality == 0 ? fbm2o(p * 0.12) : fbm3_lod(p * 0.12, 1.0 - smoothstep(70.0, 130.0, view_d));
+	float bn2 = quality == 0 ? fbm2o(p * 0.9 + 7.0) : fbm3_lod(p * 0.9 + 7.0, 1.0 - smoothstep(35.0, 75.0, view_d));
 	float macro = fbm2o(p * 0.022 + 41.0);   // ~45 m zones: shingle stretches, crust pans, flower meadows
 
 	float winter = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));
@@ -393,7 +403,8 @@ void fragment() {
 	// stretches, dark weedy rock where cliffs and rocks meet the sea.
 	float shingle = smoothstep(0.09, 0.2, slope + (macro - 0.5) * 0.2);
 	float damp_x = 3.0 + (bn2 - 0.5) * 1.2 + macro * 1.5;
-	float wet_zone = (1.0 - smoothstep(damp_x - 0.6, damp_x + 0.4, xs)) * (1.0 - smoothstep(1.4, 2.0, h));
+	// (M8 world: wide and broken up: on the height map's kinked contours a narrow band read as a hard polygon.)
+	float wet_zone = (1.0 - smoothstep(damp_x - 1.4, damp_x + 1.1, xs + (bn2 - 0.5) * 1.6)) * (1.0 - smoothstep(1.3, 2.2, h + (bn - 0.5) * 0.5));
 	float tide_rock = 1.0 - smoothstep(0.7, 2.4 + bn * 1.5, h);
 	float shore_sand = beach * (1.0 - under);
 	w[4] = shore_sand * (1.0 - shingle) * (1.0 - wet_zone);
@@ -435,9 +446,10 @@ void fragment() {
 	if (ash_flat > 0.005) {
 		pan = smoothstep(0.5, 0.68, fbm2o(p * 0.018 + 3.0) + clamp(lap3 * 0.6, -0.15, 0.2));
 		vec3 q_scar = p - PREVAILING_WIND * sw * 0.75;
-		scar = smoothstep(0.66, 0.72, fbm2o(q_scar * 0.022 + 77.0) + (bn - 0.5) * 0.08);
+		scar = smoothstep(0.6, 0.76, fbm2o(q_scar * 0.022 + 77.0) + (bn - 0.5) * 0.14 + (bn2 - 0.5) * 0.08);  // (M8 world: from 0.66-0.72: hard-edged black patches)
 	}
-	float crust_k = max(max(pan, smoothstep(0.55, 0.8, bn2) * 0.6), rim * dead * 0.75);
+	// (M8 world: the rim is one thin band of moisture, so strong crust on it drew pale marble veins over the dead land.)
+	float crust_k = max(max(pan, smoothstep(0.55, 0.8, bn2) * 0.6), rim * dead * 0.18);
 	w[0] = ash_flat * (1.0 - crust_k) * (1.0 - scar);
 	w[7] = ash_flat * crust_k * (1.0 - scar);
 	w[16] = ash_flat * scar;
@@ -605,14 +617,17 @@ void fragment() {
 	// moss (where life is) or ash (where it is not) settles on the ledges.
 	if (rock > 0.01) {
 		float vis = 1.0 - smoothstep(0.35, 1.1, h_px);  // strata alias away beyond a few pixels per bed
-		float sh = h + (fbm2o(p * 0.04) - 0.5) * 5.0 + (vnoise(p * 0.35) - 0.5) * 0.35;
+		// (M8 world: the beds follow the height smoothed over about 7 m (h + lap3 = the mean of the four 3-texel taps) and a
+		// finer wobble. On the true height, every rill cut in a cliff bent them into sharp zig-zags, like a child's drawing.)
+		// (And long, gentle warps: beds that wander 5 m up and down every 25 m read as contour lines.)
+		float sh = h + lap3 * 0.3 + (fbm2o(p * 0.012) - 0.5) * 3.5 + (fbm2o(p * 0.05 + 3.0) - 0.5) * 0.5 + (vnoise(p * 0.35) - 0.5) * 0.4 + (vnoise(p * 1.4 + 3.0) - 0.5) * 0.18;
 		float bedf = sh / 1.45;
 		float id = floor(bedf);
 		float f = fract(bedf);
 		float hard = hash1(id);
 		float ledge = step(0.38, hard) * vis * rock;
-		float top = smoothstep(0.86, 0.93, f) * ledge;
-		float undercut = smoothstep(0.52, 0.8, f) * (1.0 - smoothstep(0.8, 0.86, f)) * ledge;
+		float top = smoothstep(0.84, 0.95, f) * ledge;
+		float undercut = smoothstep(0.42, 0.8, f) * (1.0 - smoothstep(0.78, 0.9, f)) * ledge;
 		vec3 tone = mix(vec3(0.84, 0.83, 0.82), vec3(1.14, 1.05, 0.92), hash1(id + 7.0));
 		tone = mix(tone, vec3(1.12, 0.86, 0.66), step(0.84, hash1(id + 3.0)) * 0.75);  // iron-rich bands
 		tone = mix(tone, vec3(0.7, 0.7, 0.72), step(0.9, hash1(id + 11.0)) * 0.6);     // dark shale
@@ -623,17 +638,61 @@ void fragment() {
 		float joint = 1.0 - smoothstep(0.0, 0.035, abs(vnoise(up * (planet_radius + h * 0.25) * 1.2 + vec3(id * 13.1)) - 0.5));
 		albedo *= 1.0 - joint * 0.4 * vis * rock;
 		albedo *= 1.0 - smoothstep(0.55, 0.8, stain) * 0.3 * rock;
-		vec3 ash_col = vec3(0.2, 0.198, 0.19);
+		vec3 ash_col = vec3(0.34, 0.33, 0.315);
 		albedo = mix(albedo, ash_col, smoothstep(0.52, 0.78, fbm2o(qv * 1.6 + vec3(19.0))) * ash * 0.55 * rock);
-		albedo *= 1.0 - undercut * 0.5;
-		cav_extra *= 1.0 - undercut * 0.45;
+		albedo *= 1.0 - undercut * 0.24;
+		cav_extra *= 1.0 - undercut * 0.26;
 		vec3 ledge_moss = mix(vec3(0.05, 0.085, 0.025), vec3(0.1, 0.13, 0.04), bn2);
 		float green = smoothstep(0.08, 0.4, life + moist * 0.15) * (1.0 - ash * 0.7);
 		albedo = mix(albedo, ledge_moss, top * green * 0.85);
-		albedo = mix(albedo, ash_col * 1.1, top * ash * (1.0 - green) * 0.75);
+		// (M8 world: the ash on the ledges comes and goes along them; an unbroken pale line reads as an outline.)
+		albedo = mix(albedo, ash_col * 1.1, top * ash * (1.0 - green) * 0.35 * smoothstep(0.38, 0.62, bn2 + (vnoise(p * 0.6) - 0.5) * 0.4));
 		rough = mix(rough, 0.9, top * 0.5);
-		nrm = normalize(nrm + up * top * 1.6 - up * undercut * 0.5);
+		nrm = normalize(nrm + up * top * 0.9 - up * undercut * 0.35);  // (M8 world: from 1.6, 0.5: horizontal beds follow every gully, and strong ledges drew them as contour lines)
 		dbg.r = rock;
+	}
+
+	// M8 world: the macro layer over all dead land, rock included (one projection, two near the cube diagonals; a
+	// second, finer scale up close and on high and ultra). Its colour multiplies the ground, so the pale drifts, cinder
+	// streaks and rust stains flow over the hills from the high camera down to the ground.
+	float macro_k = has_ash_macro ? ash_w * (1.0 - under) * (1.0 - bridge) : 0.0;
+	if (macro_k > 0.01) {
+		vec3 mcol = vec3(0.0);
+		vec3 mnx = vec3(0.0);
+		for (int mi = 0; mi < 2; mi++) {
+			float mw = mi == 0 ? 1.0 - kx : kx;
+			if (mw <= 0.005) continue;
+			vec2 mq;
+			vec2 mqx;
+			vec2 mqy;
+			vec3 mA;
+			vec3 mB;
+			axis_plane(mi == 0 ? ax0 : ax1, p, dpdx, dpdy, mq, mqx, mqy, mA, mB);
+			float ms = 1.0 / MACRO_TILE;
+			vec3 c1 = textureGrad(ash_macro, mq * ms, mqx * ms, mqy * ms).rgb;
+			vec3 n1 = textureGrad(ash_macro_n, mq * ms, mqx * ms, mqy * ms).xyz * 2.0 - 1.0;
+			// The finer scale: 3.7 times smaller, a touch rotated so the two never line up.
+			vec2 mq2 = vec2(mq.x * 0.96 - mq.y * 0.28, mq.x * 0.28 + mq.y * 0.96) * ms * 3.7;
+			float near_m = 1.0 - smoothstep(90.0, 200.0, view_d);
+			if (quality >= 1 && near_m > 0.01) {
+				vec2 gx = vec2(mqx.x * 0.96 - mqx.y * 0.28, mqx.x * 0.28 + mqx.y * 0.96) * ms * 3.7;
+				vec2 gy = vec2(mqy.x * 0.96 - mqy.y * 0.28, mqy.x * 0.28 + mqy.y * 0.96) * ms * 3.7;
+				vec3 c2 = textureGrad(ash_macro, mq2, gx, gy).rgb;
+				c1 *= mix(vec3(1.0), c2 * 2.0, 0.55 * near_m);
+				if (quality >= 2) {
+					vec3 n2 = textureGrad(ash_macro_n, mq2, gx, gy).xyz * 2.0 - 1.0;
+					n1.xy += vec2(n2.x * 0.96 + n2.y * 0.28, -n2.x * 0.28 + n2.y * 0.96) * 0.8 * near_m;
+				}
+			}
+			mcol += c1 * mw;
+			mnx += (mA * n1.x - mB * n1.y) * mw;
+		}
+		// (The macro image's mean is 0.37 in linear light; a bit above 1/mean: pale.)
+		// (Mostly its light and dark, the drifts and cinder streaks; only a third of its mauve and rust.)
+		mcol = mix(vec3(dot(mcol, vec3(0.3, 0.59, 0.11))), mcol, 0.34);
+		albedo *= mix(vec3(1.0), mcol * 2.75, macro_k);
+		float m_near = 1.0 - smoothstep(260.0, 700.0, view_d);
+		nrm = normalize(nrm + mnx * (0.32 + 0.28 * m_near) * macro_k * (1.0 - rock * 0.5));
 	}
 
 	// The ash plains: dunes built by the prevailing wind (long gentle windward slopes, steep pale lee
@@ -678,12 +737,14 @@ void fragment() {
 		vec3 vq = p * 0.35;
 		float v1 = fbm3(vq);
 		float v2 = fbm3(vq * 2.1 + 5.0);
-		float vein = 1.0 - smoothstep(0.0, 0.035 + 0.03 * v2, abs(v1 - 0.5));
-		vein = max(vein, (1.0 - smoothstep(0.0, 0.025, abs(v2 - 0.5))) * 0.7);
-		vein *= front;
-		albedo = mix(albedo, vec3(0.5, 0.53, 0.56), vein * 0.6);
-		rough = mix(rough, 0.35, vein);
-		blight_glow = vec3(0.3, 0.5, 0.75) * vein * 0.06;
+		float vein = 1.0 - smoothstep(0.0, 0.012 + 0.012 * v2, abs(v1 - 0.5));
+		vein = max(vein, (1.0 - smoothstep(0.0, 0.009, abs(v2 - 0.5))) * 0.4);
+		// (M8 world: hairline frost, not marble. Iso-lines of a noise curl into worms: as bright, glossy, wide lines they
+		// were the first thing you saw on the dead land, at night above all. Thinner, patchy, darker, and only on open
+		// ground, faint enough to be found rather than seen.)
+		vein *= front * smoothstep(0.4, 0.62, fbm2o(p * 0.11 + 13.0)) * (1.0 - smoothstep(0.04, 0.16, slope));
+		albedo = mix(albedo, vec3(0.5, 0.55, 0.62), vein * 0.28);
+		blight_glow = vec3(0.3, 0.5, 0.75) * vein * 0.02;
 	}
 
 	// Winter: snow settles on the high ground (the snowline sinks through the season) and frost on the
@@ -693,8 +754,12 @@ void fragment() {
 		float snow = smoothstep(snowline, snowline + 6.0, h) * smoothstep(0.55, 0.2, slope) * winter;
 		// The meadows die back to straw, and frost lies on them in patches.
 		float straw_l = dot(albedo, vec3(0.3, 0.59, 0.11));
-		albedo = mix(albedo, vec3(straw_l) * vec3(1.16, 1.02, 0.74) + vec3(0.03, 0.025, 0.015), winter * lush * 0.82);
-		snow = max(snow, winter * 0.6 * lush * smoothstep(0.42, 0.66, fbm3(p * 0.4)));  // frost
+		albedo = mix(albedo, vec3(straw_l) * vec3(1.42, 1.08, 0.54) + vec3(0.045, 0.03, 0.01), winter * lush * 0.82);
+		// (M8 world: hoar frost lies on the whole meadow, thicker in broad soft drifts and on the tips of the grass (the
+		// texture's bright parts), never in hard white patches. Dead land takes a little too.)
+		float frost_drift = smoothstep(0.28, 0.72, fbm3_lod(p * 0.09, 1.0 - smoothstep(60.0, 120.0, view_d)) * 0.7 + bn2 * 0.3);
+		float frost_tip = 0.55 + 0.9 * smoothstep(0.05, 0.3, dot(albedo, vec3(0.3, 0.59, 0.11)));
+		snow = max(snow, winter * max(lush, 0.15) * mix(0.03, 0.27, frost_drift) * min(frost_tip, 1.0));
 		vec3 snow_col = mix(vec3(0.82, 0.86, 0.92), vec3(0.95, 0.96, 0.98), fbm3(p * 1.7));
 		albedo = mix(albedo, snow_col, snow);
 		rough = mix(rough, 0.55, snow);
@@ -707,7 +772,7 @@ void fragment() {
 
 	// Ash settles on the upward faces of rock.
 	float dust = ash * smoothstep(0.55, 0.9, dot(nrm, up)) * rock * 0.6;
-	albedo = mix(albedo, vec3(0.19, 0.19, 0.195), dust);
+	albedo = mix(albedo, vec3(0.34, 0.335, 0.33), dust);
 
 	// The shore.
 	if (h < 2.8 && h > -2.5) {
@@ -723,7 +788,9 @@ void fragment() {
 		float wet_rock = rocky * (1.0 - smoothstep(0.2, 1.9, h));
 		albedo *= 1.0 - wet_rock * 0.4;
 		rough = mix(rough, 0.25, wet_rock * 0.9);
-		float weed = (rocky + w[11] * 0.5) * smoothstep(-0.6, -0.25, h) * (1.0 - smoothstep(0.15, 0.42, h + (bn2 - 0.5) * 0.25));
+		// (M8 world: in patches: one unbroken band of weed drew the height map's polygons round every rock on a flat beach.)
+		float weed = (rocky + w[11] * 0.5) * smoothstep(-0.6, -0.25, h) * (1.0 - smoothstep(0.15, 0.42, h + (bn2 - 0.5) * 0.25))
+			* smoothstep(0.36, 0.6, fbm2o(p * 0.42 + 41.0));
 		albedo = mix(albedo, mix(vec3(0.03, 0.045, 0.02), vec3(0.06, 0.055, 0.04), dead), weed * 0.65);
 		// Tide pools in the rock platforms and shingle: still water mirroring the sky.
 		float pool = (w[12] + w[11] * 0.6) * smoothstep(-0.6, 0.0, xs) * (1.0 - smoothstep(2.0, 3.2, xs))
@@ -743,7 +810,10 @@ void fragment() {
 			float nw = floor(x);
 			float u = fract(x);
 			float rmax = swash_max(p, nw);
-			float film = swash_edge(u, rmax) - xs;
+			// (M8 world: the distance inland comes from a height map of 1.2 m texels, so its lines kink at every texel; a wobble
+			// of about a metre turns the white polygons round a beach's rocks back into a wandering edge.)
+			float xs_w = xs + (bn2 - 0.5) * 1.1 + (vnoise(p * 1.7 + 5.0) - 0.5) * 0.6;
+			float film = swash_edge(u, rmax) - xs_w;
 			float t_dry;
 			if (film > 0.0) t_dry = 0.0;
 			else {
@@ -773,7 +843,10 @@ void fragment() {
 			float lace = view_d < 140.0 ? foam_lace(p, TIME) : fbm2o(p * 1.7 + vec3(TIME * 0.1));
 			float strength = 1.0 - smoothstep(SWASH_RISE, 0.9, u) * 0.7;
 			// (The line keeps a pixel's width at any range, so from high up it would outline every coast in thick white.)
-			float foam = clamp(front_line * (0.55 + 0.65 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength * (1.0 - smoothstep(170.0, 430.0, view_d));
+			// (M8 world: not on cliffs, where the line collapses to a white zig-zag along the height map's triangles.)
+			// (And the edge of the run-up breaks into lace instead of one unbroken line, which read as a white rope in stills.)
+			float foam = clamp(front_line * smoothstep(0.12, 0.5, lace) * (0.5 + 0.7 * lace) + trail * lace * 0.5, 0.0, 1.0) * strength * (1.0 - smoothstep(170.0, 430.0, view_d))
+				* (1.0 - 0.92 * smoothstep(0.6, 1.4, grad3));
 			vec3 foam_col = mix(vec3(0.86, 0.88, 0.86), vec3(0.76, 0.76, 0.73), dead);
 			albedo = mix(albedo, foam_col, foam);
 			rough = mix(rough, 0.6, foam);
@@ -784,6 +857,19 @@ void fragment() {
 
 	// Life tints the ground subtly even where the grass layer is thin.
 	albedo = mix(albedo, albedo * vec3(0.85, 1.05, 0.8), life * 0.3);
+	// M8 world: healed land reads lush and composed. Broad drifts of colour through the green: deep cool hollows, warm
+	// sunlit dry grass on the crests. And living rock wears moss: green creeps over the gullies' faces from their tops,
+	// where before they cut the hillsides as dark gashes.
+	if (life > 0.2) {
+		float drift_g = smoothstep(0.32, 0.68, fbm2o(p * 0.031 + 11.0) + clamp(-lap3 * 0.8, -0.18, 0.18));
+		vec3 lush_tone = mix(vec3(0.74, 0.92, 0.72), vec3(1.14, 1.06, 0.74), drift_g);
+		albedo *= mix(vec3(1.0), lush_tone, lush * flat_ground * (1.0 - winter * 0.7) * 0.85);
+		float rock_moss = smoothstep(0.42, 0.72, fbm2o(p * 0.21 + 23.0) * 0.7 + bn2 * 0.3 + (life - 0.55) * 0.6 + clamp(lap3 * 0.3, -0.05, 0.1));
+		rock_moss *= smoothstep(0.3, 0.7, life) * (1.0 - ash_w) * (1.0 - tide_rock) * rock * (1.0 - sheer * 0.45) * (1.0 - winter * 0.5);
+		vec3 moss_c = mix(vec3(0.06, 0.1, 0.03), vec3(0.15, 0.2, 0.06), bn2);
+		albedo = mix(albedo, moss_c, rock_moss * 0.88);
+		rough = mix(rough, 0.9, rock_moss);
+	}
 
 	// Distant forest: beyond the range where the real trees are drawn, living ground grows a canopy of
 	// clumped crowns in the shading itself (like a forest seen from a plane), so the oasis still reads
@@ -855,7 +941,10 @@ void fragment() {
 	// M7 cover (dynamics): marsh, roots, burn scars and the damp soil's darkening, on the finished ground.
 	// (Called before the wet ground below, not after it: the wet film and puddles lie on top of the marsh and
 	// roots, and the include's damp satin roughness would otherwise dull every puddle.)
-	apply_cover(d, albedo, rough, nrm);  // M7 cover
+	// (M8 world: ash drinks water: the ground water under dead land, a sim state, hardly shows on it. It covered most of
+	// the dead land, darkened and glossy all the time: the "wet clay" look.)
+	float damp_scale = mix(1.0, 0.22, ash_w * (1.0 - life));
+	apply_cover(d, damp_scale, albedo, rough, nrm);  // M7 cover
 
 	// ---- Wet ground (M7) ------------------------------------------------------------------------------
 	// Soaked ground darkens (porous soil, sand and ash most), turns glossy and mirrors the sky; hollows hold
@@ -864,26 +953,34 @@ void fragment() {
 	// moisture).
 	float rain = rain_at(up);
 	float film = has_water ? texture(water_map, d).r : 0.0;   // the water shader draws more than 4 mm
-	float soak = max(s2.g, smoothstep(0.0005, 0.004, film));
-	float damp_soil = has_cover ? cov.a * 0.7 : smoothstep(0.6, 1.0, moist) * (1.0 - ash_w * 0.5) * life * 0.3;
-	// Ash is bone dry unless water reached it, so any moisture on it reads as rain-darkened ash.
-	float wet_ash = smoothstep(0.12, 0.5, moist) * ash_w * flat_ground * (1.0 - life);
+	// (M8 world: a soft ramp, broken up by noise. A hard one drew thin pale contour lines of old water over the dead
+	// land, and they shone at dusk and at night.)
+	float soak = max(s2.g, smoothstep(0.001, 0.03, film) * smoothstep(0.25, 0.6, bn2 + film * 8.0));
+	float damp_soil = has_cover ? cov.a * 0.7 * damp_scale : smoothstep(0.6, 1.0, moist) * (1.0 - ash_w * 0.5) * life * 0.3;
+	// M8 world: damp soil only darkens. Only a film of water (`gloss`: what ran here, the rain falling now) shines: wet
+	// ground mirroring the sky at grazing angles read paler than dry ground, like marble veins over the land.
+	float gloss = clamp(max(soak, rain * 0.8), 0.0, 1.0) * (1.0 - under);
+	// Ash is bone dry unless water reached it. (M8 world: moisture alone doesn't count: the dead land holds 0.3-0.7 of it
+	// from the start, and this ramp made ALL of it wet: darkened, glossy and mirroring the sky, the "grey dough" look.)
+	float wet_ash = has_cover ? 0.0 : smoothstep(0.8, 1.0, moist) * ash_w * flat_ground * (1.0 - life);
 	float wetness = clamp(max(max(soak, rain * 0.8), max(damp_soil, wet_ash * 0.75)), 0.0, 1.0) * (1.0 - under);
 	vec3 wet_n = nrm;
 	if (wetness > 0.01) {
 		// The cover include already darkened damp soil by about 0.32 x cover.a: add only the rest.
 		float dark = wetness * mix(0.25, 0.55, porous);
-		albedo *= min((1.0 - dark) / (1.0 - 0.32 * cov.a), 1.0);
+		albedo *= min((1.0 - dark) / (1.0 - 0.32 * cov.a * damp_scale), 1.0);
 		albedo = mix(albedo, albedo * albedo * 4.0, wetness * 0.12);   // a little richer, more saturated
-		rough = mix(rough, 0.14, wetness * mix(0.75, 0.55, porous));
+		rough = mix(rough, 0.14, gloss * mix(0.75, 0.55, porous));
 		// Water fills the fine relief: the bumps soften under a film.
-		nrm = normalize(mix(nrm, n, wetness * 0.35));
+		nrm = normalize(mix(nrm, n, gloss * 0.35));
 		// Puddles: soaked hollows on gentle ground hold a still film that mirrors the sky.
 		float hollow = clamp(lap1 * 9.0 + lap3 * 2.0 + (bn2 - 0.5) * 0.7 + (fbm2o(p * 0.6) - 0.5) * 0.5, -1.0, 1.0);
 		// Only water makes puddles: what the sim left here, or rain falling now (then the deepest hollows).
 		float wet_src = max(soak, rain * 0.6);
 		float puddle = smoothstep(0.55, 0.9, wet_src + hollow * 0.5) * smoothstep(0.1, 0.4, wet_src)
 			* (1.0 - smoothstep(0.02, 0.06, slope)) * (1.0 - rock) * (1.0 - beach) * (1.0 - smoothstep(0.004, 0.008, film));
+		// (M8 world: ash drinks a trickle: it holds puddles only while the rain falls on it.)
+		puddle *= mix(1.0, smoothstep(0.05, 0.4, rain), ash_w);
 		vec3 pn = up;
 		if (rain > 0.02 && view_d < 45.0) {
 			vec2 ruv = ax0 == 0 ? p.zy : (ax0 == 1 ? p.xz : p.xy);
@@ -905,8 +1002,10 @@ void fragment() {
 		}
 		wet_n = nrm;
 		float fres = 0.02 + 0.98 * pow(1.0 - max(dot(wet_n, V), 0.0), 5.0);
-		// Glossy wet ground reflects a blurred sky; puddles a sharp one.
-		float mirror = mix(wetness * 0.35, 1.0, puddle);
+		// Glossy wet ground reflects a blurred sky; puddles a sharp one. (M8 world: damp rough ground is darker, it
+		// never mirrors the sky at full strength: wet rock read paler than dry rock, like marble veins.)
+		fres = mix(min(fres, 0.3), fres, puddle);
+		float mirror = mix(gloss * 0.28, 1.0, puddle);
 		wet_sheen += sky_estimate(reflect(-V, wet_n), up, sun_direction) * fres * mirror;
 		dbg_wet = vec2(wetness, puddle);
 	}
@@ -934,7 +1033,8 @@ void fragment() {
 	vec3 glint_q = p * 3.0;
 	float glint_cell = hash3(floor(glint_q));
 	// (Round, around each cell's centre: whole grid cells cut by the ground read as square white specks.)
-	float glint_round = 1.0 - smoothstep(0.08, 0.3, length(fract(glint_q) - 0.5));
+	// (M8 world: from 0.08-0.3: 20 cm discs read as hail lying on the ash.)
+	float glint_round = 1.0 - smoothstep(0.02, 0.1, length(fract(glint_q) - 0.5));
 	// (Not on the seabed, where they read as stars lying on the water, and only near enough to be a grain.)
 	float glints = step(0.965, glint_cell) * glint_round * crystal * smoothstep(-0.2, 0.2, h) * (1.0 - smoothstep(45.0, 110.0, view_d));
 	float facing = pow(max(dot(reflect(-sun_direction, nrm), V), 0.0), 24.0);
@@ -954,6 +1054,15 @@ void fragment() {
 	EMISSION += vec3(0.45, 0.62, 0.75) * crystal * (0.04 + glints * 0.6) * (1.0 - daylight(p));
 	EMISSION += lava_glow;
 	EMISSION += blight_glow * (1.0 - daylight(p)) * (0.7 + 0.3 * sin(TIME * 0.8 + fbm3(p * 0.1) * 6.0));
+	// (M8 world dev: 8 = the sim's wetness in red, a thin water film in green, moisture in blue, unlit.)
+	if (debug_view == 8) {
+		ALBEDO = vec3(0.0);
+		EMISSION = vec3(s2.g, smoothstep(0.0, 0.01, film), moist);
+	}
+	if (debug_view == 9) {
+		ALBEDO = vec3(0.0);
+		EMISSION = vec3(cov.a, cov.r, cov.g);
+	}
 
 	// Caustics: sunlight focused by the waves dances on the shallow seabed, and (M7) on the beds of rivers,
 	// lakes and deep puddles. Two drifting webs on high and ultra, one on medium, none on low.

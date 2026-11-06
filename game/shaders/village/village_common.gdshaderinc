@@ -39,6 +39,9 @@ uniform float sway = 0.0;
 uniform float flutter = 0.0;
 // Banner atlas: the cloth picks one of `cells` columns by variant (0 = keep the baked cell).
 uniform float cells = 0.0;
+// M8 world: turf follows the year (the same formulas as the lawn and terrain.gdshader).
+uniform float seasonal = 0.0;
+global uniform float season;
 
 instance uniform float variant = 0.0;
 // Per building (VillageLife): 1 = its lanterns and hearth are lit, 0 = its people have gone to bed.
@@ -128,6 +131,17 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 		c = mix(c, village_sample(moss_tex, st * 0.9, obj, obj_n).rgb * 0.85, m * moss_amount);
 	}
 	albedo = c * tint.rgb * col.rgb;
+	if (seasonal > 0.0) {
+		float s_win = smoothstep(0.66, 0.8, season) * (1.0 - smoothstep(0.92, 1.0, season));
+		float s_aut = smoothstep(0.45, 0.6, season) * (1.0 - smoothstep(0.85, 0.95, season));
+		float s_spr = 1.0 - smoothstep(0.04, 0.2, season) + smoothstep(0.96, 1.0, season);
+		albedo = mix(albedo, albedo * vec3(1.15, 0.95, 0.6), s_aut * 0.35 * seasonal);
+		albedo = mix(albedo, albedo * vec3(1.04, 1.16, 0.82), s_spr * 0.6 * seasonal);
+		float al = dot(albedo, vec3(0.3, 0.59, 0.11));
+		albedo = mix(albedo, vec3(al) * vec3(1.42, 1.08, 0.54) + vec3(0.045, 0.03, 0.01), s_win * 0.82 * seasonal);
+		// Frost in the hollows of the turf.
+		albedo = mix(albedo, vec3(0.8, 0.84, 0.9), s_win * 0.28 * seasonal * smoothstep(0.25, 0.5, l));
+	}
 	ao = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);
 	rough = roughness_value;
 	use_nmap = has_normal;
@@ -146,7 +160,9 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 			emission += emit_color.rgb * e * (0.25 + 0.75 * low) * (0.5 + 0.5 * l);
 		} else {
 			// Embers: glowing cracks in the charcoal.
-			float crack = 1.0 - smoothstep(0.06, 0.2, l);
+			// (M8 world: glowing only in patches: every dark furrow of the bark glowing read as a ladder of orange stripes.)
+				float ember_patch = smoothstep(0.1, 0.75, sin(obj.x * 7.3 + obj.y * 5.1 + 1.7) * sin(obj.z * 6.7 + obj.y * 4.3) + 0.45);
+				float crack = (1.0 - smoothstep(0.05, 0.16, l)) * ember_patch;
 			float pulse = 0.7 + 0.3 * sin(time * 1.7 + obj.x * 9.0 + obj.z * 7.0);
 			emission += emit_color.rgb * e * (0.04 + crack * crack * 1.2) * pulse;
 		}

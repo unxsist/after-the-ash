@@ -15,6 +15,13 @@ Godot import). Builds are deterministic.
 | Rocks v2 | `rocks_sdf.py` (sea stack, ledge, sea boulder, outcrop, mossy boulder: SDF sculpts; scree and pebble patches) | glb + baked `<id>_n.png` |
 | Godot side | `art/tools/veg_godot.py` | materials (`.tres`), one `.tscn` per asset, `.import` settings, `catalog.json` |
 
+**M8 world:** some textures now come from newer GPT images, processed by `art/tools/world_textures.py` in Blender's own
+Python (`blender -b --python art/tools/world_textures.py -- bark rock leaf_oak leaf_blossom leaf_bush`), because
+the build PC has no system Python: `bark_broadleaf7`, `rock_warm` (inland boulders and stones), and the `leaf_oak7`, `leaf_blossom7`
+and `leaf_bush7` spray atlases (a new birch atlas came out worse than the old one and was not used). Running `veg_process.py` on the old sources brings the old
+ones back, so re-make those from `art/inbox/world_*` instead. After a spray atlas changes, rebuild the trees that use it
+(the stalk points in `atlas.json` move).
+
 Shared code: `veg_common.py` (mesh building, tubes, glTF export) and `veg_tree.py` (space colonization
 skeletons, pipe-model radii, bark tubes, leaf-card crowns). `preview.py` renders a quick Cycles clay
 view of glb files for shape checks: `blender -b --python art/blender/preview.py -- out.png a.glb b.glb`.

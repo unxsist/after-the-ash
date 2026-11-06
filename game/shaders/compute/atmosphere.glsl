@@ -52,6 +52,11 @@ layout(set = 0, binding = 2, std140) uniform Params {
 	vec4 beam;       // M8 sacred: an awake site's column of light. xyz = its foot (world), w = intensity (0 = none)
 	vec4 beam_shape; // x = how high it reaches now (m), y = the height it fades out by (m)
 	vec4 echo_sphere; // M8 sacred: xyz = where the fallen god's echo hangs in the sky, w = its radius (0 = none)
+	// M8 world's params (the order among other parts' additions doesn't matter, as long as atmosphere_effect.gd's
+	// _params() appends in the same order; resolve.zw and cloud_size.zw are not used here):
+	vec4 grade_shadow; // rgb = tint of the shadows, w = the luminance where it ends
+	vec4 grade_light;  // rgb = tint of the lights, w = the luminance where it is full
+	vec4 weather;      // x = how overcast the sky is at the camera's focus (0..1); yzw unused
 } P;
 #if !defined(MODE_TRANSMITTANCE) && !defined(MODE_CLOUD_RESOLVE)
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
@@ -230,6 +235,13 @@ float cloud_density(vec3 p, bool detail) {
 	float base = remap(s.r, fbm_w - 1.0, 1.0, 0.0, 1.0);
 	base = clamp(remap(base * profile, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0);
 	if (base <= 0.0 || !detail) return base;
+	// M8 world: cauliflower billows, lobes of about 14 m (the shape noise at 3.3 times its density) carved into the
+	// silhouette. Without them the outline is the shape noise's one big soft lobe, and every cloud reads as a smooth
+	// kidney bean. Only where the cloud is thin: the hearts stay solid. Stronger low in the cloud, wispier on top.
+	vec4 bw = textureLod(shape_tex, p * P.cloud.z * 3.3 + P.cloud_wind.xyz * 1.6 + vec3(0.37, 0.11, 0.73), 0.0);
+	float billow = bw.r * 0.75 + bw.g * 0.25;
+	base = clamp(remap(base, (1.0 - billow) * 0.62 * (1.0 - smoothstep(0.25, 0.9, hf) * 0.4), 1.0, 0.0, 1.0), 0.0, 1.0);
+	if (base <= 0.0) return 0.0;
 	vec3 dq = p * P.cloud.w + P.cloud_wind.xyz * 3.0;
 	vec3 dn = textureLod(detail_tex, dq, 0.0).rgb;
 	float dfbm = dn.r * 0.625 + dn.g * 0.25 + dn.b * 0.125;
@@ -241,8 +253,11 @@ float cloud_density(vec3 p, bool detail) {
 	float dmod = mix(dfbm, 1.0 - dfbm, clamp(hf * 5.0, 0.0, 1.0));
 	// Strong edge erosion: wispy, torn edges instead of cotton balls; dense cores stay.
 	float eroded_d = clamp(remap(base, dmod * 0.92, 1.0, 0.0, 1.0), 0.0, 1.0);
+	// (M8 world: a steep rise, so the edge follows the detail noise's threshold: crisp, sculpted outlines. On the slow
+	// rise of the big shape noise every cloud had a wide soft rim and looked out of focus.)
+	eroded_d = clamp(eroded_d * 2.0, 0.0, 1.0);
 	// (Dense hearts, not thin veils: an optically thin cloud has no shaded side, it reads as a flat pale blob.)
-	return eroded_d * (0.55 + 2.6 * eroded_d);
+	return eroded_d * (0.5 + 1.1 * eroded_d);
 }
 
 // Cloud shell segment along a ray, clipped to the scene.
@@ -337,12 +352,14 @@ void march_clouds(vec3 ro, vec3 rd, float scene_t, float jitter, out vec3 lum, o
 				float tau = ld * sigma;
 				float scatter;
 				if (octaves <= 1) {
-					scatter = max(exp(-tau), exp(-tau * 0.25) * 0.5) * ph;
+					scatter = max(exp(-tau), exp(-tau * 0.2) * 0.62) * ph;  // (M8 world: see below)
 				} else {
 					// Octaves of multiple scattering: light that bounced inside the cloud reaches deeper
 					// and spreads wider, so interiors glow and the sunward edges keep their silver.
-					scatter = exp(-tau) * ph * 1.5 + 0.3 * exp(-tau * 0.25) * ph1;
-					if (octaves > 2) scatter += 0.12 * exp(-tau * 0.0625) * ph2;
+					// (M8 world: more of the bounced light, reaching further in: with crisp edges the hearts went dark
+					// behind a thin white rim, like a sticker. Real cumulus glows through.)
+					scatter = exp(-tau) * ph * 1.3 + 0.52 * exp(-tau * 0.2) * ph1;
+					if (octaves > 2) scatter += 0.14 * exp(-tau * 0.0625) * ph2;
 				}
 				float powder = 1.0 - exp(-dens * sigma * 12.0);
 				// (Below the point where tops burn out to flat white, so the shading between sun and shade stays visible.)
@@ -476,7 +493,8 @@ vec3 sky_ambient(vec3 world_pos, vec3 world_normal) {
 	float e = dot(up, P.sun.xyz);
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
-	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55;
+	vec3 sky = mix(vec3(0.022, 0.032, 0.062), vec3(0.33, 0.42, 0.58), day) + vec3(0.44, 0.30, 0.38) * dusk * 0.55
+		+ vec3(0.1, 0.135, 0.27) * smoothstep(-0.42, -0.14, e) * (1.0 - smoothstep(-0.08, 0.1, e));
 	float hemi = 0.5 + 0.5 * dot(world_normal, up);
 	return mix(vec3(0.26, 0.23, 0.20) * day * 0.48, sky, hemi);
 }
@@ -555,7 +573,19 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 	float t1 = min(outer.y, tmax);
 	vec2 inner = sphere_hit(ro, rd, R + 92.0);
 	if (inner.x > 0.0 && inner.x < 1e8) t1 = min(t1, inner.x);
+	// M8 world: most pixels can't see it, and each took 14 steps at night (about 0.3 ms at 1440p). Below the curtains'
+	// base nothing shines: start where the ray leaves it. Ground seen from among the curtains: they're too faint to
+	// show. From inside the air, a ray whose ends and middle all lie far from the polar ovals misses them.
+	float rc = length(ro);
+	if (rc < R + 92.0) t0 = max(t0, inner.y);
 	if (t1 <= t0) return vec3(0.0);
+	if (rc < R + 200.0) {
+		if (tmax < 1e8) return vec3(0.0);
+		vec3 e0 = normalize(ro + rd * t0);
+		vec3 e1 = normalize(ro + rd * t1);
+		vec3 em = normalize(ro + rd * (t0 + t1) * 0.5);
+		if (max(max(abs(e0.y), abs(e1.y)), abs(em.y)) < 0.72) return vec3(0.0);
+	}
 	const int N = 14;
 	float dt = (t1 - t0) / float(N);
 	vec3 acc = vec3(0.0);
@@ -576,14 +606,15 @@ vec3 aurora(vec3 ro, vec3 rd, float tmax) {
 		float n2 = textureLod(shape_tex, vec3(lon * 11.0 - time * 0.009, lat * 0.8 + 0.3, 0.5), 0.0).g;
 		float curtain = pow(clamp(n * 1.35 - 0.35, 0.0, 1.0), 3.0) * pow(clamp(n2 * 1.5 - 0.2, 0.0, 1.0), 2.0);
 		float hf = clamp((r - R - 92.0) / 58.0, 0.0, 1.0);
-		vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.6, 0.25, 0.9), smoothstep(0.35, 0.95, hf));
+		// (M8 world: a cooler, softer green, and the curtain's base glows less: from high up it was a neon patch.)
+		vec3 c = mix(vec3(0.2, 0.85, 0.6), vec3(0.5, 0.3, 0.95), smoothstep(0.25, 0.85, hf));
 		acc += c * curtain * oval * night * pow(1.0 - hf, 1.2) * smoothstep(0.0, 0.08, hf);
 	}
 	// Seen from below, through the air: fainter and thinner than from orbit.
 	float inside = 1.0 - smoothstep(R + 60.0, R + 160.0, length(ro));
 	// From the ground only on a dark night sky (never in a twilight or day sky).
 	float cam_night = smoothstep(-0.1, -0.35, dot(normalize(ro), P.sun.xyz));
-	return acc * dt * 0.011 * mix(1.0, 0.5 * cam_night, inside);
+	return acc * dt * 0.0062 * mix(1.0, 0.8 * cam_night, inside);
 }
 
 vec3 hue_rgb(float h) {
@@ -623,7 +654,10 @@ vec3 rainbow(vec3 ro, vec3 rd, float scene_t) {
 		bow += hue_rgb(mix(0.0, 0.78, clamp(x2, 0.0, 1.0))) * band2 * 0.35;
 	}
 	bow += vec3(0.5) * (1.0 - smoothstep(30.0, 40.5, a)) * smoothstep(5.0, 25.0, a) * 0.15; // bright inside
-	return bow * mask * P.sun.w * 0.018 * smoothstep(-0.02, 0.15, sun_up);
+	// M8 world: a rainbow is a breath of colour in the rain against dark air, not a painted band: much weaker over the
+	// land, and it needs the sun, so it fades as the storm closes in over the viewer.
+	float ground = scene_t < 1e8 ? 0.22 : 1.0;
+	return bow * mask * ground * (1.0 - 0.75 * P.weather.x) * P.sun.w * 0.012 * smoothstep(-0.02, 0.15, sun_up);
 }
 
 // M8 sacred: an awake site's column of light, drawn here because this pass paints the clouds over anything that has no
@@ -776,6 +810,9 @@ void main() {
 	if (!sky) {
 		// ...and from orbit the land should still show crisply under a thin blue veil.
 		float k = mix(0.3, 0.55, smoothstep(250.0, 1100.0, scene_t));
+		// M8 world: at a low sun the haze is what turned the land milky and the sea into a flat pink sheet. The light on
+		// the ground carries the warmth there; the air over it stays clear and the land keeps its contrast.
+		k *= mix(0.42, 1.0, smoothstep(-0.02, 0.42, dot(normalize(ro + rd * min(scene_t, 2000.0)), P.sun.xyz)));
 		S *= k;
 		T = mix(vec3(1.0), T, k);
 		S_front *= k;
@@ -788,6 +825,30 @@ void main() {
 		bg /= 1.0 + veil * P.extra.y;
 	}
 	vec3 col = (bg * T + S) * tc + cl * T_front + S_front * (1.0 - tc);
+	// M8 world: a storm's sky. The clouds part around the player's view (see march_clouds), so without this the sky
+	// over a downpour stayed blue. The sky and the clouds in it sink to a slate veil (lit by what's left of the day);
+	// nearby land gets a little of it too, as rain haze.
+	if (P.weather.x > 0.001) {
+		float dayk = smoothstep(-0.15, 0.25, dot(normalize(ro), P.sun.xyz));
+		float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+		vec3 slate = mix(vec3(0.04, 0.05, 0.07), vec3(0.25, 0.27, 0.31), dayk) * (0.62 + 0.42 * min(lum, 1.0));
+		// (A low ceiling of rolling banks, darker in their bellies and overhead, paler toward the horizon; not one flat tone.)
+		if (sky) {
+			vec3 cu = normalize(ro);
+			float elev = max(dot(rd, cu), 0.0);
+			vec2 bank = vec2(dot(rd, normalize(cross(cu, vec3(0.31, 0.87, 0.38)))), dot(rd, normalize(cross(cu, cross(cu, vec3(0.31, 0.87, 0.38)))))) / (elev + 0.32);
+			vec3 sq = vec3(bank * 0.21, 0.37) + P.cloud_wind.xyz * 0.6;
+			float n1 = textureLod(shape_tex, sq, 0.0).r;
+			float n2 = textureLod(shape_tex, sq * 2.9 + 0.31, 0.0).g;
+			float n3 = textureLod(shape_tex, sq * 7.3 + 0.67, 0.0).b;
+			float belly = smoothstep(0.46, 0.84, n1 * 0.72 + n2 * 0.26 + n3 * 0.1);
+			// (The projection stretches the noise down toward the horizon: it reads as veils of rain hanging from the banks.)
+			slate *= mix(1.32, 0.62, belly) * mix(1.12, 0.82, smoothstep(0.1, 0.8, elev));
+		}
+		// (In the sky the veil is nearly whole under a storm's heart: white cumulus left showing through it gave the sky away.)
+		float veil = sky ? 0.97 * smoothstep(0.0, 0.7, P.weather.x) : 0.24 * (1.0 - exp(-scene_t * 0.006)) * P.weather.x;
+		col = mix(col, slate, veil);
+	}
 	col += rainbow(ro, rd, scene_t) * tc;
 	col += aurora(ro, rd, sky ? 1e9 : scene_t) * tc * T;
 	col += site_column(ro, rd, scene_t, tmean, tc);  // M8 sacred
@@ -799,8 +860,13 @@ void main() {
 		float off = length(oc - rd * tca) / P.echo_sphere.w;
 		col += bg * T * (1.0 - tc) * (1.0 - smoothstep(0.75, 1.0, off)) * smoothstep(tca - 20.0, tca + 20.0, tmean);
 	}
+	// M8 world: the grade, before the tone mapper: shadows lean to the sky's colour, lights to the sun's (TimeOfDay
+	// sets both per hour), so every time of day holds one palette. Cheap: a tint by luminance.
+	float glum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	col *= mix(P.grade_shadow.rgb, P.grade_light.rgb, smoothstep(P.grade_shadow.w, P.grade_light.w, glum));
 	imageStore(color_image, px, vec4(col, scene.a));
-	float shaft = 0.0;
+	// (M8 world: -1 = ground, see light_shafts.glsl.)
+	float shaft = sky ? 0.0 : -1.0;
 	if (sky) {
 		float mu = dot(rd, P.sun.xyz);
 		// A wide glow around the sun, dimmed by the clouds and air in front of it.

@@ -154,13 +154,13 @@ def drying_shelter():
     for sgn in (1, -1):
         eave_y = sgn * 1.45
         ridge = Vector((0, 0, 3.02))
-        corners = [Vector((-2.05, eave_y, 2.08)), Vector((2.05, eave_y, 2.08)), Vector((2.05, 0.02 * sgn, 3.06)),
-                   Vector((-2.05, 0.02 * sgn, 3.06))]
-        slab(g, kit, corners, 0.24, "thatch", top_mat="roof", rng=rng, tufts=26)
-    vk.log_piece(g, Vector((-2.1, 0, 3.08)), Vector((2.1, 0, 3.08)), 0.09, kit, rng, tint=(0.9, 0.84, 0.74))
-    for k in range(10):
-        vk.tuft(g, Vector((rng.uniform(-1.9, 1.9), rng.uniform(-0.1, 0.1), 3.1)), Vector((0, 0, 1)),
-                kit.m("roof_grass"), rng, 0.3, 0.4, cards=2)
+        # (M8 world: real thatch courses, see vk.thatch_roof)
+        vk.thatch_roof(g, kit, rng, Vector((-2.05, eave_y, 2.08)), Vector((2.05, eave_y, 2.08)),
+                       Vector((2.05, 0.02 * sgn, 3.06)), Vector((-2.05, 0.02 * sgn, 3.06)), courses=6, thick=0.095, tufts=3)
+    vk.straw_roll(g, kit, Vector((-2.08, 0, 3.15)), Vector((2.08, 0, 3.15)), 0.12, rng)
+    for k in range(5):
+        vk.tuft(g, Vector((rng.uniform(-1.9, 1.9), rng.uniform(-0.1, 0.1), 3.22)), Vector((0, 0, 1)),
+                kit.m("roof_grass"), rng, 0.26, 0.36, cards=2)
     # rafters to hang things from
     for y in (-0.45, 0.45):
         vk.log_piece(g, Vector((-1.8, y, 2.15)), Vector((1.8, y, 2.15)), 0.035, kit, rng, tint=(0.85, 0.78, 0.68))
@@ -311,9 +311,9 @@ def potter_yard():
             h = {"cup": 0.14, "round": 0.24, "jug": 0.26, "bowl": 0.12, "storage": 0.25, "amphora": 0.3}[shape]
             vk.pot(g, kit, Vector((x, sy + 0.08 + rng.uniform(-0.05, 0.05), z + 0.025)), shape, h, (k + int(z * 3)) % 4,
                    rng, sides=10, rot=rng.uniform(0, 6.28))
-    slab(g, kit, [Vector((sx0 - 0.35, sy + 0.75, 1.42)), Vector((sx1 + 0.35, sy + 0.75, 1.42)),
-                  Vector((sx1 + 0.35, sy - 0.55, 1.85)), Vector((sx0 - 0.35, sy - 0.55, 1.85))], 0.2, "thatch",
-         top_mat="roof", rng=rng, tufts=14, ridge_open=False)
+    vk.thatch_roof(g, kit, rng, Vector((sx0 - 0.35, sy + 0.75, 1.42)), Vector((sx1 + 0.35, sy + 0.75, 1.42)),
+                   Vector((sx1 + 0.35, sy - 0.55, 1.85)), Vector((sx0 - 0.35, sy - 0.55, 1.85)), courses=4, thick=0.085, tufts=2)
+    vk.straw_roll(g, kit, Vector((sx0 - 0.35, sy - 0.55, 1.92)), Vector((sx1 + 0.35, sy - 0.55, 1.92)), 0.09, rng)
     # finished pots and a heap of clay
     for k, (p, shape, h) in enumerate([(Vector((0.1, 1.15, 0)), "amphora", 0.7), (Vector((0.55, 1.35, 0)), "round", 0.42),
                                        (Vector((-0.25, 1.4, 0)), "storage", 0.5), (Vector((1.55, 0.2, 0)), "jug", 0.45)]):
@@ -338,8 +338,9 @@ def weaver_shed():
         pole(g, kit, Vector((x, -0.95, -0.35)), Vector((x, -0.95, 2.4)), 0.07)
         pole(g, kit, Vector((x, 0.95, -0.35)), Vector((x, 0.95, 1.95)), 0.07)
         vk.log_piece(g, Vector((x, -1.05, 2.35)), Vector((x, 1.05, 1.92)), 0.05, kit, rng)
-    slab(g, kit, [Vector((-1.65, 1.35, 1.88)), Vector((1.65, 1.35, 1.88)), Vector((1.65, -1.25, 2.48)),
-                  Vector((-1.65, -1.25, 2.48))], 0.22, "thatch", top_mat="roof", rng=rng, tufts=20, ridge_open=False)
+    vk.thatch_roof(g, kit, rng, Vector((-1.65, 1.35, 1.88)), Vector((1.65, 1.35, 1.88)), Vector((1.65, -1.25, 2.48)),
+                   Vector((-1.65, -1.25, 2.48)), courses=6, thick=0.09, tufts=3)
+    vk.straw_roll(g, kit, Vector((-1.65, -1.25, 2.56)), Vector((1.65, -1.25, 2.56)), 0.1, rng)
     # the loom: uprights, beams, the cloth growing up from the bottom beam, warp threads above it
     ly = -0.35
     for x in (-0.7, 0.7):

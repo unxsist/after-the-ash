@@ -60,35 +60,47 @@ def cracks(nz, P, freq, width=0.08):
 # ---------------------------------------------------------------- shapes
 
 def sea_stack_sdf(seed=11):
-    """A sea stack: a tapering, sea-carved column. Bedding shows as a few uneven, wavy bands (not a
-    stack of plates), the waves have cut a notch around its foot, joints split it vertically."""
+    """A sea stack (M8 world: re-sculpted; the old smooth rounded column had an unfortunate silhouette, on the horizon of
+    every village view). A broken block of bedded rock: a main tower with a jagged, slanted top, a lower shoulder to
+    one side and a detached fin on the other, all cut by the same level beds and vertical joints into blocks and
+    ledges, standing on a wave-cut apron of fallen slabs."""
     nz = sc.Noise(seed)
 
     def f(P):
         x, y, z = P[:, 0], P[:, 1], P[:, 2]
-        H = 11.0
-        # beds of very uneven thickness: warp z before cutting it into layers
-        zw = z + 0.9 * np.sin(z * 0.45 + 1.3) + 0.5 * nz.fbm(P * 0.12, 2) * 2.0
-        layer, fr = strata(zw, 2.1, nz, P, wobble=0.25)
+        # bold level beds of uneven thickness; they set back and forth (ledges), and the rock narrows upward in steps
+        zw = z + 0.6 * np.sin(z * 0.55 + 1.3) + 0.35 * nz.fbm(P * 0.1, 2)
+        layer, fr = strata(zw, 1.5, nz, P, wobble=0.1)
         r1, r2 = hash1(layer), hash1(layer + 37.0)
-        t = np.clip(z / H, 0.0, 1.0)
-        w = 1.0 - 0.34 * t ** 1.3
-        w = w * (1.0 - 0.26 * np.exp(-((z - 0.8) / 0.7) ** 2))  # wave-cut notch
-        w = w * (1.0 + 0.06 * (r1 - 0.5))
-        # the column wanders a little with height
-        q = np.stack([x / w - 0.18 * (r2 - 0.5) - 0.25 * np.sin(z * 0.3), y / w - 0.12 * (r1 - 0.5), z], 1)
-        d = ellipsoid(q, (0.0, 0.0, H * 0.42), (2.5, 2.0, H * 0.75)) * 0.8
-        d = smax(d, box(q, (0.0, 0.0, H * 0.5 - 1.5), (2.4, 1.9, H * 0.5 + 1.5), 1.1), 0.6) * w
-        # a rounded, broken summit leaning one way
-        d = smax(d, (z - H) + 0.45 * x + 0.9 * nz.fbm(P * 0.3, 3), 1.2)
-        d += 0.05 * bevel(fr, 0.08) * (r1 > 0.35)
-        # vertical joints, large weathering, fine grain
-        ang = np.arctan2(y, x)
-        d += 0.1 * np.clip(1.0 - np.abs(np.sin(ang * 2.0 + nz.fbm(P * 0.25, 2) * 2.5)) * 5.0, 0.0, 1.0)
-        d += 0.32 * nz.fbm(P * 0.28, 4) + 0.06 * nz.fbm(P * 1.6, 3)
-        d += 0.05 * cracks(nz, P + 7.0, 0.7)
+        step = 1.0 + 0.05 * (r1 - 0.5)
+        q = np.stack([x / step + 0.14 * (r2 - 0.5), y / step - 0.1 * (r1 - 0.5), z], 1)
+        # masses: (centre x, y, half x at the base, half x at the top, half y base, half y top, height)
+        d = None
+        for cx, cy, ax0, ax1, ay0, ay1, H in ((-0.3, 0.1, 2.5, 1.35, 2.0, 1.15, 10.0), (2.3, -0.5, 1.7, 0.75, 1.5, 0.7, 6.2),
+                                              (-3.1, 0.7, 1.05, 0.4, 0.9, 0.35, 4.2)):
+            t = np.clip(z / H, 0.0, 1.0)
+            hx = ax0 + (ax1 - ax0) * t
+            hy = ay0 + (ay1 - ay0) * t
+            b = np.maximum(np.abs(q[:, 0] - cx) - hx, np.abs(q[:, 1] - cy) - hy)
+            # a slanted, jagged top on each mass
+            b = smax(b, (z - H) + 0.55 * (q[:, 0] - cx) + 0.2 * (q[:, 1] - cy) + 0.9 * nz.fbm(P * 0.4 + cx, 3), 0.25)
+            d = b if d is None else smin(d, b, 0.35)
+        # a big diagonal fracture takes a corner off the tower; the waves have cut a notch around the foot
+        d = smax(d, -(np.abs(x * 0.8 - y * 0.6 + 0.9 - 0.12 * z) - 0.12) - 0.2 + np.clip(4.0 - z, 0.0, 4.0) * 0.5, 0.15)
+        d += 0.28 * np.exp(-((z - 0.7) / 0.6) ** 2)
+        # the fallen slabs of the apron
+        apron = box(P, (0.2, 0.0, -0.8), (4.2, 3.2, 1.25), 0.4) + 0.5 * nz.fbm(P * 0.45 + 9.0, 3)
+        d = smin(d, apron, 0.25)
+        # ledges at the bedding joints, vertical joints into blocks, weathering and grain
+        # (Weak: strong regular joints and ledges read as a masonry tower from the village camera.)
+        d += 0.06 * bevel(fr, 0.1) * (r1 > 0.45)
+        jx = np.abs(np.sin((x + 1.1 * nz.perlin(P * 0.22)) * 0.85 + r1 * 6.0))
+        jy = np.abs(np.sin((y + 1.1 * nz.perlin(P * 0.22 + 5.0)) * 0.95 + r2 * 6.0))
+        d += 0.05 * np.clip(1.0 - np.minimum(jx, jy) * 6.0, 0.0, 1.0)
+        d += 0.26 * nz.fbm(P * 0.42, 4) + 0.05 * nz.fbm(P * 1.8, 3)
+        d += 0.04 * cracks(nz, P + 7.0, 0.8)
         return d
-    return f, (-4.4, -3.8, -2.6), (4.4, 3.8, 11.8)
+    return f, (-5.4, -4.4, -2.6), (5.4, 4.4, 11.4)
 
 
 def ledge_sdf(seed=21):
@@ -125,11 +137,16 @@ def sea_boulder_sdf(seed=31):
     def f(P):
         d = ellipsoid(P, (0.0, 0.0, 0.45), (1.25, 1.0, 0.85))
         d = smin(d, ellipsoid(P, (0.55, 0.3, 0.3), (0.8, 0.7, 0.6)), 0.35)
-        d += 0.08 * nz.fbm(P * 0.9, 3)
-        # tafoni: cellular pits, mostly on the upper +x side
+        # (M8 world: facets and a few fractures. Worm-like pits over the whole stone read as a brain lying on the beach.)
+        d += 0.14 * nz.fbm(P * 0.7, 3) + 0.03 * nz.fbm(P * 3.0, 2)
+        d = smax(d, (P @ np.array([0.62, 0.3, 0.72], np.float32)) - 0.98, 0.1)
+        d = smax(d, (P @ np.array([-0.7, 0.45, 0.55], np.float32)) - 0.82, 0.1)
+        d = smax(d, (P @ np.array([0.1, -0.85, 0.5], np.float32)) - 0.8, 0.1)
+        d += 0.05 * cracks(nz, P + 3.0, 0.75)
+        # tafoni: a few weathering pits on the weather side only, in a patch
         cell = np.abs(nz.perlin(P * 3.2)) + 0.6 * np.abs(nz.perlin(P * 6.1 + 2.0))
-        side = np.clip(0.4 + 0.6 * (P[:, 0] + P[:, 2] * 0.5) / 1.2, 0.0, 1.0)
-        d += 0.06 * np.clip(0.35 - cell, 0.0, 1.0) / 0.35 * side
+        side = np.clip((P[:, 0] + P[:, 2] * 0.5 - 0.55) / 0.5, 0.0, 1.0)
+        d += 0.03 * np.clip(0.3 - cell, 0.0, 1.0) / 0.3 * side
         return d
     return f, (-1.6, -1.4, -0.6), (1.9, 1.5, 1.45)
 
@@ -209,12 +226,14 @@ def fractured_sdf(seed, radii, centre_z, cuts, depth, soft=0.08, noise_amp=0.06,
 
 SHAPES = {
     # The first rock set, re-sculpted (same ids and sizes; rocks.py now only builds the retired cliff).
-    "rock_boulder_round": (lambda: fractured_sdf(201, (2.2, 1.85, 1.75), 1.15, 7, (0.55, 0.8)), 0.04, 2600, 0.08, 0.2),
-    "rock_boulder_flat": (lambda: fractured_sdf(211, (2.5, 2.0, 1.15), 0.5, 6, (0.6, 0.85), flat_top=(0.75, 0.25),
-                                                layers=(0.45, 0.03)), 0.035, 2600, 0.07, 0.18),
-    "rock_medium_a": (lambda: fractured_sdf(223, (0.72, 0.6, 0.48), 0.18, 6, (0.45, 0.75), soft=0.06), 0.012, 1000,
+    # (M8 world: more, deeper and crisper fracture planes: they read as smooth grey balls from the player's cameras.)
+    "rock_boulder_round": (lambda: fractured_sdf(201, (2.2, 1.85, 1.75), 1.15, 12, (0.42, 0.72), soft=0.03, noise_amp=0.045,
+                                                 crack_amp=0.05), 0.04, 2600, 0.08, 0.2),
+    "rock_boulder_flat": (lambda: fractured_sdf(211, (2.5, 2.0, 1.15), 0.5, 10, (0.45, 0.75), soft=0.03, noise_amp=0.045,
+                                                crack_amp=0.05, flat_top=(0.75, 0.2), layers=(0.45, 0.03)), 0.035, 2600, 0.07, 0.18),
+    "rock_medium_a": (lambda: fractured_sdf(223, (0.72, 0.6, 0.48), 0.18, 10, (0.4, 0.7), soft=0.035), 0.012, 1000,
                       0.025, 0.06),
-    "rock_medium_b": (lambda: fractured_sdf(227, (0.5, 0.45, 0.7), 0.3, 6, (0.45, 0.75), soft=0.06), 0.012, 1000,
+    "rock_medium_b": (lambda: fractured_sdf(227, (0.5, 0.45, 0.7), 0.3, 10, (0.4, 0.7), soft=0.035), 0.012, 1000,
                       0.025, 0.06),
     # id: (sdf factory, voxel, triangles, bake extrusion, ray)
     "rock_sea_stack": (sea_stack_sdf, 0.06, 3200, 0.12, 0.3),

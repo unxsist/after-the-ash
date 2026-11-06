@@ -125,9 +125,10 @@ func veg(id: String) -> Array:
 
 ## Sets the village's light: lanterns and interiors glow with `glow` (0..1), embers with `embers`.
 func set_glow(glow: float, embers: float) -> void:
-	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 3.2 * glow)
+	# (M8 world: lanterns from 3.2: at the night exposure of 2.1 they bleached to white bulbs under AgX.)
+	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)
 	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 2.6 * glow)
-	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 2.2 * embers)
+	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 1.5 * embers)
 
 
 static func _find_mesh(n: Node) -> MeshInstance3D:
@@ -173,30 +174,57 @@ func _bloom(file: String) -> Material:
 	return load(path) if ResourceLoader.exists(path) else null
 
 
+## M8 world: the sacred tree's leaves (only it uses this slot): fresh light green among the blossom, and evergreen with
+## its blossom through autumn and winter: the village's heart stays alive when the land sleeps.
+func _sacred_leaves() -> Material:
+	var src := _bloom("leaves_broad_a")
+	if src == null:
+		return null
+	var m := src.duplicate() as ShaderMaterial
+	m.set_shader_parameter("tint", Color(0.98, 1.02, 0.82))  # (from 1.18, 1.24, 0.92: lime patches over the blossom)
+	m.set_shader_parameter("ambient_strength", 1.25)
+	m.set_shader_parameter("deciduous", 0.0)
+	return m
+
+
+## M8 world: the blossom on the sacred tree stays through the year (the same material drops its petals on wild trees).
+func _sacred_blossom() -> Material:
+	var src := _bloom("leaves_blossom")
+	if src == null:
+		return null
+	var m := src.duplicate() as ShaderMaterial
+	m.set_shader_parameter("deciduous", 0.0)
+	return m
+
+
 func _build_materials() -> void:
 	var fire := FIRE_COLOR
 	materials = {
 		# Daub: the GPT clay is orange; pull it toward the concept's warm tan and cream.
-		"daub": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 1.22,
+		"daub": _surface(TEX + "village_daub_wall", {uv_scale = 0.5, saturation = 0.95, brightness = 1.02,
 			tint = Color(1.12, 1.0, 0.8), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.14}),
 		"wattle": _surface(TEX + "village_wattle", {uv_scale = 1.1, roughness_value = 0.9, normal_strength = 1.2,
 			saturation = 0.85}),
-		"wood": _surface(VEG + "bark_broadleaf", {uv_scale = 1.6, uv_scale2 = Vector2(1.0, 0.6),
-			tint = Color(0.82, 0.72, 0.62), roughness_value = 0.9, saturation = 0.8}),
+		# M8 world: hand-hewn timber (GPT image), no longer tree bark on every post and beam.
+		"wood": _surface(TEX + "village_timber", {uv_scale = 1.2, uv_scale2 = Vector2(1.0, 0.6),
+			tint = Color(0.92, 0.86, 0.8), roughness_value = 0.82, saturation = 0.92, normal_strength = 1.1}),
 		"carved": _surface(TEX + "village_wood_carved", {uv_scale = 2.4, roughness_value = 0.8,
 			normal_strength = 1.3, tint = Color(1.05, 0.98, 0.9)}),
 		# Living roofs: sunlit dry meadow and straw tones, far warmer than the wild trees' greens, so
 		# the huts read as roofs from the god camera.
 		"roof": _surface(TEX + "village_living_roof", {uv_scale = 0.62, roughness_value = 0.95,
 			normal_strength = 1.0, saturation = 0.85, brightness = 1.12, tint = Color(1.18, 1.08, 0.74),
-			hue_variation = 0.18}),
+			hue_variation = 0.18, seasonal = 1.0}),
 		"roof_grass": _foliage(VEG + "grass_clump.png", {tint = Color(0.98, 0.9, 0.55), wind_bend = 0.12,
 			flutter = 0.02, alpha_cut = 0.4, translucency = 0.7, translucency_color = Color(0.85, 0.75, 0.3)}),
-		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.3, uv_scale2 = Vector2(1.0, 1.6),
-			roughness_value = 0.95, normal_strength = 1.2, tint = Color(1.1, 0.95, 0.7)}),
+		"thatch": _surface(TEX + "village_thatch", {uv_scale = 1.0, uv_scale2 = Vector2(1.0, 1.0),
+			roughness_value = 0.95, normal_strength = 1.2, saturation = 0.92, brightness = 1.08, tint = Color(1.0, 0.98, 0.92)}),
 		"stone": _surface(VEG + "rock_surface", {triplanar = 1.4, roughness_value = 0.85,
 			moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.45, tint = Color(1.0, 0.97, 0.92)}),
-		"stonewall": _surface(TEX + "village_stone", {uv_scale = 0.75, roughness_value = 0.9, normal_strength = 1.2}),
+		# M8 world: lighter and warmer (the platforms read as near-black drums from the player's cameras), moss in the
+		# upper courses. The moss_amount path needs the world-up normal, and faces lean back only a little: mostly tops.
+		"stonewall": _surface(TEX + "village_stone_wall", {uv_scale = 0.5, roughness_value = 0.9, normal_strength = 1.2, brightness = 1.4,
+			hue_variation = 0.1, moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.16}),  # (from 0.5: the steps read as green ramps)
 		"carved_stone": _surface(TEX + "village_carved_stone", {uv_scale = 1.0, roughness_value = 0.85,
 			normal_strength = 1.3, saturation = 0.85}),
 		"cloth": _surface(TEX + "village_banners", {cells = 4.0, sway = 0.12, flutter = 0.03,
@@ -207,28 +235,29 @@ func _build_materials() -> void:
 			saturation = 0.5, roughness_value = 0.55, specular_value = 0.5, emit_mode = 1, emit_color = fire,
 			sway = 0.06}),
 		"rope": _surface(TEX + "village_thatch", {uv_scale = 3.0, tint = Color(0.85, 0.75, 0.55)}),
-		"interior": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 0.35,
+		"interior": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 0.6,  # (M8 world: from 0.35: a black drum inside a house being built)
 			emit_mode = 2, emit_color = fire, ambient_strength = 0.5}),
 		"logend": _surface(TEX + "village_thatch", {uv_scale = 0.5, saturation = 0.45, brightness = 1.25,
 			tint = Color(1.0, 0.86, 0.66), roughness_value = 0.9}),
 		"ember": _surface(VEG + "bark_broadleaf", {uv_scale = 2.0, brightness = 0.22, saturation = 0.3,
 			emit_mode = 3, emit_color = Color(1.0, 0.36, 0.08), roughness_value = 1.0}),
-		"earth": _surface(TEX + "village_earth_path", {uv_scale = 0.5, roughness_value = 1.0}),
-		"clay": _surface(TEX + "village_daub", {uv_scale = 1.5, saturation = 0.7, tint = Color(0.86, 0.5, 0.34),
+		"earth": _surface(TEX + "village_yard", {uv_scale = 0.4, roughness_value = 1.0, brightness = 0.82}),  # (M8 world)
+		"clay": _surface(TEX + "village_daub", {uv_scale = 1.5, saturation = 0.7, tint = Color(0.8, 0.56, 0.44),  # (M8 world: from 0.86, 0.5, 0.34: the chimney pots read as red dots)
 			roughness_value = 0.75, specular_value = 0.4}),
 		"water": _surface("", {tint = Color(0.12, 0.2, 0.2), roughness_value = 0.05, specular_value = 0.9,
 			ambient_strength = 0.6}),
 		"totem": _surface(TEX + "village_totem", {roughness_value = 0.8, normal_strength = 1.3}),
 		# Platform tops (Village terraces): turf round the huts, trodden earth, tilled fields.
 		"terrace_turf": _surface(TEX + "village_meadow", {uv_scale = 0.36, roughness_value = 0.95,
-			tint = Color(0.93, 1.0, 0.8), saturation = 0.98, normal_strength = 0.8}),
-		"terrace_earth": _surface(TEX + "village_earth_path", {uv_scale = 0.42, roughness_value = 0.95,
-			tint = Color(0.92, 0.86, 0.78)}),
+			tint = Color(0.93, 1.0, 0.8), saturation = 0.98, normal_strength = 0.8, seasonal = 1.0}),
+		# (M8 world: the old dirt was a strong red-brown: from the god camera an empty plot read as a terracotta plate.)
+		"terrace_earth": _surface(TEX + "village_yard", {uv_scale = 0.33, roughness_value = 0.95,
+			saturation = 1.0, brightness = 1.0, tint = Color(1.0, 0.98, 0.94)}),
 		# The plaza: one round GPT-image floor (hearth ash, dance-worn earth, a flagstone ring) centred on
 		# the fire; its circle spans the platform (Village.TERRACE.fire_ring, metres from the centre).
 		"terrace_plaza": _surface(TEX + "village_plaza", {uv_scale = 0.96 / (2.0 * 6.3),
 			uv_offset = Vector2(0.5, 0.5), roughness_value = 0.95, normal_strength = 1.0, hue_variation = 0.0,
-			saturation = 0.8, brightness = 1.12, tint = Color(1.08, 1.03, 0.94)}),
+			saturation = 0.62, brightness = 1.16, tint = Color(1.06, 1.02, 0.94)}),  # (M8 world: from 0.8, 1.12)
 		"shrine_floor": _surface(TEX + "village_shrine_floor", {roughness_value = 0.8, normal_strength = 1.1,
 			hue_variation = 0.0}),
 		"terrace_tilled": _surface(TEX + "village_tilled", {uv_scale = 0.5, roughness_value = 1.0,
@@ -236,8 +265,8 @@ func _build_materials() -> void:
 		"grass": _bloom("grass"),
 		"flowers": _bloom("flowers"),
 		"ivy": _bloom("leaves_bush"),
-		"leaves": _bloom("leaves_broad_a"),
-		"blossom": _bloom("leaves_blossom"),
+		"leaves": _sacred_leaves(),
+		"blossom": _sacred_blossom(),
 		"bark": _bloom("bark_broadleaf"),
 		"herbs": _foliage(VEG + "fern_frond.png", {tint = Color(0.78, 0.82, 0.55), wind_bend = 0.05,
 			flutter = 0.03, alpha_cut = 0.4, translucency = 0.6, dry_color = Color(0.85, 0.75, 0.45)}),

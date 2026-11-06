@@ -201,7 +201,10 @@ def stilled_tree(asset_id, seed, height, crown_base, lobes, base_radius, n_attr,
         trunk.append(Vector((d.x * t * t + 0.15 * math.sin(t * 5 + seed), d.y * t * t, vc.lerp(-0.4, top, t))))
     nodes = vt.grow(trunk, attractors, step, influence, kill, tropism=Vector((0, 0, tropism)))
     vt.wiggle(nodes, wiggle_amp, 0.5, seed=seed, keep=2)
-    vt.finish(nodes, base_radius, 0.02, exponent=2.1)
+    # (M8 world: a faster taper and finer twigs than exponent 2.1, tips 0.02: up close the limbs were blunt sausages.)
+    vt.finish(nodes, base_radius, 0.012, exponent=1.85)
+    if not far:
+        min_radius = min_radius * 0.62
     root = nodes[0]
     geo = vc.Geo(["bark", "crystal"])
     breaks = []

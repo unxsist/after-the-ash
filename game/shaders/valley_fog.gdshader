@@ -13,7 +13,7 @@ global uniform sampler3D cloud_shape : filter_linear, repeat_enable;
 // Heights above sea level (PlanetData.height_texture).
 uniform samplerCube height_map : filter_linear;
 // Extinction per meter at the heart of the mist.
-uniform float density = 0.05;
+uniform float density = 0.036;  // (M8 world: from 0.05: at dawn the near land drowned in lilac milk)
 // Set every frame by TimeOfDay: the preset, the camera's altitude and the weather.
 uniform float strength = 1.0;
 // Land higher than this (meters above sea level) stays clear; the mist thins over `layer_soft` below it.
@@ -45,7 +45,9 @@ void fog() {
 	float n2 = texture(cloud_shape, p * 0.043 - drift * 0.03 + vec3(0.37)).g;
 	float banks = smoothstep(0.28, 0.8, n * 0.75 + n2 * 0.4);
 	// (Thin over open water: mist belongs in the valleys, and a lit sheet over the sea washes out the whole view.)
-	float over_land = mix(0.3, 1.0, smoothstep(0.0, 3.0, ground));
+	// (M8 world: from 0.3: seen at the grazing angle of a far sea, a 4.5 m layer is hundreds of metres of mist, the flat
+	// pale sheet over the water at dawn.)
+	float over_land = mix(0.04, 1.0, smoothstep(0.0, 3.0, ground));
 	float d = density * strength * amount * layer * hugging * banks * over_land;
 	DENSITY = d;
 	// Godot lights the fog with the sun wherever the sun's shadow map says so, and the planet itself never reaches
@@ -54,7 +56,8 @@ void fog() {
 	// The sky's light in the shade: blue by day, rose at dawn, deep blue at night (as sky_ambient()).
 	float day = smoothstep(-0.12, 0.35, e);
 	float dusk = smoothstep(-0.22, 0.0, e) * (1.0 - smoothstep(0.02, 0.32, e));
-	vec3 sky = mix(vec3(0.026, 0.038, 0.076), vec3(0.33, 0.42, 0.58), day) + vec3(0.60, 0.34, 0.30) * dusk * 0.55;
-	sky += vec3(0.034, 0.052, 0.098) * smoothstep(-0.1, 0.4, dot(up, moon_direction)) * (1.0 - day);
+	vec3 sky = mix(vec3(0.026, 0.038, 0.076), vec3(0.33, 0.42, 0.58), day) + vec3(0.44, 0.30, 0.38) * dusk * 0.55;
+	sky += vec3(0.1, 0.135, 0.27) * smoothstep(-0.42, -0.14, e) * (1.0 - smoothstep(-0.08, 0.1, e));
+	sky += vec3(0.044, 0.066, 0.122) * smoothstep(-0.1, 0.4, dot(up, moon_direction)) * (1.0 - day);
 	EMISSION = sky * ambient;
 }

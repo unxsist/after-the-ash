@@ -749,6 +749,63 @@ def cone_roof(geo, kit, center, radius, height, rng, mat="thatch", sides=20, lip
                  kit.m("roof_grass"), rng, 0.32, 0.4, cards=2, bend=0.2, ao0=0.6)
 
 
+def thatch_roof(geo, kit, rng, eave0, eave1, ridge1, ridge0, courses=5, thick=0.09, tufts=0, tint=(1.0, 0.97, 0.9)):
+    """M8 world: a thatched roof panel with real depth: overlapping courses of straw, each standing proud at its shaggy
+    butt end and tucked under the next one up, on a slightly sagging, lumpy surface. It replaced a flat quad with a
+    moss texture framed by bound rolls, which read as a green rectangle in a rope frame from the god camera. About 200
+    triangles a panel. eave0-eave1 is the low edge, ridge0-ridge1 the high one (above eave0 and eave1)."""
+    if (eave1 - eave0).cross(ridge0 - eave0).z < 0:
+        eave0, eave1, ridge0, ridge1 = eave1, eave0, ridge1, ridge0
+    L = (eave1 - eave0).length
+    S = (ridge0 - eave0).length
+    e = (eave1 - eave0).normalized()
+    n = (eave1 - eave0).cross(ridge0 - eave0).normalized()
+    down = (eave0 - ridge0).normalized()
+    seg = max(4, int(L / 0.32))
+    seed = rng.uniform(0, 50)
+    mat = kit.m("thatch")
+
+    def P(u, v):
+        p = eave0.lerp(eave1, u).lerp(ridge0.lerp(ridge1, u), max(min(v, 1.0), -0.3))
+        return p + n * (0.04 * math.sin(math.pi * min(max(v, 0.0), 1.0)) + 0.03 * n3((u * L, v * S, 0.0), 1.1, seed))
+
+    for k in range(courses):
+        v0 = k / courses
+        v1 = min((k + 1.35) / courses, 1.0)
+        tone = rng.uniform(0.9, 1.05)
+        col = (tint[0] * tone, tint[1] * tone, tint[2] * tone)
+        over = (0.14 if k == 0 else 0.07) / S  # how far the butt ends hang over the course below
+        rows = []
+        for j in range(seg + 1):
+            u = j / seg
+            shag = over * (1.0 + 0.8 * n3((u * L * 2.7, k * 3.1, 0.0), 1.0, seed + 5.0))
+            vb = v0 - shag
+            rows.append((
+                geo.vert(P(u, vb) + n * thick * 0.12, (down * 0.7 + n * 0.7).normalized(), (u * L + k * 0.41, -vb * S), C(col, 0.58)),
+                geo.vert(P(u, vb + 0.03 / S) + n * thick, (down * 0.35 + n).normalized(), (u * L + k * 0.41, -vb * S - 0.03), C(col, 0.86)),
+                geo.vert(P(u, v0 + 0.45 / courses) + n * thick * 0.62, n, (u * L + k * 0.41, -(v0 + 0.45 / courses) * S), C(col, 0.98)),
+                geo.vert(P(u, v1) + n * thick * 0.2, (n - down * 0.12).normalized(), (u * L + k * 0.41, -v1 * S), C(col, 0.8)),
+            ))
+        for j in range(seg):
+            for r in range(3):
+                geo.face((rows[j][r], rows[j + 1][r], rows[j + 1][r + 1], rows[j][r + 1]), mat)
+        # the gable ends of this course
+        for u, side in ((0.0, -e), (1.0, e)):
+            vb = v0 - over
+            pts = [P(u, vb) + n * thick * 0.12, P(u, v1) + n * thick * 0.2, P(u, v0 + 0.45 / courses) + n * thick * 0.62,
+                   P(u, vb + 0.03 / S) + n * thick]
+            ids = [geo.vert(p, side, ((p - eave0).dot(down) * -1.0, (p - eave0).dot(n)), C(col, 0.6)) for p in pts]
+            geo.face(ids if u > 0.5 else ids[::-1], mat)
+    # the underside
+    under = [eave0 - n * 0.02, eave1 - n * 0.02, ridge1 - n * 0.02, ridge0 - n * 0.02]
+    ids = [geo.vert(p, -n, ((p - eave0).dot(e), (p - eave0).dot(down)), C((1.0, 0.96, 0.88), 0.4)) for p in under]
+    geo.face(ids[::-1], mat)
+    for k in range(tufts):
+        p = P(rng.random(), rng.choice((0.04, 0.12, 0.3, 0.5, 0.85, 0.95))) + n * thick * 0.7
+        tuft(geo, p, (n + Vector((0, 0, 0.6))).normalized(), kit.m("roof_grass"), rng, rng.uniform(0.2, 0.32), 0.34,
+             cards=2, bend=0.2, ao0=0.6)
+
+
 def straw_roll(geo, kit, p0, p1, r, rng, segs=None):
     """A bound straw roll from p0 to p1 (roof edges): stalks run along it, twine rings round it (the
     thatch_rim texture: v along the roll, u around)."""

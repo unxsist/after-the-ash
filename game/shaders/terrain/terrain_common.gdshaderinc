@@ -30,6 +30,13 @@ float fbm3(vec3 p) {
 float fbm2o(vec3 p) {
 	return vnoise(p) * 0.667 + vnoise(p * 2.03) * 0.333;
 }
+// M8 world: fbm3, its two fine octaves fading to their mean with `k` (their cost goes with them at k = 0): far away
+// they're below a pixel anyway, and every terrain pixel used to pay for them twice.
+float fbm3_lod(vec3 p, float k) {
+	float n = vnoise(p) * 0.5 + vnoise(p * 2.03) * 0.25 + 0.09375;
+	if (k > 0.0) n += (vnoise(p * 4.07) * 0.125 + vnoise(p * 8.1) * 0.0625 - 0.09375) * k;
+	return n;
+}
 
 // Distances to the nearest and second-nearest of a jittered grid of points (3D Voronoi).
 vec2 voronoi(vec3 x) {
@@ -67,7 +74,34 @@ float caustic_net(vec2 uv, float t, int iterations) {
 }
 
 // Sea foam: a lacy web of bubbles (Voronoi cell borders) broken up by noise. 0..1.
+// M8 world: the lace is a GPT-image of real sea foam (assets/textures/terrain/foam_lace.png, about 6 m a tile, set by
+// Terrain.gd): one or two planar projections and two layers drifting apart, so it keeps changing. It replaced a Voronoi
+// web that read as cracked glass from every play camera, and costs a quarter of it (a 3x3x3 cell search per pixel).
+uniform sampler2D foam_lace_tex : filter_linear_mipmap, repeat_enable;
+uniform bool has_foam_lace = false;
+
+float foam_lace_tex2(vec2 q, float t) {
+	float a = texture(foam_lace_tex, q / 6.1 + vec2(t * 0.011, t * 0.006)).r;
+	float b = texture(foam_lace_tex, q.yx / 4.3 + vec2(0.37 - t * 0.008, 0.71 + t * 0.013)).r;
+	return clamp(a * 0.75 + a * b * 1.1 + b * 0.12, 0.0, 1.0);
+}
+
 float foam_lace(vec3 p, float t) {
+	if (has_foam_lace) {
+		vec3 an = abs(normalize(p));
+		float m = max(an.x, max(an.y, an.z));
+		// The plane the surface faces most, the next one blending in only near the cube's diagonals.
+		float f = an.y >= m ? foam_lace_tex2(p.xz, t) : (an.x >= m ? foam_lace_tex2(p.zy, t) : foam_lace_tex2(p.xy, t));
+		vec3 r = an;
+		if (an.y >= m) r.y = -1.0; else if (an.x >= m) r.x = -1.0; else r.z = -1.0;
+		float m2 = max(r.x, max(r.y, r.z));
+		float k = 0.5 * (1.0 - smoothstep(0.0, 0.06, m - m2));
+		if (k > 0.002) {
+			float f2 = r.y >= m2 ? foam_lace_tex2(p.xz, t) : (r.x >= m2 ? foam_lace_tex2(p.zy, t) : foam_lace_tex2(p.xy, t));
+			f = mix(f, f2, k);
+		}
+		return f;
+	}
 	// Warped cells of uneven line width, and the web only holds together in patches: a whole web of straight
 	// borders reads as cracked tiles on every beach.
 	vec3 warp = vec3(vnoise(p * 0.8), vnoise(p * 0.8 + 7.1), vnoise(p * 0.8 + 13.7)) - 0.5;
@@ -89,8 +123,13 @@ vec3 sky_estimate(vec3 dir, vec3 up, vec3 sun_dir) {
 	float dusk = smoothstep(-0.2, 0.0, e) * (1.0 - smoothstep(0.0, 0.35, e));
 	vec3 flat_dir = dir - up * dot(dir, up);
 	vec3 flat_sun = sun_dir - up * e;
-	float toward_sun = pow(max(dot(normalize(flat_dir + up * 1e-4), normalize(flat_sun + up * 1e-4)), 0.0), 3.0);
-	sky += vec3(1.0, 0.45, 0.2) * dusk * toward_sun * (1.0 - h) * 1.2;
+	float ts = max(dot(normalize(flat_dir + up * 1e-4), normalize(flat_sun + up * 1e-4)), 0.0);
+	// M8 world: at a low sun the sky is a gradient around the sun: violet-blue overhead and away from it, rose on the
+	// way, gold and ember low down right under it. (One wide orange lobe made every far sea a flat pink sheet.)
+	float low_k = (1.0 - h) * (1.0 - h);
+	sky = mix(sky, vec3(0.10, 0.15, 0.34), dusk * 0.8);
+	sky += vec3(0.36, 0.25, 0.44) * dusk * ts * ts * low_k * 0.45;  // (a dusky mauve: a rose lobe here was the pink band in the sea at 18:00)
+	sky += vec3(1.0, 0.44, 0.14) * dusk * pow(ts, 26.0) * low_k * 1.5;
 	sky += vec3(0.01, 0.015, 0.03) * (1.0 - day);
 	return sky * 1.15;
 }
@@ -188,6 +227,14 @@ vec2 rain_ripples(vec2 uv, float t, float amount) {
 	// Wide rings on top: the small ones (10 cm) can't be seen from the player's cameras.
 	s += ripple_layer(uv + vec2(0.13, 0.47), t * 0.62, 1.9, 13.0) * 2.4;
 	return s * amount;
+}
+
+// M8 world: rings for the play cameras, up to about 1.3 m across, each one a clean circle. From 40-100 m the small rings
+// above alias into the "faint chop", so `rain_ripples` fades out there and only these remain.
+vec2 rain_rings_big(vec2 uv, float t, float amount) {
+	vec2 s = ripple_layer(uv * 0.91 + vec2(0.71, 0.23), t * 0.5, 3.2, 19.0);
+	s += ripple_layer(uv * 0.73 + vec2(0.17, 0.83), t * 0.41, 3.2, 23.0) * 0.8;
+	return s * amount * 2.4;
 }
 
 // ---- Screen-space reflections (M7 ground) ---------------------------------------------------------
