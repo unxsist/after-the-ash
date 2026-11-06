@@ -29,6 +29,10 @@ extends Node3D
 ## wells and thirsty people from the start), --people-hungry (an empty granary).
 ## Milestone 6: summary(), react(kind, pos, radius), worshippers(), call_to_prayer(pos, duration),
 ## save_state() / load_state(d), people(); signals born, faded, needs_changed (and announced, for tests).
+## M8 (Mission 2): spawn_newcomers(at, people) puts people waiting outside the village (an island across the
+## water), walk_in(path) brings them over a given path (a root bridge) to the fire, where they join the tribe
+## (newcomers_joined). While they wait they take no part in daily life and aren't saved (the mission makes them
+## again on Continue).
 
 const Poi := TribeDefs.Poi
 const SEPARATION := 0.62  # m between walkers (children less)
@@ -66,6 +70,8 @@ signal faded(person: Dictionary)         ## {name, variant, age, cause: &"thirst
 signal needs_changed(summary: Dictionary)  ## see summary()
 ## Every toast, plea and bark the tribe raises (text, kind: &"info"|&"warning"|&"success"|&"bark"|&"plea").
 signal announced(text: String, kind: StringName)
+## M8: the newcomers walked in (walk_in) and every one of them has reached the fire.
+signal newcomers_joined
 
 enum State { WALK, ACT, INSIDE }
 
@@ -142,6 +148,7 @@ var _hovered: Agent
 var _hover_t := 0.0
 var _pending_load := {}
 var _today := {births = 0, losses = 0, day = 0}
+var _newcomers: Array[Agent] = []  # M8: waiting outside the village or walking in (held)
 
 
 class Agent:
@@ -205,6 +212,7 @@ class Agent:
 	var running := false  # fleeing
 	var wanderer := false  # walking in out of the ash
 	var look := Color()
+	var held := false  # M8: a newcomer waiting outside the village, or walking in along the mission's path
 
 
 func _ready() -> void:
@@ -413,7 +421,7 @@ func set_hour(h: float) -> void:
 	if b != _block and _block >= 0:
 		# the rhythm of the day changes: people finish up within a minute, not all at once
 		for a in _agents:
-			if a.state != State.WALK and not a.fading and a.on_arrive != &"call":
+			if a.state != State.WALK and not a.fading and a.on_arrive != &"call" and not a.held:
 				a.timer = minf(a.timer, _rng.randf_range(0.5, 40.0))
 	_block = b
 
@@ -734,6 +742,109 @@ func _wanderers() -> void:
 	_announce("Wanderers come out of the ash", &"info", "people.wanderers")
 	if not quiet and not _silent():
 		_say(&"echo", "people.wanderers.echo", "Look, little flame. Out of the ash, a few have found their way to you. Keep them well.")
+
+
+# --- M8: newcomers (Mission 2) ---------------------------------------------------------------------------
+
+## People waiting at `at` (a direction; an island across the water): [{variant, name, age (game days), dyes
+## (four Crowd.DYES indices, optional)}]. They stand and sit about there until walk_in().
+func spawn_newcomers(at: Vector3, people: Array) -> void:
+	if crowd == null:
+		return
+	var c := _to_plane(at)
+	for i in people.size():
+		var p: Dictionary = people[i]
+		var v := StringName(p.get("variant", "woman"))
+		if not crowd.has_variant(v):
+			v = &"woman" if Population.stage_of_variant(v) == &"adult" else (&"girl" if crowd.has_variant(&"girl") else &"woman")
+		var a := _new_agent(v, float(p.get("age", Population.start_age(v, _rng))))
+		if p.has("name"):
+			_names.erase(a.name)
+			a.name = String(p.name)
+			_names[a.name] = true
+		var dyes: Array = p.get("dyes", [])
+		if dyes.size() == 4:
+			a.look.r = dyes[0] + 16 * dyes[1] + 256 * dyes[2] + 4096 * dyes[3]
+			crowd.set_look(a.h, a.look)
+		a.water = 0.55
+		a.food = 0.5
+		a.mood = 0.4
+		a.held = true
+		a.wanderer = true  # no reactions, no prayers until they arrive
+		a.xy = c + Vector2.from_angle(i * TAU / maxf(people.size(), 1) + 0.4) * (1.2 if i > 0 else 0.0)
+		a.ground = _height(a.xy)
+		a.ground_goal = a.ground
+		a.state = State.ACT
+		a.on_arrive = &"act"
+		a.activity = &"wait"
+		a.clip = &"sit" if a.child else &"idle"
+		a.timer = 1e9
+		a.want_heading = _rng.randf() * TAU
+		a.heading = a.want_heading
+		crowd.set_shown(a.h, true)
+		crowd.play(a.h, a.clip, _rng.randf_range(0.9, 1.1))
+		crowd.set_xform(a.h, _xform(a))
+		_newcomers.append(a)
+	needs.tally(_agents)
+
+
+## Brings the newcomers in: along `path` (directions: over the bridge), then by the village's paths to the fire,
+## where they join daily life (newcomers_joined once the last arrives).
+func walk_in(path: Array) -> void:
+	if crowd == null or _newcomers.is_empty():
+		return
+	var fire := _poi_xy(_fire) if _fire >= 0 else Vector2.ZERO
+	for i in _newcomers.size():
+		var a := _newcomers[i]
+		if not a.held:
+			continue
+		var route := PackedVector2Array()
+		var jitter := Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5))
+		for d: Vector3 in path:
+			route.append(_to_plane(d) + jitter)
+		var from := route[route.size() - 1] if not route.is_empty() else a.xy
+		var spot := fire + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(4.5, 6.5)
+		route.append_array(_route(from, spot))
+		a.route = route
+		a.route_i = 0
+		a.state = State.WALK
+		a.on_arrive = &"joined"
+		a.clip = &"idle"
+		a.timer = _rng.randf_range(6.0, 12.0)
+		a.face = (fire - spot).normalized()
+		a.pace = 0.85 if not a.child else 1.0
+		a.goal_poi = -1
+		_play_walk(a)
+	_assign_homes()
+
+
+## Where the first newcomer (Nahla) is, on the ground (ZERO before any).
+func newcomer_pos(i := 0) -> Vector3:
+	if i >= _newcomers.size():
+		return Vector3.ZERO
+	return _world(_newcomers[i])
+
+
+## True when every newcomer has reached the fire (or there are none).
+func newcomers_arrived() -> bool:
+	return _newcomers.all(func(n: Agent) -> bool: return not n.held)
+
+
+func newcomer_count() -> int:
+	return _newcomers.size()
+
+
+## Takes the newcomers away again (the mission leaves before they walked in).
+func remove_newcomers() -> void:
+	for a in _newcomers:
+		if a.held and _agents.has(a):
+			_release(a)
+			_free_handle(a.h, a.variant)
+			_names.erase(a.name)
+			_agents.erase(a)
+	_newcomers = _newcomers.filter(func(n: Agent) -> bool: return not n.held)
+	_grid.clear()
+	needs.tally(_agents)
 
 
 # --- the needs tick -------------------------------------------------------------------------------------
@@ -1194,6 +1305,9 @@ func _work_prefs(a: Agent) -> Dictionary:
 func _decide(a: Agent, warm := false) -> void:
 	if a.fading:
 		return
+	if a.held:
+		a.timer = 30.0  # M8: a newcomer waits where the mission put them
+		return
 	a.running = false
 	a.wanderer = false
 	a.pole = false
@@ -1507,6 +1621,11 @@ func _arrive(a: Agent) -> void:
 	if a.wanderer:
 		a.wanderer = false
 		_announce_arrival(a)
+	if a.held and a.on_arrive == &"joined":
+		a.held = false
+		a.on_arrive = &"act"
+		if _newcomers.all(func(n: Agent) -> bool: return not n.held):
+			newcomers_joined.emit()
 	match a.on_arrive:
 		&"inside":
 			a.state = State.INSIDE
@@ -2361,8 +2480,8 @@ func _xform(a: Agent) -> Transform3D:
 func save_state() -> Dictionary:
 	var ps := []
 	for a in _agents:
-		if a.fading:
-			continue
+		if a.fading or a.held:
+			continue  # (M8: newcomers still waiting are the mission's to make again)
 		var home: Array = []
 		if a.home >= 0:
 			home = [_poi_xy(a.home).x, _poi_xy(a.home).y]
@@ -2381,6 +2500,7 @@ func load_state(d: Dictionary) -> void:
 		_release(a)
 		_free_handle(a.h, a.variant)
 	_agents.clear()
+	_newcomers.clear()
 	_dead.clear()
 	_names.clear()
 	_grid.clear()

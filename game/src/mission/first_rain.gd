@@ -5,6 +5,12 @@ extends RefCounted
 ## terraced fields, seeds take root, a spring opens on the hill, the green climbs the slope from the
 ## fields to the stones, the land around them comes alive and the site awakens. On screen the heroine is always "Liora", never "the heroine".
 ##
+## M8 (docs/story.md, "Mission 1, revised"): the green has to be the player's work. A slope waypoint counts once it
+## lives *and* a Seed, Rain or Wetland of hers landed by it (a spring's brook alone doesn't lead the green up), and
+## the climb is never skipped. The site wakes when life she caused surrounds the ring of stones: every quarter of
+## the ring on land needs life and one of her casts near it (RING_ARCS), so the brook of a spring placed below the
+## ring doesn't wake it by itself. At the awakening the echo adds a hint for Mission 4: something hidden in a tree.
+##
 ## Lines: keys in the shared script (assets/narrative/lines.json); LINES holds the speaker and the
 ## fallback text for each, so the mission plays (with placeholder words) before the script exists.
 
@@ -27,6 +33,13 @@ const SITE_LAND_LIFE := 0.6
 const SLOPE_STEP := 9.0
 const SLOPE_RADIUS := 4.0
 const SLOPE_LIFE := 0.35
+## M8: a slope waypoint or a quarter of the ring counts only with one of her casts this close to it (m): life she
+## caused, not a brook's.
+const CAUSE_REACH := {&"seed": 18.0, &"rain": 22.0, &"wetland": 20.0}
+## M8: the ring of stones in quarters (RING_ARCS arcs of 12 / RING_ARCS ring points). Each on land needs mean life
+## ARC_LIFE and one of her casts near its middle, and the ring as a whole the site's threshold.
+const RING_ARCS := 4
+const ARC_LIFE := 0.4
 ## The day runs at this speed during the mission (a full day is 8 minutes at speed 1): from the morning
 ## descent, a typical run ends in the golden late afternoon instead of the dark.
 const DAY_SPEED := 0.25
@@ -79,6 +92,7 @@ const LINES := {
 	"awakening.5": ["echo", "When I fell, I held one spark close. Perhaps that is why you can hear me."],
 	"awakening.6": ["echo", "Liora. Your people named you \"my light\". They named you well."],
 	"awakening.7": ["echo", "There is more of me, asleep in other places. Wake me, and I will remember the rest."],
+	"awakening.8": ["echo", "I hid something once, in a tree… I cannot remember which. Not yet."],  # M8
 	"awakening.end.1": ["keeper", "The stones are singing. In all my years, I never once heard them sing."],
 	"awakening.end.2": ["elder", "Hmph. Well. Thank you, Liora. Don't tell anyone I got misty."],
 	"awakening.end.3": ["child", "Can we wake up another one? Please? Tomorrow?"],
@@ -100,6 +114,8 @@ const LINES := {
 	"hint.hill.4": ["echo", "A spring keeps the ground wet for good. Press 2 and open one near the top of the hill."],
 	"hint.hill.slope": ["echo", "Plant a seed by the light. Each living patch reaches for the next."],  # mission
 	"hint.hill.bare": ["echo", "Life must circle the stones. This side is still bare."],  # mission
+	"hint.hill.brook": ["echo", "The brook greens its own banks. The stones want life you plant yourself, all the way round."],  # M8
+	"hint.hill.climb": ["echo", "The brook found its own way down. Now plant the green beside it, up the slope."],  # M8
 	"hint.mana.1": ["echo", "Not enough mana yet. The orb at the end of the vine fills again while you wait."],
 	"hint.mana.2": ["echo", "Your people's prayers become your mana. Stay near them while they pray, and the light finds you faster."],
 	"mission.complete.text": ["", "The hill is green and the stones sing again. The first echo of the fallen god is awake."],
@@ -349,10 +365,18 @@ func ring_point(k: int) -> Vector3:
 	return (site_dir + o).normalized()
 
 
-## The barest stretch of the ring on land (for a hint and its marker).
+## The barest stretch of the ring on land (for a hint and its marker): the middle of the quarter furthest from
+## counting (M8: bare, or green without her hand), else the barest ring point.
 func barest_ring_point() -> Vector3:
-	var best := site_dir
+	var best := Vector3.ZERO
 	var low := INF
+	for a in ring_arcs():
+		if a.land and not a.ok and a.score < low:
+			low = a.score
+			best = a.mid
+	if best != Vector3.ZERO:
+		return best
+	best = site_dir
 	for k in 12:
 		var p := ring_point(k)
 		if data.height_at(p) <= 0.6:
@@ -362,6 +386,49 @@ func barest_ring_point() -> Vector3:
 			low = l
 			best = p
 	return best
+
+
+## M8: the ring of stones in quarters: [{mid (dir: its middle ring point on land), land (most of it on land),
+## life (mean), cast (one of her casts near it), ok, score (0..1 toward ok)}].
+func ring_arcs() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var per := 12 / RING_ARCS
+	for a in RING_ARCS:
+		var life := 0.0
+		var land := 0
+		var mid := Vector3.ZERO
+		for j in per:
+			var p := ring_point(a * per + j)
+			if data.height_at(p) <= 0.4:
+				continue
+			land += 1
+			life += data.surface_at(p).g
+			if mid == Vector3.ZERO or j == per / 2:
+				mid = p
+		var on_land := land * 2 > per
+		life = life / maxf(land, 1)
+		var cast := on_land and caused(mid)
+		var ok := not on_land or (life >= ARC_LIFE and cast)
+		out.append({mid = mid if mid != Vector3.ZERO else ring_point(a * per + per / 2), land = on_land, life = life,
+			cast = cast, ok = ok, score = 1.0 if ok else minf(life / ARC_LIFE, 1.0) * (1.0 if cast else 0.5)})
+	return out
+
+
+## M8: every quarter of the ring on land lives by her hand, and the ring as a whole reaches the site's threshold.
+func ring_ready() -> bool:
+	for a in ring_arcs():
+		if not a.ok:
+			return false
+	return site_life() >= site_threshold()
+
+
+## Quarters of the ring green without her hand (a spring's brook below it): for a hint.
+func ring_green_uncaused() -> int:
+	var n := 0
+	for a in ring_arcs():
+		if a.land and not a.cast and a.life >= ARC_LIFE:
+			n += 1
+	return n
 
 
 ## How many of the ring's 12 points are land (life can't grow in the sea).
@@ -378,14 +445,32 @@ func site_threshold() -> float:
 	return minf(SITE_THRESHOLD, SITE_LAND_LIFE * ring_land() / 12.0)
 
 
-## Latches every slope waypoint that has come alive; returns the share reached (1 when there is none).
+## Latches every slope waypoint that has come alive by her hand (a Seed, Rain or Wetland near it); returns the
+## share reached (1 when there is none).
 func slope_progress() -> float:
 	if slope_points.is_empty():
 		return 1.0
 	for i in slope_points.size():
-		if not _slope_reached.has(i) and mean_around(slope_points[i], SLOPE_RADIUS, 1) >= SLOPE_LIFE:
+		if not _slope_reached.has(i) and mean_around(slope_points[i], SLOPE_RADIUS, 1) >= SLOPE_LIFE and caused(slope_points[i]):
 			_slope_reached[i] = true
 	return float(_slope_reached.size()) / slope_points.size()
+
+
+## One of her life-giving casts landed near `dir` during the mission (M8: life she caused, not a brook's).
+func caused(dir: Vector3) -> bool:
+	for id: StringName in CAUSE_REACH:
+		if not d.casts_near(id, dir, CAUSE_REACH[id]).is_empty():
+			return true
+	return false
+
+
+## Slope waypoints that live but weren't her doing (a spring's brook): for a hint.
+func slope_green_uncaused() -> int:
+	var n := 0
+	for i in slope_points.size():
+		if not _slope_reached.has(i) and mean_around(slope_points[i], SLOPE_RADIUS, 1) >= SLOPE_LIFE:
+			n += 1
+	return n
 
 
 ## The lowest waypoint still bare (where the marker stands).
@@ -400,10 +485,20 @@ func site_state() -> StringName:
 	return site.get("state") if site else &"awake"
 
 
+## M8: the quarters' progress (each 0..1 toward life by her hand), held under full until the ring is ready.
 func site_progress() -> float:
 	if site_state() != &"dormant":
 		return 1.0
-	return clampf(site_life() / site_threshold(), 0.0, 1.0)
+	if ring_ready():
+		return 1.0
+	var acc := 0.0
+	var n := 0
+	for a in ring_arcs():
+		if a.land:
+			acc += a.score
+			n += 1
+	var p := acc / maxf(n, 1)
+	return minf(p, 0.5 + 0.47 * clampf(site_life() / site_threshold(), 0.0, 1.0))
 
 
 # --- Steps ---------------------------------------------------------------------------------------
@@ -429,6 +524,8 @@ func _arrival() -> MissionStep:
 		d.slow_day(DAY_SPEED)
 		d.lock_spells(SpellDefs.ORDER)
 		d.hold_heroine = true
+		if d.resuming:
+			return  # a continued journey: she stays where she was
 		if heroine and shrine_distance() < SHRINE_REACH + 2.0:
 			# Main placed her at the shrine (no arrival hook): begin a short walk away from it.
 			var spot := arrival_spot(village, data)
@@ -553,8 +650,8 @@ func _spring_hill() -> MissionStep:
 
 func _climb_slope() -> MissionStep:
 	var s := MissionStep.new(&"climb_slope")
-	# Where the fields lie close under the hill, their rain has greened the slope already.
-	s.skip_if = func() -> bool: return slope_progress() >= 1.0 or site_state() != &"dormant"
+	# M8: never skipped because the slope is green already (a spring's brook greens it): she plants it herself.
+	s.skip_if = func() -> bool: return slope_points.is_empty() or site_state() != &"dormant"
 	s.intro = lines(["hill.slope.1"])
 	s.objective = "Lead the green up the slope to the stones"
 	s.marker = func() -> Vector3: return _ground(next_slope_point(), 2.5) if not slope_points.is_empty() else Vector3.INF
@@ -569,6 +666,8 @@ func _climb_slope() -> MissionStep:
 			reached[0] = _slope_reached.size()
 			Sfx.play(&"sprout")
 	s.hints = [
+		{after = 12.0, idle = 6.0, when = func() -> bool: return _slope_reached.is_empty() and slope_green_uncaused() > 0,
+			lines = lines(["hint.hill.climb"]), action = func() -> void: d.caster.select(&"seed")},
 		{after = 20.0, idle = 12.0, lines = lines(["hint.hill.slope"]), action = func() -> void: d.caster.select(&"seed")},
 		{after = 30.0, idle = 6.0, when = func() -> bool: return d.caster.mana < SpellDefs.SPELLS[&"seed"].cost,
 			lines = lines(["hint.mana.1"])},
@@ -592,7 +691,7 @@ func _green_hill() -> MissionStep:
 		d.highlight_spell(&"seed")
 	# Done at the threshold; the awakening step frames the site first, then wakes it (unless Main's own
 	# check got there first).
-	s.done = func() -> bool: return site_state() != &"dormant" or site_life() >= site_threshold()
+	s.done = func() -> bool: return site_state() != &"dormant" or ring_ready()
 	s.on_update = func(_dt: float) -> void:
 		var p := site_progress()
 		if p > _best_progress + 0.02:
@@ -611,6 +710,8 @@ func _green_hill() -> MissionStep:
 			lines = lines(["hint.hill.1"]), action = func() -> void: d.highlight_spell(&"seed")},
 		{after = 30.0, idle = 6.0, when = func() -> bool: return d.caster.mana < SpellDefs.SPELLS[&"seed"].cost,
 			lines = lines(["hint.mana.2"])},
+		{after = 15.0, idle = 6.0, when = func() -> bool: return ring_green_uncaused() > 0, lines = lines(["hint.hill.brook"]),
+			action = _guide_bare},
 		{after = 50.0, idle = 10.0, when = func() -> bool: return d.clock - _best_at > 30.0, lines = lines(["hint.hill.2"])},
 		{after = 70.0, idle = 10.0, repeat = 70.0, when = func() -> bool: return d.clock - _best_at > 45.0,
 			lines = lines(["hint.hill.bare"]), action = _guide_bare},
@@ -643,8 +744,9 @@ func _awakening() -> MissionStep:
 		d.release_camera()
 		d.caster.enabled = true
 		GameUI.set_hud_visible(true)
+	# M8: after her name, the echo's hint at what it hid in a tree (Mission 4).
 	s.outro = [{wait = 1.5}] + lines(["awakening.1", "awakening.2", "awakening.3", "awakening.4", "awakening.5",
-		"awakening.6", "awakening.7", "awakening.end.1", "awakening.end.2", "awakening.end.3"])
+		"awakening.6", "awakening.8", "awakening.7", "awakening.end.1", "awakening.end.2", "awakening.end.3"])
 	return s
 
 

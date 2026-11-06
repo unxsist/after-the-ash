@@ -35,6 +35,17 @@ const ROOTBIND := {"brush": WorldSim.Brush.ROOTBIND, "amount": 0.032}
 ## Rootbind cast on water: the bridge's width and how long it takes to grow (WorldSim.add_bridge).
 const BRIDGE := {"width_m": 5.0, "duration": 12.0}
 
+## M8, Mission 2 (docs/story.md): the Stillness's ash wind (AshWind), not a spell. A front `half_width_m` wide on
+## each side of its path and half as deep, moving `speed` m per game second during the storm. On dry, bare,
+## unrooted land (brush.glsl, AshWind.exposure()) it lays `amount` ash per simulated second at full strength (less
+## under life), wilts young growth by `wilt` per simulated second and dries the soil by half the ash rate. A point
+## spends about 20 game seconds under its core: bare ash land gains about 0.55 ash, exposed seedlings lose
+## about 45 % of their life, damp soil dries by about 0.3. Wet soil (moisture over ~0.75), water, marsh and roots
+## shelter the ground completely; dense old growth with its own roots mostly. Crossing sheltered ground costs the
+## front `absorb` of its strength per game second (down to `min_strength`): a marsh across its path breaks it.
+const ASH_WIND := {"brush": WorldSim.Brush.ASH_WIND, "amount": 0.004, "wilt": 0.004, "half_width_m": 34.0,
+	"speed": 1.17, "absorb": 0.06, "min_strength": 0.2}
+
 ## Not spells, but the same kind of water: a weather shower (per unit of intensity; Weather) and the sacred
 ## site's awakening (Main), both soakings now rather than floods.
 const SHOWER := {"brush": WorldSim.Brush.RAIN, "amount": 0.00008, "duration": 7.5}

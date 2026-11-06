@@ -3,17 +3,32 @@ extends Node
 ## Runs a mission (the plan of milestone 5, "Mission"): a sequence of MissionSteps, each with story lines,
 ## an objective on screen (GameUI), a completion condition polled from the world, hints for a player
 ## who is idle or stuck, and a small celebration when it is done. Main creates it after the descent
-## and calls start(main); `--no-mission` skips it. Nothing is saved yet.
+## and calls start(main); `--no-mission` skips it.
+##
+## M8 (docs/story.md): the campaign's missions run one after another (MISSIONS: the First Rain, then Roots Against
+## the Wind). When one completes, its screen's Continue leads to a breather of free play (BREATHER game seconds),
+## then the next begins; after the last, every gift is free. The journey's place in the campaign is saved
+## (SaveGame "mission": save_state/load_state): the mission, the step it was on (a continued journey starts that
+## step again; the steps before it replay their unlocks silently, `resuming`), the missions done and the mission's
+## own state (the places it picked). Dev: --mission=N|id starts at a mission, --mission-from=STEP at a step.
 ##
 ## The director owns the pacing: it waits for dialogue to finish before it moves on, never plays two
 ## lines at once, keeps time in game seconds (it pauses with the game), and leaves the camera free
 ## except for gentle nudges (and a framed shot at the awakening, the mission's own cinematic).
 ##
-## The First Rain (FirstRain) is the only mission so far. Dev: --mission-from=STEP starts at a step.
-
 signal step_started(id: StringName)
 signal step_completed(id: StringName)
+## One mission is done (`mission_id` says which; the next may follow after the breather).
 signal mission_completed
+## M8: a mission begins (after the descent, or after the breather that follows the one before).
+signal mission_started(id: StringName)
+## M8: the last mission of the campaign is done.
+signal campaign_completed
+
+## M8: the campaign, in order (ids for saves and --mission=N).
+const MISSIONS: Array[StringName] = [&"first_rain", &"roots_wind"]
+## Game seconds of free play between two missions.
+const BREATHER := 25.0
 
 ## How often conditions are polled (game seconds).
 const POLL := 0.25
@@ -27,6 +42,16 @@ var main: Node
 var data: PlanetData
 var caster: Caster
 var mission: RefCounted
+## M8: which mission runs (MISSIONS), and the ones done.
+var mission_id: StringName = &""
+var done_missions: Array[StringName] = []
+## M8: true while steps before the one a journey resumes at replay their enter and done guidance (no toasts,
+## highlights, camera moves or lines).
+var resuming := false
+## M8: chain into the next mission after the breather (tests can turn it off).
+var chain := true
+## M8: the mission that follows the breather (saved while it runs).
+var next_mission: StringName = &""
 var title := ""
 var steps: Array[MissionStep] = []
 var current: MissionStep
@@ -65,23 +90,80 @@ var _order_told := false
 var _cam_restore := {}
 var _tooltip_for: StringName = &""
 var _day_speed := {}
+var _resume := {}  # the saved state (load_state), used when the mission starts
+var _from: StringName = &""  # the step to start at
 
 
 func _ready() -> void:
 	name = "Mission"
 
 
-## Starts the mission in Main's world (data, world, caster, heroine, village, site, camera, sky).
+## Starts the campaign in Main's world (data, world, caster, heroine, village, site, camera, sky): the saved
+## mission and step when continuing (load_state), else the first mission not done (or --mission=N|id).
 func start(m: Node) -> void:
 	main = m
 	data = main.data
 	caster = main.get("caster")
-	if caster:
+	if caster and not caster.cast.is_connected(_on_cast):
 		_connect_caster()
-	mission = FirstRain.new(self)
+	var first := _first_mission()
+	if first == &"":
+		note("mission", "every mission is done: free play")
+		_end_campaign()
+		return
+	var from := &""
+	if StringName(_resume.get("mission", "")) == first:
+		from = StringName(_resume.get("step", ""))
+	_begin(first, from)
+
+
+## The mission to start with: --mission=N (1-based) or =id, else the saved one, else the first not done.
+func _first_mission() -> StringName:
+	var arg := String(Shot.arg("mission", ""))
+	if arg != "":
+		if arg.is_valid_int():
+			return MISSIONS[clampi(int(arg) - 1, 0, MISSIONS.size() - 1)]
+		if StringName(arg) in MISSIONS:
+			return StringName(arg)
+	var saved := StringName(_resume.get("mission", ""))
+	if saved in MISSIONS and not saved in done_missions:
+		return saved
+	for id in MISSIONS:
+		if not id in done_missions:
+			return id
+	return &""
+
+
+static func make_mission(id: StringName, director: MissionDirector) -> RefCounted:
+	match id:
+		&"roots_wind":
+			return RootsWind.new(director)
+	return FirstRain.new(director)
+
+
+## Begins mission `id` (at step `from`, when continuing a journey).
+func _begin(id: StringName, from: StringName) -> void:
+	mission_id = id
+	next_mission = &""
+	finished = false
+	owns_site = id == &"first_rain"
+	hold_heroine = false
+	steps = []
+	current = null
+	index = -1
+	casts.clear()
+	_shown.clear()
+	_hint_fired.clear()
+	_event_fired.clear()
+	mission = make_mission(id, self)
+	if StringName(_resume.get("mission", "")) == id and mission.has_method("load_state"):
+		mission.call("load_state", _resume.get("data", {}))
+	_resume = {}
 	title = mission.get("title")
 	steps = mission.call("build")
-	note("mission", "start: %s, %d steps" % [title, steps.size()])
+	_from = from if steps.any(func(st: MissionStep) -> bool: return st.id == from) else &""
+	note("mission", "start: %s, %d steps%s" % [title, steps.size(), (", from %s" % _from) if _from != &"" else ""])
+	mission_started.emit(id)
 	_run()
 
 
@@ -92,9 +174,11 @@ static func arrival_spot(village: Node, planet: PlanetData) -> Vector3:
 
 
 func _process(delta: float) -> void:
-	if main == null or finished:
+	if main == null:
 		return
-	clock += delta
+	clock += delta  # (also between missions: the breather waits on it)
+	if finished:
+		return
 	step_clock += delta
 	idle_clock += delta
 	if caster == null:
@@ -124,32 +208,40 @@ func _process(delta: float) -> void:
 		caster.select(&"")
 		if clock - _locked_note > 4.0:
 			_locked_note = clock
-			GameUI.notify("%s still sleeps beneath the ash. It wakes later." % SpellDefs.SPELLS[id].name, &"info")
+			GameUI.notify("%s still sleeps beneath the ash. It wakes later." % SpellDefs.def_of(id).get("name", String(id)), &"info")
 
 
 # --- Running steps -------------------------------------------------------------------------------
 
 func _run() -> void:
-	# Dev: --mission-from=STEP jumps ahead (skipped steps still run their enter and done guidance, so
-	# spells unlock and the heroine is let go as usual).
-	var from := StringName(Shot.arg("mission-from", ""))
+	# A continued journey starts at its saved step; dev: --mission-from=STEP jumps ahead. Skipped steps still run
+	# their enter and done guidance (quietly), so spells unlock and the heroine is let go as usual.
+	var from := _from
+	_from = &""
+	if from == &"":
+		from = StringName(Shot.arg("mission-from", ""))
+		if not steps.any(func(st: MissionStep) -> bool: return st.id == from):
+			from = &""
+	var run_mission := mission
 	for i in steps.size():
 		index = i
 		if from != &"":
 			if steps[i].id != from:
 				note(steps[i].id, "skipped")
 				current = steps[i]
+				resuming = true
 				if steps[i].on_enter.is_valid():
 					steps[i].on_enter.call()
 				if steps[i].on_done.is_valid():
 					steps[i].on_done.call()
+				resuming = false
 				continue
 			from = &""
 		if steps[i].skip_if.is_valid() and steps[i].skip_if.call():
 			note(steps[i].id, "skipped (already done)")
 			continue
 		await _run_step(steps[i])
-		if not is_inside_tree():
+		if not is_inside_tree() or mission != run_mission:
 			return
 	await _finish()
 
@@ -222,15 +314,74 @@ func _run_step(s: MissionStep) -> void:
 func _finish() -> void:
 	note("mission", "complete")
 	finished = true
+	if not mission_id in done_missions:
+		done_missions.append(mission_id)
 	var info: Dictionary = mission.call("summary") if mission.has_method("summary") else {}
+	var next := _after(mission_id) if chain else &""
+	next_mission = next
 	await show_complete(info.get("title", title), info.get("lines", []), info.get("subtitle", ""))
 	GameUI.clear_objectives()
 	_shown.clear()
-	unlock_all(info.get("unlock_note", ""))
 	hold_heroine = false
 	owns_site = false
 	_restore_day()
+	if mission.has_method("cleanup"):
+		mission.call("cleanup")
+	if next == &"":
+		unlock_all(info.get("unlock_note", ""))
 	mission_completed.emit()
+	if next == &"":
+		note("mission", "the campaign so far is done")
+		campaign_completed.emit()
+		return
+	# A breather of free play, then the next mission (its gifts stay asleep until it wakes them).
+	note("mission", "breather before %s" % next)
+	await _wait(BREATHER)
+	if not is_inside_tree() or next_mission != next:
+		return
+	_begin(next, &"")
+
+
+## The mission after `id` in the campaign (&"" after the last).
+func _after(id: StringName) -> StringName:
+	var i := MISSIONS.find(id)
+	return MISSIONS[i + 1] if i >= 0 and i + 1 < MISSIONS.size() else &""
+
+
+## Every mission is done (a continued journey): free play with every gift.
+func _end_campaign() -> void:
+	finished = true
+	owns_site = false
+	mission_id = &""
+	unlock_all()
+
+
+# --- Saving (SaveGame "mission", M8) -------------------------------------------------------------------
+
+## The campaign's place: the missions done, the mission running (or the one after the breather) and its step,
+## and the mission's own state (the places it picked, what has been built).
+func save_state() -> Dictionary:
+	var d := {version = 1, done = done_missions.map(func(id: StringName) -> String: return String(id))}
+	if finished:
+		d.mission = String(next_mission)
+		d.step = ""
+	else:
+		d.mission = String(mission_id)
+		d.step = String(current.id) if current else ""
+		if mission and mission.has_method("save_state"):
+			d.data = mission.call("save_state")
+	return d
+
+
+## Called before start() when a journey continues (SaveGame.restore_system).
+func load_state(d: Dictionary) -> void:
+	if d.is_empty() or int(d.get("version", 0)) != 1:
+		return
+	done_missions.clear()
+	for id in d.get("done", []):
+		done_missions.append(StringName(id))
+	_resume = d.duplicate(true)
+	note("mission", "continuing: %s at %s (done: %s)" % [d.get("mission", ""), d.get("step", ""), ", ".join(d.get("done", []))])
 
 
 ## The objective tracker: the current objective under the last few that are done (older ones drop off
@@ -293,7 +444,7 @@ func hint_now(key: String, h: Dictionary, gap := 10.0) -> void:
 ##   {toast = text, kind}       a toast (with a chime for &"success")
 ##   {bark = key}               a villager's bubble from the script (does not wait)
 func say(lines: Array) -> void:
-	if lines.is_empty():
+	if lines.is_empty() or resuming:
 		return
 	while _talking:
 		await get_tree().process_frame
@@ -414,8 +565,10 @@ func unlock_spell(id: StringName, announce := true) -> void:
 		return
 	locked.erase(id)
 	_apply_locks()
+	if resuming:
+		return
 	if announce:
-		celebrate("New spell: %s" % SpellDefs.SPELLS[id].name)
+		celebrate(("New spell: %s" if SpellDefs.SPELLS.has(id) else "New gift: %s") % SpellDefs.def_of(id).get("name", String(id)))
 	highlight_spell(id)
 
 
@@ -430,6 +583,8 @@ func unlock_all(note := "") -> void:
 ## Points the player at a spell on the bar: the HUD's golden pulse, or (on the plain bar) its tooltip
 ## for a few seconds.
 func highlight_spell(id: StringName) -> void:
+	if resuming:
+		return
 	if GameUI.has_method("highlight_spell"):
 		GameUI.call("highlight_spell", id)
 		_tooltip_for = id
@@ -544,6 +699,8 @@ func _restore_day() -> void:
 
 ## A small win: a toast and a chime.
 func celebrate(text: String) -> void:
+	if resuming:
+		return
 	GameUI.notify(text, &"success")
 	Sfx.play(&"objective_complete" if ResourceLoader.exists("res://assets/audio/sfx/objective_complete.ogg") else &"ui_select")
 
@@ -551,7 +708,7 @@ func celebrate(text: String) -> void:
 ## Eases the camera toward a spot (the player keeps control and can drag away at once).
 func nudge_camera(dir: Vector3, altitude := -1.0, heading := INF, rate := 1.6) -> void:
 	var cam: PlanetCamera = main.get("camera")
-	if cam == null or cam.locked:
+	if cam == null or cam.locked or resuming:
 		return
 	cam.look_from(dir, altitude if altitude > 0.0 else cam.altitude, heading if heading != INF else cam.heading, cam.tilt)
 	var keep := cam.ease_rate
@@ -655,6 +812,8 @@ func note(step: Variant, event: String) -> void:
 
 func _exit_tree() -> void:
 	# Leaving mid-mission (quit to title): nothing stays locked or held.
+	if mission and mission.has_method("cleanup"):
+		mission.call("cleanup")
 	locked.clear()
 	_apply_locks()
 	release_camera()

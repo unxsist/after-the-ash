@@ -15,7 +15,8 @@ signal started
 ## M7 (the plan of milestone 7): RAIN soaks (the soil drinks it; only a thin film runs off into hollows),
 ## WETLAND makes marsh (holds shallow pools, grows life fast, spreads along wet ground), ROOTBIND binds the
 ## soil against erosion. BRIDGE is the growing tip of a root bridge (add_bridge), not a spell brush.
-enum Brush { WATER, LIFE, UPLIFT, LAVA, CONE, RAIN, WETLAND, ROOTBIND, BRIDGE }
+## M8: ASH_WIND is the Stillness's ash front (AshWind, Mission 2): ash and wilting on dry, bare, unrooted land.
+enum Brush { WATER, LIFE, UPLIFT, LAVA, CONE, RAIN, WETLAND, ROOTBIND, BRIDGE, ASH_WIND }
 
 const MAX_BRUSHES := 16
 const READBACK_INTERVAL := 2.0
@@ -134,6 +135,8 @@ func state_textures() -> Dictionary:
 func save_state() -> Dictionary:
 	var effects: Array = []
 	for e in _effects:
+		if e.get("transient", false):
+			continue  # M8: driven by its owner, which starts it again on Continue (the ash wind)
 		effects.append(e.duplicate())
 	return {clock = sim_clock, step = _water._step if _water else 0, effects = effects}
 
@@ -200,6 +203,20 @@ func add_bridge(from_dir: Vector3, to_dir: Vector3, width_m: float, duration_s: 
 ## Calls `fn` once the simulation has run `seconds` more nominal seconds.
 func after(seconds: float, fn: Callable) -> void:
 	_timers.append({at = sim_clock + seconds, fn = fn})
+
+
+## M8: changes a running effect in place (`changes` merged into it: dir, radius, amount, p0, p1, ...). An effect
+## that moves (the ash wind) is updated every frame by its owner. Returns false when it has ended.
+func update_effect(id: int, changes: Dictionary) -> bool:
+	for e in _effects:
+		if e.id == id:
+			e.merge(changes, true)
+			return true
+	return false
+
+
+func has_effect(id: int) -> bool:
+	return _effects.any(func(e: Dictionary) -> bool: return e.id == id)
 
 
 func stop_effect(id: int) -> void:

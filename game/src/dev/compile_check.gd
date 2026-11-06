@@ -14,7 +14,10 @@ func _ready() -> void:
 			# M7 light
 			"res://src/ui/game_settings.gd", "res://src/sky/time_of_day.gd", "res://src/sky/atmosphere_effect.gd",
 			"res://src/dev/perf_views.gd", "res://src/dev/perf_warmup.gd", "res://src/dev/perf_sky_test.gd",
-			"res://src/dev/perf_run.gd"]:
+			"res://src/dev/perf_run.gd",
+			# M8 missions
+			"res://src/mission/roots_wind.gd", "res://src/mission/mission_places.gd", "res://src/sim/ash_wind.gd",
+			"res://src/fx/ash_wind_fx.gd", "res://src/narrative/speakers.gd"]:
 		var s: Script = load(p)
 		if s == null or not s.can_instantiate():
 			print("compile_check: FAIL ", p)
