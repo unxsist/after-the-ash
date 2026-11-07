@@ -657,7 +657,7 @@ ONLY = None
 
 # --------------------------------------------------------------------------------------------- objects and export
 
-def body_object(X, N, UV, T, bones, wts, ao, bone_names, rig):
+def body_object(X, N, UV, T, bones, wts, ao, bone_names, rig, UV2=None):
     me = bpy.data.meshes.new("liora")
     me.from_pydata([tuple(v) for v in X], [], [tuple(int(i) for i in t) for t in T])
     me.validate(clean_customdata=False)
@@ -668,7 +668,7 @@ def body_object(X, N, UV, T, bones, wts, ao, bone_names, rig):
     uv = me.uv_layers.new(name="UVMap")
     uv.data.foreach_set("uv", UV[lv].reshape(-1))
     uv2 = me.uv_layers.new(name="UV2")
-    uv2.data.foreach_set("uv", np.zeros(len(lv) * 2))
+    uv2.data.foreach_set("uv", (np.zeros((len(X), 2)) if UV2 is None else UV2)[lv].reshape(-1))
     col = np.zeros((len(X), 4))
     col[:, 1] = ao
     col[:, 3] = 1.0
@@ -775,8 +775,7 @@ def textures(mesh, UV, T, X, V, idx):
     beads = (s_ > 0.5) & (v_ > 0.35)
     hair = (skin_w < 0.3) & ((((lab == 3) | (lab == 6)) & ~leafy & ~(beads & (lab == 6)) & ((v_ < 0.62) | (s_ > 0.25)))
                              | ((lab == 1) & (v_ < 0.16)))
-    # (the dark sliver under her chin is not paint: it is a triangle, see drop_slivers. A median "speck" cleanup that
-    # used to run here also smeared the lips' line and the nostrils, whose texels lie next to the neck's.)
+    base = clean_throat(base, UV, T, X, skin_w)
     skin_w = ndimage.uniform_filter(skin_w.astype(np.float32), 3)
     hair_w = ndimage.uniform_filter(hair.astype(np.float32), 3)
     log("  skin %s, %.0f%% skin texels, %.0f%% hair" % (np.round(skin_col, 2), 100 * (skin_w > 0.5)[mask].mean(),
@@ -796,6 +795,42 @@ def textures(mesh, UV, T, X, V, idx):
     log("  metal: %.1f%% of the texels" % (100 * (metal > 0.3)[mask].mean()))
     save(np.stack([skin_w, mr[..., 1], metal, hair_w], -1), "liora_mask.png")
     return base, skin_w, hair_w
+
+
+def clean_throat(base, UV, T, X, skin_w):
+    """Meshy painted a small dark mark on her throat (under the two hair triangles that also showed there, see
+    drop_slivers). Only inside the throat's own skin triangles (their exact texels: a median over a box of texels used
+    to smear the lips' line and the nostrils, which lie next to them on the texture), texels much darker than the
+    throat's skin round them take that skin's colour."""
+    from scipy import ndimage
+    h, w = base.shape[:2]
+    cent = X[T].mean(1)
+    throat = (cent[:, 2] > 1.385) & (cent[:, 2] < 1.47) & (np.abs(cent[:, 0]) < 0.06) & (cent[:, 1] > -0.04)  # (the lips start at 1.49)
+    throat &= tri_means(UV, T, skin_w) > 0.5
+    m = np.zeros((h, w), bool)
+    pts = UV * np.array([w, h])
+    for t in np.nonzero(throat)[0]:
+        a, b, c = pts[T[t]]
+        x0, y0 = np.floor(np.minimum(np.minimum(a, b), c)).astype(int)
+        x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int)
+        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, w - 1), min(y1, h - 1)
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if abs(d) < 1e-9:
+            continue
+        w1 = ((b[1] - c[1]) * (gx - c[0]) + (c[0] - b[0]) * (gy - c[1])) / d
+        w2 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / d
+        m[y0:y1 + 1, x0:x1 + 1] |= (w1 >= -0.02) & (w2 >= -0.02) & (1 - w1 - w2 >= -0.02)
+    lum = base @ np.array([0.3, 0.59, 0.11])
+    # the skin round each texel: a blur over the throat's texels only, leaving out the dark ones (the mark itself)
+    ok = m & (lum > np.percentile(lum[m], 25) * 0.8)
+    den = ndimage.gaussian_filter(ok.astype(float), 9)
+    skin = np.stack([ndimage.gaussian_filter(np.where(ok, base[..., k], 0.0), 9) for k in range(3)], -1)
+    skin = np.where(den[..., None] > 1e-3, skin / np.maximum(den[..., None], 1e-6), base)
+    dark = m & (lum < 0.85 * (skin @ np.array([0.3, 0.59, 0.11])))
+    dark = ndimage.binary_dilation(dark, iterations=2) & m
+    log("  throat: %d triangles, %d dark texels cleaned" % (int(throat.sum()), int(dark.sum())))
+    return np.where(dark[..., None], skin, base)
 
 
 def untilt(nrm, UV, T, w, h):
@@ -912,6 +947,52 @@ def drop_slivers(X, T, skin_t, lum_t):
     return T[keep]
 
 
+# --------------------------------------------------------------------------------------------- the braids
+
+BRAID_REPEAT = 1.14  # the plait texture's height over the braid's width (liora_braid.png: two lobes a side, with margins)
+
+
+def braid_uv2(X, V, idx):
+    """Where each braid vertex lies on its plait, for liora_braid.png (heroine_meshy.gdshader): U across the braid's
+    front (0.1 at its left edge, 0.9 at its right, as seen from in front), V down the braid in texture repeats. Blender's
+    V is negated past -1 (glTF then gives 2 + repeats; everything else reads 1, no braid)."""
+    UV2 = np.zeros((len(X), 2))
+    for tag in "LR":
+        w = sum(V[:, idx[f"Braid{tag}{j}"]] for j in range(1, BRAID_BONES + 1))
+        sel = np.nonzero(w > 0.4)[0]
+        P = X[sel]
+        zs = np.arange(P[:, 2].max(), P[:, 2].min(), -0.01)
+        line = []
+        for z in zs:
+            m = np.abs(P[:, 2] - z) < 0.008
+            if m.sum() >= 6:
+                line.append([np.median(P[m, 0]), np.median(P[m, 1]), z])
+        line = np.array(line)
+        k = np.ones(5) / 5
+        for j in (0, 1):
+            line[2:-2, j] = np.convolve(line[:, j], k, "valid")
+        seg = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        tang = np.gradient(line, axis=0)
+        tang /= np.linalg.norm(tang, axis=1, keepdims=True)
+        # the nearest centre-line point of each vertex
+        d = np.linalg.norm(P[:, None, :] - line[None, :, :], axis=2)
+        j = np.argmin(d, 1)
+        rel = P - line[j]
+        t = tang[j]
+        rel -= t * np.einsum("ij,ij->i", rel, t)[:, None]
+        fwd = np.array([0.0, 1.0, 0.0]) - t * t[:, 1:2]
+        fwd /= np.linalg.norm(fwd, axis=1, keepdims=True)
+        side = np.cross(t, fwd)  # (t points down: this is her left, the viewer's right)
+        ang = np.arctan2(np.einsum("ij,ij->i", rel, side), np.einsum("ij,ij->i", rel, fwd))
+        width = 2.0 * np.percentile(np.linalg.norm(rel, axis=1), 70)
+        u = 0.5 + 0.4 * np.clip(ang / (0.5 * math.pi), -1.0, 1.0)
+        v = seg[j] / (width * BRAID_REPEAT)
+        UV2[sel, 0] = u
+        UV2[sel, 1] = -1.0 - v
+        log("  braid %s: %d vertices on the plait, %.1f cm wide, %.1f repeats" % (tag, len(sel), 100 * width, v.max()))
+    return UV2
+
+
 # --------------------------------------------------------------------------------------------- the hair cards
 
 def hair_object(X, T, UV, hair_w, skin_w, V, idx, bones, wts, bone_names, rig):
@@ -1013,7 +1094,7 @@ def main():
     if "face-only" in A:
         return
     T = drop_slivers(X, T, tri_means(UV, T, skin_w), tri_means(UV, T, base @ np.array([0.3, 0.59, 0.11])))
-    body = body_object(X, N, UV, T, bones, wts, ao, bone_names, rig)
+    body = body_object(X, N, UV, T, bones, wts, ao, bone_names, rig, braid_uv2(X, V, idx))
     hair = hair_object(X, T, UV, hair_w, skin_w, V, idx, bones, wts, bone_names, rig)
     staff = staff_object(F, rig)
     animate(rig, collide, None)

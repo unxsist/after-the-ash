@@ -14,8 +14,8 @@ render_mode cull_disabled;
 uniform sampler2D hair_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // (the painted locks are chestnut; the concept's hair is a softer, darker brown)
 uniform vec4 tint : source_color = vec4(1.0);
-uniform float tint_gain : hint_range(0.0, 3.0) = 1.3;
-uniform float saturation : hint_range(0.0, 1.5) = 0.72;
+uniform float tint_gain : hint_range(0.0, 3.0) = 0.9;
+uniform float saturation : hint_range(0.0, 1.5) = 0.6;
 uniform float alpha_cut : hint_range(0.05, 0.95) = 0.45;
 uniform float wrap : hint_range(0.0, 1.0) = 0.45;
 uniform vec4 spec1 : source_color = vec4(1.0, 0.9, 0.8, 1.0);
@@ -41,7 +41,8 @@ void vertex() {
 
 void fragment() {
 	vec4 h = texture(hair_tex, UV);
-	ALPHA = h.a;
+	// (the roots fade into the scalp: no cut edge along the part)
+	ALPHA = h.a * smoothstep(0.0, 0.07, UV.y);
 	// Fine hairs lose coverage in the mipmaps: the cut falls with the texture's level, so the locks keep their body
 	// at a distance (and the wisps thin out instead of vanishing).
 	vec2 texel = UV * vec2(textureSize(hair_tex, 0));

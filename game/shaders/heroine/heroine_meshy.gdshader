@@ -19,6 +19,10 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D face_map : filter_linear, repeat_disable, hint_default_black;
+// The braids' hair: a painted plait (GPT image, liora_braid.png) laid along each braid by UV2 (meshy_liora.braid_uv2:
+// U across its front, V down it in repeats; UV2.y is 1 off the braids).
+uniform sampler2D braid_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float braid_strength : hint_range(0.0, 1.0) = 0.85;
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 // (Meshy's maps are OpenGL style, +Y up)
 uniform float binormal_sign = 1.0;
@@ -37,7 +41,7 @@ uniform float sheen : hint_range(0.0, 2.0) = 0.45;
 uniform float hair_spec : hint_range(0.0, 2.0) = 0.05;
 uniform float hair_roughness : hint_range(0.0, 1.0) = 0.9;
 uniform float hair_tame : hint_range(0.0, 1.0) = 0.9;
-uniform float hair_under : hint_range(0.0, 1.0) = 0.6;
+uniform float hair_under : hint_range(0.0, 1.0) = 0.5;
 uniform float metal_spec : hint_range(0.0, 4.0) = 1.4;
 uniform float ao_direct : hint_range(0.0, 1.0) = 0.5;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
@@ -86,6 +90,11 @@ void fragment() {
 	// her hair is a deep dark brown (Meshy painted it with copper streaks); since the polish the strips lie under the hair
 	// cards (heroine_meshy_hair), the shadowed depth between the locks
 	col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.65) * hair_under, hair * hair_tame);
+	if (UV2.y > 1.5 && hair > 0.05) {
+		vec4 bt = texture(braid_tex, UV2);
+		vec3 bc = mix(vec3(dot(bt.rgb, vec3(0.3, 0.59, 0.11))), bt.rgb, 0.6) * 0.85;
+		col = mix(col, bc, hair * bt.a * braid_strength);
+	}
 	float lid = 0.0;
 	if (blink > 0.01) {
 		vec4 fm = texture(face_map, UV);

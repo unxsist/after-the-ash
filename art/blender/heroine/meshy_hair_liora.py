@@ -10,7 +10,7 @@ the lock atlas (art/tools/liora_hair_tex.py -> liora_hair_cards.png: eight locks
   3. Evenly spaced streamlines of that field on the envelope, in three layers: dense locks close over the strips,
      wavy and curling locks a little above them, and sparse wisps on top for a soft edge.
   4. Each streamline becomes a strip of quads in the envelope's tangent plane (the side vector across the strand),
-     the lock's root at its upper end. Every card vertex takes the bone weights of the nearest hair vertex, averaged
+     the lock's root at its upper end, narrowed (and faded in the shader) so the part shows no cut edges. Every card vertex takes the bone weights of the nearest hair vertex, averaged
      along the card so it bends as one piece (head, chest or braid).
 
 `cards(...)` returns positions, normals, UVs, colours (R sway, G occlusion, B tone, A layer), triangles and the source
@@ -64,7 +64,7 @@ class Envelope:
         ends = np.append(starts[1:], len(order))
         for k, a, b in zip(ks, starts, ends):
             rr = r[order[a:b]]
-            R.flat[k] = np.percentile(rr, 92) + 0.002
+            R.flat[k] = np.percentile(rr, 96) + 0.003
             N.flat[k] = len(rr)
         # smooth over the sphere (normalised convolution; theta wraps; the rows near the pole widen in theta)
         has = (N >= 3).astype(float)
@@ -262,6 +262,7 @@ def card_mesh(env, line, layer, col, rng, tone):
     u = ss / L
     # width: full at the root (the cards overlap there), narrowing a little to the tip; longer locks are a little wider
     w = layer["width"] * (0.85 + 0.3 * min(L / 0.25, 1.0)) * (1.0 - 0.25 * u) * rng.uniform(0.85, 1.15)
+    w = w * (0.5 + 0.5 * smooth01(u / 0.12))  # (the roots gather into the scalp)
     lift = layer["lift"] * (1.0 + 0.3 * u)
     C = P + N * lift[:, None]
     left = C - B * (w / 2)[:, None]
