@@ -34,6 +34,9 @@ WALK_SPEED = 2 * WALK_STEP / CLIPS["walk"]
 RUN_STEP = 1.25
 RUN_SPEED = 2 * RUN_STEP / CLIPS["run"]
 CAST_RELEASE = 0.86
+# How much lower the gaits carry the hips (m): a body with shorter legs than hero_dims' (the Meshy Liora, 2026-11-07)
+# reaches the same strides with more bent knees (meshy_liora.py sets these; gait_check.py measures the slide).
+HIP_DROP = {"walk": 0.0, "run": 0.0}
 
 
 def ss(e0, e1, x):
@@ -691,7 +694,7 @@ def pose_walk(t):
     # planted foot; sway over the stance foot, hips turn with the legs.
     bob = -0.030 - 0.016 * math.cos(TAU * 2 * (ph - 0.03))
     sway = 0.014 * math.sin(TAU * ph + 0.35)
-    pose.hips = np.array([sway, 0.018, bob])
+    pose.hips = np.array([sway, 0.018, bob - HIP_DROP["walk"]])
     pose.rot("Hips", Z, 6.5 * math.sin(TAU * ph + math.pi / 2))
     pose.rot("Hips", Y, -2.5 * math.sin(TAU * ph))
     pose.rot("Hips", X, -3.0)
@@ -742,7 +745,7 @@ def pose_run(t):
     # with the legs, the shoulders against it.
     bob = -0.042 - 0.022 * math.cos(TAU * 2 * (ph - S * 0.5))
     sway = 0.010 * math.sin(TAU * (ph - S * 0.5))
-    pose.hips = np.array([sway, 0.03, bob])
+    pose.hips = np.array([sway, 0.03, bob - HIP_DROP["run"]])
     c = math.cos(TAU * ph)
     sw = math.sin(TAU * ph)
     pose.rot("Hips", Z, 7.0 * c)
@@ -1252,7 +1255,7 @@ def write_action(rig, name, poses):
             prev = q
         path = f'pose.bones["{b}"].rotation_quaternion'
         for k in range(4):
-            fc = bag.fcurves.new(path, index=k, group_name=b)
+            fc = _new_fcurve(bag, path, k, b)
             fc.keyframe_points.add(n)
             fc.keyframe_points.foreach_set("co", np.stack([frames, qs[:, k]], 1).ravel())
             for kp in fc.keyframe_points:
@@ -1261,7 +1264,7 @@ def write_action(rig, name, poses):
             locs = np.array([R0.T @ pose.hips for pose in poses])
             path = f'pose.bones["{b}"].location'
             for k in range(3):
-                fc = bag.fcurves.new(path, index=k, group_name=b)
+                fc = _new_fcurve(bag, path, k, b)
                 fc.keyframe_points.add(n)
                 fc.keyframe_points.foreach_set("co", np.stack([frames, locs[:, k]], 1).ravel())
                 for kp in fc.keyframe_points:
@@ -1269,6 +1272,17 @@ def write_action(rig, name, poses):
     act.use_frame_range = True
     act.frame_start = 1
     act.frame_end = n
+
+
+def _new_fcurve(bag, path, index, group):
+    """An F-curve in a channel bag (Blender 5.x takes the group's name; 4.5 wants the group set afterwards)."""
+    try:
+        return bag.fcurves.new(path, index=index, group_name=group)
+    except TypeError:
+        fc = bag.fcurves.new(path, index=index)
+        grp = bag.groups.get(group) or bag.groups.new(group)
+        fc.group = grp
+        return fc
 
 
 def _quat(m):

@@ -130,10 +130,6 @@ var _blink_in := 3.0
 var _blink_t := -1.0
 var _blink_double := false
 var _head_bone := -1
-var _eye_local := Vector3.ZERO
-var _gaze := Vector2.ZERO
-var _saccade := Vector2.ZERO
-var _saccade_in := 1.0
 var _sky: TimeOfDay
 var _sky_search := 0.0
 
@@ -149,8 +145,6 @@ func _ready() -> void:
 	_skel = _model.find_children("*", "Skeleton3D", true, false)[0]
 	_tip_bone = _skel.find_bone("StaffTip")
 	_head_bone = _skel.find_bone("Head")
-	# Between the eyes, in the head bone's rest frame (model space: Blender's (0, 0.07, 1.589)).
-	_eye_local = _skel.get_bone_global_rest(_head_bone).affine_inverse() * Vector3(0.0, 1.589, -0.07)
 	for lib_name in _anim.get_animation_library_list():
 		var lib := _anim.get_animation_library(lib_name)
 		for n in lib.get_animation_list():
@@ -321,7 +315,6 @@ func _process(delta: float) -> void:
 	_update_transform(delta)
 	_update_glow(delta)
 	_update_blink(delta)
-	_update_gaze(delta)
 
 
 func _start_walk() -> void:
@@ -870,36 +863,9 @@ func _make_embers() -> GPUParticles3D:
 	return p
 
 
-## Her eyes find the camera when it is close and in front of her (portraits, the cinematic), with
-## small saccades; otherwise they rest straight ahead. Drawn by the eye shader (`gaze`).
-func _update_gaze(delta: float) -> void:
-	var want := Vector2.ZERO
-	var cam := get_viewport().get_camera_3d()
-	if cam and _head_bone >= 0:
-		var head := _skel.global_transform * _skel.get_bone_global_pose(_head_bone)
-		var rest := _skel.get_bone_global_rest(_head_bone)
-		# The head's frame in model terms: x = her right, y = up, -z = forward.
-		var basis := (head.basis * rest.basis.inverse()).orthonormalized()
-		var eye := head * _eye_local
-		var to_cam := cam.global_position - eye
-		var d := to_cam.length()
-		var g := basis.inverse() * (to_cam / maxf(d, 1e-4))
-		var yaw := atan2(g.x, -g.z)
-		var pitch := atan2(g.y, Vector2(g.x, g.z).length())
-		var on := (1.0 - smoothstep(4.0, 9.0, d)) * (1.0 - smoothstep(0.9, 1.3, absf(yaw)))
-		want = Vector2(clampf(yaw, -0.22, 0.22), clampf(pitch, -0.12, 0.12)) * on
-	_saccade_in -= delta
-	if _saccade_in <= 0.0:
-		_saccade_in = _rng.randf_range(0.6, 2.6)
-		_saccade = Vector2(_rng.randf_range(-0.03, 0.03), _rng.randf_range(-0.02, 0.02))
-	_gaze = _gaze.lerp(want + _saccade, 1.0 - exp(-delta * 14.0))
-	var eye_mat := HeroineLooks.materials()["eye"] as ShaderMaterial
-	eye_mat.set_shader_parameter(&"gaze", Vector2(sin(_gaze.x), -sin(_gaze.y)) * 0.572)
-
-
-## Blinks every few seconds (now and then twice), drawn by the eye shader.
+## Blinks every few seconds (now and then twice): her body shader draws the lids over her painted eyes.
 func _update_blink(delta: float) -> void:
-	var eye := HeroineLooks.materials()["eye"] as ShaderMaterial
+	var eye := HeroineLooks.face()
 	if _blink_t < 0.0:
 		_blink_in -= delta
 		if _blink_in <= 0.0:

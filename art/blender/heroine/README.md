@@ -1,5 +1,28 @@
 # The heroine
 
+**Since 2026-11-07 Liora is a Meshy model** (`meshy_liora.py`): her concept sheet `art/inbox/chars/liora/liora.png` through Meshy's image-to-3D (30,000 polygons, 1.70 m tall), on her
+own skeleton with this folder's clips (`hero_rig.py`). Her staff is `liora_staff.py`, and `meshy_face_liora.py` finds her
+painted eyes for the blink. It runs on Linux in about 90 s:
+
+```sh
+blender -b --python art/blender/heroine/meshy_liora.py                     # heroine.glb, liora_*.png, liora.json
+blender -b --python art/blender/heroine/meshy_liora.py -- --preview=rest,walk:0.25,cast:0.5 --preview-out=build/liora/p.png
+blender -b --python art/blender/heroine/gait_check.py                      # foot slide on her rig (-- --old: the SDF one)
+```
+
+- Her right arm rests hanging. `hero_dims`' `HAND[1]`, `WRIST[1]` and `GRIP` describe a virtual holding pose, and `HOLD_FIX`
+  carries the clips' hand rotations onto the resting hand. The staff is built in the holding pose and moved onto it.
+- Mittens: `Fingers1/2` and `Thumb1/2` on both hands. The right hand hooks round the staff (`HOOK`), only as far as a hook.
+- The skirt is one tube round both legs (thighs blended by side, as the villagers). The braids are fused to her chest, so
+  they sway on short, stiff chains (`Braid{L,R}1..3`). `HIP_DROP` lowers the gaits for her shorter legs.
+- Shading: normals smoothed and welded across UV seams. Meshy's normal map has each UV island's mean tilt taken out
+  (`untilt`), and the shader keeps it off her skin.
+- Textures: `liora_albedo`, `liora_normal` (lossless), `liora_mask` (R skin, G roughness, B metal, A hair) and
+  `liora_face` (the eyes' control map), all 2048 and padded.
+
+The rest of this file describes the SDF heroine (M3 to M8). Her scripts stay for reference: `hero_rig.py` still holds the
+clips, and `hero_geo.py` and `hero_mesh.py` hold the staff's helpers.
+
 Everything in `game/assets/models/heroine/heroine.glb` is built from source by scripts. Model from the
 concept in `art/inbox/heroine_concept/` (turnaround, face, staff, key image). All 2D art is GPT image:
 `art/inbox/heroine_tex/` (the painted face, the leaf kit, the trim band), the polish pass
