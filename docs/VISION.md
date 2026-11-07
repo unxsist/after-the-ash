@@ -93,7 +93,7 @@ Rival tribes also push back. Their shamans have their own vision of the world an
 
 - **The world**: lush and semi-realistic. Rich materials, real water, atmospheric scattering, volumetric clouds, dramatic light.
 - **People**: 3D, scripted in Blender. Simple stylized villagers with strong silhouettes in tribal garb, readable from above. The **heroine is a more detailed, expressive model** with effects.
-- **3D assets**: procedural or scripted in Blender, exported as glTF. No image-to-3D generators.
+- **3D assets**: procedural or scripted in Blender, exported as glTF. **Characters** (since 2026-11-07) come from Meshy image-to-3D, from GPT-image concept sheets, fitted onto the game's skeletons in Blender.
 - **2D assets** (UI, icons, concept art, textures, skies): GPT image.
 - **Audio**: ElevenLabs (SFX and music).
 
