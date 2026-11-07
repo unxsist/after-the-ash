@@ -739,6 +739,7 @@ def textures(mesh, UV, T, X, V, idx):
     lab = np.zeros((h, w), np.int8)
     vlab = np.where(hand_v, 5, np.where(head_v, 3, 1)).astype(np.int8)
     lab = raster_labels(UV, T, vlab, w, h)
+    nrm = untilt(nrm, UV, T, w, h)
     base = meshy_tex.fill(base, mask)
     nrm = meshy_tex.fill(nrm, mask)
     mr = meshy_tex.fill(mr, mask)
@@ -767,6 +768,27 @@ def textures(mesh, UV, T, X, V, idx):
     log("  metal: %.1f%% of the texels" % (100 * (metal > 0.3)[mask].mean()))
     save(np.stack([skin_w, mr[..., 1], metal, hair_w], -1), "liora_mask.png")
     return base
+
+
+def untilt(nrm, UV, T, w, h):
+    """Meshy's normal map leans a little differently on each of its hundreds of small UV islands (a constant tilt per
+    island); on smooth normals that draws every island's edge, which runs along triangle edges: facets on her face. Each
+    island's mean tilt is taken out (the fine detail, the weave and the folds, stays)."""
+    from scipy import ndimage
+    tight = meshy_tex.used_mask(UV, T, w, h, grow=0)
+    lab, n = ndimage.label(tight)
+    m = nrm * 2.0 - 1.0
+    idx = np.arange(1, n + 1)
+    mx = np.asarray(ndimage.mean(m[..., 0], lab, idx))
+    my = np.asarray(ndimage.mean(m[..., 1], lab, idx))
+    tilt = np.zeros((n + 1, 2))
+    tilt[1:, 0], tilt[1:, 1] = mx, my
+    xy = m[..., :2] - tilt[lab]
+    xy *= (lab > 0)[..., None]
+    z = np.sqrt(np.clip(1.0 - (xy ** 2).sum(-1), 0.0, 1.0))
+    log("  normal map: %d islands, mean tilt %.3f (max %.3f) taken out" % (n, float(np.hypot(mx, my).mean()), float(np.hypot(mx, my).max())))
+    out = np.concatenate([xy, z[..., None]], -1) * 0.5 + 0.5
+    return np.where(tight[..., None], out, nrm)
 
 
 def raster_labels(UV, T, vlab, w, h):
