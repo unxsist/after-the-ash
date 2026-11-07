@@ -100,6 +100,18 @@ def lower_arms(arm):
         MV.turn_bone(arm, P + "ForeArm", cur.rotation_difference(fore))
 
 
+def weld_normals(N, canon, max_angle=50.0):
+    """The copies of a vertex split at a UV seam got slightly different smoothed normals (Meshy's own normals, which pick
+    the faces each copy smooths over, differ there): a crease that a point light (her ember, at night) drew down her
+    cheek. Copies within max_angle of their average take the average."""
+    acc = np.zeros_like(N)
+    np.add.at(acc, canon, N)
+    avg = acc[canon]
+    avg /= np.maximum(np.linalg.norm(avg, axis=1, keepdims=True), 1e-9)
+    same = np.einsum("ij,ij->i", N, avg) > math.cos(math.radians(max_angle))
+    return np.where(same[:, None], avg, N)
+
+
 def ss(e0, e1, x):
     t = np.clip((np.asarray(x, float) - e0) / (e1 - e0), 0.0, 1.0)
     return t * t * (3 - 2 * t)
@@ -844,6 +856,7 @@ def main():
     canon = MV.weld(X)
     log("  %d vertices (%d positions), %d triangles, top %.3f" % (len(X), len(np.unique(canon)), len(T), X[:, 2].max()))
     N = MV.smooth_normals(X, N, T, canon)
+    N = weld_normals(N, canon)
     F = fit(J, X, Wm, names)
     F_GLOBAL = F
     F.fingers = {s: finger_layout(X, F.hand[s], s) for s, _ in SIDES}
