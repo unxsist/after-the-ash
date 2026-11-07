@@ -745,7 +745,8 @@ def textures(mesh, UV, T, X, V, idx):
     lab = meshy_tex.fill(lab, lab > 0)
     skin_w, skin_col = MV.skin_weight(base, lab)
     _, s_, v_ = MV.hsv(base)
-    hair = (lab == 3) & (skin_w < 0.3) & ((v_ < 0.22) | (s_ < 0.12))
+    # hair: dark texels on the head, and the braids' very dark brown down her front (not the leather or the wool)
+    hair = (skin_w < 0.3) & (((lab == 3) & ((v_ < 0.22) | (s_ < 0.12))) | ((lab == 1) & (v_ < 0.16)))
     from scipy import ndimage
     skin_w = ndimage.uniform_filter(skin_w.astype(np.float32), 3)
     hair_w = ndimage.uniform_filter(hair.astype(np.float32), 3)
@@ -758,7 +759,13 @@ def textures(mesh, UV, T, X, V, idx):
         Image.fromarray(a, "RGBA" if a.shape[2] == 4 else "RGB").save(os.path.join(TEX, name), optimize=True)
     save(base, "liora_albedo.png")
     save(nrm, "liora_normal.png")
-    save(np.stack([skin_w, mr[..., 1], mr[..., 2], hair_w], -1), "liora_mask.png")
+    # metal only on the gold thread and the bead caps: Meshy's metalness also lies on her hair and leather, where it read
+    # as copper; keep it where the texel is bright, saturated gold
+    h_, s_, v_ = MV.hsv(base)
+    gold = np.clip((s_ - 0.35) / 0.2, 0, 1) * np.clip((v_ - 0.4) / 0.2, 0, 1) * np.exp(-((((h_ - 0.11) + 0.5) % 1.0 - 0.5) / 0.05) ** 2)
+    metal = np.clip(mr[..., 2], 0, 1) * gold * (1 - hair_w) * (1 - skin_w)
+    log("  metal: %.1f%% of the texels" % (100 * (metal > 0.3)[mask].mean()))
+    save(np.stack([skin_w, mr[..., 1], metal, hair_w], -1), "liora_mask.png")
     return base
 
 

@@ -26,10 +26,11 @@ uniform float saturation : hint_range(0.0, 1.5) = 1.0;
 uniform vec3 wrap_rgb = vec3(0.42, 0.22, 0.15);
 uniform vec4 sss_color : source_color = vec4(0.9, 0.4, 0.25, 1.0);
 uniform float sss : hint_range(0.0, 1.0) = 0.25;
-uniform float skin_roughness : hint_range(0.0, 1.0) = 0.55;
+uniform float skin_roughness : hint_range(0.0, 1.0) = 0.62;
 uniform float cloth_wrap : hint_range(0.0, 1.0) = 0.3;
 uniform float sheen : hint_range(0.0, 2.0) = 0.45;
-uniform float hair_spec : hint_range(0.0, 2.0) = 0.35;
+uniform float hair_spec : hint_range(0.0, 2.0) = 0.12;
+uniform float hair_roughness : hint_range(0.0, 1.0) = 0.78;
 uniform float metal_spec : hint_range(0.0, 4.0) = 1.4;
 uniform float ao_direct : hint_range(0.0, 1.0) = 0.5;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
@@ -90,15 +91,16 @@ void fragment() {
 	// the normal map in the skinned tangent frame, before the ambient and rim terms (Godot's NORMAL_MAP would come after)
 	float nz = sqrt(max(0.0, 1.0 - dot(nxy, nxy)));
 	NORMAL = normalize(TANGENT * nxy.x + BINORMAL * binormal_sign * nxy.y + NORMAL * nz);
-	float ao = COLOR.g;
+	// (the vertex occlusion is soft on her skin: Meshy's face triangles are big, and the painted face has its shading)
+	float ao = mix(1.0, COLOR.g, mix(0.8, 0.25, skin));
 	v_ao = ao;
 	v_skin = skin;
 	v_hair = hair;
 	v_metal = metal;
 	v_albedo = col;
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(clamp(mk.g, 0.35, 1.0), 0.5, hair), skin_roughness, skin);
-	SPECULAR = mix(0.3, 0.4, skin);
+	ROUGHNESS = mix(mix(clamp(mk.g, 0.45, 1.0), hair_roughness, hair), skin_roughness, skin);
+	SPECULAR = mix(mix(0.3, 0.15, hair), 0.35, skin);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = hero_ambient(col, NORMAL, VIEW, INV_VIEW_MATRIX, ao);
@@ -118,7 +120,7 @@ void light() {
 	vec3 diff = mix(diff_cloth, diff_skin, v_skin);
 	DIFFUSE_LIGHT += LIGHT_COLOR * diff * shade * occ / PI;
 	// specular: GGX with Fresnel for skin and cloth, a tinted glint on the gold thread
-	float spec = hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, 0.04) * mix(0.6, 1.2, v_skin);
+	float spec = hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, 0.04) * mix(mix(0.6, 0.3, v_hair), 0.8, v_skin);
 	SPECULAR_LIGHT += LIGHT_COLOR * spec * shade * occ * SPECULAR_AMOUNT;
 	if (v_metal > 0.05) {
 		float g = hero_ggx(NORMAL, LIGHT, VIEW, max(ROUGHNESS * 0.7, 0.25), 1.0);
