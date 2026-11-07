@@ -17,6 +17,26 @@ const BIRD_LIFE := 0.12
 const SMALL_HOMES_EVERY := 0.1
 ## Bird species, the cell of birds_top.png: [wingspan (m), flaps per second, gliding (0..1), altitude (m) min and max,
 ## flock size min and max, circle radius (m) min and max, angular speed (rad/s), scatter of the formation (m)].
+## premium fauna: deer draw bands. Within DEER_NEAR metres of the camera the full model, out to DEER_FAR the far one, beyond it the farthest (per quality, low to ultra).
+const DEER_NEAR: Array[float] = [10.0, 16.0, 26.0, 40.0]
+const DEER_FAR: Array[float] = [34.0, 45.0, 70.0, 100.0]
+const DEER_BAND_SUFFIX: Array[String] = ["", "_far", "_far2"]
+const DEER_STRIDE := 20  # floats per instance: 12 transform + 4 colour + 4 custom
+## How near Liora may come before a deer bolts (meters), walking and running.
+const DEER_SHY := 9.0
+const DEER_SHY_RUNNING := 16.0
+## Spells that scare wildlife: the reach of the fright (meters); any other cast nearby: DEER_FRIGHT_ANY.
+const DEER_FRIGHT := {&"volcano": 60.0, &"uplift": 40.0, &"rain": 0.0}
+const DEER_FRIGHT_ANY := 18.0
+## premium fauna: herds. How many deer to a herd; how many herds as life spreads (1 + life fraction * this, at most DEER_HERDS_MAX).
+const DEER_HERD_SIZE := 5
+const DEER_HERDS_MAX := 3
+const DEER_HERDS_PER_LIFE := 14.0
+## How far a deer strays from its herd's home before it walks back (m).
+const DEER_LEASH := 15.0
+## How near a village's heart deer may graze, as a share of its radius, and how far they keep from anything built (m).
+const DEER_VILLAGE_CORE := 0.42
+const DEER_BUILDING_GAP := 2.5
 const SPECIES := [
 	[1.0, 2.1, 0.45, 18.0, 38.0, 8, 14, 18.0, 42.0, 0.28, 4.0],   # tern, over coasts
 	[0.7, 3.4, 0.25, 6.0, 14.0, 8, 14, 14.0, 26.0, 0.62, 3.0],    # swallow, low and quick over meadows
@@ -39,21 +59,32 @@ var _plenty := 1.0
 var _small: Dictionary = {}
 var _butterfly_mat: ShaderMaterial
 var _firefly_mat: ShaderMaterial
-var _deer_mm: MultiMesh
-var _deer_node: MultiMeshInstance3D
+## premium fauna: the deer are skinned from bone columns (shaders/fauna/deer.gdshader, art/blender/fauna/): per variant one MultiMesh per distance band, and one shadows-only
+## copy of the farthest mesh. {name, mat, bands: [{mm, mmi, buf}], shadow: {mm, mmi, buf}}.
+var _deer_looks: Array[Dictionary] = []
+## Clip name -> {index, start, frames, duration, speed, once} (deer.json).
+var _deer_clips := {}
 var _deer: Array[Dictionary] = []
-var _deer_timer := 0.0
-## Where deer don't go: [unit direction, radius (m)], the village and the sacred site.
+var _deer_seen := false
+## Dev: every deer plays this clip in place, at this phase if >= 0 (fauna_test --deer-clip=walk --deer-phase=0.2).
+var dev_clip := &""
+var dev_phase := -1.0
+var dev_no_small := false
+var _linked_caster := false
+var _hero_clock := 0.0
+## Where deer don't go: [unit direction, radius (m)], the sacred site.
 var _keep_out: Array = []
+## premium fauna: {home (unit direction), active, retry}. Each deer belongs to one (d.herd; -1: dev, gathered by hand).
+var _herds: Array[Dictionary] = []
+var _village: Node3D
 var _small_clock := 0.0
 
 
 func _ready() -> void:
 	_rng.randomize()
+	if Shot.args.has("fauna-seed"):
+		_rng.seed = int(Shot.arg("fauna-seed", "1"))  # dev: the same herd in before and after shots
 	var main := get_parent()
-	var village: Node3D = main.get("village") if main else null
-	if village:
-		_keep_out.append([(village.get("center") as Vector3).normalized(), float(village.get("radius_m")) * 1.05])
 	var site_dir: Variant = main.get("site_dir") if main else null
 	if site_dir is Vector3 and site_dir != Vector3.ZERO:
 		_keep_out.append([site_dir, SacredSite.EXCLUSION_M])
@@ -131,6 +162,7 @@ func _process(delta: float) -> void:
 	_update_small("fish", focus, water_on, look_for_homes)
 	_update_small("ripple", focus, water_on, look_for_homes)
 	_update_deer(delta, focus)
+	_link_fright(delta)
 
 
 ## 0 in the depths of winter, 1 from spring through autumn.
@@ -298,7 +330,7 @@ func _update_small(kind: String, focus: Vector3, presence: float, look_for_homes
 	if not _small.has(kind):
 		return
 	var s: Dictionary = _small[kind]
-	var on := presence > 0.01
+	var on := presence > 0.01 and not dev_no_small
 	(s.node as Node3D).visible = on
 	var mat: ShaderMaterial = (s.node as MultiMeshInstance3D).material_override
 	if kind == "butterfly" or kind == "firefly":
@@ -436,60 +468,275 @@ func _build_ripples(count: int) -> void:
 # --- Deer --------------------------------------------------------------------------------------------
 
 func _build_deer(count: int) -> void:
-	var mesh := _mesh_of(MODELS + "deer.glb")
-	if mesh == null or count <= 0:
+	if count <= 0 or not FileAccess.file_exists(MODELS + "deer.json"):
 		return
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/fauna/deer.gdshader")
-	mat.set_shader_parameter("fur", load(TEX + "deer_fur.png"))
-	var made := _instances(mesh, count, mat, GameSettings.quality >= 2)
-	_deer_mm = made[0]
-	_deer_node = made[1]
-	_deer_node.visible = false
-	for i in count:
-		_deer.append({dir = Vector3.ZERO, heading = Vector3.ZERO, state = &"graze", timer = 0.0, walk = 0.0, graze = 0.0,
-			phase = 0.0, coat = _rng.randf(), scale = 1.0 if i % 5 != 4 else 0.62, alive = false, target = Vector3.ZERO})
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MODELS + "deer.json"))
+	var clips := PackedVector4Array()
+	var i := 0
+	for cname: String in meta.clips:
+		var c: Dictionary = meta.clips[cname]
+		_deer_clips[StringName(cname)] = {index = i, start = int(c.start), frames = int(c.frames), duration = float(c.duration), speed = float(c.speed), once = bool(c.once)}
+		clips.append(Vector4(float(c.start), float(c.frames), float(c.duration), 1.0 if c.once else 0.0))
+		i += 1
+	while clips.size() < 8:
+		clips.append(Vector4(0, 1, 1, 0))
+	# premium fauna: three looks on the same skeleton and clips: the doe, the stag, the fawn (own meshes and coats, art/blender/fauna/deer.py --variant)
+	var q := clampi(GameSettings.quality, 0, 3)
+	for vname: StringName in [&"doe", &"stag", &"fawn"]:
+		var stem := "deer" if vname == &"doe" else "deer_" + String(vname)
+		if not ResourceLoader.exists(MODELS + stem + ".glb"):
+			continue
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fauna/deer.gdshader")
+		# (the fawn has its own bones, so its own bone columns and clip rows; durations and speeds are the same)
+		var own := FileAccess.file_exists(MODELS + stem + ".json")
+		var clips_own := clips
+		if own:
+			var m2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MODELS + stem + ".json"))
+			clips_own = PackedVector4Array()
+			for cname: String in m2.clips:
+				var c2: Dictionary = m2.clips[cname]
+				clips_own.append(Vector4(float(c2.start), float(c2.frames), float(c2.duration), 1.0 if c2.once else 0.0))
+			while clips_own.size() < 8:
+				clips_own.append(Vector4(0, 1, 1, 0))
+		mat.set_shader_parameter("vat", load(MODELS + (stem if own else "deer") + "_vat.exr"))
+		mat.set_shader_parameter("albedo_tex", load(TEX + stem + "_albedo.jpg"))
+		mat.set_shader_parameter("normal_tex", load(TEX + stem + "_normal.png"))
+		mat.set_shader_parameter("orm_tex", load(TEX + stem + "_orm.png"))
+		mat.set_shader_parameter("clips", clips_own)
+		var meshes: Array[Mesh] = []
+		for k in DEER_BAND_SUFFIX.size():
+			meshes.append(_mesh_of(MODELS + stem + DEER_BAND_SUFFIX[k] + ".glb"))
+		var look := {name = vname, mat = mat, bands = [], shadow = {}}
+		for k in meshes.size():
+			look.bands.append(_deer_band(meshes[k], mat, count, false, stem.capitalize() + DEER_BAND_SUFFIX[k]))
+		if q >= 2:
+			var shadow_mat := mat.duplicate() as ShaderMaterial
+			shadow_mat.set_shader_parameter("shadow_inset", 0.05)
+			look.shadow = _deer_band(meshes[meshes.size() - 1], shadow_mat, count, true, stem.capitalize() + "Shadow")
+		_deer_looks.append(look)
+	var look_of := {}
+	for li in _deer_looks.size():
+		look_of[_deer_looks[li].name] = li
+	for n in count:
+		var scale := _rng.randf_range(0.94, 1.05)
+		var li: int = look_of.get(&"doe", 0)
+		if n % 5 == 4 and look_of.has(&"fawn"):
+			scale = _rng.randf_range(0.58, 0.66)
+			li = look_of[&"fawn"]
+		elif n % 7 == 3 and look_of.has(&"stag"):
+			scale = _rng.randf_range(1.08, 1.14)
+			li = look_of[&"stag"]
+		_deer.append({dir = Vector3.ZERO, heading = Vector3.ZERO, state = &"graze", timer = 0.0, target = Vector3.ZERO, pace = 0.0, delay = 0.0,
+			clip = _deer_clips[&"graze"].index, clip_name = &"graze", phase = _rng.randf(), clip_b = _deer_clips[&"graze"].index, phase_b = 0.0, blend = 1.0, blend_time = 0.3,
+			coat = _rng.randf(), seed = _rng.randf(), scale = scale, alive = false, band = 2, look = li, rate = 1.0, xform = Transform3D(),
+			herd = n / DEER_HERD_SIZE, appear = 1.0})
+	for h in ceili(float(count) / DEER_HERD_SIZE):
+		_herds.append({home = Vector3.ZERO, active = false, retry = float(h) * 0.5})
 
 
-## Deer live in small herds on green land. They graze, look up, wander a little, and they keep to the living ground.
+func _deer_band(mesh: Mesh, mat: Material, count: int, shadow_only: bool, node_name: String) -> Dictionary:
+	var m := mesh.duplicate() as Mesh
+	if m is ArrayMesh:
+		(m as ArrayMesh).custom_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 5, 6))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = m
+	mm.instance_count = count
+	mm.visible_instance_count = 0
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow_only else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-2000, -2000, -2000), Vector3(4000, 4000, 4000))
+	mmi.visible = false
+	add_child(mmi)
+	var buf := PackedFloat32Array()
+	buf.resize(count * DEER_STRIDE)
+	return {mm = mm, mmi = mmi, buf = buf}
+
+
+## Deer live in small herds on green land. They graze, look up, wander a little, keep to the living ground, and bolt from what frightens them.
 func _update_deer(delta: float, focus: Vector3) -> void:
-	if _deer_mm == null:
+	if _deer_looks.is_empty():
 		return
 	var seen := 1.0 - smoothstep(120.0, 190.0, camera.altitude)
-	_deer_node.visible = seen > 0.01
+	_set_deer_visible(seen > 0.01)
 	if seen <= 0.01:
 		return
-	_deer_timer -= delta
-	var herd_anchor: Variant = null
+	_update_herds(delta, focus)
 	for i in _deer.size():
 		var d: Dictionary = _deer[i]
-		var far: bool = not d.alive or (d.dir as Vector3).angle_to(focus) * data.radius > 170.0
-		if far:
-			if _deer_timer > 0.0:
-				if d.alive:
-					d.alive = false
-					_deer_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
-				continue
-			_deer_timer = 0.4  # at most a couple of placements a second
-			if herd_anchor == null or i % 5 == 0:
-				herd_anchor = _find_pasture(focus)
-			if herd_anchor == null:
+		var hi: int = d.herd
+		if hi >= 0:
+			var h: Dictionary = _herds[hi]
+			if not h.active:
 				d.alive = false
-				_deer_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
 				continue
-			d.dir = herd_anchor
-			for k in 6:
-				var spot := _near(herd_anchor, 12.0)
-				if _can_graze(spot):
-					d.dir = spot
-					break
-			d.heading = _tangent(d.dir)
-			d.state = &"graze"
-			d.timer = _rng.randf_range(2.0, 14.0)
-			d.graze = 1.0
-			d.alive = true
-		_step_deer(d, delta, focus)
-		_pose_deer(i, d)
+			if not d.alive:
+				_deer_join_herd(d, h)
+		elif not d.alive:
+			continue
+		d.appear = minf(float(d.appear) + delta * 0.8, 1.0)
+		_step_deer(d, delta)
+		_advance_clip(d, delta)
+		_pose_deer(d)
+	_upload_deer()
+
+
+## premium fauna: herds on the living land the player sees. The first stands in the meadows around the village while the camera is near it; more come as life spreads, around where the camera looks.
+## A herd whose home has died moves to living land nearby, or goes (out of sight, its deer walk off through `far`); a herd the camera left far behind comes back to it.
+func _update_herds(delta: float, focus: Vector3) -> void:
+	var wanted := clampi(2 + int(data.life_fraction * DEER_HERDS_PER_LIFE), 1, mini(DEER_HERDS_MAX, _herds.size()))
+	if dev_show_all:
+		wanted = _herds.size()
+	for hi in _herds.size():
+		var h: Dictionary = _herds[hi]
+		h.retry = float(h.retry) - delta
+		if h.active:
+			var home: Vector3 = h.home
+			var far: bool = home.angle_to(focus) * data.radius > 170.0
+			var dead: bool = not dev_show_all and data.surface_at(home).g < 0.5
+			if far:
+				h.active = false
+				h.retry = 0.0
+			elif dead and h.retry <= 0.0:
+				h.retry = 3.0
+				var moved: Variant = _find_herd_home(hi, home, 70.0)
+				if moved != null:
+					h.home = moved  # its deer walk there: the leash and _deer_to_idle
+				elif not _herd_in_view(hi):
+					h.active = false
+		if not h.active and hi < wanted and h.retry <= 0.0:
+			h.retry = 0.1
+			var spot: Variant = _herd_spot(hi, focus)
+			if spot != null:
+				h.home = spot
+				h.active = true
+				if Shot.args.has("deer-log"):
+					print("fauna: herd %d at %.0f m from the focus, life %.2f, life fraction %.3f, village %.0f m" % [hi, (spot as Vector3).angle_to(focus) * data.radius, data.surface_at(spot).g,
+							data.life_fraction, (spot as Vector3).angle_to(_village_of().get("center")) * data.radius if _village_of() else -1.0])
+
+
+func _herd_spot(hi: int, focus: Vector3) -> Variant:
+	var village := _village_of()
+	# the first herd: by the village, if the camera is anywhere near it
+	if hi <= 1 and village:
+		var c: Vector3 = (village.get("center") as Vector3).normalized()
+		if c.angle_to(focus) * data.radius < 150.0:
+			# (the meadows right outside the houses first: further out they stand on the rim of the green, at the edge of the player's picture)
+			for k: float in [1.1, 1.9]:
+				var spot: Variant = _find_herd_home(hi, c, float(village.get("radius_m")) * k)
+				if spot != null:
+					return spot
+	return _find_herd_home(hi, focus, 110.0)
+
+
+## The best home within `reach` metres of `around`: room for a herd on living, gentle ground, near `around`, not on top of another herd, in the camera's view if it can be.
+func _find_herd_home(hi: int, around: Vector3, reach: float) -> Variant:
+	var t := around.cross(Vector3.UP if absf(around.y) < 0.95 else Vector3.RIGHT).normalized()
+	var b := around.cross(t)
+	var best: Variant = null
+	var best_score := -INF
+	var view := get_viewport().get_camera_3d()
+	for k in 32:  # (few per try, and tries often until one lands: a failed search must not hitch a frame)
+		var a := _rng.randf() * TAU
+		var dist := sqrt(_rng.randf()) * reach
+		var d := (around + (t * cos(a) + b * sin(a)) * dist / data.radius).normalized()
+		if not _can_graze(d):
+			continue
+		var room := 0
+		for n in 8:
+			var a2 := n * TAU / 8.0
+			if _can_graze((d + (t * cos(a2) + b * sin(a2)) * 7.0 / data.radius).normalized()):
+				room += 1
+		if room < 3:
+			continue
+		var score := float(room) + data.surface_at(d).g * 3.0 - dist / maxf(reach, 1.0) * 3.0
+		for o in _herds.size():
+			if o != hi and _herds[o].active and d.angle_to(_herds[o].home) * data.radius < 28.0:
+				score -= 6.0
+		var world := d * (data.radius + data.height_at(d))
+		if view and view.is_position_in_frustum(world):
+			# where the player's eye is: toward the middle of the picture, not its rim or the spell bar
+			var sz := get_viewport().get_visible_rect().size
+			var uv := view.unproject_position(world) / maxf(sz.y, 1.0) - Vector2(sz.x / maxf(sz.y, 1.0) * 0.5, 0.48)
+			score += 3.0 - 3.0 * clampf(uv.length() / 0.7, 0.0, 1.0)
+		if score > best_score:
+			best_score = score
+			best = d
+	return best
+
+
+func _herd_in_view(hi: int) -> bool:
+	var view := get_viewport().get_camera_3d()
+	if view == null:
+		return false
+	for d: Dictionary in _deer:
+		if d.alive and d.herd == hi and view.is_position_in_frustum((d.xform as Transform3D).origin):
+			return true
+	return false
+
+
+func _deer_join_herd(d: Dictionary, h: Dictionary) -> void:
+	var home: Vector3 = h.home
+	d.dir = home
+	for k in 8:
+		var spot := _near(home, 11.0)
+		if _can_graze(spot):
+			d.dir = spot
+			break
+	d.heading = _tangent(d.dir)
+	d.state = &"graze"
+	d.timer = _rng.randf_range(2.0, 14.0)
+	d.pace = 0.0
+	_deer_play(d, &"graze", 0.0, _rng.randf())
+	d.alive = true
+	# out of sight it's simply there; in sight it grows in, rather than popping
+	var view := get_viewport().get_camera_3d()
+	d.appear = 0.0 if view and view.is_position_in_frustum(d.dir * (data.radius + data.height_at(d.dir))) and _deer_seen_a_while() else 1.0
+
+
+func _deer_seen_a_while() -> bool:
+	return not LoadingScreen.visible if LoadingScreen else true
+
+
+func _village_of() -> Node3D:
+	if _village == null or not is_instance_valid(_village):
+		var main := get_parent()
+		_village = main.get("village") if main else null
+	return _village
+
+
+## Inside the village's heart, or on or next to anything built there.
+func _in_village(d: Vector3) -> bool:
+	var village := _village_of()
+	if village == null:
+		return false
+	var c: Vector3 = (village.get("center") as Vector3).normalized()
+	var radius: float = village.get("radius_m")
+	var dist := d.angle_to(c) * data.radius
+	if dist > radius * 1.3:
+		return false
+	if dist < radius * DEER_VILLAGE_CORE:
+		return true
+	if not village.has_method("local_of") or not village.has_method("_free"):
+		return dist < radius * 1.05
+	return not bool(village.call("_free", village.call("local_of", d), DEER_BUILDING_GAP, 0.0))
+
+
+## A place to walk to on a quiet day: nearby, or back toward the herd if it has strayed.
+func _deer_wander_target(d: Dictionary) -> Vector3:
+	var hi: int = d.herd
+	if hi >= 0 and _herds[hi].active:
+		var home: Vector3 = _herds[hi].home
+		if (d.dir as Vector3).angle_to(home) * data.radius > DEER_LEASH:
+			return _near(home, DEER_LEASH * 0.6)
+	return _near(d.dir, 9.0)
 
 
 func _find_pasture(focus: Vector3) -> Variant:
@@ -505,21 +752,22 @@ func _find_pasture(focus: Vector3) -> Variant:
 
 
 ## Gentle, dry ground that lives, away from people. A deer's legs can't stand on a ledge, and it won't step onto dead ash.
-func _can_graze(d: Vector3) -> bool:
+func _can_graze(d: Vector3, running := false) -> bool:
 	var h := data.height_at(d)
 	if h < 1.0:
 		return false
 	for k: Array in _keep_out:
 		if d.angle_to(k[0]) * data.radius < float(k[1]):
 			return false
-	if not dev_show_all and data.surface_at(d).g < 0.5:
+	# (a frightened deer runs over dead land too, and comes back)
+	if not running and not dev_show_all and data.surface_at(d).g < 0.5:
 		return false
 	var t := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b := d.cross(t)
 	for off: Vector3 in [t, b, -t, -b]:
-		if absf(data.height_at((d + off * 1.2 / data.radius).normalized()) - h) > 0.42:
+		if absf(data.height_at((d + off * 1.2 / data.radius).normalized()) - h) > (1.15 if running else 0.6):  # (0.6: 27 degrees. At 0.42 half the meadow round the village was "too steep" and the herds stood on its rim: --deer-map)
 			return false
-	return true
+	return not _in_village(d)  # (last: it's the dear test)
 
 
 ## Dev: how much life is out right now, for a check that dead land stays empty.
@@ -555,50 +803,194 @@ func _tangent(d: Vector3) -> Vector3:
 	return t.rotated(d, a)
 
 
-func _step_deer(d: Dictionary, delta: float, _focus: Vector3) -> void:
+## Starts a clip with a cross-fade. A clip already playing just keeps going.
+func _deer_play(d: Dictionary, clip: StringName, blend := 0.3, phase := 0.0) -> void:
+	if d.clip_name == clip:
+		return
+	d.clip_b = d.clip
+	d.phase_b = d.phase
+	d.clip = _deer_clips[clip].index
+	d.clip_name = clip
+	d.phase = phase
+	d.blend = 0.0 if blend > 0.0 else 1.0
+	d.blend_time = maxf(blend, 0.001)
+	d.rate = 1.0
+
+
+func _advance_clip(d: Dictionary, delta: float) -> void:
+	var c: Dictionary = _deer_clips[d.clip_name]
+	var ph: float = d.phase + delta * float(d.rate) / float(c.duration)
+	d.phase = minf(ph, 1.0) if c.once else fposmod(ph, 1.0)
+	d.blend = minf(float(d.blend) + delta / float(d.blend_time), 1.0)
+
+
+## The deer's little life: graze (head down) -> rise -> look -> walk or lower -> graze; flee from anything frightening. Travelling clips run at the rate that matches the deer's
+## speed, so the feet stay planted: speed = clip speed * scale * pace, rate = pace.
+func _step_deer(d: Dictionary, delta: float) -> void:
+	if dev_clip != &"":
+		_deer_play(d, dev_clip, 0.0, maxf(dev_phase, 0.0) if dev_phase >= 0.0 else _rng.randf())
+		d.rate = 0.0 if dev_phase >= 0.0 else 1.0
+		if dev_phase >= 0.0:
+			d.phase = dev_phase
+		d.state = &"dev"
+		d.blend = 1.0
+		return
 	d.timer -= delta
 	match d.state:
+		&"dev_gait":
+			pass
 		&"graze":
-			d.graze = move_toward(d.graze, 1.0, delta * 0.8)
-			d.walk = move_toward(d.walk, 0.0, delta * 2.0)
 			if d.timer <= 0.0:
-				d.state = &"look" if _rng.randf() < 0.55 else &"walk"
-				d.timer = _rng.randf_range(2.0, 5.0)
-				if d.state == &"walk":
-					d.target = _near(d.dir, 9.0)
+				_deer_play(d, &"head_up", 0.3)
+				d.state = &"rise"
+				d.timer = float(_deer_clips[&"head_up"].duration) * 0.97
+		&"rise":
+			if d.timer <= 0.0:
+				_deer_to_idle(d)
 		&"look":
-			d.graze = move_toward(d.graze, 0.0, delta * 0.9)
-			d.walk = move_toward(d.walk, 0.0, delta * 2.0)
+			_deer_play(d, &"idle", 0.35, _rng.randf())
 			if d.timer <= 0.0:
-				d.state = &"graze"
-				d.timer = _rng.randf_range(6.0, 16.0)
-		&"walk":
-			d.graze = move_toward(d.graze, 0.0, delta * 1.2)
-			d.walk = move_toward(d.walk, 1.0, delta * 1.5)
-			var here: Vector3 = d.dir
-			var target: Vector3 = d.target
-			var to := (target - here * here.dot(target))
-			if to.length() < 1.5 / data.radius or d.timer <= 0.0:
+				if _rng.randf() < 0.42:
+					_deer_start_walk(d, _near(d.dir, 9.0))
+				else:
+					_deer_play(d, &"head_down", 0.3)
+					d.state = &"lower"
+					d.timer = float(_deer_clips[&"head_down"].duration) * 0.97
+		&"lower":
+			if d.timer <= 0.0:
+				_deer_play(d, &"graze", 0.25, _rng.randf())
 				d.state = &"graze"
 				d.timer = _rng.randf_range(6.0, 18.0)
-			else:
-				var want := to.normalized()
-				var head: Vector3 = d.heading
-				head = (head - here * here.dot(head)).normalized()
-				head = head.slerp(want, 1.0 - exp(-delta * 1.6)).normalized()
-				d.heading = head
-				var speed: float = 0.95 * d.walk
-				var next := (here + head * speed * delta / data.radius).normalized()
-				# never into the water, up a ledge or onto dead ash
-				if _can_graze(next):
-					d.dir = next
-				else:
-					d.state = &"look"
-					d.timer = 2.0
-				d.phase = fmod(float(d.phase) + delta * speed * 7.5, TAU)
+		&"walk":
+			_deer_travel(d, delta, &"walk", 0.9, 1.5, false)
+			if d.timer <= 0.0 or _arrived(d):
+				_deer_to_idle(d)
+		&"flee":
+			if d.delay > 0.0:
+				d.delay -= delta
+				return
+			_deer_travel(d, delta, &"flee", 1.0, 3.0, true)
+			if d.timer <= 0.0 or _arrived(d):
+				# it slows to a walk, then stops to look back
+				_deer_start_walk(d, _deer_wander_target(d))
+				d.timer = 3.0
+				d.pace = minf(d.pace, 1.0)
 
 
-func _pose_deer(i: int, d: Dictionary) -> void:
+func _deer_to_idle(d: Dictionary) -> void:
+	d.state = &"look"
+	d.timer = _rng.randf_range(2.0, 6.0)
+	d.pace = 0.0
+	# on dead land after a fright: straight back to the living
+	if not dev_show_all and data.surface_at(d.dir).g < 0.5:
+		var home: Variant = _herds[d.herd].home if d.herd >= 0 and _herds[d.herd].active and data.surface_at(_herds[d.herd].home).g >= 0.5 else _find_pasture(d.dir)
+		if home != null:
+			_deer_start_walk(d, home)
+			d.timer = 30.0
+
+
+func _deer_start_walk(d: Dictionary, target: Vector3) -> void:
+	d.state = &"walk"
+	d.target = target
+	d.timer = _rng.randf_range(4.0, 9.0)
+	_deer_play(d, &"walk", 0.35, _rng.randf())
+
+
+func _arrived(d: Dictionary) -> bool:
+	var here: Vector3 = d.dir
+	var target: Vector3 = d.target
+	return (target - here * here.dot(target)).length() < 1.5 / data.radius
+
+
+## Moves along the heading toward the target at the clip's own speed. ramp: how fast the pace builds.
+func _deer_travel(d: Dictionary, delta: float, clip: StringName, pace: float, ramp: float, running: bool) -> void:
+	var here: Vector3 = d.dir
+	var target: Vector3 = d.target
+	var to := target - here * here.dot(target)
+	if to.length() < 1e-5:
+		return
+	var head: Vector3 = d.heading
+	head = (head - here * here.dot(head)).normalized()
+	head = head.slerp(to.normalized(), 1.0 - exp(-delta * (3.2 if running else 1.6))).normalized()
+	d.heading = head
+	d.pace = move_toward(float(d.pace), pace, delta * ramp)
+	d.rate = d.pace
+	var speed: float = float(_deer_clips[clip].speed) * float(d.scale) * float(d.pace)
+	var next := (here + head * speed * delta / data.radius).normalized()
+	# (a frightened deer standing on a bad spot may still leave it, or it would gallop on the spot)
+	if _can_graze(next, running) or (running and data.height_at(next) >= 1.0 and not _can_graze(here, true)):
+		d.dir = next
+	elif running:
+		# a ledge or the water ahead: the nearest way round, on its own side; no way out: it stops and looks
+		var side := 1.0 if float(d.seed) > 0.5 else -1.0
+		var way: Variant = null
+		for deg: float in [35.0, -35.0, 70.0, -70.0, 105.0, -105.0, 140.0, -140.0]:
+			var h2: Vector3 = head.rotated(here, deg_to_rad(deg * side))
+			if _can_graze((here + h2 * 1.6 / data.radius).normalized(), true):
+				way = h2
+				break
+		if way == null:
+			_deer_to_idle(d)
+			return
+		d.heading = (way as Vector3)
+		d.target = (here + (way as Vector3) * 30.0 / data.radius).normalized()
+		d.pace = float(d.pace) * 0.85
+	else:
+		_deer_to_idle(d)
+
+
+## Frightens the deer around a place: they bolt away from it, each in its own moment (spells, Liora).
+func startle(from: Vector3, radius_m: float) -> void:
+	for d: Dictionary in _deer:
+		if not d.alive or d.state == &"flee":
+			continue
+		var dist: float = (d.dir as Vector3).angle_to(from) * data.radius
+		if dist > radius_m:
+			continue
+		var here: Vector3 = d.dir
+		var away := here - from
+		away = away - here * here.dot(away)
+		if away.length() < 1e-4:
+			away = _tangent(here)
+		away = away.normalized().rotated(here, _rng.randf_range(-0.5, 0.5))
+		d.state = &"flee"
+		d.heading = (d.heading as Vector3).slerp(away, 0.5).normalized()
+		d.target = (here + away * _rng.randf_range(35.0, 55.0) / data.radius).normalized()
+		d.timer = _rng.randf_range(4.0, 7.0)
+		d.delay = _rng.randf_range(0.0, 0.3)
+		d.pace = maxf(float(d.pace) * 0.2, 0.25)
+		d.rate = d.pace
+		_deer_play(d, &"flee", 0.22, _rng.randf())
+		d.rate = d.pace
+
+
+## What frightens deer: Liora close by, and the big spells.
+func _link_fright(delta: float) -> void:
+	var main := get_parent()
+	if main == null or _deer.is_empty() or dev_clip != &"":
+		return
+	if not _linked_caster:
+		var caster: Object = main.get("caster")
+		if caster and caster.has_signal("cast"):
+			caster.connect("cast", _on_cast)
+			_linked_caster = true
+	_hero_clock -= delta
+	if _hero_clock > 0.0:
+		return
+	_hero_clock = 0.25
+	var hero: Node3D = main.get("heroine")
+	if hero:
+		var running: bool = hero.has_method("is_moving") and bool(hero.call("is_moving"))
+		startle(hero.global_position.normalized(), DEER_SHY_RUNNING if running else DEER_SHY)
+
+
+func _on_cast(id: StringName, pos: Vector3) -> void:
+	var r: float = DEER_FRIGHT.get(id, DEER_FRIGHT_ANY)
+	if r > 0.0:
+		startle(pos.normalized(), r)
+
+
+func _pose_deer(d: Dictionary) -> void:
 	var dir: Vector3 = d.dir
 	var head: Vector3 = d.heading
 	head = (head - dir * dir.dot(head)).normalized()
@@ -609,20 +1001,109 @@ func _pose_deer(i: int, d: Dictionary) -> void:
 	var hf := data.height_at((dir + head * 0.8 / r).normalized())
 	var hs := data.height_at((dir + side * 0.5 / r).normalized())
 	# (limited: a deer leans into a slope, it doesn't lie along it)
-	var up := (dir - head * clampf((hf - h0) / 0.8, -0.3, 0.3) - side * clampf((hs - h0) / 0.5, -0.3, 0.3)).normalized()
+	var up := (dir - head * clampf((hf - h0) / 0.8, -0.42, 0.42) - side * clampf((hs - h0) / 0.5, -0.42, 0.42)).normalized()
 	var fwd := (head - up * up.dot(head)).normalized()
 	var basis := Basis.looking_at(fwd, up)
-	var s: float = d.scale * 1.08
-	_deer_mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3.ONE * s), dir * (r + h0 - 0.02)))
-	_deer_mm.set_instance_custom_data(i, Color(float(d.phase), float(d.walk), float(d.graze), float(d.coat)))
+	d.xform = Transform3D(basis.scaled(Vector3.ONE * float(d.scale) * smoothstep(0.0, 1.0, float(d.appear))), dir * (r + h0 - 0.02))
+
+
+func _set_deer_visible(on: bool) -> void:
+	if on == _deer_seen:
+		return
+	_deer_seen = on
+	for look: Dictionary in _deer_looks:
+		for band: Dictionary in look.bands:
+			(band.mmi as Node3D).visible = on
+		if not look.shadow.is_empty():
+			(look.shadow.mmi as Node3D).visible = on
+
+
+static func _write_deer(buf: PackedFloat32Array, o: int, d: Dictionary) -> void:
+	var t: Transform3D = d.xform
+	var b := t.basis
+	var p := t.origin
+	buf[o] = b.x.x
+	buf[o + 1] = b.y.x
+	buf[o + 2] = b.z.x
+	buf[o + 3] = p.x
+	buf[o + 4] = b.x.y
+	buf[o + 5] = b.y.y
+	buf[o + 6] = b.z.y
+	buf[o + 7] = p.y
+	buf[o + 8] = b.x.z
+	buf[o + 9] = b.y.z
+	buf[o + 10] = b.z.z
+	buf[o + 11] = p.z
+	buf[o + 12] = d.coat
+	buf[o + 13] = d.seed
+	buf[o + 14] = 0.0
+	buf[o + 15] = 1.0
+	buf[o + 16] = float(d.clip) + 32.0 * float(d.clip_b)
+	buf[o + 17] = d.phase
+	buf[o + 18] = d.phase_b
+	buf[o + 19] = d.blend
+
+
+## Every frame: which band each deer is in, and their buffers. A handful of deer, so this is cheap.
+func _upload_deer() -> void:
+	var cam_pos: Vector3 = camera.global_position
+	var view := get_viewport().get_camera_3d()
+	if view:
+		cam_pos = view.global_position
+	var q := clampi(GameSettings.quality, 0, 3)
+	var near_d: float = DEER_NEAR[q]
+	var far_d: float = DEER_FAR[q]
+	for li in _deer_looks.size():
+		var look: Dictionary = _deer_looks[li]
+		var counts := [0, 0, 0]
+		var shadows := 0
+		var has_shadow: bool = not look.shadow.is_empty()
+		for d: Dictionary in _deer:
+			if not d.alive or d.look != li:
+				continue
+			var dist := (d.xform as Transform3D).origin.distance_to(cam_pos)
+			# (a little hysteresis, so nobody flickers between two versions)
+			var band := 0
+			if dist > near_d + (1.5 if d.band == 0 else -1.5):
+				band = 1
+			if dist > far_d + (1.5 if d.band <= 1 else -1.5):
+				band = 2
+			d.band = band
+			var buf: PackedFloat32Array = look.bands[band].buf
+			_write_deer(buf, counts[band] * DEER_STRIDE, d)
+			look.bands[band].buf = buf
+			counts[band] += 1
+			if has_shadow:
+				var sb: PackedFloat32Array = look.shadow.buf
+				_write_deer(sb, shadows * DEER_STRIDE, d)
+				look.shadow.buf = sb
+				shadows += 1
+		for k in 3:
+			var bd: Dictionary = look.bands[k]
+			(bd.mm as MultiMesh).visible_instance_count = counts[k]
+			if counts[k] > 0:
+				RenderingServer.multimesh_set_buffer((bd.mm as MultiMesh).get_rid(), bd.buf)
+		if has_shadow:
+			(look.shadow.mm as MultiMesh).visible_instance_count = shadows
+			if shadows > 0:
+				RenderingServer.multimesh_set_buffer((look.shadow.mm as MultiMesh).get_rid(), look.shadow.buf)
+		(look.mat as ShaderMaterial).set_shader_parameter("view_origin", cam_pos)
+		if has_shadow:
+			(look.shadow.mmi.material_override as ShaderMaterial).set_shader_parameter("view_origin", cam_pos)
 
 
 ## Behind the loading screen: draws what is hidden until its land lives, so its first sight doesn't compile on the spot.
 func warm_draw(on: bool) -> void:
 	for kind in _small:
 		(_small[kind].node as Node3D).visible = on
-	if _deer_node:
-		_deer_node.visible = on
+	if not _deer_looks.is_empty():
+		_set_deer_visible(on)
+		for look: Dictionary in _deer_looks:
+			# (one of each band with something to draw, so their pipelines compile now)
+			for band: Dictionary in look.bands:
+				(band.mm as MultiMesh).visible_instance_count = 1 if on else 0
+			if not look.shadow.is_empty():
+				(look.shadow.mm as MultiMesh).visible_instance_count = 1 if on else 0
 
 
 ## Dev: every kind placed now, whatever the land (fauna_test).
@@ -635,7 +1116,7 @@ func warm_up() -> void:
 	for kind in _small:
 		for i in 400:
 			_update_small(kind, camera.focus, 1.0)
-	_deer_timer = 0.0
-	for k in 40:
-		_deer_timer = 0.0
+	for h: Dictionary in _herds:
+		h.retry = 0.0
+	for k in 4:
 		_update_deer(0.016, camera.focus)

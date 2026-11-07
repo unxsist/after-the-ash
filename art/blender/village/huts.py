@@ -12,58 +12,13 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vk  # noqa: E402
 from vk import C, Vector, lerp, smoothstep  # noqa: E402
+import kit_hut  # noqa: E402  (premium buildings: the new round house; Footprint and runs_between_doors moved there)
+from kit_hut import Footprint, runs_between_doors  # noqa: E402
 
 DOOR_W = 1.05
 DOOR_H = 1.78
 DAUB_TOP = 1.42  # cream daub below, the woven wattle band from here up to the eave
 WIN_Z = 1.66     # window centre, in the wattle band
-
-
-class Footprint:
-    """An ellipse (a along X, b along Y) with offsets along its outward normal."""
-
-    def __init__(self, a, b):
-        self.a, self.b = a, b
-
-    def e(self, th):
-        return Vector((self.a * math.cos(th), self.b * math.sin(th), 0))
-
-    def n(self, th):
-        return Vector((self.b * math.cos(th), self.a * math.sin(th), 0)).normalized()
-
-    def t(self, th):
-        return Vector((-self.a * math.sin(th), self.b * math.cos(th), 0)).normalized()
-
-    def p(self, th, d, z):
-        return self.e(th) + self.n(th) * d + Vector((0, 0, z))
-
-    def speed(self, th):
-        return math.hypot(self.a * math.sin(th), self.b * math.cos(th))
-
-    def arc(self, t0, t1, steps=64):
-        s = 0.0
-        for k in range(steps):
-            a = lerp(t0, t1, (k + 0.5) / steps)
-            s += self.speed(a) * (t1 - t0) / steps
-        return s
-
-
-def runs_between_doors(fp, doors):
-    """Wall runs (theta0, theta1) between door gaps; doors = list of (theta, width)."""
-    gaps = []
-    for th, w in doors:
-        half = (w * 0.5 + 0.02) / fp.speed(th)
-        gaps.append((th - half, th + half))
-    gaps.sort()
-    if not gaps:
-        return [(0.0, 2 * math.pi)], []
-    runs = []
-    for i, (g0, g1) in enumerate(gaps):
-        n0 = gaps[(i + 1) % len(gaps)][0]
-        if i == len(gaps) - 1:
-            n0 += 2 * math.pi
-        runs.append((g1, n0))
-    return runs, gaps
 
 
 def window(g, kit, fp, th, zc, w, h, rng):
@@ -912,9 +867,15 @@ def hut_small(stage=None):
                       banner_cells=(0,), windows=(-0.25, -math.pi / 2 - 0.4), trim_row=0, herbs=2, stage=stage)
 
 
-def hut_medium(stage=None):
-    return roundhouse(_sid("hut_medium", stage), 2.95, 2.95, 2.15, 2.2, 0.62, [(math.pi / 2, DOOR_W)], seed=7,
-                      banner_cells=(1,), windows=(-0.2, math.pi + 0.2, -math.pi / 2), trim_row=1, stage=stage)
+def hut_medium(stage=None, seed=7):
+    # premium buildings: the pilot. The other homes follow in the rollout (the working notes).
+    return kit_hut.build(_sid("hut_medium", stage), 2.95, 2.95, 2.15, 2.5, 0.54, [(math.pi / 2, DOOR_W)], seed=seed,
+                         banner_cells=(1,), windows=(-0.2, math.pi + 0.2, -math.pi / 2), trim_row=1, stage=stage)
+
+
+def medium_variant(seed):
+    """hut_medium with another seed: for the rig's variant grid (premium buildings)."""
+    return hut_medium(None, seed)
 
 
 def hut_large(stage=None):

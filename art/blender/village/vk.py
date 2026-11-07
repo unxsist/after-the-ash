@@ -36,8 +36,10 @@ SURFACES = ["daub", "wattle", "wood", "carved", "roof", "thatch", "stone", "carv
             # village v2: painted pottery atlas, daub with a painted frieze, the straw roll's cut ends,
             # woven reed (screens, mats, granary), carved trim sheet, striped canopy linen, hanging drying
             # bundles and meadow clumps (both card atlases on the foliage shader)
-            "pottery", "daub_painted", "thatch_rim", "reed", "trim", "canopy", "herbs_dry", "meadow"]
-FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass", "herbs_dry", "meadow"}
+            "pottery", "daub_painted", "thatch_rim", "reed", "trim", "canopy", "herbs_dry", "meadow",
+            # premium buildings: the hut trim sheet (thatch, cut ends, timber, wattle), the turf, daub panels, and the turf and straw card atlas
+            "hut_trim", "turf", "daub_panels", "hut_cards", "fieldstone", "hut_straw", "curtain"]
+FOLIAGE = {"grass", "flowers", "ivy", "leaves", "blossom", "herbs", "crop", "roof_grass", "herbs_dry", "meadow", "hut_cards", "hut_straw"}  # premium buildings: hut_cards, hut_straw
 
 PALETTE = {
     "moss": (0.33, 0.45, 0.22), "leaf": (0.5, 0.66, 0.3), "cream": (0.9, 0.85, 0.72),

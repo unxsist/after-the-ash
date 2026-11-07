@@ -35,9 +35,13 @@ const VIEWS := {
 var main: Node
 var _rain: Array = []
 var _no_aura := false
+var _still_wind := false
+var _flutter_saved := {}
 
 
 func _process(_d: float) -> void:
+	if _still_wind:
+		RenderingServer.global_shader_parameter_set("wind", Vector3.ZERO)  # (TimeOfDay rewrites it every frame)
 	# (Weather rewrites the natural storms every frame.)
 	if main.get("atmosphere"):
 		main.get("atmosphere").natural_storms = _rain
@@ -107,6 +111,24 @@ func _run() -> void:
 						break
 					nth -= 1
 			preset = [10.0, -16.0]
+		elif view.begins_with("k-"):
+			# premium stone and vegetation: k-ID or k-ID-N. Rocks: a close-up of the Nth scattered instance nearest to the oasis.
+			# Plants: the Nth instance nearest to the village, planted or scattered, at the height the altNN and tiltNN tags give.
+			var want := view.substr(2)
+			var nth := 0
+			if want.get_slice("-", want.get_slice_count("-") - 1).is_valid_int():
+				nth = int(want.get_slice("-", want.get_slice_count("-") - 1))
+				want = want.substr(0, want.rfind("-"))
+			if want.begins_with("rock_"):
+				focus = _kind_instance(want, nth, focus)
+				preset = [13.0, -20.0]
+			else:
+				focus = _kind_dir(want, nth, focus)
+		elif view.begins_with("stone-") and main.get("site"):
+			# premium stone: a close-up of a stone of the ring by its index (SacredSite._stones order, the broken stone's top piece counts: 0, 5 fallen and 8 are site_stone_a).
+			var st: Dictionary = main.get("site").get("_stones")[int(view.substr(6))]
+			focus = (st.node as Node3D).global_position.normalized()
+			preset = [11.0, -13.0]
 		elif view in ["village", "village-far", "plaza"] and village:
 			focus = (village.get("center") as Vector3).normalized()
 		elif view == "site" and main.get("site"):
@@ -124,9 +146,26 @@ func _run() -> void:
 			focus = _steepest(focus)
 		if "near" in tags:
 			preset = [5.5, -24.0]
+		if "hero" in tags:
+			preset = [9.0, -38.0]  # premium stone: low, nearly level
+		for s_t: String in tags:
+			# premium vegetation: camera height (altNN) and tilt (tiltNN, degrees) for the k- views.
+			if s_t.begins_with("alt"):
+				preset = [float(s_t.substr(3)), preset[1]]
+			elif s_t.begins_with("tilt"):
+				preset = [preset[0], float(s_t.substr(4))]
 		var heading := float(Shot.arg("heading", "25")) + (180.0 if "wide" in tags else 0.0)
 		camera.look_from(focus, preset[0], deg_to_rad(heading), preset[1])
 		camera.snap()
+		if view.begins_with("k-"):
+			# premium vegetation: move the camera until the plant is in the middle of the picture.
+			var want_dir := focus
+			for _it in 6:
+				await get_tree().process_frame
+				var hit := _screen_centre_dir(camera, main.data)
+				focus = (focus + want_dir - hit).normalized()
+				camera.look_from(focus, preset[0], deg_to_rad(heading), preset[1])
+				camera.snap()
 		sky.season = base_season
 		for s: String in tags:
 			match s:
@@ -143,10 +182,29 @@ func _run() -> void:
 			main.get("caster").set("enabled", false)
 			for n in get_tree().get_nodes_in_group(&"hud"):
 				(n as CanvasItem).visible = false
+		# premium vegetation, the wind test and the life cycle: tags nowind (no sway, no flutter, on everything that reads the wind), noflutter,
+		# mvec (draw the motion vectors), growNN / witherNN (the kind in a k- view NN% through its growth or withering).
+		_still_wind = "nowind" in tags
+		_set_flutter(0.0 if _still_wind or "noflutter" in tags else -1.0)
+		vp.debug_draw = Viewport.DEBUG_DRAW_MOTION_VECTORS if "mvec" in tags else Viewport.DEBUG_DRAW_DISABLED
+		for s_g: String in tags:
+			if view.begins_with("k-") and (s_g.begins_with("grow") or s_g.begins_with("wither")):
+				_life_cycle(view.substr(2).get_slice("-", 0), s_g)
+			# clearNN: Scatter.add_exclusion(), NN metres round the view's centre, as the village does: the plants go at once, near, far and shadow proxy alike.
+			if s_g.begins_with("clear"):
+				var scatter_c: Node = get_tree().root.find_child("Scatter", true, false)
+				scatter_c.call("add_exclusion", focus, float(s_g.trim_prefix("clear")))
+				scatter_c.call("flush_exclusions")
+				_check_lod_buffers()
+			# lifecycle: Scatter's real path: all life gone, withering, removal, life back, births. Stops with the new plants half grown.
+			if s_g == "lifecycle":
+				_lifecycle_check()
 		var t0 := Time.get_ticks_msec()
 		await _frames(frames)
 		await RenderingServer.frame_post_draw
-		var tag := ("_" + "+".join(tags)) if not tags.is_empty() else ""
+		if "lodcheck" in tags:
+			_check_lod_buffers("after %d frames" % frames)  # (a clear reaches the buffers over the next frames)
+		var tag :=("_" + "+".join(tags)) if not tags.is_empty() else ""
 		var path := out.path_join("%s_%s_%s_q%d%s.%s" % [prefix, view, String.num(hour, 1), q, tag, "jpg" if clean else "png"])
 		var img := vp.get_texture().get_image()
 		if clean:
@@ -155,13 +213,176 @@ func _run() -> void:
 		else:
 			img.save_png(path)
 		print("perf-views: saved %s (%d frames, %.1f s) storms %s" % [path, frames, (Time.get_ticks_msec() - t0) / 1000.0, str(atmo.natural_storms)])
+		# premium vegetation: what a frame draws (all passes, shadows included).
+		print("perf-views: %s: %d draw calls, %d primitives, %d objects in the frame" % [view, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
 	# Exit hard, like Shot: a clean quit of the planet on lavapipe can hold the heavy-job lock for minutes.
 	OS.kill(OS.get_process_id())
+
+
+## premium stone: the direction of the Nth instance of a scattered kind nearest to `from`.
+func _kind_instance(id: String, nth: int, from: Vector3) -> Vector3:
+	var sc: Node = main.get("_scatter")
+	var pts: Array = []
+	var tiles: Dictionary = sc.get("_tiles")
+	for key in tiles:
+		for slot in tiles[key].slots:
+			if slot == null or slot.kind.id != id:
+				continue
+			for ch in slot.chunks:
+				if ch == null or ch.mmi == null:
+					continue
+				var mm: MultiMesh = ch.mmi.multimesh
+				var n: int = mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+				for i in n:
+					pts.append((ch.mmi.global_transform * mm.get_instance_transform(i)).origin.normalized())
+	pts.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.dot(from) > b.dot(from))
+	print("perf-views: %d instances of %s" % [pts.size(), id])
+	return pts[mini(nth, pts.size() - 1)] if not pts.is_empty() else from
 
 
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+## premium vegetation: a chunk's near, far and shadow MultiMeshes must hold the same plants, with the same life data. Prints how many disagree, and the totals.
+func _check_lod_buffers(label := "") -> Dictionary:
+	var chunks := {}
+	for mmi: Node in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+		var n := String(mmi.name)
+		var stem := n.trim_suffix("_far").trim_suffix("_shadow")
+		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+		if mm and (n.begins_with("bloom_oak_") or n.begins_with("bloom_bush_round_")) and not n.begins_with("bloom_oak_giant"):
+			if not chunks.has(stem):
+				chunks[stem] = []
+			chunks[stem].append(mm)
+	var bad := 0
+	var total := {plants = 0, withering = 0, growing = 0}
+	var now: float = get_tree().root.find_child("Scatter", true, false).get("time")
+	for stem: String in chunks:
+		var first: MultiMesh = chunks[stem][0]
+		var count := first.visible_instance_count if first.visible_instance_count >= 0 else first.instance_count
+		for mm: MultiMesh in chunks[stem]:
+			var c := mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+			if c != count:
+				bad += 1
+				continue
+			for i in c:
+				if mm.get_instance_custom_data(i) != first.get_instance_custom_data(i):
+					bad += 1
+					break
+		total.plants += count
+		for i in count:
+			var d := first.get_instance_custom_data(i)
+			if d.a > 0.0:
+				total.withering += 1
+			elif d.b > 0.0 and now < d.b + floorf(maxf(d.r, 0.0)):
+				total.growing += 1
+	print("perf-views: LOD buffers %s: %d chunks, %d disagree, %d plants, %d withering, %d growing" % [label, chunks.size(), bad, total.plants, total.withering, total.growing])
+	return total
+
+
+func _lifecycle_check() -> void:
+	var scatter: Node = get_tree().root.find_child("Scatter", true, false)
+	var data: Object = scatter.get("data")
+	var surface: Array = data.get("_surface")
+	var saved := surface.duplicate()
+	var tiles: Array = (scatter.get("_tiles") as Dictionary).keys()
+	scatter.set("clock_running", false)
+	var step := func(seconds: float) -> void:
+		scatter.set("time", float(scatter.get("time")) + seconds)
+		scatter.call("update", INF)
+	_check_lod_buffers("start")
+	for f in 6:
+		var b: PackedByteArray = (saved[f] as PackedByteArray).duplicate()
+		for i in range(1, b.size(), 4):
+			b[i] = 0
+		surface[f] = b
+	scatter.call("refresh_regions", tiles, true)
+	step.call(0.0)
+	_check_lod_buffers("life gone")
+	for j in 6:
+		step.call(6.0)
+	_check_lod_buffers("withered")
+	for f in 6:
+		surface[f] = saved[f]
+	scatter.call("refresh_regions", tiles, true)
+	for j in 6:
+		step.call(6.0)
+	_check_lod_buffers("life back")
+	for j in 6:
+		step.call(4.0)
+	_check_lod_buffers("regrowing")
+
+
+## premium vegetation: flutter off on every foliage material in the world (v < 0: back to what they had).
+func _set_flutter(v: float) -> void:
+	for mmi: Node in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+		var mesh: Mesh = (mmi as MultiMeshInstance3D).multimesh.mesh if (mmi as MultiMeshInstance3D).multimesh else null
+		if mesh == null:
+			continue
+		for s in mesh.get_surface_count():
+			var mat := mesh.surface_get_material(s) as ShaderMaterial
+			if mat == null or mat.get_shader_parameter(&"flutter") == null:
+				continue
+			if not _flutter_saved.has(mat):
+				_flutter_saved[mat] = mat.get_shader_parameter(&"flutter")
+			mat.set_shader_parameter(&"flutter", _flutter_saved[mat] if v < 0.0 else v)
+
+
+## premium vegetation: every instance of a kind `tag` through its life: "grow40" = 40% grown, "wither50" = half withered.
+func _life_cycle(kind: String, tag: String) -> void:
+	var scatter: Node = get_tree().root.find_child("Scatter", true, false)
+	var now: float = scatter.get("time")
+	var growing := tag.begins_with("grow")
+	var frac := float(tag.trim_prefix("grow").trim_prefix("wither")) * 0.01
+	for mmi: Node in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+		var n := String(mmi.name)
+		if not (n.begins_with("Garden_" + kind) or n.begins_with(kind + "_")):
+			continue
+		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+		for i in mm.instance_count:
+			var c := mm.get_instance_custom_data(i)
+			var seed_f := fposmod(c.r, 1.0)
+			if growing:
+				mm.set_instance_custom_data(i, Color(20.0 + seed_f, 0.0, now - frac * 20.0, 0.0))
+			else:
+				mm.set_instance_custom_data(i, Color(c.r, 0.0, 0.0, now - frac * 8.0))
+	scatter.set("clock_running", false)
+
+
+## premium vegetation: the direction of the ground point in the middle of the picture.
+func _screen_centre_dir(cam: Camera3D, data: PlanetData) -> Vector3:
+	var o := cam.global_position
+	var d := -cam.global_transform.basis.z
+	var r := data.radius + 6.0
+	var b := o.dot(d)
+	var c := o.dot(o) - r * r
+	var disc := b * b - c
+	if disc <= 0.0:
+		return o.normalized()
+	return (o + d * (-b - sqrt(disc))).normalized()
+
+
+## premium vegetation: the direction of the Nth plant of a kind: first the garden's MultiMeshes (Garden_KIND), then Scatter's (KIND_...).
+func _kind_dir(kind: String, nth: int, fallback: Vector3) -> Vector3:
+	var found: Array[Vector3] = []
+	var c: Vector3 = fallback
+	var village: Node3D = main.get("village")
+	if village:
+		c = (village.get("center") as Vector3).normalized()
+	for mmi: Node in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+		var n := String(mmi.name)
+		if n != "Garden_" + kind and not (n.begins_with(kind + "_") and not n.ends_with("_far") and not n.ends_with("_shadow")):
+			continue
+		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+		for i in mm.instance_count:
+			if mm.get_instance_transform(i).basis.get_scale().y < 0.01:
+				continue  # (cleared by Village._clear_garden)
+			found.append(((mmi as MultiMeshInstance3D).global_transform * mm.get_instance_transform(i).origin).normalized())
+	found.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.dot(c) > b.dot(c))
+	print("perf-views: %d of %s, nearest %s" % [found.size(), kind, str(found.slice(0, 6))])
+	return found[mini(nth, found.size() - 1)] if not found.is_empty() else fallback
 
 
 ## Open ash on gentle ground, away from the village (as in perf_matrix.gd).

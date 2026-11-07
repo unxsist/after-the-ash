@@ -544,6 +544,30 @@ func _stone_material(model: String, seed_v: float) -> ShaderMaterial:
 	m.set_shader_parameter("lichen_tex", load(TEX + "site_lichen.png"))
 	m.set_shader_parameter("glow_color", GOLD)
 	m.set_shader_parameter("seed", seed_v)
+	# premium stone: the ring is one set: pale limestone keyed to the ash, whether the stone is rebuilt or not
+	if model.begins_with("site_stone"):
+		m.set_shader_parameter("stone_tex", load(TEX + "stone_limestone.png"))
+		m.set_shader_parameter("stone_normal", load(TEX + "stone_limestone_n.png"))
+		m.set_shader_parameter("tex_scale", 0.42)
+		m.set_shader_parameter("detail_normal", 0.4)
+		m.set_shader_parameter("rain_tint", Color(0.96, 0.84, 0.7))
+		m.set_shader_parameter("tint", Color(1.2, 1.19, 1.15))
+		m.set_shader_parameter("ash_floor", 0.05)
+		m.set_shader_parameter("ash_color", Color(1.2, 1.18, 1.16))   # as pale as the ground's ash: the fallen stone lay darker than the land under it
+		m.set_shader_parameter("ash_foot", 0.75)
+		m.set_shader_parameter("glyph_soften", 0.8)
+		m.set_shader_parameter("cavity_dark", 0.24)
+		m.set_shader_parameter("sat_dormant", 0.42)
+		m.set_shader_parameter("sat_awake", 0.8)
+		m.set_shader_parameter("streaks", 0.5)   # the old stones' rain comes from the swatch alone; it blotches at the rebuilt stones' strength
+		# the rebuilt stones (art/blender/sites/site_stone_chisel.py) have rain and edge wear in a second mask
+		if ResourceLoader.exists(MODELS + model + "_mask2.png"):
+			m.set_shader_parameter("mask2_tex", load(MODELS + model + "_mask2.png"))
+			m.set_shader_parameter("use_mask2", 1.0)
+			m.set_shader_parameter("streaks", 0.72)
+			m.set_shader_parameter("edge_wear", 0.5)
+			m.set_shader_parameter("top_bleach", 0.3)
+			m.set_shader_parameter("ledge_moss", 0.85)
 	return m
 
 
@@ -648,6 +672,11 @@ func _build_stones() -> void:
 		if pose == "fallen":
 			b = b * Basis(Vector3.RIGHT, deg_to_rad(-84.0))
 			sink = 0.18
+			# premium stone: it fell along the land: with a fixed direction most of it lay inside the hill, and only a dark corner of it showed
+			var lie: Array = _fallen_lie(pos)
+			if not lie.is_empty():
+				b = lie[0]
+				sink = lie[1]
 		else:
 			b = Basis(lean_axis, deg_to_rad(spec[4])) * b
 		var mat := _stone_material(model, float(i) * 0.137)
@@ -682,6 +711,56 @@ func _build_stones() -> void:
 		l.position = Vector3(0.0, 0.9, 1.4) if st.fallen else Vector3(0.0, 2.6, 1.3)
 		node.add_child(l)
 		st.light = l
+
+
+## premium stone: the way a fallen stone lies: of 24 directions, the one where the ground under its length is straightest, clear of the dais and the other stones. Returns [basis (glyph face up), how far the origin goes below the ground there].
+func _fallen_lie(pos: Vector3) -> Array:
+	const LENGTH := 6.6 * STONE_SCALE
+	const THICK := 0.46  # how far its centre line lies below the ground: the glyph face stays out of it
+	var best: Array = []
+	var best_cost := INF
+	for k in 24:
+		var a := k * TAU / 24.0
+		var h := Vector3(cos(a), 0.0, sin(a))
+		var tip := pos + h * LENGTH
+		var mid := pos + h * LENGTH * 0.5
+		if minf(Vector2(tip.x, tip.z).length(), Vector2(mid.x, mid.z).length()) < 11.0 or tip.z < -12.0:
+			continue
+		var clear := true
+		for spec: Array in RING:
+			var ang := deg_to_rad(spec[1])
+			var other := Vector3(sin(ang), 0.0, cos(ang)) * (RING_RADIUS + float(spec[2]))
+			if other.distance_to(pos) > 1.0 and (other.distance_to(tip) < 3.5 or other.distance_to(mid) < 3.0):
+				clear = false
+		if not clear:
+			continue
+		# a straight line through the ground along it
+		var sx := 0.0
+		var sy := 0.0
+		var sxx := 0.0
+		var sxy := 0.0
+		var ys: Array[float] = []
+		for s in 9:
+			var t := LENGTH * s / 8.0
+			var y := _ground_y(pos + h * t)
+			ys.append(y)
+			sx += t
+			sy += y
+			sxx += t * t
+			sxy += t * y
+		var slope := (9.0 * sxy - sx * sy) / (9.0 * sxx - sx * sx)
+		var y0 := (sy - slope * sx) / 9.0
+		var cost := 0.0
+		for s in 9:
+			cost = maxf(cost, absf(ys[s] - (y0 + slope * LENGTH * s / 8.0)))
+		cost += absf(slope) * 1.5
+		if cost < best_cost:
+			best_cost = cost
+			var ay := (h + Vector3.UP * slope).normalized()
+			var ax := ay.cross(Vector3.UP).normalized()
+			var az := ax.cross(ay).normalized()
+			best = [Basis(ax, ay, az), _ground_y(pos) - y0 + THICK]
+	return best
 
 
 func _crystal_material(glow: Color) -> ShaderMaterial:

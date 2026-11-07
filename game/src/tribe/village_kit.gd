@@ -127,6 +127,7 @@ func veg(id: String) -> Array:
 func set_glow(glow: float, embers: float) -> void:
 	# (M8 world: lanterns from 3.2: at the night exposure of 2.1 they bleached to white bulbs under AgX.)
 	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)
+	(materials.pa_carved as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)  # premium props
 	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 2.6 * glow)
 	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 1.5 * embers)
 
@@ -296,6 +297,29 @@ func _build_materials() -> void:
 		"meadow": _foliage(TEX + "village_wildflowers.png", {wind_bend = 0.24, flutter = 0.05, alpha_cut = 0.36,
 			translucency = 0.9, translucency_color = Color(0.7, 0.75, 0.3), hue_variation = 0.1,
 			tint = Color(0.95, 1.04, 0.86)}),
+		# premium buildings: one trim sheet for the hut's thatch, timber and stone bands (u along the strip), the turf of the living roofs.
+		"hut_trim": _surface(TEX + "village_hut_trim", {roughness_value = 0.92, normal_strength = 1.3, hue_variation = 0.06, saturation = 0.86, brightness = 1.06, tint = Color(1.0, 1.0, 0.94)}),
+		"turf": _surface(TEX + "village_turf", {uv_scale = 0.4, roughness_value = 0.96, normal_strength = 0.45, hue_variation = 0.08, seasonal = 1.0, saturation = 0.76, brightness = 1.14, tint = Color(0.9, 0.98, 0.7)}),
+		"daub_panels": _surface(TEX + "village_daub_panels", {saturation = 0.96, roughness_value = 0.95, normal_strength = 0.42, hue_variation = 0.08}),
+		"fieldstone": _surface(VEG + "rock_surface", {triplanar = 1.1, roughness_value = 0.88, moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.5,
+			tint = Color(1.32, 1.2, 1.02), hue_variation = 0.12}),
+		"hut_cards": _foliage(TEX + "village_hut_cards.png", {wind_bend = 0.08, flutter = 0.02, alpha_cut = 0.38, translucency = 0.75,
+			translucency_color = Color(0.8, 0.72, 0.3), hue_variation = 0.06, card_variation = 0.32, ambient_strength = 1.0, near_fade_end = 0.0,
+			alpha_mip_scale = PackedFloat32Array([1.0, 0.96, 0.978, 1.012, 1.059, 1.088, 1.229, 1.282, 1.197, 1.574, 2.177, 2.177])}),
+		# premium buildings: the combed straw swaths of the roof (hair cards on the foliage shader, almost no wind), the door's linen.
+		"hut_straw": _foliage(TEX + "village_hut_straw.png", {wind_bend = 0.012, flutter = 0.004, alpha_cut = 0.34, translucency = 0.5,
+			translucency_color = Color(0.9, 0.66, 0.26), hue_variation = 0.04, card_variation = 0.3, ambient_strength = 1.0, wrap = 0.45, no_card_shadow = true, near_fade_end = 0.0,
+			alpha_mip_scale = PackedFloat32Array([1.0, 0.91, 0.914, 0.909, 0.902, 0.801, 0.759, 1.059, 1.007, 0.904, 0.904, 0.904]), dry_color = Color(0.86, 0.66, 0.34), tint = Color(1.05, 0.96, 0.8)}),
+		"curtain": _surface(TEX + "village_curtain", {sway = 0.1, flutter = 0.02, roughness_value = 0.95, specular_value = 0.2, hue_variation = 0.03}, CLOTH_SHADER),
+		# premium props: the pottery set and baskets on one baked atlas page; totems and lantern posts on another (ORM.b is the glow,
+		# so a lantern is one draw). art/blender/village/pa_pottery.py, pa_carved.py.
+		"pa_pottery": _surface(TEX + "pa_pottery", {orm_tex = _tex(TEX + "pa_pottery_orm.png"), has_orm = true, specular_value = 0.45,
+			hue_variation = 0.05}),
+		"pa_flowers": _foliage(TEX + "pa_flowers.png", {wind_bend = 0.05, flutter = 0.03, alpha_cut = 0.4, translucency = 0.6,
+			translucency_color = Color(0.8, 0.7, 0.45), hue_variation = 0.06, card_variation = 0.06}),  # premium props: the heaps in baskets, on offering stones
+		"pa_contact": _surface("", {}, preload("res://shaders/village/contact_shadow.gdshader")),  # premium props: the dark ring round a prop's foot
+		"pa_carved": _surface(TEX + "pa_carved", {orm_tex = _tex(TEX + "pa_carved_orm.png"), has_orm = true, specular_value = 0.3,
+			hue_variation = 0.04, emit_mode = 1, emit_color = fire, sway = 0.06}),
 	}
 	# The water material needs a white albedo texture to tint (no texture -> white default).
 	set_glow(0.0, 0.25)

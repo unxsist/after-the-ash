@@ -300,7 +300,7 @@ BUILDERS = {
     "bloom_wildflowers": bloom_wildflowers,
     "bloom_broom": bloom_broom,
     "bloom_moss": bloom_moss,
-    "bloom_bush_round": bloom_bush_round,
+    # (premium vegetation: bloom_bush_round comes from bloom_premium.py now. Listed here, a full build would overwrite it with the old mesh.)
     "bloom_bush_wide": bloom_bush_wide,
     "bloom_grass": bloom_grass,
     "bloom_flowers": bloom_flowers,

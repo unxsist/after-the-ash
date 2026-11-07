@@ -46,6 +46,10 @@ driver/depth_prepass/disable_for_vendors="PowerVR,Mali,Adreno"
 
 [shader_globals]
 
+veg_lod_scale={
+"type": "float",
+"value": 1.0
+}
 season={
 "type": "float",
 "value": 0.3

@@ -1,0 +1,26 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/foliage_blob.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/leafmass_oak.png" id="2"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("2")
+shader_parameter/tint = Color(0.74, 0.74, 0.54, 1.0)
+shader_parameter/tex_size = 2.0
+shader_parameter/body_value = 0.8
+shader_parameter/shadow_soften = 0.6
+shader_parameter/wind_bend = 0.12
+shader_parameter/lobe_sway = 0.02
+shader_parameter/card_variation = 0.16
+shader_parameter/hue_variation = 0.3
+shader_parameter/calm_begin = 18.0
+shader_parameter/calm_end = 110.0
+shader_parameter/translucency = 0.7
+shader_parameter/translucency_color = Color(0.5, 0.68, 0.22, 1.0)
+shader_parameter/wrap = 0.2
+shader_parameter/lod_begin = 95.0
+shader_parameter/lod_fade = 16.0
+shader_parameter/shade_warm = Color(1.08, 1.06, 1.0, 1.0)
+shader_parameter/shade_cool = Color(0.7, 0.86, 0.72, 1.0)
+shader_parameter/sun_top_tint = Color(1.27, 1.17, 0.84, 1.0)

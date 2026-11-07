@@ -1,0 +1,84 @@
+{
+ "fps_note": "per clip",
+ "frames": 836,
+ "bones": 31,
+ "bone_names": [
+  "root",
+  "pelvis",
+  "spine1",
+  "spine2",
+  "neck1",
+  "neck2",
+  "neck3",
+  "head",
+  "jaw",
+  "tail1",
+  "tail2",
+  "ear.R",
+  "scap.R",
+  "hum.R",
+  "rad.R",
+  "can.R",
+  "fhoof.R",
+  "fem.R",
+  "tib.R",
+  "met.R",
+  "hhoof.R",
+  "ear.L",
+  "scap.L",
+  "hum.L",
+  "rad.L",
+  "can.L",
+  "fhoof.L",
+  "fem.L",
+  "tib.L",
+  "met.L",
+  "hhoof.L"
+ ],
+ "clips": {
+  "idle": {
+   "start": 0,
+   "frames": 192,
+   "duration": 8.0,
+   "speed": 0.0,
+   "once": false
+  },
+  "graze": {
+   "start": 192,
+   "frames": 288,
+   "duration": 6.0,
+   "speed": 0.0,
+   "once": false
+  },
+  "head_down": {
+   "start": 480,
+   "frames": 16,
+   "duration": 1.1,
+   "speed": 0.0,
+   "once": true
+  },
+  "head_up": {
+   "start": 496,
+   "frames": 28,
+   "duration": 0.9,
+   "speed": 0.0,
+   "once": true
+  },
+  "walk": {
+   "start": 524,
+   "frames": 56,
+   "duration": 1.15,
+   "speed": 1.0261,
+   "once": false
+  },
+  "flee": {
+   "start": 580,
+   "frames": 256,
+   "duration": 0.66,
+   "speed": 5.303,
+   "once": false
+  }
+ },
+ "height": 1.525,
+ "length": 1.749
+}

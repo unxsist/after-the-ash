@@ -1,12 +1,14 @@
-[gd_resource type="ShaderMaterial" load_steps=8 format=3]
+[gd_resource type="ShaderMaterial" load_steps=10 format=3]
 
 [ext_resource type="Shader" path="res://shaders/rock.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://assets/textures/vegetation/rock_warm.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/textures/vegetation/rock_warm_n.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/rock_field.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/rock_field_n.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/textures/vegetation/moss_surface.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/textures/vegetation/ash_dust.png" id="5"]
 [ext_resource type="Texture2D" path="res://assets/textures/vegetation/ash_dust_n.png" id="6"]
 [ext_resource type="Texture2D" path="res://assets/models/rocks/rock_boulder_round_n.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/models/rocks/rock_boulder_round_m.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/textures/sites/site_lichen.png" id="9"]
 
 [resource]
 shader = ExtResource("1")
@@ -16,4 +18,21 @@ shader_parameter/moss_tex = ExtResource("4")
 shader_parameter/ash_tex = ExtResource("5")
 shader_parameter/ash_normal = ExtResource("6")
 shader_parameter/baked_normal = ExtResource("7")
-shader_parameter/moss_amount = 0.45
+shader_parameter/baked_mask = ExtResource("8")
+shader_parameter/has_mask = 1.0
+shader_parameter/lichen_tex = ExtResource("9")
+shader_parameter/moss_amount = 0.72
+shader_parameter/tex_scale = 0.42
+shader_parameter/edge_wear = 0.34
+shader_parameter/top_bleach = 0.3
+shader_parameter/tint = Color(1.5, 1.48, 1.42, 1)
+shader_parameter/streak_dark = 0.6
+shader_parameter/streak_tint = Color(0.96, 0.82, 0.66, 1)
+shader_parameter/lichen_amount = 0.12
+shader_parameter/ash_color = Color(1.35, 1.32, 1.34, 1)
+shader_parameter/foot_dark = 0.3
+shader_parameter/detail_normal = 0.32
+shader_parameter/sat_ash = 0.38
+shader_parameter/sat_life = 0.9
+shader_parameter/life_tint = Color(0.74, 0.68, 0.58, 1)
+shader_parameter/moss_patch = 0.42

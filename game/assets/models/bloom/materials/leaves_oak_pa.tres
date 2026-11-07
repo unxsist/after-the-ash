@@ -1,0 +1,39 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/foliage.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/cluster_oak.png" id="2"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("2")
+shader_parameter/tint = Color(0.92, 0.9, 1.16, 1.0)
+shader_parameter/alpha_cut = 0.4
+shader_parameter/alpha_edge = 0.1
+shader_parameter/card_billboard = 0.72
+shader_parameter/near_card_normal = 0.3
+shader_parameter/calm_begin = 25.0
+shader_parameter/calm_end = 110.0
+shader_parameter/calm_strength = 0.45
+shader_parameter/mip_bias = 0.0
+shader_parameter/sheen = 0.0
+shader_parameter/flutter_begin = 12.0
+shader_parameter/flutter_end = 45.0
+shader_parameter/shadow_soften = 0.5
+shader_parameter/near_fade_begin = 0.8
+shader_parameter/near_fade_end = 2.0
+shader_parameter/shade_warm = Color(1.08, 1.06, 1.0, 1.0)
+shader_parameter/shade_cool = Color(0.7, 0.86, 0.72, 1.0)
+shader_parameter/sun_top_tint = Color(1.27, 1.17, 0.84, 1.0)
+shader_parameter/wind_bend = 0.35
+shader_parameter/flutter = 0.035
+shader_parameter/lobe_sway = 0.05
+shader_parameter/card_variation = 0.07
+shader_parameter/hue_variation = 0.05
+shader_parameter/translucency = 0.7
+shader_parameter/translucency_color = Color(0.6, 0.72, 0.2, 1.0)
+shader_parameter/wrap = 0.18
+shader_parameter/deciduous = 1.0
+shader_parameter/autumn_pick = 0.45
+shader_parameter/lod_begin = 170.0
+shader_parameter/lod_fade = 30.0
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.9726, 0.9281, 0.8727, 0.7991, 0.7402, 0.8643, 0.9964, 1.0989, 1.2538, 1.2608, 1.2608)

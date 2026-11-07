@@ -241,5 +241,6 @@ def build(asset_id):
 
 
 if __name__ == "__main__":
-    for name in IDS or list(STONES):
+    # (site_stone_a is built by site_stone_chisel.py now; its entry above stays for the glyph bands. Name it to build the old one.)
+    for name in IDS or [n for n in STONES if n != "site_stone_a"]:
         build(name)

@@ -139,10 +139,21 @@ func add_totem(kind: StringName, dir: Vector3) -> int:
 		return -1
 	var hub := _hub(_nearest_cluster(at)[0])
 	var face := (hub - at).normalized() if hub.distance_to(at) > 0.5 else Vector2(0, 1)
+	face = _face_to_camera(at, face)  # premium props
 	var op := {op = "totem", id = _next_id, kind = String(kind), at = _a2(at), face = _a2(face), seed = _rng.randi()}
 	_next_id += 1
 	_apply(op)
 	return int(_totems[_totems.size() - 1].poi)
+
+
+## premium props: a totem's face is the point of it, and a totem standing between the usual camera (PlanetCamera's default heading, 25 degrees,
+## as Main uses) and the hub had its back to the player. It looks toward that camera, turned up to 40 degrees toward the hub so it still belongs to the village.
+func _face_to_camera(at: Vector2, to_hub: Vector2) -> Vector2:
+	var d := v.dir_at(at)
+	var ahead := PlanetCamera._geo_north(d).rotated(d, -deg_to_rad(25.0))
+	var to_cam := -Vector2(ahead.dot(v._t), ahead.dot(v._b)).normalized()
+	var turn := to_cam.angle_to(to_hub)
+	return to_cam.rotated(clampf(turn, -deg_to_rad(40.0), deg_to_rad(40.0)))
 
 
 func field_yield() -> float:
@@ -334,6 +345,7 @@ func _plan_home(near: Vector3) -> Dictionary:
 	for i in _hamlets.size():
 		if _homes_in(i + 1) < HAMLET_MAX_HOMES:
 			anchors.append([_v2(_hamlets[i].at), 7.0, HAMLET_RADIUS, i + 1, 0.4])
+	asset = String(Shot.arg("home-kind", asset))  # premium buildings: dev flag, to see one kind's stages on a real site
 	var best := _best_home(asset, anchors, rng)
 	# Where the chosen kind doesn't fit, a smaller home might (as the starting village's rings fill).
 	var alts := ["hut_medium", "hut_porch", "hut_small"]

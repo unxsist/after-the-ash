@@ -9,7 +9,12 @@ import json
 import os
 import re
 import struct
+import sys
 
+# --only=a,b (after --, under Blender's Python): touch only these assets' catalog entries and leave every other's bounds and every texture's import settings alone
+# (the full run re-measures everything, and older entries have drifted from their glbs).
+ONLY = [a[7:].split(",") for a in sys.argv if a.startswith("--only=")]
+ONLY = ONLY[0] if ONLY else None
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GAME = os.path.join(ROOT, "game")
 TEX = "res://assets/textures/vegetation/"
@@ -166,7 +171,7 @@ MATERIALS.update({
         "albedo_tex": "tex:leaf_birch7.png", "tint": (0.82, 0.92, 0.9, 1.0), **SPRAY, "deciduous": 1.0,
         "autumn_pick": 0.6}),
     "leaves_beech7_far": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_far7.png", "tint": (1.04, 1.09, 0.77, 1.0), **SPRAY, "deciduous": 1.0,
+        "albedo_tex": "tex:leaf_far7.png", "tint": (0.84, 0.9, 0.63, 1.0), **SPRAY, "deciduous": 1.0,  # premium vegetation: darker: at (1.04, 1.09, 0.77) this far mesh popped lime against the near crown at the hand-over
         "autumn_pick": 0.6}),
     "leaves_birch7": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_birch7.png", "tint": (0.92, 1.0, 0.9, 1.0), **SPRAY, "wind_bend": 0.4,
@@ -194,6 +199,40 @@ MATERIALS.update({
         "albedo_tex": "tex:leaf_willow7.png", "tint": (0.95, 1.0, 0.86, 1.0), **SPRAY, "wind_bend": 0.45,
         "flutter": 0.06, "translucency": 1.7, "translucency_color": (0.7, 0.85, 0.25, 1.0),
         "deciduous": 1.0, "autumn_pick": 0.85}),
+})
+# Premium pass (2026-11-07): lobed crowns, art/blender/veg_lobed.py and the working notes Cluster cards, an opaque body and a shadow proxy.
+PREMIUM = {"alpha_cut": 0.4, "alpha_edge": 0.1, "card_billboard": 0.72, "near_card_normal": 0.3, "calm_begin": 25.0, "calm_end": 110.0, "calm_strength": 0.45, "mip_bias": 0.0, "sheen": 0.0, "flutter_begin": 12.0, "flutter_end": 45.0, "shadow_soften": 0.5, "near_fade_begin": 0.8, "near_fade_end": 2.0,
+           "shade_warm": (1.08, 1.06, 1.0, 1.0), "shade_cool": (0.7, 0.86, 0.72, 1.0), "sun_top_tint": (1.27, 1.17, 0.84, 1.0)}
+SHADE = {"shade_warm": PREMIUM["shade_warm"], "shade_cool": PREMIUM["shade_cool"], "sun_top_tint": PREMIUM["sun_top_tint"]}
+MATERIALS.update({
+    "bark_oak_pa": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_broadleaf7.png", "normal_tex": "tex:bark_broadleaf7_n.png", **BARK,
+        "moss_amount": 0.42, "moss_height": 1.1, "tint": (1.2, 1.0, 0.8, 1.0), "normal_strength": 1.2, "brightness": 1.4,
+        "wind_bend": 0.35, "lod_begin": 170.0, "lod_fade": 30.0}),
+    "leaves_oak_pa": ("bloom", "foliage", {
+        "albedo_tex": "tex:cluster_oak.png", "tint": (0.92, 0.9, 1.16, 1.0), **PREMIUM, "wind_bend": 0.35, "flutter": 0.035, "lobe_sway": 0.05,
+        "card_variation": 0.07, "hue_variation": 0.05, "translucency": 0.7, "translucency_color": (0.6, 0.72, 0.2, 1.0), "wrap": 0.18,
+        "deciduous": 1.0, "autumn_pick": 0.45, "lod_begin": 170.0, "lod_fade": 30.0}),
+    "blob_oak_pa": ("bloom", "foliage_blob", {
+        "albedo_tex": "tex:leafmass_oak.png", "tint": (0.92, 0.92, 0.9, 1.0), "tex_size": 4.0, "body_value": 0.95, "shadow_soften": 0.7, "wind_bend": 0.35, "lobe_sway": 0.05,
+        "card_variation": 0.07, "hue_variation": 0.05, "calm_begin": 18.0, "calm_end": 110.0, "translucency": 0.9,
+        "translucency_color": (0.6, 0.72, 0.2, 1.0), "wrap": 0.18, "deciduous": 1.0, "autumn_pick": 0.45, "lod_begin": 170.0, "lod_fade": 30.0, **SHADE}),
+    "shadow_oak_pa": ("bloom", "foliage_shadow", {"wind_bend": 0.35, "deciduous": 1.0}),
+    "bark_bush_pa": ("bloom", "bark", {
+        "albedo_tex": "tex:bark_broadleaf7.png", "normal_tex": "tex:bark_broadleaf7_n.png", **BARK,
+        "tint": (0.6, 0.55, 0.5, 1.0), "wind_bend": 0.12, "lod_begin": 95.0, "lod_fade": 16.0}),
+    "leaves_bush_pa": ("bloom", "foliage", {
+        "albedo_tex": "tex:cluster_bush.png", "tint": (1.14, 1.08, 0.84, 1.0), **{**PREMIUM, "sun_top_tint": (1.16, 1.1, 0.88, 1.0), "shadow_soften": 0.72}, "wind_bend": 0.12, "flutter": 0.012, "lobe_sway": 0.02, "near_card_normal": 0.5, "normal_end": 80.0,
+        "card_variation": 0.16, "hue_variation": 0.3, "translucency": 0.6, "translucency_color": (0.5, 0.68, 0.22, 1.0), "wrap": 0.2,
+        "lod_begin": 95.0, "lod_fade": 16.0}),
+    "skirt_bush_pa": ("bloom", "foliage", {  # the meadow's grass round the bush's foot
+        "albedo_tex": "tex:grass_clump.png", "wind_bend": 0.12, "flutter": 0.02, "alpha_cut": 0.4, "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.5, "deciduous": 0.45,
+        "near_fade_begin": 0.8, "near_fade_end": 2.0, "lod_begin": 95.0, "lod_fade": 16.0}),
+    "blob_bush_pa": ("bloom", "foliage_blob", {
+        "albedo_tex": "tex:leafmass_oak.png", "tint": (0.74, 0.74, 0.54, 1.0), "tex_size": 2.0, "body_value": 0.8, "shadow_soften": 0.6, "wind_bend": 0.12, "lobe_sway": 0.02,
+        "card_variation": 0.16, "hue_variation": 0.3, "calm_begin": 18.0, "calm_end": 110.0, "translucency": 0.7,
+        "translucency_color": (0.5, 0.68, 0.22, 1.0), "wrap": 0.2, "lod_begin": 95.0, "lod_fade": 16.0, **SHADE}),
+    "shadow_bush_pa": ("bloom", "foliage_shadow", {"wind_bend": 0.12}),
 })
 ROCK = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "ash_normal": "tex:ash_dust_n.png"}
 # rock id: (texture, extra params)
@@ -299,7 +338,7 @@ ASSETS = {
     "rock_boulder_round": dict(
         category="rock", materials=["rock_boulder_round"],
         density_hint=0.01, slope_max_deg=40,
-        notes="Large rounded boulder (its lowest ~0.4 m is below the origin, so it sits into slopes). "
+        notes="Large split block with a tall corner and an overhanging brow (its lowest ~0.4 m is below the origin, so it sits into slopes). "
               "Any yaw, may tilt freely. Scale 0.8-1.5."),
     "rock_boulder_flat": dict(
         category="rock", materials=["rock_boulder_flat"],
@@ -380,8 +419,8 @@ ASSETS = {
         category="rock", materials=["rock_sea_boulder"], density_hint=0.007, slope_max_deg=35,
         notes="Smooth sea-worn boulder with honeycomb pits. Shores and beaches. Scale 0.6-1.5."),
     "rock_outcrop": dict(
-        category="rock", materials=["rock_outcrop"], density_hint=0.004, slope_max_deg=40,
-        notes="Lichen-covered bedrock fins breaking through hilltops and ridges. Scale 0.7-1.5."),
+        category="rock", materials=["rock_outcrop"], density_hint=0.008, slope_max_deg=32,
+        notes="One long low dipping sheet of bedrock rising out of hills and ridges, its dip slope on the front (+Z), its low end and back buried. Lies along the slope (Scatter's downhill, lies). Scale 0.7-1.5."),
     "rock_boulder_moss": dict(
         category="rock", materials=["rock_boulder_moss"], density_hint=0.012, slope_max_deg=35,
         notes="Mossy forest boulder. Under trees on living ground. Scale 0.6-1.4."),
@@ -401,7 +440,7 @@ ASSETS = {
 
 # M7 nature: the rebuilt trees and bushes take the spray materials (far LODs: far_materials per slot).
 for _id, _mats, _far in (
-        ("bloom_oak", ["bark_broadleaf7", "leaves_oak7"], {"leaves_far": "leaves_oak7_far"}),
+        ("bloom_oak", ["bark_oak_pa", "leaves_oak_pa", "blob_oak_pa"], {"shadow": "shadow_oak_pa"}),  # premium pass
         ("bloom_oak_giant", ["bark_giant", "leaves_giant7"], {"leaves_far": "leaves_giant7_far"}),
         ("bloom_beech", ["bark_broadleaf7", "leaves_beech7"], {"leaves_far": "leaves_beech7_far"}),
         ("bloom_birch", ["bark_birch", "leaves_birch7"], {"leaves_far": "leaves_birch7_far"}),
@@ -410,7 +449,7 @@ for _id, _mats, _far in (
         ("bloom_thuja", ["bark_conifer", "leaves_conifer7"], {}),
         ("bloom_olive", ["bark_olive", "leaves_olive7"], {}),
         ("bloom_willow", ["bark_willow7", "leaves_willow7"], {}),
-        ("bloom_bush_round", ["bark_shrub", "leaves_bush7"], {}),
+        ("bloom_bush_round", ["bark_bush_pa", "leaves_bush_pa", "blob_bush_pa", "skirt_bush_pa"], {"shadow": "shadow_bush_pa"}),  # premium pass
         ("bloom_bush_wide", ["bark_shrub", "leaves_bush7", "blossom_bush7"], {})):
     ASSETS[_id]["materials"] = _mats
     if _far:
@@ -457,7 +496,13 @@ def fmt(v):
     raise ValueError(v)
 
 
+# premium stone: these rocks have their own hand-set materials (baked mask, ochre stain, art/blender/rocks_premium.py): never overwritten from this table
+KEEP_MATERIALS = ("rock_boulder_round", "rock_outcrop")
+
+
 def write_material(name, folder, shader, params, cov=None):
+    if name in KEEP_MATERIALS:
+        return f"res://assets/models/{folder}/materials/{name}.tres"
     tex = params.get("albedo_tex", "")
     if shader == "foliage" and cov and tex.startswith("tex:") and tex[4:-4] in cov:
         params = dict(params, alpha_mip_scale=cov[tex[4:-4]])
@@ -475,7 +520,7 @@ def write_material(name, folder, shader, params, cov=None):
     out += ["", "[resource]", 'shader = ExtResource("1")'] + lines + [""]
     path = os.path.join(GAME, "assets", "models", folder, "materials", name + ".tres")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write("\n".join(out))
     return f"res://assets/models/{folder}/materials/{name}.tres"
 
@@ -510,7 +555,7 @@ def write_scene(asset_id, a, mat_paths, glb_id=None):
         out.append(f'surface_material_override/{i} = ExtResource("{i + 2}")')
     out.append("")
     path = os.path.join(GAME, "assets", "models", cat, glb_id + ".tscn")
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write("\n".join(out))
     import_settings(os.path.join(GAME, "assets", "models", cat, glb_id + ".glb"), a)
     return f"res://assets/models/{cat}/{glb_id}.tscn"
@@ -526,7 +571,7 @@ def import_settings(glb_path, a):
     s = re.sub(r"meshes/generate_lods=\w+", f"meshes/generate_lods={lods}", s)
     s = re.sub(r"meshes/create_shadow_meshes=\w+", "meshes/create_shadow_meshes=false", s)
     s = re.sub(r"meshes/light_baking=\d+", "meshes/light_baking=0", s)
-    with open(imp, "w") as f:
+    with open(imp, "w", newline="\n") as f:
         f.write(s)
 
 
@@ -550,11 +595,11 @@ def texture_settings():
         }
         for k, v in sets.items():
             s = re.sub(rf"^{re.escape(k)}=.*$", f"{k}={v}", s, flags=re.M)
-        with open(path, "w") as fh:
+        with open(path, "w", newline="\n") as fh:
             fh.write(s)
 
 
-CUTOUT_TEXTURES = {"leaf_oak7", "leaf_birch7", "leaf_bush7", "leaf_conifer7", "leaf_olive7", "leaf_blossom7",
+CUTOUT_TEXTURES = {"cluster_oak", "cluster_bush", "leaf_oak7", "leaf_birch7", "leaf_bush7", "leaf_conifer7", "leaf_olive7", "leaf_blossom7",
                    "leaf_far7", "leaf_willow7", "grass_blades7", "leaf_broad_a", "leaf_broad_b", "leaf_blossom", "leaf_conifer", "leaf_bush",
                    "grass_clump", "flowers_clump", "fern_frond", "leaf_willow", "leaf_olive",
                    "blossom_broom", "reeds_clump", "tallgrass_clump", "wildflowers_patch"}
@@ -577,7 +622,8 @@ def glb_bounds(path):
 
 
 def main():
-    texture_settings()
+    if not ONLY:
+        texture_settings()
     cov = coverage()
     mat_paths = {n: write_material(n, *spec, cov=cov) for n, spec in MATERIALS.items()}
     catalog = []
@@ -597,12 +643,19 @@ def main():
         # Optional far LOD (<id>_far.glb, same materials): Scatter draws it beyond the near range.
         if "alias" not in a and os.path.exists(os.path.join(GAME, "assets", "models", cat, asset_id + "_far.glb")):
             entry["far_scene"] = write_scene(asset_id, a, mat_paths, glb_id=asset_id + "_far")
+        # Premium pass: an opaque shadow proxy (<id>_shadow.glb), drawn in the shadow passes only; the cards cast nothing.
+        if "alias" not in a and os.path.exists(os.path.join(GAME, "assets", "models", cat, asset_id + "_shadow.glb")):
+            entry["shadow_scene"] = write_scene(asset_id, a, mat_paths, glb_id=asset_id + "_shadow")
         catalog.append(entry)
     # M7 nature: the grass field's clumps (not catalog kinds; GrassField loads them) need the same
     # import settings (no auto-LODs: a decimated blade is a broken blade).
     for g in ("bloom_grass_blades", "bloom_grass_blades_far"):
         import_settings(os.path.join(GAME, "assets", "models", "bloom", g + ".glb"), {"category": "bloom"})
-    with open(os.path.join(GAME, "assets", "models", "catalog.json"), "w") as f:
+    if ONLY:
+        fresh = {e["id"]: e for e in catalog}
+        with open(os.path.join(GAME, "assets", "models", "catalog.json")) as f:
+            catalog = [fresh[e["id"]] if e["id"] in ONLY else e for e in json.load(f)]
+    with open(os.path.join(GAME, "assets", "models", "catalog.json"), "w", newline="\n") as f:
         json.dump(catalog, f, indent=2)
         f.write("\n")
     print(f"{len(mat_paths)} materials, {len(catalog)} assets")

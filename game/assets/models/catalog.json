@@ -3,12 +3,13 @@
     "id": "bloom_oak",
     "scene": "res://assets/models/bloom/bloom_oak.tscn",
     "category": "bloom",
-    "height_m": 12.44,
-    "radius_m": 7.87,
+    "height_m": 12.85,
+    "radius_m": 7.81,
     "density_hint": 0.014,
     "slope_max_deg": 28,
     "notes": "Big broadleaf with a full, clumped round crown (12.4 m at scale 1). Scale 0.75-1.0, random yaw, keep upright. The hero tree of a grove.",
-    "far_scene": "res://assets/models/bloom/bloom_oak_far.tscn"
+    "far_scene": "res://assets/models/bloom/bloom_oak_far.tscn",
+    "shadow_scene": "res://assets/models/bloom/bloom_oak_shadow.tscn"
   },
   {
     "id": "bloom_beech",
@@ -58,11 +59,13 @@
     "id": "bloom_bush_round",
     "scene": "res://assets/models/bloom/bloom_bush_round.tscn",
     "category": "bloom",
-    "height_m": 2.07,
-    "radius_m": 1.64,
+    "height_m": 2.12,
+    "radius_m": 1.71,
     "density_hint": 0.06,
     "slope_max_deg": 38,
-    "notes": "Rounded evergreen shrub. Cluster around trees and at forest edges. Scale 0.6-1.4."
+    "notes": "Rounded evergreen shrub. Cluster around trees and at forest edges. Scale 0.6-1.4.",
+    "far_scene": "res://assets/models/bloom/bloom_bush_round_far.tscn",
+    "shadow_scene": "res://assets/models/bloom/bloom_bush_round_shadow.tscn"
   },
   {
     "id": "bloom_bush_wide",
@@ -170,11 +173,11 @@
     "id": "rock_boulder_round",
     "scene": "res://assets/models/rocks/rock_boulder_round.tscn",
     "category": "rock",
-    "height_m": 2.86,
-    "radius_m": 2.21,
+    "height_m": 2.75,
+    "radius_m": 2.56,
     "density_hint": 0.01,
     "slope_max_deg": 40,
-    "notes": "Large rounded boulder (its lowest ~0.4 m is below the origin, so it sits into slopes). Any yaw, may tilt freely. Scale 0.8-1.5."
+    "notes": "Large split block with a tall corner and an overhanging brow (its lowest ~0.4 m is below the origin, so it sits into slopes). Any yaw, may tilt freely. Scale 0.8-1.5."
   },
   {
     "id": "rock_boulder_flat",
@@ -405,11 +408,11 @@
     "id": "rock_outcrop",
     "scene": "res://assets/models/rocks/rock_outcrop.tscn",
     "category": "rock",
-    "height_m": 2.78,
-    "radius_m": 3.28,
-    "density_hint": 0.004,
-    "slope_max_deg": 40,
-    "notes": "Lichen-covered bedrock fins breaking through hilltops and ridges. Scale 0.7-1.5."
+    "height_m": 2.38,
+    "radius_m": 5.28,
+    "density_hint": 0.008,
+    "slope_max_deg": 32,
+    "notes": "One long low dipping sheet of bedrock rising out of hills and ridges, its dip slope on the front (+Z), its low end and back buried. Lies along the slope (Scatter's downhill, lies). Scale 0.7-1.5."
   },
   {
     "id": "rock_boulder_moss",

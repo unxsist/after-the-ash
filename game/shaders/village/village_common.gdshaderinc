@@ -18,6 +18,9 @@ uniform vec2 uv_scale2 = vec2(1.0, 1.0);
 // Added after scaling (round unique textures centred on a platform: the plaza).
 uniform vec2 uv_offset = vec2(0.0, 0.0);
 uniform float normal_strength = 1.0;
+// premium foundation: an optional unique ORM map (R = ambient occlusion, G = roughness) from lib/bake.py, for assets with their own bakes.
+uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_orm = false;
 uniform float roughness_value = 0.85;
 uniform float specular_value = 0.35;
 uniform float saturation = 1.0;
@@ -144,6 +147,14 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 	}
 	ao = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);
 	rough = roughness_value;
+	float orm_glow = 0.0;  // premium props: ORM.b is a baked glow mask (lantern windows, embers) where a material has emit_mode 1
+	if (has_orm) {  // premium foundation
+		vec3 orm = texture(orm_tex, st).rgb;
+		albedo *= orm.r;  // (sky light arrives as emission below, so occlusion has to darken it here)
+		ao *= orm.r;
+		rough = orm.g;
+		orm_glow = orm.b;
+	}
 	use_nmap = has_normal;
 	nmap = has_normal ? village_sample(normal_tex, st, obj, obj_n).rgb : vec3(0.5, 0.5, 1.0);
 	emission = albedo * sky_ambient(world, wn) * ambient_strength;
@@ -153,7 +164,14 @@ void village_surface(vec2 uv, vec4 col, vec3 view_normal, mat4 inv_view, float t
 			// Gourd lantern: the shell glows from inside, brightest through the carved pattern.
 			float pat = smoothstep(0.35, 0.75, l);
 			vec3 amber = mix(emit_color.rgb * vec3(1.0, 0.75, 0.5), emit_color.rgb, pat);
-			emission += amber * e * (0.3 + 1.2 * pat) * (0.6 + 0.4 * col.g);
+			if (has_orm) {
+				// premium props: the mask says where it shines: a dim honey through the shell, full amber in the windows
+				pat = orm_glow;
+				amber = mix(emit_color.rgb * vec3(1.0, 0.72, 0.42), emit_color.rgb * vec3(1.0, 0.95, 0.8), smoothstep(0.2, 0.9, pat));
+				emission += amber * e * pat * 1.5;
+			} else {
+				emission += amber * e * (0.3 + 1.2 * pat) * (0.6 + 0.4 * col.g);
+			}
 		} else if (emit_mode == 2) {
 			// Hut interior lit by the hearth: warm, brighter low down.
 			float low = 1.0 - smoothstep(0.0, 2.2, obj.y);

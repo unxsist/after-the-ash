@@ -56,6 +56,16 @@ uniform vec4 hot_color : source_color = vec4(1.0, 0.95, 0.82, 1.0);
 uniform float glow_energy = 3.4;
 uniform float halo = 0.9;                // light spilling onto the stone around the glyphs
 uniform float pulse = 0.0;               // awake: a slow wave of light along the glyphs
+// premium stone (art/blender/sites/site_stone_chisel.py): the rebuilt stones' second mask has R = ledges, G = rain, B = edge wear. Off by default: the head's B means something else.
+uniform float edge_wear : hint_range(0.0, 1.0) = 0.0;
+uniform float top_bleach : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 rain_tint : source_color = vec4(0.62, 0.64, 0.66, 1.0);  // the rebuilt stones' rain runs ochre
+uniform float ash_floor = 0.25;                                       // how much ash clings to a steep face: the rebuilt stones stay limestone
+uniform float ledge_moss = 0.0;                                       // moss prefers the ledges (mask2 R)
+uniform float sat_dormant : hint_range(0.0, 1.0) = 1.0;               // the ring's stone keys to the ash while the god sleeps
+uniform float sat_awake : hint_range(0.0, 1.0) = 1.0;                 // and warms as he wakes
+uniform float ash_foot = 0.0;                                         // ash drifted up the foot of an upright stone
+uniform float glyph_soften : hint_range(0.0, 1.0) = 0.0;              // the carving reads as a cut line, not paint: less cavity and AO inside the glyphs
 
 varying vec3 v_obj;
 varying vec3 v_obj_n;
@@ -124,7 +134,9 @@ void fragment() {
 	float big_l = dot(big, vec3(0.333));
 	col *= 0.72 + 0.56 * big_l;
 	col *= mix(vec3(0.94, 0.97, 1.04), vec3(1.05, 1.0, 0.92), smoothstep(0.42, 0.62, big_l));
-	col *= 1.0 - cavity_dark * smoothstep(0.05, 0.6, cav);
+	col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, mix(sat_awake, sat_dormant, ash));
+	col *= 1.0 - cavity_dark * smoothstep(0.05, 0.6, cav) * (1.0 - glyph_soften * mk.a);
+	ao = mix(ao, 1.0, glyph_soften * mk.a);
 	// the hair of the head is worn darker between its locks
 	col *= 1.0 - hair * 0.14;
 
@@ -133,6 +145,9 @@ void fragment() {
 	vec3 wn_geo = normalize(mn * n0);
 	float facing = dot(wn_geo, up);
 	float ground = upright * (1.0 - smoothstep(-0.2, 1.4, v_obj.y));
+	// premium stone: pale worn edges, sun-bleached tops: the value groups that read from the game camera
+	col = mix(col, col * vec3(1.3, 1.27, 1.2) + vec3(0.025), smoothstep(0.35, 0.85, facing) * top_bleach);
+	col = mix(col, col * 1.32 + vec3(0.04), mk2.b * edge_wear);
 
 	// rain: long streaks down steep faces, dark and a little cool, starting under whatever juts out
 	float along = dot(v_obj, streak_axis);
@@ -140,7 +155,7 @@ void fragment() {
 	float rain = texture(stone_tex, streak_uv).g;
 	rain = smoothstep(0.50, 0.66, rain + (0.5 - big_l) * 0.3);
 	rain = max(rain * (1.0 - smoothstep(0.1, 0.85, abs(facing))), mk2.g * 0.55 * (1.0 - hair));
-	col *= mix(vec3(1.0), vec3(0.62, 0.64, 0.66), rain * streaks);
+	col *= mix(vec3(1.0), rain_tint.rgb, rain * streaks);
 
 	vec3 n_obj = tri_normal(stone_normal, p, n0, w, detail_normal);
 
@@ -157,14 +172,14 @@ void fragment() {
 	float moss_l = dot(moss_c, vec3(0.333));
 	float mn_big = dot(tri_sample(moss_tex, mp * 0.09 + 0.4, w), vec3(0.333));
 	float patches = smoothstep(0.30, 0.46, mn_big + (big_l - 0.5) * 0.35);
-	float moss_site = cav * 0.85 + max(facing, 0.0) * 0.22 + ground * 0.7 + hair * 0.35 + patches * 0.62 + (moss_l - 0.32) * 0.75 - (1.0 - ao) * 0.1;
+	float moss_site = cav * 0.85 + max(facing, 0.0) * 0.22 + ground * 0.7 + hair * 0.35 + patches * 0.62 + (moss_l - 0.32) * 0.75 - (1.0 - ao) * 0.1 + mk2.r * ledge_moss;
 	float moss_m = smoothstep(1.32 - moss * 0.86, 1.42 - moss * 0.86, moss_site) * step(0.001, moss);
 
 	// ash: lies on top and in the hollows; it crumbles away in patches as the stone wakes
 	vec3 ap = v_obj * 0.3;
 	vec3 ash_t = tri_sample(ash_tex, ap, w) * ash_color.rgb;
 	float an = dot(tri_sample(ash_tex, ap * 0.37 + 1.7, w), vec3(0.333));
-	float lies = smoothstep(-0.25, 0.55, facing + cav * 0.8 + (an - 0.5) * 0.7) * 0.85 + 0.25;
+	float lies = smoothstep(-0.25, 0.55, facing + cav * 0.8 + (an - 0.5) * 0.7) * 0.85 + ash_floor + ash_foot * smoothstep(0.1, 0.9, ground + (an - 0.5) * 0.5);
 	float crumble = smoothstep(an * 0.7 + 0.15, an * 0.7 + 0.3, ash * 1.1);
 	float ash_m = clamp(lies * crumble, 0.0, 1.0);
 	col = mix(col, moss_c * (0.82 + 0.3 * smoothstep(0.1, 0.6, ao)), moss_m * (1.0 - ash_m));

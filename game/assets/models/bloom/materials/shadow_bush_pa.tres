@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/foliage_shadow.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/wind_bend = 0.12

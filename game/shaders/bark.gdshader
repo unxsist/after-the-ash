@@ -33,6 +33,11 @@ uniform float ash_scale = 0.35;
 uniform vec4 vein_color : source_color = vec4(0.62, 0.82, 1.0, 1.0);
 uniform float vein_glow = 0.0;
 uniform float vein_threshold = 0.04;
+// premium vegetation: per-instance LOD (see foliage_common.gdshaderinc). 0 = off, -1 the near mesh, 1 the far mesh.
+instance uniform float lod_role = 0.0;
+uniform float lod_begin = 170.0;
+uniform float lod_fade = 30.0;
+global uniform float veg_lod_scale;
 
 // --- Growth and withering (identical in foliage, bark, crystal and rock.gdshader) ---------------------
 // INSTANCE_CUSTOM.x = growth seconds (integer part) + variation seed (fraction); .z = birth time and
@@ -106,6 +111,14 @@ void vertex() {
 	v_obj_pos = VERTEX;
 	VERTEX = growth_vertex(VERTEX, v_growth, v_seed);
 	VERTEX += wind_offset(COLOR, MODEL_MATRIX, v_seed, TIME) * growth_scale(v_growth);
+	// premium vegetation: the near and far wood of a tree swap at the middle of the hand-over (see foliage_common.gdshaderinc).
+	if (lod_role != 0.0) {
+		float s = max(veg_lod_scale, 0.01);
+		float m = (length(CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz) - lod_begin * s) / max(lod_fade * s, 0.001);
+		if ((lod_role < 0.0 && m >= 0.5) || (lod_role > 0.0 && m < 0.5)) {
+			VERTEX = vec3(0.0);
+		}
+	}
 	vec3 world_v = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_up = normalize(world_v);
 	v_cloud = cloud_shadow(world_v);

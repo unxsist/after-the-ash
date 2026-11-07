@@ -12,7 +12,8 @@ Godot import). Builds are deterministic.
 | Bushes, ground cover | `bloom_small.py` (bushes, broom, grass, tall grass, flowers, wildflowers, ferns, reeds, moss) | glb |
 | Ash | `ash_set.py` (stilled trees, bleached snag, charred stump and log, dead shrub, six crystal shapes) | glb (+ `_far` for dead trees) |
 | Rocks | `rocks.py` (boulders, medium rocks, the retired cliff) | glb + baked `<id>_n.png` |
-| Rocks v2 | `rocks_sdf.py` (sea stack, ledge, sea boulder, outcrop, mossy boulder: SDF sculpts; scree and pebble patches) | glb + baked `<id>_n.png` |
+| Rocks v2 | `rocks_sdf.py` (sea stack, ledge, sea boulder, mossy boulder: SDF sculpts; scree and pebble patches) | glb + baked `<id>_n.png` |
+| Premium rocks | `rocks_premium.py` (`rock_boulder_round`, `rock_outcrop`, on `rocks_chisel.py` and `rocks_premium_build.py`) and `sites/site_stone_chisel.py` (`site_stone_a`). Recipe: the working notes | glb, baked `_n.png`, mask `_m.png` (or `_mask.png`, `_mask2.png`); their materials are hand-set, `veg_godot.py` leaves them alone |
 | Godot side | `art/tools/veg_godot.py` | materials (`.tres`), one `.tscn` per asset, `.import` settings, `catalog.json` |
 
 **M8 world:** some textures now come from newer GPT images, processed by `art/tools/world_textures.py` in Blender's own
@@ -21,6 +22,10 @@ the build PC has no system Python: `bark_broadleaf7`, `rock_warm` (inland boulde
 and `leaf_bush7` spray atlases (a new birch atlas came out worse than the old one and was not used). Running `veg_process.py` on the old sources brings the old
 ones back, so re-make those from `art/inbox/world_*` instead. After a spray atlas changes, rebuild the trees that use it
 (the stalk points in `atlas.json` move).
+
+The premium asset pass builds on `lib/` (see `lib/README.md` and the working notes): modelling helpers, the geometry report, the render rig, bakes, UVs, export.
+
+Premium vegetation (`bloom_oak`, `bloom_bush_round`): `veg_lobed.py` (lobed crowns, one SDF skin for the wood) and `bloom_premium.py` (the species), atlases from `art/tools/veg_clusters.py`, review helpers in `art/tools/veg_review/`. Recipe, commands and the rollout list: the working notes. `bloom_trees.py` and `bloom_small.py` no longer list these two ids, so a full build leaves them alone: run `bloom_premium.py` for them. `veg_godot.py` still writes their scenes; pass it `-- --only=...`.
 
 Shared code: `veg_common.py` (mesh building, tubes, glTF export) and `veg_tree.py` (space colonization
 skeletons, pipe-model radii, bark tubes, leaf-card crowns). `preview.py` renders a quick Cycles clay

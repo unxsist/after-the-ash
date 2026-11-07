@@ -34,6 +34,11 @@ extends Node3D
 ## decides what grows where. Trees and bushes sit on a jittered grid (even spacing, no clumps of
 ## trunks) and grow bigger toward the heart of a grove.
 ##
+## Premium LOD (kinds with a `shadow_scene` in the catalog; art/blender/veg_lobed.py): cards cast no shadows. A third MultiMesh per chunk draws an
+## opaque proxy in the shadow passes only. Near and far meshes hand over per instance, card by card, in the materials (lod_begin, lod_fade; see
+## foliage_common.gdshaderinc), so a chunk's visibility ranges only cull: they overlap by LOD_CHUNK_SLACK, and nothing fades through the
+## transparent pass.
+##
 ## Quality (GameSettings.quality, 0..3) scales view ranges, the far-LOD distance and ground-cover
 ## density (density at setup; ranges live), and sizes the near grass field (GrassField).
 ##
@@ -165,6 +170,11 @@ class Kind:
 	var far_mesh: Mesh
 	var far_begin := 0.0
 	var far_shadow := 0
+	# premium vegetation: an opaque mesh for the shadow passes, and the hand-over per instance (see the header).
+	var shadow_mesh: Mesh
+	var shadow_range := 0.0
+	var lod_dither := false
+	var lod_fade := 0.0
 	# Order (M7): forest window [lo, hi] (lo > hi = prefers open ground), the factor's floor, and a
 	# community band [community, lo, hi] on that community's species noise.
 	var forest := PackedFloat32Array()
@@ -204,6 +214,7 @@ class Slot:
 class Chunk:
 	var mmi: MultiMeshInstance3D
 	var far_mmi: MultiMeshInstance3D
+	var shadow_mmi: MultiMeshInstance3D  # premium vegetation
 	# Per instance: 16 floats in MultiMesh buffer layout (3 transform rows, then custom data).
 	var buf := PackedFloat32Array()
 	var cand := PackedInt32Array()  # instance -> candidate
@@ -337,6 +348,7 @@ func setup(planet_data: PlanetData) -> void:
 	GameSettings.load_settings()  # (once; dev scenes that skip Main still get the player's preset)
 	_quality = clampi(GameSettings.quality, 0, 3)
 	ensure_time_global()
+	RenderingServer.global_shader_parameter_set(&"veg_lod_scale", QUALITY_FAR[_quality])
 	if not FileAccess.file_exists(CATALOG):
 		return
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CATALOG))
@@ -375,6 +387,7 @@ func setup(planet_data: PlanetData) -> void:
 ## The quality preset's view ranges on every kind and live chunk (density stays as set up).
 func apply_quality(q: int) -> void:
 	_quality = clampi(q, 0, 3)
+	RenderingServer.global_shader_parameter_set(&"veg_lod_scale", QUALITY_FAR[_quality])
 	for k in _kinds:
 		_scale_ranges(k)
 	for key in _tiles:
@@ -385,7 +398,9 @@ func apply_quality(q: int) -> void:
 			for ch in (slot as Slot).chunks:
 				if ch == null or ch.mmi == null:
 					continue
-				if k.far_mesh:
+				if k.lod_dither:
+					_lod_ranges(k, ch.mmi, ch.far_mmi)
+				elif k.far_mesh:
 					ch.mmi.visibility_range_end = k.far_begin
 					if ch.far_mmi:
 						ch.far_mmi.visibility_range_begin = k.far_begin
@@ -401,6 +416,15 @@ func _scale_ranges(k: Kind) -> void:
 		k.far_begin = k.base_far * QUALITY_FAR[_quality]
 	else:
 		k.view_range = k.base_range * QUALITY_RANGE[_quality]
+
+
+## premium vegetation: a chunk's visibility ranges for the hand-over per instance. They only cull: each covers the hand-over from anywhere in the
+## chunk (the ranges measure to its centre).
+func _lod_ranges(k: Kind, near: MultiMeshInstance3D, far: MultiMeshInstance3D) -> void:
+	if near:
+		near.visibility_range_end = k.far_begin + k.lod_fade * QUALITY_FAR[_quality] + LOD_CHUNK_SLACK
+	if far:
+		far.visibility_range_begin = maxf(k.far_begin - LOD_CHUNK_SLACK, 0.0)
 
 
 ## Highest ground (m) marsh kinds grow on when the marsh (not water close by) carries them.
@@ -583,7 +607,7 @@ func warm_meshes(parent: Node, origin: Vector3, up: Vector3) -> Array:
 	var basis := Basis(t, up, t.cross(up))
 	var i := 0
 	for k in _kinds:
-		for mesh: Mesh in [k.mesh, k.far_mesh]:
+		for mesh: Mesh in [k.mesh, k.far_mesh, k.shadow_mesh]:
 			if mesh == null:
 				continue
 			for fade: float in [0.0, 0.5]:
@@ -598,7 +622,7 @@ func warm_meshes(parent: Node, origin: Vector3, up: Vector3) -> Array:
 				mm.set_instance_custom_data(0, Color(10.5, 0.0, 0.0, 0.0))  # fully grown, no ash, alive
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
-				mmi.cast_shadow = k.shadow
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if mesh == k.shadow_mesh else k.shadow
 				mmi.transparency = fade
 				parent.add_child(mmi)
 				out.append(mmi)
@@ -715,6 +739,7 @@ const ROLE_SUSTAIN := {Role.BUSH: 4.0, Role.TREE: 12.0}
 ##   far       distance (m) where the far LOD takes over (default FAR_BEGIN)
 ##   spacing   N: at most one candidate per N x N cells (landmarks keep ~10 N metres apart)
 ##   range     view range (m), for small things that tell the story from the player's camera
+##   reach     view range (m) of a kind with a far LOD, when the default (FAR_REACH) is more than it needs
 const ECO := {
 	# Trees (M7 order): oak and beech groves on rich ground, each grove mostly one of them; the giant oak
 	# in the heart of old groves; birches as pioneers along grove edges; blossom trees as accents where
@@ -736,7 +761,7 @@ const ECO := {
 	"bloom_cypress": {"moist": [0.98, 0.78], "forest": [0.4, 0.56], "grove": [Community.DRY, 0.0, 0.38]},
 	# Shrubs: the round bushes and the flowering ones line the grove edges (a few stand inside), broom
 	# takes dry, open slopes.
-	"bloom_bush_round": {"forest": [0.3, 0.42, 0.62, 0.74], "forest_floor": 0.12},
+	"bloom_bush_round": {"forest": [0.3, 0.42, 0.62, 0.74], "forest_floor": 0.12, "reach": 260.0},
 	"bloom_bush_wide": {"forest": [0.26, 0.38, 0.5, 0.6]},
 	"bloom_broom": {"moist": [0.92, 0.66], "life": [0.3, 0.7], "slope_min": 6.0, "forest": [0.5, 0.36]},
 	# Ground cover: grass everywhere (thinner in deep shade); ferns and moss under the trees; the
@@ -761,7 +786,7 @@ const ECO := {
 	"rock_ledge": {"site": Site.CLIFF, "slope_min": 30.0, "downhill": true},
 	"rock_sea_boulder": {"site": Site.SHORE, "h": [-0.8, 3.0], "range": 160.0},
 	"rock_pebbles": {"site": Site.WATER, "h": [-0.4, 8.0]},
-	"rock_outcrop": {"site": Site.RIDGE, "h": [5.0, 80.0]},
+	"rock_outcrop": {"site": Site.RIDGE, "h": [5.0, 80.0], "downhill": true, "lies": true},  # premium stone: the dip slope faces down the hill and lies along it
 	"rock_scree": {"site": Site.FOOT},
 	# M7: scree and broken rock on the steep slopes themselves (same meshes as rock_scree / rock_medium_b).
 	"rock_scree_slope": {"slope_min": 24.0, "range": 170.0},
@@ -791,6 +816,8 @@ const FAR_BEGIN := 170.0
 const FAR_FADE := 30.0
 ## Far LODs are drawn out to here (m); see terrain.gdshader's distant canopy.
 const FAR_REACH := 620.0
+## premium vegetation: half a chunk's diagonal (m), plus a little: see _lod_ranges().
+const LOD_CHUNK_SLACK := 62.0
 
 
 static func _factor(k: Kind, channel: int, x: float) -> float:
@@ -998,7 +1025,7 @@ func _load_kind(entry: Dictionary) -> Kind:
 		if not entry.has("far_scene"):
 			k.chunks = 4 if k.view_range < 100.0 else 2 if k.view_range < 250.0 else 1
 	k.steep_rule = k.role == Role.ROCK and k.site == Site.ANY and k.life_hi <= k.life_lo
-	if k.downhill:
+	if k.downhill and not eco.get("lies", false):
 		k.follow_slope = false  # stands level, its back buried in the slope
 	if k.role == Role.GROUND:
 		k.shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1014,6 +1041,20 @@ func _load_kind(entry: Dictionary) -> Kind:
 			# Cheap far meshes reach out to where the terrain's painted canopy (380-560 m) has taken
 			# over, so no species fades out before it; dead trees reach across the ash plains.
 			k.view_range = maxf(k.view_range, FAR_REACH if k.role == Role.TREE else FAR_REACH * 0.7)
+			if eco.has("reach"):
+				k.view_range = eco.reach
+	# premium vegetation: the shadow proxy and the hand-over per instance (the materials say where it is).
+	var shadow_path := String(entry.get("shadow_scene", ""))
+	if shadow_path != "" and k.far_mesh:
+		var sh := _scene_mesh(shadow_path)
+		if not sh.is_empty():
+			k.shadow_mesh = sh[0]
+			k.shadow_range = k.view_range if k.role == Role.TREE else k.view_range * 0.5
+			k.lod_dither = true
+			var m0: Material = k.mesh.surface_get_material(k.mesh.get_surface_count() - 1)
+			if m0 is ShaderMaterial:
+				k.far_begin = float((m0 as ShaderMaterial).get_shader_parameter(&"lod_begin"))
+				k.lod_fade = float((m0 as ShaderMaterial).get_shader_parameter(&"lod_fade"))
 	k.base_range = k.view_range
 	k.base_far = k.far_begin
 	_scale_ranges(k)
@@ -1629,7 +1670,7 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array, 
 	var xa := x0 * cos(yaw) + up.cross(x0) * sin(yaw)
 	var basis := Basis(xa, up, xa.cross(up)).scaled(Vector3.ONE * sc)
 	# Assets extend ~0.4 m below their origin, so the origin goes at ground height (a touch lower on slopes).
-	var sink := 0.05 + k.radius * sin(slope) * (0.35 if k.role == Role.ROCK else 0.0 if k.follow_slope else 0.25)
+	var sink := 0.05 + k.radius * sin(slope) * (0.06 if k.downhill and k.follow_slope else 0.35 if k.role == Role.ROCK else 0.0 if k.follow_slope else 0.25)  # premium stone: what lies along the slope needs little
 	var x := Transform3D(basis, dir * (data.radius + h - sink))
 	if k.has_local:
 		x = x * k.local
@@ -1672,7 +1713,7 @@ func _site_ok(k: Kind, hgt: PackedFloat32Array, i: int, h: float, slope: float) 
 			return slope < deg_to_rad(26.0) and r.y - h > 5.0 and h - r.x < 2.5
 		Site.RIDGE:
 			var r := _ring(hgt, x, y, 6)
-			return h - r.z > 1.0
+			return h - r.z > 1.0 and h - r.x < 5.5  # premium stone: not on a cliff's edge with half of it in the air
 	return true
 
 
@@ -1728,7 +1769,12 @@ func _flush_chunk(tile: Tile, slot: Slot, index: int) -> void:
 		mmi.multimesh = mm
 		mmi.cast_shadow = k.shadow
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		if k.far_mesh:
+		if k.lod_dither:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			mmi.set_instance_shader_parameter(&"lod_role", -1.0)
+			_lod_ranges(k, mmi, null)
+		elif k.far_mesh:
 			mmi.visibility_range_end = k.far_begin
 			mmi.visibility_range_end_margin = FAR_FADE
 		else:
@@ -1750,9 +1796,28 @@ func _flush_chunk(tile: Tile, slot: Slot, index: int) -> void:
 			far.visibility_range_end = k.view_range
 			far.visibility_range_end_margin = k.view_range * 0.15
 			far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			if k.lod_dither:
+				far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				far.visibility_range_begin_margin = 0.0
+				far.visibility_range_end_margin = 0.0
+				far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+				far.set_instance_shader_parameter(&"lod_role", 1.0)
+				_lod_ranges(k, null, far)
 			add_child(far)
 			ch.far_mmi = far
-	for mmi in [ch.mmi, ch.far_mmi]:
+		if k.shadow_mesh:
+			var smm := MultiMesh.new()
+			smm.transform_format = MultiMesh.TRANSFORM_3D
+			smm.use_custom_data = true
+			smm.mesh = k.shadow_mesh
+			var sh := MultiMeshInstance3D.new()
+			sh.name = mmi.name + "_shadow"
+			sh.multimesh = smm
+			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			sh.visibility_range_end = k.shadow_range
+			add_child(sh)
+			ch.shadow_mmi = sh
+	for mmi in [ch.mmi, ch.far_mmi, ch.shadow_mmi]:
 		if mmi == null:
 			continue
 		var mm: MultiMesh = mmi.multimesh

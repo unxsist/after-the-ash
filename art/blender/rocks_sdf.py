@@ -227,8 +227,7 @@ def fractured_sdf(seed, radii, centre_z, cuts, depth, soft=0.08, noise_amp=0.06,
 SHAPES = {
     # The first rock set, re-sculpted (same ids and sizes; rocks.py now only builds the retired cliff).
     # (M8 world: more, deeper and crisper fracture planes: they read as smooth grey balls from the player's cameras.)
-    "rock_boulder_round": (lambda: fractured_sdf(201, (2.2, 1.85, 1.75), 1.15, 12, (0.42, 0.72), soft=0.03, noise_amp=0.045,
-                                                 crack_amp=0.05), 0.04, 2600, 0.08, 0.2),
+    # (rock_boulder_round and rock_outcrop are built by rocks_premium.py now: running this must not overwrite them)
     "rock_boulder_flat": (lambda: fractured_sdf(211, (2.5, 2.0, 1.15), 0.5, 10, (0.45, 0.75), soft=0.03, noise_amp=0.045,
                                                 crack_amp=0.05, flat_top=(0.75, 0.2), layers=(0.45, 0.03)), 0.035, 2600, 0.07, 0.18),
     "rock_medium_a": (lambda: fractured_sdf(223, (0.72, 0.6, 0.48), 0.18, 10, (0.4, 0.7), soft=0.035), 0.012, 1000,
@@ -239,7 +238,6 @@ SHAPES = {
     "rock_sea_stack": (sea_stack_sdf, 0.06, 3200, 0.12, 0.3),
     "rock_ledge": (ledge_sdf, 0.04, 2600, 0.08, 0.2),
     "rock_sea_boulder": (sea_boulder_sdf, 0.025, 1800, 0.05, 0.12),
-    "rock_outcrop": (outcrop_sdf, 0.04, 3000, 0.08, 0.2),
     "rock_boulder_moss": (boulder_moss_sdf, 0.03, 2000, 0.06, 0.15),
 }
 

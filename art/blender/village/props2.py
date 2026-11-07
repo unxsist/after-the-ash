@@ -756,7 +756,8 @@ BUILDERS = {
 
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    ids = argv or list(BUILDERS)
+    # premium props: these now come from pa_pottery.py and pa_carved.py; a full rebuild must not overwrite them (name one explicitly to get the old model)
+    ids = argv or [k for k in BUILDERS if k not in {"pots_a", "pot_tall"}]
     vk.vc.reset()
     meta = {}
     for i in ids:

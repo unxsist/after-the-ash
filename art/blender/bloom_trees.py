@@ -508,7 +508,7 @@ def bloom_thuja():
 
 
 BUILDERS = {
-    "bloom_oak": bloom_oak,
+    # (premium vegetation: bloom_oak comes from bloom_premium.py now. Listed here, a full build would overwrite it with the old mesh.)
     "bloom_beech": bloom_beech,
     "bloom_blossom": bloom_blossom,
     "bloom_cypress": bloom_cypress,

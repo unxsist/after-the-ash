@@ -1439,8 +1439,11 @@ func _veg_xf(p: Vector2, s0: float, s1: float, sink := 0.04) -> Transform3D:
 
 ## One MultiMesh of a Bloom vegetation model (materials and its node transform baked by VillageKit.veg).
 ## M8 world: `range_begin` > 0 makes it the far half of a pair (see _plant_tree).
-func _plant(id: String, xforms: Array, view_range: float, shadows: bool, range_begin := 0.0) -> void:
+func _plant(id: String, xforms: Array, view_range: float, shadows: bool, range_begin := 0.0, raw := false) -> void:
 	if xforms.is_empty():
+		return
+	if not raw and _is_premium_veg(id):
+		_plant_premium(id, xforms, view_range)
 		return
 	var v := kit.veg(id)
 	if v.is_empty():
@@ -1477,9 +1480,37 @@ func _plant(id: String, xforms: Array, view_range: float, shadows: bool, range_b
 	_garden_reg(mmi, xforms, reach)
 
 
+## premium vegetation: a plant with a shadow proxy (art/blender/veg_lobed.py).
+func _is_premium_veg(id: String) -> bool:
+	return ResourceLoader.exists("res://assets/models/bloom/%s_shadow.tscn" % id)
+
+
+## premium vegetation: near and far meshes (the hand-over is per instance, in their materials: no chunk fades) and the proxy that casts the shadows.
+## It takes as many randoms as one plain _plant() call, so nothing after it changes.
+func _plant_premium(id: String, xforms: Array, view_range: float) -> void:
+	_plant(id, xforms, view_range, false, 0.0, true)
+	var near := get_child(get_child_count() - 1) as MultiMeshInstance3D
+	var state := _rng.state
+	_plant(id + "_far", xforms, view_range, false, 0.0, true)
+	var far := get_child(get_child_count() - 1) as MultiMeshInstance3D
+	_plant(id + "_shadow", xforms, view_range, false, 0.0, true)
+	var proxy := get_child(get_child_count() - 1) as MultiMeshInstance3D
+	_rng.state = state
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	near.visibility_range_end = 0.0
+	near.set_instance_shader_parameter(&"lod_role", -1.0)
+	far.set_instance_shader_parameter(&"lod_role", 1.0)
+	for m: MultiMeshInstance3D in [near, far, proxy]:
+		m.visibility_range_end_margin = 0.0
+		m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+
 ## M8 world: the planted trees had no far mesh (8-9 k triangles each, in the shadow map too, out to 900 m): the near mesh
 ## to 150 m, then the same far mesh the wild trees use (about 1 k). This pays for the composition below.
 func _plant_tree(id: String, xforms: Array) -> void:
+	if _is_premium_veg(id):
+		_plant_premium(id, xforms, 900.0)  # premium vegetation
+		return
 	_plant(id, xforms, 150.0, true)
 	var state := _rng.state
 	if ResourceLoader.exists("res://assets/models/bloom/%s_far.tscn" % id):
@@ -2402,6 +2433,39 @@ func _flush_veg() -> void:
 			xf.origin -= origin
 			mm2.set_instance_transform(i, xf * local)
 			mm2.set_instance_custom_data(i, list[i][1])
+		# premium vegetation: grown plants of a kind with a shadow proxy get the same far mesh and proxy as the planted ones.
+		if _is_premium_veg(id):
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = 0.0
+			mmi.visibility_range_end_margin = 0.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			mmi.set_instance_shader_parameter(&"lod_role", -1.0)
+			for suffix: String in ["_far", "_shadow"]:
+				var veg2 := kit.veg(id + suffix)
+				if veg2.is_empty():
+					continue
+				var m2: MultiMeshInstance3D = _veg_nodes.get(key + suffix)
+				if m2 == null:
+					var mm3 := MultiMesh.new()
+					mm3.transform_format = MultiMesh.TRANSFORM_3D
+					mm3.use_custom_data = true
+					mm3.mesh = veg2[0]
+					m2 = MultiMeshInstance3D.new()
+					m2.name = mmi.name + suffix
+					m2.multimesh = mm3
+					m2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if suffix == "_shadow" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					m2.visibility_range_end = 320.0
+					if suffix == "_far":
+						m2.set_instance_shader_parameter(&"lod_role", 1.0)
+					add_child(m2)
+					m2.global_position = origin
+					_veg_nodes[key + suffix] = m2
+				m2.multimesh.instance_count = list.size()
+				for i in list.size():
+					var xf2: Transform3D = list[i][0]
+					xf2.origin -= origin
+					m2.multimesh.set_instance_transform(i, xf2 * (veg2[1] as Transform3D))
+					m2.multimesh.set_instance_custom_data(i, list[i][1])
 	_veg_dirty.clear()
 
 
