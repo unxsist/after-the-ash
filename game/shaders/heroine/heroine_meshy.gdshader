@@ -76,7 +76,7 @@ void fragment() {
 	vec3 nm = texture(normal_tex, UV).rgb;
 	// (Meshy's normal map leans differently on every triangle: on her skin it drew the face's facets, so the skin keeps
 	// its smooth normals and the painted shading; the hair keeps a little of it, the cloth all of it, for the weave)
-	vec2 nxy = (nm.rg * 2.0 - 1.0) * normal_strength * (1.0 - skin) * (1.0 - 0.7 * hair);
+	vec2 nxy = (nm.rg * 2.0 - 1.0) * normal_strength * (1.0 - smoothstep(0.06, 0.3, skin)) * (1.0 - 0.7 * hair);
 	// her hair is a deep dark brown (Meshy painted it with copper streaks)
 	col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.7) * 0.82, hair * hair_tame);
 	float lid = 0.0;
