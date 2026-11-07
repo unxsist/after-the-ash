@@ -13,3 +13,7 @@ __pycache__/
 *.blend1
 .venv/
 art/meshy/tasks.lock
+
+# deep-research working folders (the report and notes are kept in docs/research/)
+/research_notes/
+/reports/
