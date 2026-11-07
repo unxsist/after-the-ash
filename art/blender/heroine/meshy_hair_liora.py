@@ -186,9 +186,17 @@ def trace(env, seed, sign, step, jitter, phase, max_len):
             t = prev * 0.45 + t * 0.55
             t = t / np.linalg.norm(t)
         pts.append(p)
-        q = env.project(p + t * step)
-        u = (q - c) / np.linalg.norm(q - c)
-        if not env.inside(u) or q[2] < Z_MIN:
+        q = None
+        # at the hairline the strand slides along it (turning away from the bare skin) instead of ending on it in a row
+        # of cut locks
+        for a in (0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05):
+            tt = t * math.cos(a) + np.cross(n, t) * math.sin(a)
+            qq = env.project(p + tt * step)
+            uu = (qq - c) / np.linalg.norm(qq - c)
+            if env.inside(uu) and qq[2] >= Z_MIN:
+                q, u = qq, uu
+                break
+        if q is None:
             break
         # never across the part (the top, in front of the crown)
         if math.copysign(1.0, q[0] - c[0]) != x_sign and u[2] > 0.25 and (q[1] - c[1]) > -0.06:
