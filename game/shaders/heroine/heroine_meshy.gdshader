@@ -30,7 +30,8 @@ uniform float skin_roughness : hint_range(0.0, 1.0) = 0.62;
 uniform float cloth_wrap : hint_range(0.0, 1.0) = 0.3;
 uniform float sheen : hint_range(0.0, 2.0) = 0.45;
 uniform float hair_spec : hint_range(0.0, 2.0) = 0.12;
-uniform float hair_roughness : hint_range(0.0, 1.0) = 0.78;
+uniform float hair_roughness : hint_range(0.0, 1.0) = 0.82;
+uniform float hair_tame : hint_range(0.0, 1.0) = 0.8;
 uniform float metal_spec : hint_range(0.0, 4.0) = 1.4;
 uniform float ao_direct : hint_range(0.0, 1.0) = 0.5;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
@@ -73,7 +74,11 @@ void fragment() {
 	float hair = mk.a;
 	float metal = mk.b;
 	vec3 nm = texture(normal_tex, UV).rgb;
-	vec2 nxy = (nm.rg * 2.0 - 1.0) * normal_strength;
+	// (Meshy's normal map leans differently on every triangle: on her skin it drew the face's facets, so the skin keeps
+	// its smooth normals and the painted shading; the hair keeps a little of it, the cloth all of it, for the weave)
+	vec2 nxy = (nm.rg * 2.0 - 1.0) * normal_strength * (1.0 - skin) * (1.0 - 0.7 * hair);
+	// her hair is a deep dark brown (Meshy painted it with copper streaks)
+	col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.7) * 0.82, hair * hair_tame);
 	float lid = 0.0;
 	if (blink > 0.01) {
 		vec4 fm = texture(face_map, UV);
