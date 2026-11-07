@@ -737,7 +737,9 @@ def textures(mesh, UV, T, X, V, idx):
     hand_v = (V[:, idx["LeftHand"]] + V[:, idx["RightHand"]] + V[:, idx["LeftFingers1"]] + V[:, idx["RightFingers1"]]) > 0.5
     head_v = V[:, idx["Head"]] > 0.6
     lab = np.zeros((h, w), np.int8)
-    vlab = np.where(hand_v, 5, np.where(head_v, 3, 1)).astype(np.int8)
+    braid_v = sum(V[:, idx[b]] for b in idx if b.startswith("Braid")) > 0.4
+    neck_v = (X[:, 2] > 1.38) & (X[:, 2] < 1.52) & (X[:, 1] > -0.02) & (np.abs(X[:, 0]) < 0.065) & ~braid_v
+    vlab = np.where(hand_v, 5, np.where(neck_v, 4, np.where(head_v, 3, np.where(braid_v, 6, 1)))).astype(np.int8)
     lab = raster_labels(UV, T, vlab, w, h)
     nrm = untilt(nrm, UV, T, w, h)
     base = meshy_tex.fill(base, mask)
@@ -745,9 +747,22 @@ def textures(mesh, UV, T, X, V, idx):
     mr = meshy_tex.fill(mr, mask)
     lab = meshy_tex.fill(lab, lab > 0)
     skin_w, skin_col = MV.skin_weight(base, lab)
-    _, s_, v_ = MV.hsv(base)
+    from scipy import ndimage
+    h_, s_, v_ = MV.hsv(base)
     # hair: dark texels on the head, and the braids' very dark brown down her front (not the leather or the wool)
-    hair = (skin_w < 0.3) & (((lab == 3) & ((v_ < 0.22) | (s_ < 0.12))) | ((lab == 1) & (v_ < 0.16)))
+    # (on the head everything that isn't skin, the white flower or the green leaves: Meshy painted copper streaks into the
+    # hair, and they caught the cloth's sheen)
+    leafy = (h_ > 0.13) & (h_ < 0.45) & (s_ > 0.2)
+    beads = (s_ > 0.5) & (v_ > 0.35)
+    hair = (skin_w < 0.3) & ((((lab == 3) | (lab == 6)) & ~leafy & ~(beads & (lab == 6)) & ((v_ < 0.62) | (s_ > 0.25)))
+                             | ((lab == 1) & (v_ < 0.16)))
+    # a dark speck painted on her neck: neck skin much darker than the skin round it takes that skin's colour
+    lum = base @ np.array([0.3, 0.59, 0.11])
+    med = np.stack([ndimage.median_filter(base[..., c], size=15) for c in range(3)], -1)
+    speck = (lab == 4) & (ndimage.median_filter(skin_w, size=15) > 0.5) & (lum < 0.8 * (med @ np.array([0.3, 0.59, 0.11])))
+    speck = ndimage.binary_dilation(speck, iterations=2) & (lab == 4)
+    base = np.where(speck[..., None], med, base)
+    log("  neck: %d dark texels cleaned" % int(speck.sum()))
     from scipy import ndimage
     skin_w = ndimage.uniform_filter(skin_w.astype(np.float32), 3)
     hair_w = ndimage.uniform_filter(hair.astype(np.float32), 3)
