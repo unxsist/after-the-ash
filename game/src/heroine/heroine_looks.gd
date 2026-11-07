@@ -1,7 +1,7 @@
 class_name HeroineLooks
 extends RefCounted
 ## The heroine's materials: one ShaderMaterial per material slot of heroine.glb (matched by the
-## glTF material names): her Meshy body ("liora") and her staff's wood, carving, leather, leaf, amber and ember.
+## glTF material names): her Meshy body ("liora"), the cards over its hair ("liora_hair") and her staff's wood, carving, leather, leaf, amber and ember.
 ## Shared between instances; tweak values here.
 
 const TEX := "res://assets/textures/heroine/"
@@ -20,8 +20,13 @@ static func materials() -> Dictionary:
 		# lid_color is the skin above her eyes (meshy_face_liora.py prints it).
 		"liora": _mat("heroine_meshy", {
 			albedo_tex = _t("liora_albedo"), normal_tex = _t("liora_normal"), mask_tex = _t("liora_mask"),
-			face_map = _t("liora_face"), lid_color = Color(0.66, 0.47, 0.35), saturation = 0.96,
+			face_map = _t("liora_face"), braid_tex = _t("liora_braid"), strands_tex = _t("hair_strands"),
+			lid_color = Color(0.66, 0.47, 0.35), saturation = 0.96,
 			rim_strength = 0.3, far_lift = 0.7,
+		}),
+		# The 2026-11-07 polish: alpha-cut locks over her Meshy hair strips (meshy_hair_liora.py, liora_hair_cards.png).
+		"liora_hair": _mat("heroine_meshy_hair", {
+			hair_tex = _t("liora_hair_cards"), flutter = 0.012, rim_strength = 0.25, far_lift = 0.7,
 		}),
 		"leather": cloth.call({
 			albedo_tex = _t("leather"), normal_tex = _t("leather_n"), uv_scale = Vector2(1.0, 1.0),
