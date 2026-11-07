@@ -12,3 +12,4 @@ art/inbox/**/_raw/
 __pycache__/
 *.blend1
 .venv/
+art/meshy/tasks.lock

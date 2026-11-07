@@ -1,0 +1,30 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://c8nccewjk4nlr"
+path.bptc="res://.godot/imported/boy_albedo.jpg-1d2efbe8274676bad739a9d3e77f3a7d.bptc.ctexarray"
+path.astc="res://.godot/imported/boy_albedo.jpg-1d2efbe8274676bad739a9d3e77f3a7d.astc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/models/villagers/tex/boy_albedo.jpg"
+dest_files=["res://.godot/imported/boy_albedo.jpg-1d2efbe8274676bad739a9d3e77f3a7d.bptc.ctexarray", "res://.godot/imported/boy_albedo.jpg-1d2efbe8274676bad739a9d3e77f3a7d.astc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=1
+slices/vertical=4

@@ -32,7 +32,7 @@ THATCH = {"woman", "elder_woman", "girl", "keeper", "mother", "gatherer"}
 SIDE_SPEED = 0.33  # m/s the dance travels to the dancer's right (Tribe's ring: 0.11 rad/s at ~3 m)
 
 # M8: the named villagers move like a crowd variant; Elder Oru like an elder man who leans on his staff.
-ALIAS = {"ilu": "keeper", "oru": "elder_staff", "mimi": "girl", "sela": "gatherer"}
+ALIAS = {"ilu": "keeper", "oru": "elder_staff", "mimi": "girl", "sela": "gatherer", "nahla": "woman"}
 ELDERS = {"elder_woman", "elder_man", "keeper", "elder_staff"}
 CHILDREN = {"girl", "boy", "toddler"}
 FEMALE = {"woman", "elder_woman", "girl", "keeper", "mother", "gatherer"}

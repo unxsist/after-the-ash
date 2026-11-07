@@ -1,0 +1,30 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://d27gsrvo2jque"
+path.bptc="res://.godot/imported/girl_albedo.jpg-9c506f00dff0e8becf689bddd7d14018.bptc.ctexarray"
+path.astc="res://.godot/imported/girl_albedo.jpg-9c506f00dff0e8becf689bddd7d14018.astc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/models/villagers/tex/girl_albedo.jpg"
+dest_files=["res://.godot/imported/girl_albedo.jpg-9c506f00dff0e8becf689bddd7d14018.bptc.ctexarray", "res://.godot/imported/girl_albedo.jpg-9c506f00dff0e8becf689bddd7d14018.astc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=1
+slices/vertical=4

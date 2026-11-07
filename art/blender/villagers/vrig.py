@@ -138,10 +138,15 @@ LIMBS = {
 
 
 class Skeleton:
-    """Rest joint positions from a proportions dict (see vbody.VARIANTS)."""
+    """Rest joint positions from a proportions dict (see vbody.VARIANTS).
 
-    def __init__(self, P):
+    joints (Meshy villagers, meshy_villager.py): body joint positions measured on a model ({bone name: xyz}) that
+    replace the ones the proportions give; the hands, braid and props are laid out from them. mitten: the model's
+    four fingers are one piece (Meshy), so they curl together (apply_hands)."""
+
+    def __init__(self, P, joints=None, mitten=False):
         self.P = P
+        self.mitten = mitten
         rest = {}
         hip_z = P["leg"]
         pel_z = hip_z + P["pelvis_up"]
@@ -168,6 +173,8 @@ class Skeleton:
             rest["thigh_" + s] = (hx, 0.0, hip_z)
             rest["shin_" + s] = (hx * 1.04, -0.012, ankle_z + (hip_z - ankle_z) * 0.47)
             rest["foot_" + s] = (hx * 1.08, 0.012, ankle_z)
+        for name, pos in (joints or {}).items():
+            rest[name] = tuple(float(x) for x in pos)
         # hands: d runs from the wrist to the knuckles, f toward the thumb (front), n out of the palm
         # (toward the body when the arm hangs); fingers fan along f, curl toward n
         self.hand_d, self.hand_f, self.hand_n, self.grip_off, self.finger_len = {}, {}, {}, {}, {}
@@ -260,6 +267,11 @@ def apply_hands(skel, pose):
         spec = pose.hands.get(s, "relaxed")
         v = hand_vec(spec) if isinstance(spec, str) else np.asarray(spec, float)
         c1, c2, sp, th = v[0:4], v[4:8], v[8:12], v[12:15]
+        if getattr(skel, "mitten", False):
+            # one piece: the four fingers bend together at the knuckle, never spread (webbing would show), and only
+            # to a hook round a haft: Meshy's low-poly mittens folded into a fist crumple like paper (2026-11-07)
+            c1, c2, sp = np.full(4, min(c1.mean() * 0.45, 40.0)), np.full(4, min(c2.mean() * 0.35, 32.0)), np.zeros(4)
+            th = np.array([th[0] * 0.5, th[1] * 0.4, th[2] * 0.4])
         d, f, n = skel.hand_d[s], skel.hand_f[s], skel.hand_n[s]
         curl_ax = norm(np.cross(d, n))
         for k, name in enumerate(("index", "mid", "ring", "pinky")):

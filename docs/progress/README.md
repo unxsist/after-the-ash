@@ -2,6 +2,7 @@
 
 Newest first.
 
+- [New villagers: real people from Meshy](2026-11-07-characters.md) — every villager rebuilt from the concept sheets with Meshy: realistic proportions, the old skeleton and every clip, garment recolours for variety, Nahla's own model and the Tide's indigo for her children; the crowd costs no more than before at 200 people
 - [Milestone 8: beauty, an opening, and a story](2026-11-06-beauty-and-story.md) — every character and asset made prettier (Liora, the villagers and the named four, the fallen god and the echo, wildlife, the world); an 89 s opening cutscene; the story proposal; the First Rain revised and Mission 2, Roots Against the Wind
 - [The opening](2026-11-06-the-opening.md) — after Begin, 89 seconds: the echo in the dark, the grey world past the moon, the fall as painted gold panels, down through the clouds to the village, Liora wakes and a bud opens in her palm, and the camera rises into the First Rain; hold to skip
 - [The first two missions](2026-11-06-missions-1-and-2.md) — the First Rain asks for real work on the hill; Roots Against the Wind: an ash wind from the Pale Reach, roots and a marsh against it, a root bridge to wanderers of the Tide, a new home; the campaign chains and saves its place

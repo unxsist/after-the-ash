@@ -16,7 +16,7 @@ extends Node
 ##
 ## Toggles: noclouds noatmo noshafts nocontact noao nossil nofog noshadow nofoliage nograss novillage notribe
 ##          noocean nowater nosim noglow taa noaa nopools nolights nohalos q0 q1 q2 q3 (the last four: cloud detail
-##          only).
+##          only) crowdfar (every villager drawn with the far version) crowdnoshadow (the crowd casts no shadows).
 
 const VIEWS := {
 	"orbit": [1900.0, 0.0],
@@ -265,6 +265,10 @@ func _apply_toggles() -> void:
 	var tribe: Node3D = main.get("tribe")
 	if tribe:
 		tribe.visible = not "notribe" in t
+		var crowd: Crowd = tribe.get("crowd")
+		if crowd:
+			crowd.far_override = 0.0 if "crowdfar" in t else -1.0
+			crowd.shadows = not "crowdnoshadow" in t
 	var site: Node3D = main.get("site")
 	if site:
 		site.visible = not "nosite" in t

@@ -1,48 +1,75 @@
 # Villagers (Bloom people)
 
-Ten villager variants and the four named villagers (Keeper Ilu, Elder Oru, Mimi, Sela) on one skeleton, baked to
-vertex animation textures (VAT) and drawn by `game/src/tribe/crowd.gd` with
-`game/shaders/villagers/villager.gdshader` (one MultiMesh per variant).
-
-Everything runs on Blender 5.2 and its bundled Python (numpy + OpenImageIO), so nothing needs installing:
-
-```sh
-PY="C:/Program Files/Blender Foundation/Blender 5.2/5.2/python/bin/python.exe"
-"$PY" art/tools/villager_atlas.py                       # texture atlas from the GPT-image sheets (art/inbox/villagers_*)
-blender -b --python art/blender/villagers/build_villagers.py [-- --only=woman,keeper]    # a minute for all 14
-cd game && godot_console --headless --import && "$PY" ../art/tools/villager_godot.py && godot_console --headless --import
-```
-
-Clay previews (Cycles, fast; vertex colours by material slot, `--no-ao` skips the AO bake):
+Since 2026-11-07 every villager is a **Meshy model** (`meshy_villager.py`), made from the concept sheets in
+`art/inbox/chars/<name>/<name>.png`, on the old 50-bone skeleton (`vrig.py`) with every clip (`vanims.py`). They're
+drawn by `game/src/tribe/crowd.gd` with `game/shaders/villagers/villager.gdshader`. The lofted bodies (`vbody.py`) are
+retired. Only their props are still used: tools, loads, staffs, the stake and the pole.
 
 ```sh
-blender -b --python art/blender/villagers/build_villagers.py -- --preview=idle:0.3,dance:0.1 \
-    --only=woman,man --preview-out=$PWD/art/work/villagers/p.png [--preview-cam=x,y,z --preview-look=x,y,z]
+blender -b --python art/blender/villagers/meshy_villager.py -- <model>       # every variant of the model, ~20 s
+blender -b --python art/blender/villagers/meshy_villager.py -- <model> --preview=walk:0.25,lie:1 [--preview-yaw=-30]
+blender -b --python art/blender/villagers/meshy_villager.py -- <model> --preview-layers=1   # the colour layers on the model
 ```
 
-Game lineups (no world generation): `art/tools/villager_lineup.sh NAME:--clip=idle,--copies=1,...`.
+Meshy results are in `build/meshy/<name>/` (outside git).
 
-Quick clay contact sheets without Blender (numpy + PIL, a second or two; for iterating on clips):
+## Models and variants (`meshy_villager.MODELS`, `VARIANTS`)
 
-```sh
-.venv/bin/python art/blender/villagers/vpreview.py build [--variants=man,woman] \
-    [--phases=8 | --at=0.3,0.5] [--yaw=-35 | --side] [--elev=12] [--cell=170x250] [--out=art/work/villagers6/x.png]
-```
+| Model | Variants (clips they play) | Notes |
+|---|---|---|
+| man | man | layers: olive sash and rust trousers recoloured |
+| woman | woman, gatherer, mother (woman's clips, no baby) | skirt |
+| elder_man | elder_man | robe; layers recolour the orange scarf |
+| elder_woman | elder_woman (staff), keeper (keeper staff, cream layer) | robe, shawl |
+| girl, boy | girl, boy | layer 3 is the Tide's indigo (Noa and Rii: `Crowd.TIDE_LAYER`) |
+| toddler | toddler | the boy at 0.86 m, his textures |
+| ilu, oru, mimi, sela, nahla | the same (ilu: keeper clips, oru: elder_staff, mimi: girl, sela: gatherer, nahla: woman) | one layer |
 
-Game contact sheets of the Milestone 6 clips and the fade, weary and arrival effects, all in one run:
-`godot --rendering-driver vulkan --fixed-fps 10 res://scenes/dev/villagers_v3_test.tscn -- --out=DIR`.
+## What the builder does
+
+1. **The rest pose.** The arms come down from Meshy's A-pose to the villager rest pose (`arm_out` per model), using
+   Meshy's own weights.
+2. **The skeleton.**
+   - `vrig.Skeleton(P, joints=..., mitten=True)` takes every body joint from Meshy, made symmetric.
+   - The proportions the clips read (`P`: leg, chest_d, hip_r, hand, ...) are measured on the mesh.
+3. **The weights.** Meshy's bones map to the villager bones by name (`MAP`).
+   - The mitten hands: the four fingers go to the middle finger chain and the thumb to the thumb chain. The blend
+     across the knuckles goes by distance along the hand.
+   - **The fingers curl only to a hook** (`vrig.apply_hands`): a full fist crumpled the low-poly mitten like paper.
+   - Skirts and robes blend both thighs by side, with the pelvis near the waist and the shins toward the hem.
+   - Sleeves, shawls and mantles follow the arms.
+4. **Normals.** They're recomputed smooth per position, but only across faces within 70°.
+   - Meshy splits its normals by angle, so the low-poly limbs came out flat-shaded, and the normal map doesn't hide
+     that.
+   - The normal map is applied in the shader before the ambient terms.
+5. **Bake.** Each variant's clips go into **bone columns**: two RGBA32F texels per bone and frame (translation +
+   visible, rotation quaternion), in Godot axes.
+   - The shader skins every vertex with up to four bones (`CUSTOM0` = bone columns, `CUSTOM1` = weights).
+   - Fast clips get more frames, doubled until no bone turns more than 15° between frames. The shader blends bone by
+     bone, so a 60° step (the mallet strike) tore the elbow.
+   - `GROUNDED` clips (pray, sit, weary, lie) put the lowest non-cloth point of the body on the ground, frame by frame.
+6. **Textures** go to `game/assets/models/villagers/tex/`:
+   - `<model>_albedo.jpg` is a vertical strip of colour layers, imported as a Texture2DArray. Layer 0 is Meshy's; the
+     others recolour garment hue windows (`WINDOWS`, `PALETTE`) and keep the weave.
+   - `<model>_normal.webp` is lossless and holds the material class in alpha (1 skin, 0.5 hair, 0 cloth).
+   - All are full size and padded (`meshy_tex.py`).
+   - Never downscale or JPEG the normal map.
+7. **Distance versions.** Blender's decimate makes `_far` (a fifth of the triangles) and `_far2` (about 1k triangles).
+   `Crowd` draws them by distance (`FAR_DIST`, `FARTHEST_DIST`). Every shadow comes from `_far2`.
+
+The props are vbody's builders on the fitted skeleton, sampling `assets/textures/villagers/villager_atlas.png`.
+`villagers.json` lists per variant: model, texture source (`tex`), layers, clip table, height and stake offset.
 
 ## Files
 
 | File | What |
 |---|---|
-| `vrig.py` | Skeleton (50 bones: body, braid chain, two-segment fingers and thumbs, prop bones), FK, two-bone IK, `HAND_POSES` |
-| `vbody.py` | Meshes from lofted rings: heads, hair styles, garments, jewellery, props, the ten outfits (`build`), optional parts (`PARTS`, `EXCLUSIVE`) |
-| `vanims.py` | Clips: idle, walk, carry, chop, farm, pray, dance, sit (`TribeDefs.ANIMS`), the idle variants talk and stretch, and Milestone 6's build, carry_pole, cheer, run, look_up, weary, lie (`TribeDefs.ANIMS_M6`) |
-| `vpreview.py` | Clay contact sheets of a clip without Blender (numpy + PIL) |
-| `vbake.py` | Per frame: solve, braid/tail simulation, skinning, cloth pushed out of legs and arms, normals; shared VAT columns and rigid bone columns |
-| `build_villagers.py` | Exports `villager_<v>.glb`, `_vat.exr` (positions), `_nrm.png` (normals), `villagers.json`; bakes vertex AO |
-| `atlas_layout.json` | 4096 px atlas rects (shared with `art/tools/villager_atlas.py`) |
+| `meshy_villager.py` | the builder (above) |
+| `meshy_tex.py` | texture padding (from an earlier game) |
+| `vrig.py` | skeleton (50 bones), FK, two-bone IK, `HAND_POSES` (mitten mode) |
+| `vanims.py` | the clips (`ALIAS` gives named villagers a crowd variant's moves) |
+| `vbake.py` | frame counts, clip timing, the old per-vertex baker (no longer used for the crowd) |
+| `vbody.py`, `build_villagers.py`, `vpreview.py` | the old lofted villagers (retired; vbody's prop builders are still used) |
 
 ## Milestone 6 clips (villagers v3)
 
@@ -62,47 +89,12 @@ shader holds its last. It's built from key poses blended as local rotations (`Ke
 so nothing sinks into the ground. Props: `mallet` and `stake` (build; the stake is stretched to the strike
 height), `pole` (a pole or, for `vbody.THATCH`, a thatch bundle).
 
-## Variants
-
-woman, man, elder_woman, elder_man, girl, boy, keeper (shrine keeper, elder priestess), gatherer (young
-woman, a forager with a back basket or a satchel), mother (baby in a sling), toddler. Each has every clip; toddlers dig
-instead of chopping and farming, point and reach instead of talking and stretching, and bounce in place instead of
-the ring dance.
-
-The named villagers match their portraits (`game/assets/ui/portraits/`), have their own faces (`face_<name>`) and
-garments (`panel_<name>`), no optional parts and a fixed look (`Crowd.NAMED_LOOKS`). They move like a crowd variant
-(`vanims.ALIAS`: Ilu = keeper, Mimi = girl, Sela = gatherer, Oru = `elder_staff`, an elder man who leans on his great
-spiral staff). `Tribe.NAMED_PEOPLE` spawns one of each; they don't grow up or pass of old age.
-
-One variant is many people: `vbody.PARTS` lists optional parts (up to 11: hairstyles, overskirts, capes, baskets...) with
-the odds of wearing each, and `vbody.GROUPS` the parts of which exactly one is worn. `Crowd.random_look` picks them; dyes
-come from `Crowd.OUTFITS` (A-D per garment) and each dye slot can use pattern set A or B. Instances also vary in skin, hair
-tone (a few have auburn hair), height and girth (the shader, from the seed).
-
-## Data packed for the shader
-
-- UV2.x: VAT column (vertices that move exactly alike share one).
-- UV2.y: material slot + 8 x load id + 32 x optional part + 512 x rigid + 1024 x fine detail + 0.05 + 0.9 x AO. Slots: 0 skin,
-  1 hair, 2-4 dyes A-C, 5 natural (wood, beads, leather), 6 flowers and leaves, 7 dye D.
-- Instance COLOR and CUSTOM: see the shader's header (four dyes, worn parts 4-11, skin and hair tone, load, flags for
-  flowers, hut dissolves, optional parts 1-3 and the second pattern set).
-- **Rigid columns (Milestone 8):** a smoothing group skinned 100% to one bone (head, hair, ears, feet, beads, props) has no
-  per-vertex column. UV2.x points to its bone's three texels, (head, visible), (quaternion), (rest head), and the shader
-  moves the mesh's rest pose (VERTEX, NORMAL) with them. So about half the vertices cost no VAT memory, hair and heads can
-  use all the triangles they like, and they stay exactly rigid. The builder prints the largest error against the bake.
-- **Fine detail (Milestone 8):** fingers, beads and earrings (`Builder.fine()`) collapse beyond `detail_far` (55 m).
-
 ## Rules of thumb
 
-- A person shows about 4.5k triangles near and 3.6k far; the mesh holds 4-8.5k (hidden parts and tools collapse, so they only
-  cost their vertices). `villagers.json` lists them per part.
-- Every clip has a fixed frame count (`vbake.CLIP_FRAMES`); the shader interpolates. Slow clips get fewer
-  frames per second: the VAT holds every frame of every clip in two textures per variant (positions RGBA16F,
-  normals RGBA8: 12 bytes per column per frame, about 144 MB for all 14 variants, even with twice the vertices of
-  Milestone 6, thanks to the rigid columns).
-- New hair goes in rigid groups when it can: it's free in VAT memory. Only hair that bends (braids, long waves) takes columns.
-- The dance travels sideways at `vanims.SIDE_SPEED`; Tribe plays it at `ring speed / side speed` so the
-  planted feet never slide. Change both together.
-- New garments that hang below the hips go into `m.cloth` (kind "skirt", optional `pad`) so the baker
-  pushes them out of the legs.
-- 2D art comes from GPT image, never painted in code.
+- Check every model up close on the build PC: `tribe_test --lineup --clip=... --variants=... --base-look --cam=... --look=...`
+  (`--shader=name:value` sets crowd shader parameters, `--yaw` turns people). `villagers_v3_test` renders clip sheets,
+  including the named five.
+- Watch the hands and any raised arm in fast clips. Watch skirts in wide stances and robes in `sit`, `weary` and `lie`.
+- The dance travels sideways at `vanims.SIDE_SPEED`, and Tribe plays it at `ring speed / side speed`. Change both
+  together.
+- 2D art comes from GPT image, never painted in code. Characters come from Meshy (2026-11-07).

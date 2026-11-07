@@ -1,10 +1,11 @@
 class_name Crowd
 extends Node3D
-## Draws villagers with vertex animation textures: one MultiMesh per variant (villagers.json "order",
-## which extends TribeDefs.VARIANTS), so a whole tribe costs one draw call per variant (plus shadows).
-## The assets come from art/blender/villagers/build_villagers.py: villager_<variant>.glb (rest mesh),
-## villager_<variant>_vat.exr and _nrm.png (positions and normals of every clip) and villagers.json (clip
-## table, ground speeds, optional garments).
+## Draws villagers skinned on the GPU from bone columns: one MultiMesh per variant (villagers.json "order", which
+## extends TribeDefs.VARIANTS) and distance band (near: the full model; far: a decimated copy), so a whole tribe
+## costs two draw calls per variant (plus shadows). The people are Meshy models (since 2026-11-07) built by
+## art/blender/villagers/meshy_villager.py: villager_<variant>.glb and _far.glb (rest mesh, bone indices and
+## weights), villager_<variant>_vat.exr (every clip's bone transforms), tex/<model>_albedo.jpg (colour layers: the
+## model's own and its garments recoloured) and _normal.png, and villagers.json (clip table, ground speeds, layers).
 ##
 ## Usage: setup(), then per villager spawn(variant) -> handle, set_xform(), play(clip, rate), set_look().
 ## Clips cross-fade over BLEND seconds. Playing "idle" picks one of the idle variants (IDLE_VARIANTS) per
@@ -21,13 +22,24 @@ signal faded_away(h: int)
 
 const META := "res://assets/models/villagers/villagers.json"
 const DIR := "res://assets/models/villagers/"
+const TEX := "res://assets/models/villagers/tex/"
+## The props (tools, loads, staffs) keep the villager atlas.
 const ATLAS := "res://assets/textures/villagers/villager_atlas.png"
 const SHADER := preload("res://shaders/villagers/villager.gdshader")
 const STRIDE := 20  # floats per instance: 12 transform + 4 colour + 4 custom
 const BLEND := 0.25
 const MAX_CLIPS := 32  # villager.gdshader clips[]
-## M8: how far fingers, beads and earrings are drawn (meters) per quality preset, low to ultra.
+## M8: how far fine detail is drawn (meters) per quality preset, low to ultra.
 const DETAIL_FAR: Array[float] = [18.0, 32.0, 55.0, 90.0]
+## Distance bands: within FAR_DIST of the camera (meters, per quality preset, low to ultra) people are drawn with
+## their full model, out to FARTHEST_DIST with the far version (a fifth of the triangles), beyond it with the farthest
+## (about 1k triangles). FAR_HYSTERESIS keeps them from flickering between two. Shadows always come from the farthest
+## version (a shadows-only copy of each band): every shadow cascade and the fire's light draw the whole crowd again,
+## so that is where triangles cost most.
+const FAR_DIST: Array[float] = [9.0, 13.0, 18.0, 26.0]
+const FARTHEST_DIST: Array[float] = [26.0, 34.0, 45.0, 60.0]
+const FAR_HYSTERESIS := 1.5
+const BAND_SUFFIX: Array[String] = ["", "_far", "_far2"]
 ## fade_away: glow rising (after lying down), then the dissolve into petals and light (seconds).
 const FADE_GLOW := 1.4
 const FADE_HOLD := 0.3
@@ -36,46 +48,17 @@ const FADE_DISSOLVE := 3.0
 const SHIMMER := Vector3(0.35, 0.25, 1.4)
 const SHIMMER_PEAK := 0.75
 
-## Cloth dyes (palette indices in COLOR.r). The first eight are TribeDefs.BLOOM_PALETTE.
-const DYES: Array[Color] = [
-	Color(0.33, 0.45, 0.22),  # 0 moss
-	Color(0.5, 0.66, 0.3),  # 1 leaf
-	Color(0.94, 0.87, 0.7),  # 2 cream
-	Color(0.78, 0.55, 0.24),  # 3 ochre
-	Color(0.62, 0.36, 0.24),  # 4 clay
-	Color(0.34, 0.24, 0.17),  # 5 bark
-	Color(0.85, 0.66, 0.3),  # 6 gold
-	Color(0.95, 0.78, 0.8),  # 7 blossom
-	Color(0.22, 0.33, 0.16),  # 8 deep moss
-	Color(0.62, 0.68, 0.5),  # 9 sage
-	Color(0.92, 0.7, 0.24),  # 10 saffron
-	Color(0.56, 0.26, 0.16),  # 11 rust
-	Color(0.86, 0.78, 0.6),  # 12 undyed
-	Color(0.17, 0.4, 0.44),  # 13 river teal (M8: an accent that reads against the green and the earth)
-	Color(0.78, 0.42, 0.42),  # 14 rose clay
-	Color(0.4, 0.56, 0.33),  # 15 fern
-]
-## Dye choices per variant for cloth slots A (main garment), B (top / second layer), C (sash, shawl,
-## stole, accents) and D (apron, headwrap, sling). The named villagers wear NAMED_LOOKS instead.
-const OUTFITS := {
-	&"woman": [[1, 3, 4, 10, 14, 11, 0, 6, 15, 13], [2, 12, 2, 7, 12], [3, 6, 2, 4, 7, 11, 10, 13], [11, 4, 3, 14, 2, 10, 7, 13]],
-	&"man": [[2, 12, 3, 4, 0, 13, 11], [2, 12, 12, 2, 9], [4, 11, 14, 3, 6, 13], [11, 0, 4, 6, 10, 13]],
-	&"elder_woman": [[4, 3, 11, 14, 0, 6], [2, 12, 9], [2, 6, 12, 3, 10, 13], [4, 11, 0, 3, 7]],
-	&"elder_man": [[0, 4, 11, 2, 3], [2, 12, 9, 2], [2, 12, 6, 3], [11, 4, 6]],
-	&"girl": [[3, 10, 7, 14, 6, 1, 4, 13], [2, 12], [4, 0, 11, 2, 1], [7, 2, 10, 14, 11]],
-	&"boy": [[1, 3, 10, 4, 0, 11], [2, 12], [4, 11, 3, 14], [11, 0, 10, 6]],
-	&"keeper": [[2, 12], [2, 12, 2], [0, 8, 15, 0], [2, 12, 6]],
-	&"gatherer": [[3, 10, 6, 11, 4], [2, 12, 9], [11, 4, 14, 3], [1, 0, 15, 11, 10, 13]],
-	&"mother": [[1, 3, 10, 14, 4, 0, 13], [2, 12, 2], [3, 6, 10, 4], [11, 4, 14, 3, 6]],
-	&"toddler": [[2, 12, 7, 10, 3], [2, 12], [3, 10, 6, 4], [2, 12]],
-}
-## M8: the named villagers always look the same, as in their portraits: dyes A-D, skin tone, hair tone (0 = as painted).
+## M8: the named villagers always look the same, as in their portraits: colour layer, skin tone, hair tone (0 = as
+## painted). Their models are their own (villagers.json).
 const NAMED_LOOKS := {
-	&"ilu": {"dyes": [2, 2, 0, 12], "skin": 1.02, "hair": 0},
-	&"oru": {"dyes": [2, 2, 10, 8], "skin": 0.82, "hair": 0},
-	&"mimi": {"dyes": [2, 2, 10, 7], "skin": 1.08, "hair": 5},
-	&"sela": {"dyes": [10, 2, 11, 2], "skin": 1.05, "hair": 5},
+	&"ilu": {"layer": 0, "skin": 1.0, "hair": 0},
+	&"oru": {"layer": 0, "skin": 1.0, "hair": 0},
+	&"mimi": {"layer": 0, "skin": 1.0, "hair": 0},
+	&"sela": {"layer": 0, "skin": 1.0, "hair": 0},
+	&"nahla": {"layer": 0, "skin": 1.0, "hair": 0},
 }
+## The Tide tribe's faded indigo (Nahla's children wear it): the colour layer named "tide" of the girl and the boy.
+const TIDE_LAYER := 3
 ## Idle variants: "idle" plays one of these per villager (clip, weight). Toddlers point and reach instead.
 const IDLE_VARIANTS := [[&"idle", 0.5], [&"talk", 0.3], [&"stretch", 0.2]]
 
@@ -85,6 +68,15 @@ var clock_running := true
 ## position when left unset).
 var view_origin := Vector3.ZERO
 var follow_camera := true
+## Dev (perf_matrix): >= 0 replaces FAR_DIST and FARTHEST_DIST; shadows off for the whole crowd.
+var far_override := -1.0
+var shadows := true:
+	set(on):
+		shadows = on
+		for v in _variants:
+			for b in v.bands:
+				if b.shadow_mmi:
+					b.shadow_mmi.visible = on
 var fps := 15.0
 ## False: "idle" is always the plain idle clip (line-ups for screenshots).
 var idle_variety := true
@@ -104,16 +96,23 @@ var _fx: FadeFx
 class Look:
 	var name: StringName
 	var index: int
-	var mmi: MultiMeshInstance3D
-	var mm: MultiMesh
+	var bands: Array[Band] = []  # near, far, farthest (the ones the variant has)
 	var mat: ShaderMaterial
+	var layers: Array = [0]  # the colour layers this variant may wear
 	var clips := {}  # StringName -> {index, start, frames, duration, speed, side}
-	var parts: Array = []  # optional garments: [{name, p}]
 	var height := 1.7
-	var buf := PackedFloat32Array()
 	var members: Array[Inst] = []
 	var layout_dirty := true  # someone appeared or vanished: re-pack every shown instance
 	var any_dirty := true
+
+
+class Band:
+	var mm: MultiMesh
+	var mmi: MultiMeshInstance3D
+	var buf := PackedFloat32Array()
+	var shadow_mm: MultiMesh  # the same people as the farthest mesh, shadows only
+	var shadow_mmi: MultiMeshInstance3D
+	var dirty := false
 
 
 class Inst:
@@ -127,7 +126,8 @@ class Inst:
 	var phase_b := 0.0
 	var look := Color(0, 1, 0, 0)
 	var shown := true
-	var slot := -1  # index in the variant's buffer while shown
+	var slot := -1  # index in its band's buffer while shown
+	var band := 0  # 0 near, 1 far, 2 farthest
 	var dirty := true
 	var handle := -1
 	# Milestone 6 effects (packed into COLOR at upload, see villager.gdshader)
@@ -145,10 +145,6 @@ func setup(capacity := 256) -> void:
 	fps = float(meta.fps)
 	clip_names = meta.clips
 	var atlas: Texture2D = load(ATLAS)
-	var pal := PackedVector3Array()
-	for c in DYES:
-		var l := c.srgb_to_linear()
-		pal.append(Vector3(l.r, l.g, l.b))
 	var order: Array = meta.get("order", TribeDefs.VARIANTS)
 	for vn in order:
 		var vname := StringName(vn)
@@ -160,7 +156,7 @@ func setup(capacity := 256) -> void:
 		v.name = vname
 		v.index = _variants.size()
 		v.height = float(info.height)
-		v.parts = info.get("parts", [])
+		v.layers = info.get("layers", [0])
 		var clip_table := PackedVector4Array()
 		for i in mini(clip_names.size(), MAX_CLIPS):
 			var cname: String = clip_names[i]
@@ -175,36 +171,61 @@ func setup(capacity := 256) -> void:
 			clip_table.append(Vector4(float(c.start), float(c.frames), float(c.duration), 1.0 if once else 0.0))
 		while clip_table.size() < MAX_CLIPS:
 			clip_table.append(Vector4(0, 1, 1, 0))
-		var mesh := _load_mesh(DIR + "villager_%s.glb" % vname)
-		mesh.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))
+		var model: String = info.get("tex", info.get("model", String(vname)))
 		v.mat = ShaderMaterial.new()
 		v.mat.shader = SHADER
 		v.mat.set_shader_parameter("vat", load(DIR + "villager_%s_vat.exr" % vname))
-		v.mat.set_shader_parameter("vat_nrm", load(DIR + "villager_%s_nrm.png" % vname))
+		v.mat.set_shader_parameter("albedo", load(TEX + "%s_albedo.jpg" % model))
+		v.mat.set_shader_parameter("normal_tex", load(TEX + "%s_normal.webp" % model))
 		v.mat.set_shader_parameter("atlas", atlas)
 		v.mat.set_shader_parameter("frames_total", int(info.frames))
 		v.mat.set_shader_parameter("clips", clip_table)
-		v.mat.set_shader_parameter("palette", pal)
 		v.mat.set_shader_parameter("height", v.height)
 		v.mat.set_shader_parameter("blend_time", BLEND)
-		mesh.surface_set_material(0, v.mat)
-		v.mm = MultiMesh.new()
-		v.mm.transform_format = MultiMesh.TRANSFORM_3D
-		v.mm.use_colors = true
-		v.mm.use_custom_data = true
-		v.mm.mesh = mesh
 		var room := mini(capacity, 8) if NAMED_LOOKS.has(vname) else capacity  # M8: there's only one of each
-		v.mm.instance_count = room
-		v.mm.visible_instance_count = 0
-		v.buf.resize(room * STRIDE)
-		v.mmi = MultiMeshInstance3D.new()
-		v.mmi.name = "Crowd_" + String(vname)
-		v.mmi.multimesh = v.mm
-		v.mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		v.mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		add_child(v.mmi)
+		var meshes: Array[ArrayMesh] = []
+		for suffix in BAND_SUFFIX:
+			var path := DIR + "villager_%s%s.glb" % [vname, suffix]
+			if ResourceLoader.exists(path):
+				meshes.append(_load_mesh(path))
+		for mesh in meshes:
+			mesh.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))
+			for si in mesh.get_surface_count():
+				mesh.surface_set_material(si, v.mat)
+		for k in meshes.size():
+			var band := Band.new()
+			band.mm = _multimesh(meshes[k], room)
+			band.mmi = _band_node(band.mm, "Crowd_%s%s" % [vname, BAND_SUFFIX[k]])
+			band.buf.resize(room * STRIDE)
+			if meshes.size() > 1:
+				band.mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				band.shadow_mm = _multimesh(meshes[meshes.size() - 1], room)
+				band.shadow_mmi = _band_node(band.shadow_mm, "Crowd_%s%s_shadow" % [vname, BAND_SUFFIX[k]])
+				band.shadow_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			v.bands.append(band)
 		_variants.append(v)
 		_by_name[vname] = v
+
+
+func _multimesh(mesh: ArrayMesh, room: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = room
+	mm.visible_instance_count = 0
+	return mm
+
+
+func _band_node(mm: MultiMesh, node_name: String) -> MultiMeshInstance3D:
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mmi)
+	return mmi
 
 
 static func _load_mesh(path: String) -> ArrayMesh:
@@ -416,83 +437,30 @@ func set_rate(h: int, rate: float) -> void:
 	_touch(inst)
 
 
-## A random outfit, skin and hair for a variant (COLOR packing, see villager.gdshader): four dyes, the
-## optional garments it wears (villagers.json parts), and which garments use the second pattern set.
+## A random look for a variant (COLOR packing, see villager.gdshader): one of its colour layers (the model's own
+## clothes or a recolour), a skin tone and a hair tone.
 static func random_look(variant: StringName, rng: RandomNumberGenerator) -> Color:
+	var layers: Array = _variant_meta(variant).get("layers", [0])
 	if NAMED_LOOKS.has(variant):
 		var nl: Dictionary = NAMED_LOOKS[variant]
-		var nd: Array = nl.dyes
-		return Color(nd[0] + 16 * nd[1] + 256 * nd[2] + 4096 * nd[3], float(nl.skin) + 4.0 * float(nl.hair), 0.0, 0.25)
-	var o: Array = OUTFITS.get(variant, OUTFITS[&"woman"])
-	var dyes := []
-	for k in 4:
-		var choices: Array = o[mini(k, o.size() - 1)]
-		var d: int = choices[rng.randi() % choices.size()]
-		if k >= 2 and d == dyes[0]:
-			d = choices[(choices.find(d) + 1) % choices.size()]
-		dyes.append(d)
-	var skin := rng.randf_range(0.85, 1.25)
+		return Color(float(nl.layer), float(nl.skin) + 4.0 * float(nl.hair), 0.0, 0.25)
+	var layer: int = layers[rng.randi() % layers.size()]
+	var skin := rng.randf_range(0.85, 1.2)
 	var elder := String(variant).begins_with("elder") or variant == &"keeper"
-	var hair := float(rng.randi_range(0, 4) if elder else rng.randi_range(0, 9))
-	var flags := 1 if rng.randf() < 0.15 and variant != &"keeper" else 0
-	flags |= _part_bits(variant, rng)
-	var extra := _extra_bits
-	# second pattern set per dye
-	for k in 4:
-		if rng.randf() < 0.45:
-			flags |= 64 << k
-	return Color(dyes[0] + 16 * dyes[1] + 256 * dyes[2] + 4096 * dyes[3] + 65536 * extra, skin + 4.0 * hair, 4.0 * flags, rng.randf())
+	var hair := float(rng.randi_range(0, 2) if elder else rng.randi_range(0, 6))
+	return Color(layer, skin + 4.0 * hair, 0.0, rng.randf())
 
 
-static var _extra_bits := 0
-
-
-## Picks the optional parts a person wears (villagers.json parts and groups: exactly one of each group). Returns the
-## flag bits for parts 1-3 (8 << k = left off), and leaves the worn-bits for parts 4-11 in _extra_bits.
-static func _part_bits(variant: StringName, rng: RandomNumberGenerator) -> int:
-	var meta: Dictionary = _variant_meta(variant)
-	var parts: Array = meta.get("parts", [])
-	var worn := []
-	worn.resize(parts.size())
-	var in_group := {}
-	for g: Array in meta.get("groups", []):
-		var total := 0.0
-		for k in g:
-			total += float(parts[int(k) - 1].p)
-			in_group[int(k)] = true
-		var r := rng.randf() * total
-		for k in g:
-			r -= float(parts[int(k) - 1].p)
-			if r <= 0.0:
-				worn[int(k) - 1] = true
-				break
-	var flags := 0
-	var extra := 0
-	for k in parts.size():
-		var on: bool = worn[k] == true if in_group.has(k + 1) else rng.randf() < float(parts[k].p)
-		if k < 3:
-			if not on:
-				flags |= 8 << k
-		elif on:
-			extra |= 1 << (k - 3)
-	_extra_bits = extra
-	return flags
-
-
-## A look saved before the villagers' optional parts 4-11 existed (or from a harness) wears none of them, which would
-## leave people without hair. Give such a look a stable choice from its seed.
+## A look saved before the Meshy villagers (COLOR.r held four dyes then) gets one of the variant's colour layers,
+## a stable choice from its seed.
 static func normalized_look(variant: StringName, look: Color) -> Color:
-	if int(look.r + 0.5) >> 16 != 0 or NAMED_LOOKS.has(variant):
+	var meta: Dictionary = _variant_meta(variant)
+	var n := int(meta.get("n_layers", 1))
+	var r := int(look.r + 0.5)
+	if r >= 0 and r < n and absf(look.r - r) < 0.01:
 		return look
-	var parts: Array = _variant_meta(variant).get("parts", [])
-	if parts.size() <= 3:
-		return look
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(fract(look.a) * 1000000.0) + 77
-	_part_bits(variant, rng)
-	if _extra_bits == 0:
-		return look
-	return Color(look.r + 65536.0 * _extra_bits, look.g, look.b, look.a)
+	var layers: Array = meta.get("layers", [0])
+	return Color(float(layers[int(fract(look.a) * 1000003.0) % layers.size()]), look.g, look.b, look.a)
 
 
 static func fract(x: float) -> float:
@@ -528,29 +496,57 @@ func _touch(inst: Inst) -> void:
 ## Uploads what changed this frame (only shown instances are packed, so hidden ones cost nothing),
 ## and the clock.
 func flush() -> void:
+	var q := clampi(GameSettings.quality, 0, DETAIL_FAR.size() - 1)
 	if _detail_quality != GameSettings.quality:
 		_detail_quality = GameSettings.quality
 		for v in _variants:
-			v.mat.set_shader_parameter("detail_far", DETAIL_FAR[clampi(_detail_quality, 0, DETAIL_FAR.size() - 1)])
+			v.mat.set_shader_parameter("detail_far", DETAIL_FAR[q])
+	var limits := [FAR_DIST[q], FARTHEST_DIST[q]]
+	if far_override >= 0.0:
+		limits = [far_override, far_override]
 	for v in _variants:
-		if v.layout_dirty:
-			var n := 0
+		var nb := v.bands.size()
+		if nb > 1:
+			# which band each person is in now (with some hysteresis): a change re-packs the variant's bands
 			for inst in v.members:
-				if inst.shown and n < v.mm.instance_count:
-					inst.slot = n
-					inst.dirty = true
-					n += 1
-				else:
+				if not inst.shown:
+					continue
+				var d := inst.xform.origin.distance_to(view_origin)
+				var band := 0
+				for k in nb - 1:
+					var lim: float = limits[mini(k, 1)] + (-FAR_HYSTERESIS if inst.band > k else FAR_HYSTERESIS)
+					if d > lim:
+						band = k + 1
+				if band != inst.band:
+					inst.band = band
+					v.layout_dirty = true
+		if v.layout_dirty:
+			var counts := []
+			counts.resize(nb)
+			counts.fill(0)
+			for inst in v.members:
+				if not inst.shown:
 					inst.slot = -1
-			v.mm.visible_instance_count = n
+					continue
+				var k := mini(inst.band, nb - 1)
+				inst.slot = counts[k] if counts[k] < v.bands[k].mm.instance_count else -1
+				counts[k] += 1
+				inst.dirty = true
+			for k in nb:
+				var band := v.bands[k]
+				band.mm.visible_instance_count = mini(counts[k], band.mm.instance_count)
+				if band.shadow_mm:
+					band.shadow_mm.visible_instance_count = band.mm.visible_instance_count
 			v.layout_dirty = false
 			v.any_dirty = true
 		if v.any_dirty:
-			var buf := v.buf
 			for inst in v.members:
 				if not inst.dirty or inst.slot < 0:
 					continue
 				inst.dirty = false
+				var band := v.bands[mini(inst.band, nb - 1)]
+				band.dirty = true
+				var buf := band.buf
 				var o := inst.slot * STRIDE
 				var b := inst.xform.basis
 				var p := inst.xform.origin
@@ -575,7 +571,12 @@ func flush() -> void:
 				buf[o + 17] = inst.t0
 				buf[o + 18] = inst.rate
 				buf[o + 19] = inst.blend_start
-			RenderingServer.multimesh_set_buffer(v.mm.get_rid(), buf)
+			for band in v.bands:
+				if band.dirty:
+					band.dirty = false
+					RenderingServer.multimesh_set_buffer(band.mm.get_rid(), band.buf)
+					if band.shadow_mm:
+						RenderingServer.multimesh_set_buffer(band.shadow_mm.get_rid(), band.buf)
 			v.any_dirty = false
 		v.mat.set_shader_parameter("crowd_time", time)
 		v.mat.set_shader_parameter("view_origin", view_origin)
