@@ -19,6 +19,10 @@ blender -b --python art/blender/heroine/gait_check.py                      # foo
   (`untilt`), and the shader keeps it off her skin.
 - Textures: `liora_albedo`, `liora_normal` (lossless), `liora_mask` (R skin, G roughness, B metal, A hair) and
   `liora_face` (the eyes' control map), all 2048 and padded.
+- Polish (2026-11-07): `drop_slivers` and `clean_throat` remove the dark sliver on her throat (two Meshy hair triangles
+  on the skin, and a painted mark under them). `meshy_hair_liora.py` lays alpha hair cards over the strips (object and
+  material `liora_hair`, about 5,000 triangles, textures by `art/tools/liora_hair_tex.py` from GPT image). `braid_uv2`
+  puts the painted plait (`liora_braid.png`) on the braids through UV2.
 
 The rest of this file describes the SDF heroine (M3 to M8). Her scripts stay for reference: `hero_rig.py` still holds the
 clips, and `hero_geo.py` and `hero_mesh.py` hold the staff's helpers.

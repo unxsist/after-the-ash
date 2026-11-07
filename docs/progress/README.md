@@ -2,7 +2,7 @@
 
 Newest first.
 
-- [Liora, rebuilt from Meshy](2026-11-07-liora.md) — the heroine as a Meshy model from her concept sheet, on her own skeleton with every clip; a new staff to match her portrait (twisted wood, carved prongs, an amber crystal); painted eyes that blink; smooth skin
+- [Liora, rebuilt from Meshy](2026-11-07-liora.md) — the heroine as a Meshy model from her concept sheet, on her own skeleton with every clip; a new staff to match her portrait (twisted wood, carved prongs, an amber crystal); painted eyes that blink; smooth skin; polish: hair cards over the Meshy strips, the sliver under her chin gone, a soft ember light on her night cheek
 - [New villagers: real people from Meshy](2026-11-07-characters.md) — every villager rebuilt from the concept sheets with Meshy: realistic proportions, the old skeleton and every clip, garment recolours for variety, Nahla's own model and the Tide's indigo for her children; the crowd costs no more than before at 200 people
 - [Milestone 8: beauty, an opening, and a story](2026-11-06-beauty-and-story.md) — every character and asset made prettier (Liora, the villagers and the named four, the fallen god and the echo, wildlife, the world); an 89 s opening cutscene; the story proposal; the First Rain revised and Mission 2, Roots Against the Wind
 - [The opening](2026-11-06-the-opening.md) — after Begin, 89 seconds: the echo in the dark, the grey world past the moon, the fall as painted gold panels, down through the clouds to the village, Liora wakes and a bud opens in her palm, and the camera rises into the First Rain; hold to skip
