@@ -19,7 +19,11 @@ cast, channel, wake, with the simulated skirt, braids and staff charm), and a ne
   5. Normals are smoothed (Meshy splits them by angle: flat-shaded facets). Textures stay 2k and lossless, padded
      (meshy_tex.py): game/assets/textures/heroine/liora_*.png. The face (meshy_face) is found for the blink.
 
-Outputs: game/assets/models/heroine/heroine.glb (rig, body "liora", staff), the textures, and liora.json (the eye point).
+  6. (polish) The two Meshy triangles that showed through her throat as a dark sliver are dropped (drop_slivers), and
+     her hair gets alpha cards over its ribbon strips (meshy_hair_liora.py: "liora_hair").
+
+Outputs: game/assets/models/heroine/heroine.glb (rig, body "liora", hair cards "liora_hair", staff), the textures, and
+liora.json (the eye point).
 """
 import glob
 import json
@@ -771,14 +775,8 @@ def textures(mesh, UV, T, X, V, idx):
     beads = (s_ > 0.5) & (v_ > 0.35)
     hair = (skin_w < 0.3) & ((((lab == 3) | (lab == 6)) & ~leafy & ~(beads & (lab == 6)) & ((v_ < 0.62) | (s_ > 0.25)))
                              | ((lab == 1) & (v_ < 0.16)))
-    # a dark speck painted on her neck: neck skin much darker than the skin round it takes that skin's colour
-    lum = base @ np.array([0.3, 0.59, 0.11])
-    med = np.stack([ndimage.median_filter(base[..., c], size=15) for c in range(3)], -1)
-    speck = (lab == 4) & (ndimage.median_filter(skin_w, size=15) > 0.5) & (lum < 0.8 * (med @ np.array([0.3, 0.59, 0.11])))
-    speck = ndimage.binary_dilation(speck, iterations=2) & (lab == 4)
-    base = np.where(speck[..., None], med, base)
-    log("  neck: %d dark texels cleaned" % int(speck.sum()))
-    from scipy import ndimage
+    # (the dark sliver under her chin is not paint: it is a triangle, see drop_slivers. A median "speck" cleanup that
+    # used to run here also smeared the lips' line and the nostrils, whose texels lie next to the neck's.)
     skin_w = ndimage.uniform_filter(skin_w.astype(np.float32), 3)
     hair_w = ndimage.uniform_filter(hair.astype(np.float32), 3)
     log("  skin %s, %.0f%% skin texels, %.0f%% hair" % (np.round(skin_col, 2), 100 * (skin_w > 0.5)[mask].mean(),
@@ -797,7 +795,7 @@ def textures(mesh, UV, T, X, V, idx):
     metal = np.clip(mr[..., 2], 0, 1) * gold * (1 - hair_w) * (1 - skin_w)
     log("  metal: %.1f%% of the texels" % (100 * (metal > 0.3)[mask].mean()))
     save(np.stack([skin_w, mr[..., 1], metal, hair_w], -1), "liora_mask.png")
-    return base
+    return base, skin_w, hair_w
 
 
 def untilt(nrm, UV, T, w, h):
@@ -835,6 +833,124 @@ def raster_labels(UV, T, vlab, w, h):
             continue
         lab[y0:y1 + 1, x0:x1 + 1] = np.maximum(lab[y0:y1 + 1, x0:x1 + 1], label)
     return lab
+
+
+# --------------------------------------------------------------------------------------------- the neck's sliver
+
+def tri_means(UV, T, tex, n=6):
+    """A texture's mean over each triangle (a few barycentric samples)."""
+    h, w = tex.shape[:2]
+    bs = np.array([((i + 0.33) / n, (j + 0.33) / n) for i in range(n) for j in range(n - i)])
+    A, B, C = UV[T[:, 0]], UV[T[:, 1]], UV[T[:, 2]]
+    pts = A[:, None] + (B - A)[:, None] * bs[None, :, :1] + (C - A)[:, None] * bs[None, :, 1:]
+    ix = np.clip((pts[..., 0] * w).astype(int), 0, w - 1)
+    iy = np.clip((pts[..., 1] * h).astype(int), 0, h - 1)
+    return tex[iy, ix].mean(1)
+
+
+def raster_ids(X, T, R, centre, size, res, sel):
+    """The nearest triangle per pixel, seen along -R[1] (R's rows: screen right, toward the camera, up)."""
+    P = (X - centre) @ R.T
+    k = res / size
+    px, py, dep = P[:, 0] * k + res / 2, -P[:, 2] * k + res / 2, P[:, 1]
+    ids = np.full((res, res), -1, np.int64)
+    depth = np.full((res, res), -9.0)
+    for t in sel:
+        xs, ys, ds = px[T[t]], py[T[t]], dep[T[t]]
+        x0, x1 = int(max(np.floor(xs.min()), 0)), int(min(np.ceil(xs.max()), res - 1))
+        y0, y1 = int(max(np.floor(ys.min()), 0)), int(min(np.ceil(ys.max()), res - 1))
+        if x1 < x0 or y1 < y0:
+            continue
+        d = (ys[1] - ys[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys[0] - ys[2])
+        if abs(d) < 1e-12:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        w1 = ((ys[1] - ys[2]) * (gx - xs[2]) + (xs[2] - xs[1]) * (gy - ys[2])) / d
+        w2 = ((ys[2] - ys[0]) * (gx - xs[2]) + (xs[0] - xs[2]) * (gy - ys[2])) / d
+        ins = (w1 >= -1e-4) & (w2 >= -1e-4) & (1 - w1 - w2 >= -1e-4)
+        z = w1 * ds[0] + w2 * ds[1] + (1 - w1 - w2) * ds[2]
+        sub = depth[y0:y1 + 1, x0:x1 + 1]
+        win = ins & (z > sub)
+        sub[win] = z[win]
+        ids[y0:y1 + 1, x0:x1 + 1][win] = t
+    return ids
+
+
+def drop_slivers(X, T, skin_t, lum_t):
+    """Meshy left a sheet of dark hair triangles inside her neck; two long ones lie right on the skin of her throat and
+    show through it as a dark sliver under the chin. Seen from in front, round her (yaw -60..60) and from below and
+    above, any dark triangle the throat's skin closes round (a hole in the skin at neck height) is dropped."""
+    from scipy import ndimage
+    cent = X[T].mean(1)
+    sel = np.nonzero((cent[:, 2] > 1.33) & (cent[:, 2] < 1.56) & (np.abs(cent[:, 0]) < 0.11))[0]
+    dropped = set()
+    for _ in range(3):
+        new = set()
+        live = np.array([t for t in sel if t not in dropped])
+        for yaw in range(-60, 61, 15):
+            for pitch in (-25, -5, 15):
+                y, p = math.radians(yaw), math.radians(pitch)
+                fwd = np.array([math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p)])
+                right = np.array([math.cos(y), -math.sin(y), 0.0])
+                R = np.stack([-right, fwd, np.cross(right, fwd)])
+                ids = raster_ids(X, T, R, np.array([0.0, 0.0, 1.45]), 0.16, 480, live)
+                vis = ids >= 0
+                t = np.maximum(ids, 0)
+                skin = vis & (skin_t[t] > 0.6)
+                hole = ndimage.binary_fill_holes(skin) & vis & ~skin & (lum_t[t] < 0.35) & (skin_t[t] < 0.3)
+                # the throat only: in front of the neck's axis, between the collar and the chin
+                hole &= (cent[t, 2] > 1.385) & (cent[t, 2] < 1.50) & (np.abs(cent[t, 0]) < 0.06) & (cent[t, 1] > -0.04)
+                new |= set(int(i) for i in np.unique(ids[hole]))
+        new -= dropped
+        if not new:
+            break
+        dropped |= new
+    for t in sorted(dropped):
+        log("  neck: dropped triangle %d at %s (%.1f cm long)" % (t, np.round(cent[t], 3), 100 * np.ptp(X[T[t], 2])))
+    keep = np.ones(len(T), bool)
+    keep[list(dropped)] = False
+    return T[keep]
+
+
+# --------------------------------------------------------------------------------------------- the hair cards
+
+def hair_object(X, T, UV, hair_w, skin_w, V, idx, bones, wts, bone_names, rig):
+    """Alpha cards over the strips (meshy_hair_liora.py): the object "liora_hair", material "liora_hair"."""
+    import meshy_hair_liora as MH
+    braid_w = sum(V[:, idx[b]] for b in idx if b.startswith("Braid"))
+    top = X[:, 2] > 1.62
+    c = np.array([0.0, float(np.median(X[top, 1])), 1.555])
+    res = MH.cards(X, T, UV, hair_w, braid_w, c, skin_tex=skin_w)
+    hair_t = tri_means(UV, T, hair_w)
+    hv = np.unique(T[(hair_t > 0.5) & (X[T].mean(1)[:, 2] > MH.Z_MIN)])
+    cb, cw = MH.card_weights(res["src"], X, bones, wts, hv, len(bone_names))
+    me = bpy.data.meshes.new("liora_hair")
+    CX, CT = res["X"], res["T"]
+    me.from_pydata([tuple(v) for v in CX], [], [tuple(int(i) for i in t) for t in CT])
+    me.validate(clean_customdata=False)
+    mat = bpy.data.materials.get("liora_hair") or bpy.data.materials.new("liora_hair")
+    me.materials.append(mat)
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    lv = np.array([lp.vertex_index for lp in me.loops])
+    uv = me.uv_layers.new(name="UVMap")
+    uv.data.foreach_set("uv", res["UV"][lv].reshape(-1))
+    ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    ca.data.foreach_set("color", res["C"][lv].ravel())
+    me.color_attributes.active_color = ca
+    me.normals_split_custom_set_from_vertices([tuple(n) for n in res["N"]])
+    me.update()
+    ob = bpy.data.objects.new("liora_hair", me)
+    bpy.context.scene.collection.objects.link(ob)
+    groups = [ob.vertex_groups.new(name=b) for b in bone_names]
+    for i in range(len(CX)):
+        for k in range(4):
+            if cw[i, k] > 0:
+                groups[cb[i, k]].add([i], float(cw[i, k]), "REPLACE")
+    ob.parent = rig
+    mod = ob.modifiers.new("rig", "ARMATURE")
+    mod.object = rig
+    log("  hair cards: %d triangles" % len(CT))
+    return ob
 
 
 # --------------------------------------------------------------------------------------------- main
@@ -890,16 +1006,18 @@ def main():
         preview(A, X, T, UV, bones, wts, mesh, rig, F, collide)
         return
     ao = MV.vertex_ao(X, N, T, canon) if "face-only" not in A else None
-    base = textures(mesh, UV, T, X, V, idx)
+    base, skin_w, hair_w = textures(mesh, UV, T, X, V, idx)
     import meshy_face_liora as MF
     face = MF.find(X, T, UV, base, F, canon)
     meta.update(face)
     if "face-only" in A:
         return
+    T = drop_slivers(X, T, tri_means(UV, T, skin_w), tri_means(UV, T, base @ np.array([0.3, 0.59, 0.11])))
     body = body_object(X, N, UV, T, bones, wts, ao, bone_names, rig)
+    hair = hair_object(X, T, UV, hair_w, skin_w, V, idx, bones, wts, bone_names, rig)
     staff = staff_object(F, rig)
     animate(rig, collide, None)
-    export(rig, [body, staff])
+    export(rig, [body, hair, staff])
     meta["eye_godot"] = [float(meta["eye"][0]), float(meta["eye"][2]), float(-meta["eye"][1])]
     with open(os.path.join(os.path.dirname(OUT), "liora.json"), "w") as f:
         json.dump({k: v for k, v in meta.items() if k != "map"}, f, indent=1)

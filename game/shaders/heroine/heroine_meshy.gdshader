@@ -3,8 +3,9 @@
 // lift, the spirit glide's `dissolve`).
 //
 // `mask_tex`: R skin, G Meshy's roughness, B Meshy's metalness (the gold thread), A hair. Skin wraps the light further in
-// red than in blue and scatters warm light at the terminator (as heroine_skin); cloth has a soft wrap and a sheen at
-// grazing angles; hair a long highlight along its strands; the gold thread glints.
+// red than in blue and scatters warm light at the terminator (as heroine_skin), and further still for the ember's point
+// light; cloth has a soft wrap and a sheen at grazing angles; the hair strips are a dark, matte layer under the hair cards
+// (heroine_meshy_hair); the gold thread glints.
 //
 // The blink: `face_map` (meshy_face_liora.py) says where each texel lies inside an eye (R, G: across and up, -1.5..1.5;
 // B: inside). `blink` (0..1, set by the heroine) brings the upper lid down over the painted eye: the skin above the eye,
@@ -24,14 +25,19 @@ uniform float binormal_sign = 1.0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float saturation : hint_range(0.0, 1.5) = 1.0;
 uniform vec3 wrap_rgb = vec3(0.42, 0.22, 0.15);
+// The staff's ember is a point light a forearm from her face: with the sun's narrow wrap it drew a hard line of shade
+// down her far cheek, where Meshy's face turns from its front to its side in one row of triangles. Point lights wrap
+// further on skin, with a smooth (zero-slope) terminator; red wraps furthest, as light scattered under skin does.
+uniform vec3 wrap_point = vec3(0.95, 0.7, 0.58);
 uniform vec4 sss_color : source_color = vec4(0.9, 0.4, 0.25, 1.0);
 uniform float sss : hint_range(0.0, 1.0) = 0.25;
 uniform float skin_roughness : hint_range(0.0, 1.0) = 0.62;
 uniform float cloth_wrap : hint_range(0.0, 1.0) = 0.3;
 uniform float sheen : hint_range(0.0, 2.0) = 0.45;
-uniform float hair_spec : hint_range(0.0, 2.0) = 0.12;
-uniform float hair_roughness : hint_range(0.0, 1.0) = 0.82;
-uniform float hair_tame : hint_range(0.0, 1.0) = 0.8;
+uniform float hair_spec : hint_range(0.0, 2.0) = 0.05;
+uniform float hair_roughness : hint_range(0.0, 1.0) = 0.9;
+uniform float hair_tame : hint_range(0.0, 1.0) = 0.9;
+uniform float hair_under : hint_range(0.0, 1.0) = 0.6;
 uniform float metal_spec : hint_range(0.0, 4.0) = 1.4;
 uniform float ao_direct : hint_range(0.0, 1.0) = 0.5;
 uniform float blink : hint_range(0.0, 1.0) = 0.0;
@@ -77,8 +83,9 @@ void fragment() {
 	// (Meshy's normal map leans differently on every triangle: on her skin it drew the face's facets, so the skin keeps
 	// its smooth normals and the painted shading; the hair keeps a little of it, the cloth all of it, for the weave)
 	vec2 nxy = (nm.rg * 2.0 - 1.0) * normal_strength * (1.0 - smoothstep(0.06, 0.3, skin)) * (1.0 - 0.7 * hair);
-	// her hair is a deep dark brown (Meshy painted it with copper streaks)
-	col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.7) * 0.82, hair * hair_tame);
+	// her hair is a deep dark brown (Meshy painted it with copper streaks); since the polish the strips lie under the hair
+	// cards (heroine_meshy_hair), the shadowed depth between the locks
+	col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.65) * hair_under, hair * hair_tame);
 	float lid = 0.0;
 	if (blink > 0.01) {
 		vec4 fm = texture(face_map, UV);
@@ -105,7 +112,7 @@ void fragment() {
 	v_albedo = col;
 	ALBEDO = col;
 	ROUGHNESS = mix(mix(clamp(mk.g, 0.45, 1.0), hair_roughness, hair), skin_roughness, skin);
-	SPECULAR = mix(mix(0.3, 0.15, hair), 0.35, skin);
+	SPECULAR = mix(mix(0.3, 0.06, hair), 0.35, skin);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = hero_ambient(col, NORMAL, VIEW, INV_VIEW_MATRIX, ao);
@@ -119,13 +126,17 @@ void light() {
 	// skin: per-channel wrap and a warm scatter near the terminator; cloth and hair a softer wrap
 	vec3 w = wrap_rgb;
 	vec3 diff_skin = clamp((vec3(ndl) + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
+	if (!LIGHT_IS_DIRECTIONAL) {
+		vec3 t = clamp((vec3(ndl) + wrap_point) / (1.0 + wrap_point), 0.0, 1.0);
+		diff_skin = t * t * (3.0 - 2.0 * t) * 0.85;
+	}
 	float scatter = smoothstep(-w.r, 0.3, ndl) * (1.0 - smoothstep(0.0, 0.55, ndl));
 	diff_skin += sss_color.rgb * scatter * sss;
 	vec3 diff_cloth = vec3(clamp((ndl + cloth_wrap) / ((1.0 + cloth_wrap) * (1.0 + cloth_wrap)), 0.0, 1.0));
 	vec3 diff = mix(diff_cloth, diff_skin, v_skin);
 	DIFFUSE_LIGHT += LIGHT_COLOR * diff * shade * occ / PI;
 	// specular: GGX with Fresnel for skin and cloth, a tinted glint on the gold thread
-	float spec = hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, 0.04) * mix(mix(0.6, 0.3, v_hair), 0.8, v_skin);
+	float spec = hero_ggx(NORMAL, LIGHT, VIEW, ROUGHNESS, 0.04) * mix(mix(0.6, 0.1, v_hair), 0.8, v_skin);
 	SPECULAR_LIGHT += LIGHT_COLOR * spec * shade * occ * SPECULAR_AMOUNT;
 	if (v_metal > 0.05) {
 		float g = hero_ggx(NORMAL, LIGHT, VIEW, max(ROUGHNESS * 0.7, 0.25), 1.0);
