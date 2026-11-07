@@ -14,8 +14,8 @@ render_mode cull_disabled;
 uniform sampler2D hair_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // (the painted locks are chestnut; the concept's hair is a softer, darker brown)
 uniform vec4 tint : source_color = vec4(1.0);
-uniform float tint_gain : hint_range(0.0, 3.0) = 0.9;
-uniform float saturation : hint_range(0.0, 1.5) = 0.6;
+uniform float tint_gain : hint_range(0.0, 3.0) = 0.85;
+uniform float saturation : hint_range(0.0, 1.5) = 0.5;
 uniform float alpha_cut : hint_range(0.05, 0.95) = 0.45;
 uniform float wrap : hint_range(0.0, 1.0) = 0.45;
 uniform vec4 spec1 : source_color = vec4(1.0, 0.9, 0.8, 1.0);
@@ -82,5 +82,7 @@ void light() {
 	vec3 t2 = normalize(t + NORMAL * shift2);
 	float vis = smoothstep(-0.1, 0.4, ndl);
 	vec3 s = spec1.rgb * kk(t1, hv, gloss1) * 0.5 + spec2.rgb * ALBEDO * 3.0 * kk(t2, hv, gloss2);
-	SPECULAR_LIGHT += LIGHT_COLOR * s * spec_strength * vis * shade * 0.25 * (1.0 - v_root * 0.7);
+	// (the ember is a point light a forearm away: its highlights would gild the whole head at night)
+	float near = LIGHT_IS_DIRECTIONAL ? 1.0 : 0.3;
+	SPECULAR_LIGHT += LIGHT_COLOR * s * spec_strength * vis * shade * 0.25 * (1.0 - v_root * 0.7) * near;
 }

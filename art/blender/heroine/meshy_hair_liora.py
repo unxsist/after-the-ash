@@ -68,6 +68,9 @@ class Envelope:
             N.flat[k] = len(rr)
         # smooth over the sphere (normalised convolution; theta wraps; the rows near the pole widen in theta)
         has = (N >= 3).astype(float)
+        # (the outermost strips stand out of the smoothed surface where the hair is lumpy: take each direction's
+        # neighbourhood's far end first, so the cards lie over them)
+        R = np.maximum(R, ndimage.grey_dilation(R * has, size=(3, 3), mode=("nearest", "wrap")) - 0.006) * has
         num = ndimage.gaussian_filter(R * has, (1.2, 1.6), mode=("nearest", "wrap"))
         den = ndimage.gaussian_filter(has, (1.2, 1.6), mode=("nearest", "wrap"))
         good = den > 0.08

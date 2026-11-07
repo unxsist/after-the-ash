@@ -23,6 +23,10 @@ uniform sampler2D face_map : filter_linear, repeat_disable, hint_default_black;
 // U across its front, V down it in repeats; UV2.y is 1 off the braids).
 uniform sampler2D braid_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float braid_strength : hint_range(0.0, 1.0) = 0.85;
+// Wherever a strip shows between the hair cards it carries painted strands (hair_strands.png, GPT image), falling
+// straight down round her head (model space), so no smooth band of colour reads as paper.
+uniform sampler2D strands_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float strands_tile = 0.07;
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 // (Meshy's maps are OpenGL style, +Y up)
 uniform float binormal_sign = 1.0;
@@ -90,6 +94,11 @@ void fragment() {
 	// her hair is a deep dark brown (Meshy painted it with copper streaks); since the polish the strips lie under the hair
 	// cards (heroine_meshy_hair), the shadowed depth between the locks
 	col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.65) * hair_under, hair * hair_tame);
+	if (hair > 0.05 && UV2.y < 1.5) {
+		vec2 suv = vec2(atan(v_local.x, v_local.z) * 0.1, -v_local.y) / strands_tile;
+		float sl = dot(texture(strands_tex, suv).rgb, vec3(0.3, 0.59, 0.11));
+		col *= mix(1.0, clamp(sl / 0.018, 0.35, 2.2), hair);
+	}
 	if (UV2.y > 1.5 && hair > 0.05) {
 		vec4 bt = texture(braid_tex, UV2);
 		vec3 bc = mix(vec3(dot(bt.rgb, vec3(0.3, 0.59, 0.11))), bt.rgb, 0.6) * 0.85;

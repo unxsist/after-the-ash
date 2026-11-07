@@ -20,7 +20,8 @@ static func materials() -> Dictionary:
 		# lid_color is the skin above her eyes (meshy_face_liora.py prints it).
 		"liora": _mat("heroine_meshy", {
 			albedo_tex = _t("liora_albedo"), normal_tex = _t("liora_normal"), mask_tex = _t("liora_mask"),
-			face_map = _t("liora_face"), braid_tex = _t("liora_braid"), lid_color = Color(0.66, 0.47, 0.35), saturation = 0.96,
+			face_map = _t("liora_face"), braid_tex = _t("liora_braid"), strands_tex = _t("hair_strands"),
+			lid_color = Color(0.66, 0.47, 0.35), saturation = 0.96,
 			rim_strength = 0.3, far_lift = 0.7,
 		}),
 		# The 2026-11-07 polish: alpha-cut locks over her Meshy hair strips (meshy_hair_liora.py, liora_hair_cards.png).
