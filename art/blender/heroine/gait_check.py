@@ -2,7 +2,9 @@
 the ground (the body moves at the clip's speed), how much the leg IK falls short of its target, and the
 swing clearance.
 
-    blender -b --python art/blender/heroine/gait_check.py
+    blender -b --python art/blender/heroine/gait_check.py [-- --old]
+
+Since 2026-11-07 it checks the Meshy Liora's fitted skeleton (meshy_liora.rig_only); --old builds the SDF heroine's.
 """
 import os
 import sys
@@ -15,7 +17,11 @@ import bpy  # noqa: E402
 import hero_rig as R  # noqa: E402
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-R.build_armature()
+if "--old" in sys.argv:
+    R.build_armature()
+else:
+    import meshy_liora
+    meshy_liora.rig_only()
 for name, fn, v in (("walk", R.pose_walk, R.WALK_SPEED), ("run", R.pose_run, R.RUN_SPEED)):
     T = R.CLIPS[name]
     n = int(round(T * R.FPS))

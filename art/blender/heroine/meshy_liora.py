@@ -66,6 +66,8 @@ RELAX = (10.0, 14.0)
 HOOK = (58.0, 44.0)
 THUMB_HOOK = 26.0
 STAFF_R = 0.0175
+# Her legs are ~4 cm shorter than hero_dims' (the gaits' strides stay: the game moves her at their speeds): lower hips
+HIP_DROP = {"walk": 0.055, "run": 0.045}
 
 
 def log(*a):
@@ -560,6 +562,7 @@ def install_rig_hooks(F):
         return out
     R.chains = chains
     R._skirt_ring = lambda *a, **k: None  # (no skirt chains)
+    R.HIP_DROP.update(HIP_DROP)
     collide0 = R._collide
 
     def collide(kind, x, pose):
@@ -888,6 +891,27 @@ def main():
     with open(os.path.join(os.path.dirname(OUT), "liora.json"), "w") as f:
         json.dump({k: v for k, v in meta.items() if k != "map"}, f, indent=1)
     log("done in %.0f s" % (time.time() - t0))
+
+
+def rig_only():
+    """Her fitted skeleton with the clips' hooks, without weights or textures (gait_check.py)."""
+    global F_GLOBAL
+    path = sorted(glob.glob(os.path.join(SRC, "rigged_*.glb")))[-1]
+    marm, mesh = MV.load(path)
+    marm.matrix_world = Matrix.Rotation(math.pi, 4, "Z") @ marm.matrix_world
+    bpy.context.view_layer.update()
+    lower_arms(marm)
+    X, N, UV, T, Wm, names, Jm = MV.extract(marm, mesh)
+    J = MV.symmetric(Jm)
+    F = fit(J, X, Wm, names)
+    F_GLOBAL = F
+    F.fingers = {s: finger_layout(X, F.hand[s], s) for s, _ in SIDES}
+    F.braids = braid_paths(X, vertex_colours(mesh, UV), F)
+    rig = build_armature(specs(F, None, F.braids))
+    collide = install_rig_hooks(F)
+    rest_j = np.array([R.SKEL.head[f"BraidL{j}"] for j in range(1, BRAID_BONES + 1)] + [R.SKEL.tail[f"BraidL{BRAID_BONES}"]])
+    collide.rest = rest_j[1:]
+    return F, rig
 
 
 def vertex_colours(mesh, UV):
