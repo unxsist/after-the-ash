@@ -564,9 +564,8 @@ static func _eyes(at: float) -> float:
 
 
 func _set_blink(v: float) -> void:
-	# The eye material is shared (HeroineLooks); its `blink` is what her own blinking drives.
-	var mats: Dictionary = HeroineLooks.materials() if heroine is Heroine else {}
-	var eye: ShaderMaterial = mats.get("eye")
+	# Her body's material is shared (HeroineLooks); its `blink` is what her own blinking drives.
+	var eye: ShaderMaterial = HeroineLooks.face() if heroine is Heroine else null
 	if eye:
 		eye.set_shader_parameter(&"blink", v)
 

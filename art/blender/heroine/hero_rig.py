@@ -1252,7 +1252,7 @@ def write_action(rig, name, poses):
             prev = q
         path = f'pose.bones["{b}"].rotation_quaternion'
         for k in range(4):
-            fc = bag.fcurves.new(path, index=k, group_name=b)
+            fc = _new_fcurve(bag, path, k, b)
             fc.keyframe_points.add(n)
             fc.keyframe_points.foreach_set("co", np.stack([frames, qs[:, k]], 1).ravel())
             for kp in fc.keyframe_points:
@@ -1261,7 +1261,7 @@ def write_action(rig, name, poses):
             locs = np.array([R0.T @ pose.hips for pose in poses])
             path = f'pose.bones["{b}"].location'
             for k in range(3):
-                fc = bag.fcurves.new(path, index=k, group_name=b)
+                fc = _new_fcurve(bag, path, k, b)
                 fc.keyframe_points.add(n)
                 fc.keyframe_points.foreach_set("co", np.stack([frames, locs[:, k]], 1).ravel())
                 for kp in fc.keyframe_points:
@@ -1269,6 +1269,17 @@ def write_action(rig, name, poses):
     act.use_frame_range = True
     act.frame_start = 1
     act.frame_end = n
+
+
+def _new_fcurve(bag, path, index, group):
+    """An F-curve in a channel bag (Blender 5.x takes the group's name; 4.5 wants the group set afterwards)."""
+    try:
+        return bag.fcurves.new(path, index=index, group_name=group)
+    except TypeError:
+        fc = bag.fcurves.new(path, index=index)
+        grp = bag.groups.get(group) or bag.groups.new(group)
+        fc.group = grp
+        return fc
 
 
 def _quat(m):
