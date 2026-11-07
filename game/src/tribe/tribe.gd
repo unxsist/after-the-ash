@@ -809,8 +809,9 @@ func _wanderers() -> void:
 
 # --- M8: newcomers (Mission 2) ---------------------------------------------------------------------------
 
-## People waiting at `at` (a direction; an island across the water): [{variant, name, age (game days), dyes
-## (four Crowd.DYES indices, optional)}]. They stand and sit about there until walk_in().
+## People waiting at `at` (a direction; an island across the water): [{variant, name, age (game days), layer
+## (a colour layer of the variant's model, optional: Crowd.TIDE_LAYER dresses a child in the Tide's indigo)}]. They
+## stand and sit about there until walk_in().
 func spawn_newcomers(at: Vector3, people: Array) -> void:
 	if crowd == null:
 		return
@@ -825,9 +826,8 @@ func spawn_newcomers(at: Vector3, people: Array) -> void:
 			_names.erase(a.name)
 			a.name = String(p.name)
 			_names[a.name] = true
-		var dyes: Array = p.get("dyes", [])
-		if dyes.size() == 4:
-			a.look.r = dyes[0] + 16 * dyes[1] + 256 * dyes[2] + 4096 * dyes[3]
+		if p.has("layer"):
+			a.look.r = float(p.layer)
 			crowd.set_look(a.h, a.look)
 		a.water = 0.55
 		a.food = 0.5
@@ -1351,7 +1351,7 @@ func _work_prefs(a: Agent) -> Dictionary:
 	match a.variant:
 		&"man":
 			return {Poi.FIELD: 1.0, Poi.WOODPILE: 1.2, Poi.GROVE: 1.0, Poi.WATER: 0.3}
-		&"woman":
+		&"woman", &"nahla":
 			return {Poi.FIELD: 1.4, Poi.WOODPILE: 0.3, Poi.GROVE: 0.6, Poi.WATER: 1.0}
 		&"elder_woman", &"elder_man", &"oru":
 			return {Poi.FIELD: 1.0, Poi.WOODPILE: 0.15, Poi.GROVE: 0.3, Poi.WATER: 0.4}

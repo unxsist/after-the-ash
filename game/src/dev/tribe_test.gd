@@ -13,7 +13,8 @@ extends Node3D
 ## (0, 400, 0), standalone and quick.
 ##   ... -- --lineup [--clip=dance] [--time=day|dusk|night] [--phase=0.3] [--copies=3] [--shot=...]
 ##       [--variants=woman,man] [--cam=x,height,z --look=x,height,z --fov=DEG] [--sun=ELEV,AZI] [--still]
-##       [--debug-view=N]
+##       [--debug-view=N] [--yaw=DEG (each turns, 0 = facing the camera)] [--base-look (the concept sheet's colours)]
+##       [--spacing=M] [--load=N] [--shader=name:value,...]
 ##
 ##   --bench   time the tribe's update for --count agents over 600 steps and quit
 ## Flat mode (headless, no GPU): a stand-in planet and the fake village; prints what people do at
@@ -60,6 +61,11 @@ func _lineup() -> void:
 	if Shot.args.has("debug-view"):
 		for v in crowd._variants:
 			v.mat.set_shader_parameter("debug_view", int(Shot.arg("debug-view")))
+	if Shot.args.has("shader"):  # --shader=name:value,... (crowd shader parameters, floats)
+		for kv in String(Shot.arg("shader")).split(","):
+			var pv := kv.split(":")
+			for v in crowd._variants:
+				v.mat.set_shader_parameter(pv[0], float(pv[1]))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(Shot.arg("seed", "3"))
 	var clips: Array = crowd.clip_names
@@ -74,16 +80,20 @@ func _lineup() -> void:
 		var copies := int(Shot.arg("copies", "2"))
 		var names := _lineup_variants()
 		var n := names.size() * copies
+		var gap := float(Shot.arg("spacing", "1.05"))
 		for i in n:
 			var v: StringName = names[i % names.size()]
 			var h := crowd.spawn(v)
-			var x := (i - (n - 1) * 0.5) * 1.05
+			var x := (i - (n - 1) * 0.5) * gap
 			var z := -0.9 * float(i / names.size())
-			crowd.set_xform(h, _upright(x + z * 0.4, z, PI * 0.0))
-			crowd.set_look(h, Crowd.random_look(v, rng))
-			crowd.set_load(h, 1 + i % 3)
+			crowd.set_xform(h, _upright(x + z * 0.4, z, deg_to_rad(float(Shot.arg("yaw", "0")))))
+			var look := Crowd.random_look(v, rng)
+			if Shot.args.has("base-look"):
+				look = Color(0.0, 1.0, 0.0, look.a)
+			crowd.set_look(h, look)
+			crowd.set_load(h, int(Shot.arg("load", str(1 + i % 3))))
 			crowd.play(h, StringName(one), 1.0, phase if phase >= 0.0 else rng.randf())
-		var w := n * 1.05
+		var w := n * gap
 		cam.look_at_from_position(_surface(0.0, w * 0.75) + Vector3.UP * (1.6 + w * 0.08), _surface(0.0, -0.5) + Vector3.UP * 0.8)
 	else:
 		# grid: rows = variants (front to back), columns = clips

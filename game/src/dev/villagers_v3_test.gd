@@ -7,7 +7,7 @@ extends "res://src/dev/tribe_test.gd"
 ##       --out=the working notes [--mode=sheets|fade|all] [--time=day|dusk] [--size=1280x720]
 ##       [--clips=build,run] [--phases=6]
 ##
-## sheets: per clip two sheets (adults, then children and the rest): rows = variants, columns = phases
+## sheets: per clip three sheets (adults, then children and the rest, then the named villagers): rows = variants, columns = phases
 ##         (once-clips from start to end), clock stopped. Files sheet_<clip>_<a|b>.png.
 ## fade:   fade_away on three villagers, captured as it runs (fade_<n>.png), then a weariness row
 ##         (weary.png: 0, 1/3, 2/3, 1) and an arrival shimmer (arrive_<n>.png).
@@ -22,6 +22,7 @@ extends "res://src/dev/tribe_test.gd"
 const GROUPS := [
 	[&"woman", &"man", &"elder_woman", &"elder_man", &"keeper"],
 	[&"gatherer", &"mother", &"girl", &"boy", &"toddler"],
+	[&"ilu", &"oru", &"mimi", &"sela", &"nahla"],  # the named villagers (Meshy, 2026-11-07)
 ]
 const FADE_TIMES := [0.6, 2.2, 3.3, 3.9, 4.6, 5.2, 5.8, 6.5, 7.2, 8.0]
 
@@ -141,7 +142,7 @@ func _sheets() -> void:
 			crowd.view_origin = center + center.normalized() * 8.0
 			_frame_grid(center, 13.5)
 			await _frames(6)
-			await _save("sheet_%s_%s.png" % [clip, "ab"[g]])
+			await _save("sheet_%s_%s.png" % [clip, "abc"[g]])
 
 
 ## Telephoto camera from the front and above, framing a grid around `center` (nearly orthographic).
