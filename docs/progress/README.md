@@ -2,6 +2,7 @@
 
 Newest first.
 
+- [The premium asset pass, rolled out](2026-11-08-premium-rollout.md) — every home and building with far versions and smoke again, a carved prayer totem and gate totems, weathered rocks and one stone for the sacred site, charred dead trees on the ash, an oak without the bonsai, calmer bushes and wildflowers, rebuilt deer with herds in view, birds with jointed wings; no extra GPU cost (most assets good, none premium yet)
 - [The premium asset pass: five pilots](2026-11-07-premium-pilots.md) — a new modelling workflow and five rebuilt hero assets in the game: a thatched hut, pottery and props, the ring's standing stones, the oak and bush, and real deer (better, not premium yet; the rollout is running)
 - [Liora, rebuilt from Meshy](2026-11-07-liora.md) — the heroine as a Meshy model from her concept sheet, on her own skeleton with every clip; a new staff to match her portrait (twisted wood, carved prongs, an amber crystal); painted eyes that blink; smooth skin; polish: hair cards over the Meshy strips, the sliver under her chin gone, a soft ember light on her night cheek
 - [New villagers: real people from Meshy](2026-11-07-characters.md) — every villager rebuilt from the concept sheets with Meshy: realistic proportions, the old skeleton and every clip, garment recolours for variety, Nahla's own model and the Tide's indigo for her children; the crowd costs no more than before at 200 people
