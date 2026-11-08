@@ -55,9 +55,9 @@ MATERIALS = {
     "blossom_bush": ("bloom", "foliage", {**BLOSSOM, "wind_bend": 0.12, "flutter": 0.05, "deciduous": 0.7}),
     "grass": ("bloom", "foliage", {
         "albedo_tex": "tex:grass_clump.png", "wind_bend": 0.12, "flutter": 0.02, "alpha_cut": 0.4,
-        "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.5, "deciduous": 0.45}),
+        "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.25, "translucency_color": (0.5, 0.62, 0.3, 1.0), "deciduous": 0.45}),  # (rollout: 0.5 of the default lime glowed in low sun)
     "flowers": ("bloom", "foliage", {
-        "albedo_tex": "tex:flowers_clump.png", "wind_bend": 0.1, "flutter": 0.02, "alpha_cut": 0.4}),
+        "albedo_tex": "tex:flowers_clump.png", "wind_bend": 0.1, "flutter": 0.02, "alpha_cut": 0.4, "translucency": 0.4, "translucency_color": (0.55, 0.62, 0.34, 1.0)}),
     "fern": ("bloom", "foliage", {
         "albedo_tex": "tex:fern_frond.png", "wind_bend": 0.08, "flutter": 0.03}),
     # Ash
@@ -111,7 +111,7 @@ MATERIALS.update({
         "albedo_tex": "tex:leaf_broad_b.png", "tint": (1.05, 1.1, 0.78, 1.0), "wind_bend": 0.4,
         "flutter": 0.09, "translucency": 1.8, "deciduous": 1.0, "autumn_pick": 0.95}),
     "leaves_broom": ("bloom", "foliage", {
-        "albedo_tex": "tex:blossom_broom.png", "wind_bend": 0.14, "flutter": 0.05,
+        "albedo_tex": "tex:blossom_broom.png", "wind_bend": 0.14, "flutter": 0.025,  # (wave 2b: at 0.05 the sprays shimmered, 14% of the shrub's pixels changing between real-time frames against 7% for the grass round it; now 7.7%)
         "tint": (0.92, 0.95, 0.78, 1.0),
         "translucency_color": (0.95, 0.8, 0.2, 1.0), "translucency": 1.2, "ambient_strength": 1.2,
         "deciduous": 0.5, "card_variation": 0.06, "dry_color": (0.85, 0.75, 0.4, 1.0)}),
@@ -123,8 +123,8 @@ MATERIALS.update({
         "albedo_tex": "tex:tallgrass_clump.png", "wind_bend": 0.22, "flutter": 0.02, "alpha_cut": 0.38,
         "translucency": 0.9, "deciduous": 0.6, "tint": (0.92, 0.96, 0.82, 1.0), "autumn_pick": 0.8}),
     "wildflowers": ("bloom", "foliage", {
-        "albedo_tex": "tex:wildflowers_patch.png", "wind_bend": 0.1, "flutter": 0.02, "alpha_cut": 0.4,
-        "deciduous": 0.35, "card_variation": 0.05}),
+        "albedo_tex": "tex:wildflowers_patch.png", "wind_bend": 0.1, "flutter": 0.02, "alpha_cut": 0.4, "translucency": 0.4, "translucency_color": (0.55, 0.62, 0.34, 1.0),
+        "deciduous": 0.35, "card_variation": 0.05, "species_strip": 3, "species_size": 14.0}),  # (wave 2: wildflowers7 is a strip of three one-species clumps: one colour per drift)
     "moss_cushion": ("bloom", "rock", {
         "rock_tex": "tex:moss_surface.png", "rock_normal": "tex:moss_surface_n.png",
         "moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "ash_normal": "tex:ash_dust_n.png",
@@ -132,15 +132,17 @@ MATERIALS.update({
         "tint": (0.9, 1.0, 0.85, 1.0)}),
     # Dead flora
     "bark_charred": ("ash", "bark", {
-        "albedo_tex": "tex:bark_charred.png", "normal_tex": "tex:bark_charred_n.png", **DEAD,
-        "ash_base": 0.2, "roughness": 0.97, "brightness": 1.7, "normal_strength": 1.4, "hue_variation": 0.04}),
+        # (vegetation rollout, wave 2: charcoal with ash in the cracks, art/tools/veg_bark_charred.py; the texture carries the crevice ash, so the shader's is cut)
+        "albedo_tex": "tex:bark_charred2.png", "normal_tex": "tex:bark_charred2_n.png", **DEAD,
+        "ash_base": 0.3, "ash_crevice": 0.1, "ash_top": 0.7, "ash_foot": 0.75, "ash_color": (1.85, 1.81, 1.75, 1.0),  # (ash_dust is mid grey: x1.85 sits just under the ash ground beside it; at 2.1 and 0.9 the limbs read as snow at dusk)
+        "tint": (1.06, 1.0, 0.92, 1.0), "roughness": 0.93, "brightness": 1.5, "normal_strength": 1.2, "hue_variation": 0.06}),
     "bark_bleached": ("ash", "bark", {
         "albedo_tex": "tex:bark_olive.png", "normal_tex": "tex:bark_olive_n.png", **DEAD,
-        "tint": (1.08, 1.06, 1.04, 1.0), "brightness": 1.25, "ash_base": 0.2, "roughness": 0.92,
+        "tint": (1.08, 1.06, 1.04, 1.0), "brightness": 1.25, "ash_base": 0.2, "ash_top": 0.5, "ash_foot": 0.7, "roughness": 0.92,
         "normal_strength": 1.3, "hue_variation": 0.06}),
     "twigs_dead": ("ash", "bark", {
-        "albedo_tex": "tex:bark_charred.png", "normal_tex": "tex:bark_charred_n.png", **DEAD,
-        "tint": (1.6, 1.5, 1.4, 1.0), "ash_base": 0.15, "roughness": 0.95, "hue_variation": 0.1}),
+        "albedo_tex": "tex:bark_charred2.png", "normal_tex": "tex:bark_charred2_n.png", **DEAD,
+        "tint": (1.05, 1.0, 0.94, 1.0), "ash_base": 0.25, "ash_crevice": 0.1, "ash_top": 0.55, "ash_foot": 0.6, "ash_foot_h": 0.3, "ash_color": (1.85, 1.81, 1.75, 1.0), "roughness": 0.95, "hue_variation": 0.1}),
 })
 # M7 nature (2026-11-03): painted spray atlases , a painted broadleaf bark, and
 # painted far-crown masses for the far LODs. Tints keep one calm palette; the far tints match each
@@ -162,10 +164,10 @@ MATERIALS.update({
         "albedo_tex": "tex:leaf_far7.png", "tint": (0.9, 0.94, 0.72, 1.0), **SPRAY, "deciduous": 1.0,
         "autumn_pick": 0.45, "translucency_color": (0.55, 0.75, 0.2, 1.0)}),
     "leaves_giant7": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_oak7.png", "tint": (1.05, 1.1, 0.94, 1.0), **SPRAY, "wind_bend": 0.25,
+        "albedo_tex": "tex:leaf_oak7.png", "tint": (0.8, 0.86, 0.74, 1.0), **SPRAY, "wind_bend": 0.25, "translucency_color": (0.46, 0.64, 0.26, 1.0),  # (wave 2: was (1.05, 1.1, 0.94), the one lime crown left in the village views)
         "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35}),
     "leaves_giant7_far": ("bloom", "foliage", {
-        "albedo_tex": "tex:leaf_far7.png", "tint": (0.85, 0.92, 0.66, 1.0), **SPRAY, "wind_bend": 0.25,
+        "albedo_tex": "tex:leaf_far7.png", "tint": (0.65, 0.72, 0.52, 1.0), **SPRAY, "wind_bend": 0.25, "translucency_color": (0.46, 0.64, 0.26, 1.0),  # (wave 2: scaled with the near tint, so the hand-over keeps its colour)
         "deciduous": 1.0, "hue_variation": 0.07, "autumn_pick": 0.35}),
     "leaves_beech7": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_birch7.png", "tint": (0.82, 0.92, 0.9, 1.0), **SPRAY, "deciduous": 1.0,
@@ -180,6 +182,10 @@ MATERIALS.update({
         "albedo_tex": "tex:leaf_far7.png", "tint": (1.17, 1.18, 0.77, 1.0), **SPRAY, "wind_bend": 0.4,
         "translucency": 1.7, "deciduous": 1.0, "autumn_pick": 0.95}),
     "leaves_blossom7": ("bloom", "foliage", {**BLOSSOM, **SPRAY, "albedo_tex": "tex:leaf_blossom7.png",
+        "card_variation": 0.05, "deciduous": 1.0, "autumn_pick": 0.08}),
+    # (wave 2b: the far crown has no branches and little self-shadow, so it came in 24% lighter and 25% more saturated than the near
+    #  crown at the hand-over, the pinker pop at 170-190 m)
+    "leaves_blossom7_far": ("bloom", "foliage", {**BLOSSOM, **SPRAY, "albedo_tex": "tex:leaf_blossom7.png", "tint": (0.76, 0.68, 0.72, 1.0),
         "card_variation": 0.05, "deciduous": 1.0, "autumn_pick": 0.08}),
     "leaves_bush7": ("bloom", "foliage", {
         "albedo_tex": "tex:leaf_bush7.png", "tint": (1.0, 1.0, 0.95, 1.0), **SPRAY, "wind_bend": 0.12,
@@ -202,37 +208,64 @@ MATERIALS.update({
 })
 # Premium pass (2026-11-07): lobed crowns, art/blender/veg_lobed.py and the working notes Cluster cards, an opaque body and a shadow proxy.
 PREMIUM = {"alpha_cut": 0.4, "alpha_edge": 0.1, "card_billboard": 0.72, "near_card_normal": 0.3, "calm_begin": 25.0, "calm_end": 110.0, "calm_strength": 0.45, "mip_bias": 0.0, "sheen": 0.0, "flutter_begin": 12.0, "flutter_end": 45.0, "shadow_soften": 0.5, "near_fade_begin": 0.8, "near_fade_end": 2.0,
-           "shade_warm": (1.08, 1.06, 1.0, 1.0), "shade_cool": (0.7, 0.86, 0.72, 1.0), "sun_top_tint": (1.27, 1.17, 0.84, 1.0)}
-SHADE = {"shade_warm": PREMIUM["shade_warm"], "shade_cool": PREMIUM["shade_cool"], "sun_top_tint": PREMIUM["sun_top_tint"]}
+           "shade_warm": (1.06, 1.04, 0.98, 1.0), "shade_cool": (0.66, 0.84, 0.74, 1.0), "sun_top_tint": (1.06, 1.03, 0.95, 1.0), "ambient_strength": 1.2}
+SHADE = {"shade_warm": PREMIUM["shade_warm"], "shade_cool": PREMIUM["shade_cool"], "sun_top_tint": PREMIUM["sun_top_tint"], "ambient_strength": PREMIUM["ambient_strength"]}
+# The oak only (wave 1b): the shadow side was multiplied by a blue-green (0.66, 0.84, 0.74) on top of a low projected AO and a weak backlight, so it went near black at dusk
+# Wave 2b: the warm, blue-less top tint and shade_warm made the sunlit crown lime-yellow at noon (crown top saturation 0.64 against the meadow's 0.35); neutral now, dusk untouched (shade_cool, ambient, translucency)
+OAK_SHADE = {"shade_warm": (1.03, 1.02, 0.98, 1.0), "shade_cool": (0.74, 0.8, 0.66, 1.0), "sun_top_tint": (1.03, 1.03, 1.0, 1.0), "ambient_strength": 1.3}
 MATERIALS.update({
     "bark_oak_pa": ("bloom", "bark", {
         "albedo_tex": "tex:bark_broadleaf7.png", "normal_tex": "tex:bark_broadleaf7_n.png", **BARK,
-        "moss_amount": 0.42, "moss_height": 1.1, "tint": (1.2, 1.0, 0.8, 1.0), "normal_strength": 1.2, "brightness": 1.4,
+        "moss_amount": 0.2, "moss_height": 0.7, "tint": (1.08, 0.96, 0.82, 1.0), "normal_strength": 1.2, "brightness": 1.2,
         "wind_bend": 0.35, "lod_begin": 170.0, "lod_fade": 30.0}),
     "leaves_oak_pa": ("bloom", "foliage", {
-        "albedo_tex": "tex:cluster_oak.png", "tint": (0.92, 0.9, 1.16, 1.0), **PREMIUM, "wind_bend": 0.35, "flutter": 0.035, "lobe_sway": 0.05,
-        "card_variation": 0.07, "hue_variation": 0.05, "translucency": 0.7, "translucency_color": (0.6, 0.72, 0.2, 1.0), "wrap": 0.18,
+        # (wave 1b: brighter and less blue; warm sunlit tops; the shadow side lifted and olive, not blue-green; translucency and wrap raised so the crown holds at dusk)
+        "albedo_tex": "tex:cluster_oak.png", "tint": (0.76, 0.84, 0.86, 1.0), **{**PREMIUM, **OAK_SHADE, "shadow_soften": 0.78}, "wind_bend": 0.35, "flutter": 0.035, "lobe_sway": 0.05,
+        "card_variation": 0.1, "hue_variation": 0.05, "translucency": 0.7, "translucency_color": (0.46, 0.64, 0.26, 1.0), "wrap": 0.34,
         "deciduous": 1.0, "autumn_pick": 0.45, "lod_begin": 170.0, "lod_fade": 30.0}),
     "blob_oak_pa": ("bloom", "foliage_blob", {
-        "albedo_tex": "tex:leafmass_oak.png", "tint": (0.92, 0.92, 0.9, 1.0), "tex_size": 4.0, "body_value": 0.95, "shadow_soften": 0.7, "wind_bend": 0.35, "lobe_sway": 0.05,
-        "card_variation": 0.07, "hue_variation": 0.05, "calm_begin": 18.0, "calm_end": 110.0, "translucency": 0.9,
-        "translucency_color": (0.6, 0.72, 0.2, 1.0), "wrap": 0.18, "deciduous": 1.0, "autumn_pick": 0.45, "lod_begin": 170.0, "lod_fade": 30.0, **SHADE}),
+        "albedo_tex": "tex:leafmass_oak.png", "tint": (0.74, 0.8, 0.8, 1.0), "tex_size": 4.0, "body_value": 0.82, "shadow_soften": 0.85, "wind_bend": 0.35, "lobe_sway": 0.05,
+        "card_variation": 0.07, "hue_variation": 0.05, "calm_begin": 18.0, "calm_end": 110.0, "translucency": 0.7,
+        "translucency_color": (0.46, 0.64, 0.26, 1.0), "wrap": 0.36, "deciduous": 1.0, "autumn_pick": 0.45, "lod_begin": 170.0, "lod_fade": 30.0, **SHADE, **OAK_SHADE}),
     "shadow_oak_pa": ("bloom", "foliage_shadow", {"wind_bend": 0.35, "deciduous": 1.0}),
     "bark_bush_pa": ("bloom", "bark", {
         "albedo_tex": "tex:bark_broadleaf7.png", "normal_tex": "tex:bark_broadleaf7_n.png", **BARK,
         "tint": (0.6, 0.55, 0.5, 1.0), "wind_bend": 0.12, "lod_begin": 95.0, "lod_fade": 16.0}),
     "leaves_bush_pa": ("bloom", "foliage", {
-        "albedo_tex": "tex:cluster_bush.png", "tint": (1.14, 1.08, 0.84, 1.0), **{**PREMIUM, "sun_top_tint": (1.16, 1.1, 0.88, 1.0), "shadow_soften": 0.72}, "wind_bend": 0.12, "flutter": 0.012, "lobe_sway": 0.02, "near_card_normal": 0.5, "normal_end": 80.0,
-        "card_variation": 0.16, "hue_variation": 0.3, "translucency": 0.6, "translucency_color": (0.5, 0.68, 0.22, 1.0), "wrap": 0.2,
+        "albedo_tex": "tex:cluster_bush.png", "tint": (0.96, 0.9, 0.76, 1.0), **{**PREMIUM, "sun_top_tint": (1.05, 1.03, 0.94, 1.0), "shadow_soften": 0.72}, "wind_bend": 0.12, "flutter": 0.012, "lobe_sway": 0.02, "near_card_normal": 0.35, "normal_end": 60.0,
+        "card_variation": 0.1, "hue_variation": 0.14, "translucency": 0.4, "translucency_color": (0.5, 0.66, 0.28, 1.0), "wrap": 0.24, "dry_color": (0.62, 0.62, 0.42, 1.0),
         "lod_begin": 95.0, "lod_fade": 16.0}),
     "skirt_bush_pa": ("bloom", "foliage", {  # the meadow's grass round the bush's foot
         "albedo_tex": "tex:grass_clump.png", "wind_bend": 0.12, "flutter": 0.02, "alpha_cut": 0.4, "tint": (0.72, 0.84, 0.62, 1.0), "translucency": 0.5, "deciduous": 0.45,
         "near_fade_begin": 0.8, "near_fade_end": 2.0, "lod_begin": 95.0, "lod_fade": 16.0}),
     "blob_bush_pa": ("bloom", "foliage_blob", {
-        "albedo_tex": "tex:leafmass_oak.png", "tint": (0.74, 0.74, 0.54, 1.0), "tex_size": 2.0, "body_value": 0.8, "shadow_soften": 0.6, "wind_bend": 0.12, "lobe_sway": 0.02,
-        "card_variation": 0.16, "hue_variation": 0.3, "calm_begin": 18.0, "calm_end": 110.0, "translucency": 0.7,
-        "translucency_color": (0.5, 0.68, 0.22, 1.0), "wrap": 0.2, "lod_begin": 95.0, "lod_fade": 16.0, **SHADE}),
+        "albedo_tex": "tex:leafmass_oak.png", "tint": (0.64, 0.62, 0.5, 1.0), "tex_size": 2.0, "body_value": 0.78, "shadow_soften": 0.6, "wind_bend": 0.12, "lobe_sway": 0.02,
+        "card_variation": 0.1, "hue_variation": 0.14, "calm_begin": 18.0, "calm_end": 110.0, "translucency": 0.4, "dry_color": (0.62, 0.62, 0.42, 1.0),
+        "translucency_color": (0.5, 0.66, 0.28, 1.0), "wrap": 0.24, "lod_begin": 95.0, "lod_fade": 16.0, **SHADE}),
     "shadow_bush_pa": ("bloom", "foliage_shadow", {"wind_bend": 0.12}),
+})
+# The rollout (2026-11-08): the same three materials per species, keyed to the grass beside them.
+def premium_set(name, atlas, tint, body_tint, bark, sway=0.3, flutter=0.03, lobe_sway=0.04, soften=0.78, translucency=0.45, trans_col=(0.5, 0.7, 0.28, 1.0), wrap=0.24, lod=(170.0, 30.0), body_value=0.82, hue=0.05, card=0.07, leaves=None, tex_size=4.0, blob_tex="tex:leafmass_oak.png"):
+    """Leaves, body and shadow materials of a species: bark is given whole."""
+    deciduous = {"deciduous": 1.0, "autumn_pick": 0.6}
+    common = {"wind_bend": sway, "lobe_sway": lobe_sway, "card_variation": card, "hue_variation": hue, "translucency": translucency, "translucency_color": trans_col, "wrap": wrap, "lod_begin": lod[0], "lod_fade": lod[1], **deciduous, **(leaves or {})}
+    MATERIALS.update({
+        "bark_" + name: ("bloom", "bark", {**BARK, "wind_bend": sway, "lod_begin": lod[0], "lod_fade": lod[1], **bark}),
+        "leaves_" + name: ("bloom", "foliage", {"albedo_tex": f"tex:{atlas}.png", "tint": tint, **{**PREMIUM, "shadow_soften": soften}, "flutter": flutter, **common}),
+        "blob_" + name: ("bloom", "foliage_blob", {"albedo_tex": blob_tex, "tint": body_tint, "tex_size": tex_size, "body_value": body_value, "shadow_soften": min(soften + 0.07, 1.0), "calm_begin": 18.0, "calm_end": 110.0, **SHADE, **common}),
+        "shadow_" + name: ("bloom", "foliage_shadow", {"wind_bend": sway, "deciduous": common["deciduous"]}),
+    })
+
+
+premium_set("beech_pr", "cluster_beech", (0.9, 0.86, 0.86, 1.0), (0.78, 0.76, 0.74, 1.0), {
+    "albedo_tex": "tex:bark_beech.png", "normal_tex": "tex:bark_beech_n.png", "moss_amount": 0.2, "moss_height": 1.0, "tint": (0.92, 0.9, 0.86, 1.0), "normal_strength": 0.8, "brightness": 1.1}, sway=0.32, flutter=0.03)
+MATERIALS.update({
+    "bark_bushwide_pr": ("bloom", "bark", dict(MATERIALS["bark_bush_pa"][2])),
+    "leaves_bushwide_pr": ("bloom", "foliage", {**MATERIALS["leaves_bush_pa"][2], "albedo_tex": "tex:cluster_bushwide.png", "tint": (0.86, 0.84, 0.74, 1.0), "deciduous": 0.7, "hue_variation": 0.1}),
+    "flowers_bushwide_pr": ("bloom", "foliage", {**MATERIALS["leaves_bush_pa"][2], "albedo_tex": "tex:cluster_blossom.png", "tint": (0.88, 0.82, 0.84, 1.0), "deciduous": 0.7, "hue_variation": 0.04, "card_variation": 0.2, "translucency": 0.5, "translucency_color": (1.0, 0.82, 0.74, 1.0), "dry_color": (0.86, 0.72, 0.7, 1.0)}),
+    "blob_bushwide_pr": ("bloom", "foliage_blob", {**MATERIALS["blob_bush_pa"][2], "tint": (0.64, 0.62, 0.5, 1.0), "deciduous": 0.7}),
+    "skirt_bushwide_pr": ("bloom", "foliage", dict(MATERIALS["skirt_bush_pa"][2])),
+    "shadow_bushwide_pr": ("bloom", "foliage_shadow", {"wind_bend": 0.12}),
 })
 ROCK = {"moss_tex": "tex:moss_surface.png", "ash_tex": "tex:ash_dust.png", "ash_normal": "tex:ash_dust_n.png"}
 # rock id: (texture, extra params)
@@ -309,18 +342,18 @@ ASSETS = {
         notes="Fern crown. Under and around trees, in shaded and moist spots. Scale 0.6-1.3."),
     # Ash
     "ash_stilled_tall": dict(
-        category="ash", materials=["bark_petrified", "crystal"],
+        category="ash", materials=["bark_charred"],
         density_hint=0.01, slope_max_deg=30,
-        notes="Petrified dead tree, arms raised, snapped tips with crystal growths. No wind. "
+        notes="Tall burnt dead tree, arms raised, a thick trunk with three strong limbs, most ends snapped. No wind. "
               "Scale 0.8-1.2, may lean up to 8 deg."),
     "ash_stilled_gnarled": dict(
-        category="ash", materials=["bark_petrified", "crystal"],
+        category="ash", materials=["bark_charred"],
         density_hint=0.008, slope_max_deg=30,
-        notes="Low twisted petrified tree with long spreading arms. Scale 0.8-1.2."),
+        notes="Low twisted burnt tree with long spreading arms, one broken limb hanging. Scale 0.8-1.2."),
     "ash_stilled_snag": dict(
-        category="ash", materials=["bark_petrified", "crystal"],
+        category="ash", materials=["bark_charred"],
         density_hint=0.015, slope_max_deg=35,
-        notes="Thick snapped stone trunk, crystals bursting from the break. Scale 0.7-1.3."),
+        notes="Thick burnt trunk snapped into a long splinter, two broken stubs, roots in the ash. Scale 0.7-1.3."),
     "ash_crystal_spire": dict(
         category="ash", materials=["crystal", "ash_mound"],
         density_hint=0.004, slope_max_deg=30,
@@ -442,15 +475,15 @@ ASSETS = {
 for _id, _mats, _far in (
         ("bloom_oak", ["bark_oak_pa", "leaves_oak_pa", "blob_oak_pa"], {"shadow": "shadow_oak_pa"}),  # premium pass
         ("bloom_oak_giant", ["bark_giant", "leaves_giant7"], {"leaves_far": "leaves_giant7_far"}),
-        ("bloom_beech", ["bark_broadleaf7", "leaves_beech7"], {"leaves_far": "leaves_beech7_far"}),
-        ("bloom_birch", ["bark_birch", "leaves_birch7"], {"leaves_far": "leaves_birch7_far"}),
-        ("bloom_blossom", ["bark_broadleaf7", "leaves_blossom7", "leaves_beech7"], {}),
+        ("bloom_beech", ["bark_broadleaf7", "leaves_beech7"], {"leaves_far": "leaves_beech7_far"}),  # (kept: the new beech on the oak's recipe was a smooth balloon beside this one; see the working notes)
+        ("bloom_birch", ["bark_birch", "leaves_birch7"], {"leaves_far": "leaves_birch7_far"}),  # (kept: every lobed birch read as cloud-pruned pads; see the working notes)
+        ("bloom_blossom", ["bark_broadleaf7", "leaves_blossom7", "leaves_beech7"], {"blossom": "leaves_blossom7_far"}),  # (kept: the lobed one read as salmon cauliflower beside this delicate crown)
         ("bloom_cypress", ["bark_conifer", "leaves_conifer7"], {}),
         ("bloom_thuja", ["bark_conifer", "leaves_conifer7"], {}),
-        ("bloom_olive", ["bark_olive", "leaves_olive7"], {}),
+        ("bloom_olive", ["bark_olive", "leaves_olive7"], {}),  # (kept: the lobed olive lost to the old crown's gnarled limbs and silver sprays)
         ("bloom_willow", ["bark_willow7", "leaves_willow7"], {}),
         ("bloom_bush_round", ["bark_bush_pa", "leaves_bush_pa", "blob_bush_pa", "skirt_bush_pa"], {"shadow": "shadow_bush_pa"}),  # premium pass
-        ("bloom_bush_wide", ["bark_shrub", "leaves_bush7", "blossom_bush7"], {})):
+        ("bloom_bush_wide", ["bark_bushwide_pr", "leaves_bushwide_pr", "blob_bushwide_pr", "skirt_bushwide_pr", "flowers_bushwide_pr"], {"shadow": "shadow_bushwide_pr"})):  # rollout
     ASSETS[_id]["materials"] = _mats
     if _far:
         ASSETS[_id]["far_materials"] = _far
@@ -599,7 +632,7 @@ def texture_settings():
             fh.write(s)
 
 
-CUTOUT_TEXTURES = {"cluster_oak", "cluster_bush", "leaf_oak7", "leaf_birch7", "leaf_bush7", "leaf_conifer7", "leaf_olive7", "leaf_blossom7",
+CUTOUT_TEXTURES = {"cluster_oak", "cluster_bush", "cluster_beech", "cluster_blossom", "cluster_bushwide", "leaf_oak7", "leaf_birch7", "leaf_bush7", "leaf_conifer7", "leaf_olive7", "leaf_blossom7",
                    "leaf_far7", "leaf_willow7", "grass_blades7", "leaf_broad_a", "leaf_broad_b", "leaf_blossom", "leaf_conifer", "leaf_bush",
                    "grass_clump", "flowers_clump", "fern_frond", "leaf_willow", "leaf_olive",
                    "blossom_broom", "reeds_clump", "tallgrass_clump", "wildflowers_patch"}

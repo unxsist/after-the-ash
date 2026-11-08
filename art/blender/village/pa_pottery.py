@@ -39,7 +39,7 @@ from site_common import Noise  # noqa: E402  (lib.sdf put sites/ on the path)
 ARGS = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []))
 OUT = os.path.join(lib.ROOT, ARGS.get("out", "build/props/pottery"))
 SLOT = "pa_pottery"
-PAGE = 2048
+PAGE = int(ARGS.get("page", 2048))
 INBOX = os.path.join(lib.ROOT, "art", "inbox")
 TEX_OUT = os.path.join(lib.TEXTURES, "village")
 MODELS = os.path.join(lib.ROOT, "game", "assets", "models", "village")
@@ -50,8 +50,8 @@ def S(*x):
     return img.to_lin(np.array(x, np.float32) / 255.0)
 
 
-CLAY_LIN = S(172, 96, 62)  # the fired body's colour (the concepts' bare foot); glaze and weather go on top
-CREAM_LIN = S(210, 180, 134)  # palette cream: the slip
+CLAY_LIN = S(160, 98, 70)  # the fired body's colour (the concepts' bare foot); glaze and weather go on top
+CREAM_LIN = S(198, 174, 136)  # palette cream: the slip
 HONEY_LIN = S(196, 120, 52)  # the glaze where it runs fat: the drips, its lower edge
 
 
@@ -64,46 +64,46 @@ class Pot:
 
 JAR = Pot(
     # A grain jar by the door, thrown years ago, its lip broken on the door side, a hairline running down from the break. Glazed honey down to the bare foot. 0.70 m tall.
-    id="jar", kind="storage_jar", height=0.70, segments=30, wobble=0.009, wobble_freq=1.2, lean=1.3, lean_dir=68.0, rim=0.0045, rim_band=0.07, sink=0.018, seed=11,
+    id="jar", kind="storage_jar", height=0.70, segments=36, wobble=0.009, wobble_freq=1.2, lean=1.3, lean_dir=68.0, rim=0.0045, rim_band=0.07, sink=0.018, seed=11,
     profile=[(0.0, 0.0), (0.126, 0.0), (0.139, 0.006), (0.143, 0.036), (0.136, 0.066), (0.141, 0.083), (0.182, 0.118), (0.234, 0.172), (0.274, 0.236), (0.295, 0.3), (0.29, 0.368),
-             (0.256, 0.436), (0.202, 0.49), (0.152, 0.527), (0.13, 0.552), (0.134, 0.566), (0.125, 0.579), (0.122, 0.604), (0.128, 0.63), (0.145, 0.648), (0.162, 0.66), (0.168, 0.672),
-             (0.161, 0.684), (0.143, 0.69), (0.13, 0.686), (0.112, 0.668), (0.096, 0.6), (0.12, 0.48), (0.0, 0.43)],
+             (0.256, 0.436), (0.202, 0.49), (0.152, 0.527), (0.13, 0.552), (0.134, 0.566), (0.125, 0.579), (0.122, 0.604), (0.126, 0.632), (0.136, 0.652), (0.147, 0.668), (0.151, 0.679),
+             (0.146, 0.688), (0.136, 0.69), (0.127, 0.684), (0.113, 0.664), (0.096, 0.6), (0.12, 0.48), (0.0, 0.43)],
     handles=[dict(a=4.0, z_top=0.532, z_bot=0.4, reach=0.046, w=0.062, t=0.05, k=1.0), dict(a=184.0, z_top=0.52, z_bot=0.415, reach=0.036, w=0.052, t=0.056, k=1.1)],
-    chips=[dict(a=103.0, z=0.682, r=0.15, up=3.0, size=0.034), dict(a=85.0, z=0.672, r=0.172, up=0.6, size=0.014)],
+    chips=[dict(a=103.0, z=0.684, r=0.14, up=3.0, size=0.03), dict(a=86.0, z=0.676, r=0.154, up=0.6, size=0.012)],
     crack=None,
     glaze=dict(z=0.2, wave=0.016, drips=15, drip_len=(0.03, 0.1), drip_w=(0.011, 0.02), tint=(0.94, 0.84, 0.74), honey=0.14),
     bands=[("band_garland", 0.205, 0.455, 0.295, 3), ("band_neck", 0.468, 0.538, 0.2, 3)],
-    lip=0.655,
+    lip=0.664,
     tint=(1.0, 1.0, 1.0),
 )
 
 AMPHORA_TALL = Pot(
     # The village's big oil amphora by the door: 1 m, the tallest thing short of a person's chest. One handle has cracked and been bound with rope. Exaggerated lip and handles for the high camera.
-    id="pot_tall", kind="amphora", height=1.0, segments=32, wobble=0.008, wobble_freq=1.1, lean=1.6, lean_dir=205.0, rim=0.005, rim_band=0.08, sink=0.018, seed=23,
+    id="pot_tall", kind="amphora", height=1.0, segments=36, wobble=0.008, wobble_freq=1.1, lean=1.6, lean_dir=205.0, rim=0.005, rim_band=0.08, sink=0.018, seed=23,
     profile=[(0.0, 0.0), (0.122, 0.0), (0.142, 0.008), (0.148, 0.046), (0.128, 0.086), (0.132, 0.106), (0.168, 0.16), (0.216, 0.25), (0.262, 0.355), (0.296, 0.46), (0.31, 0.56), (0.298, 0.645),
-             (0.25, 0.72), (0.186, 0.772), (0.138, 0.808), (0.122, 0.83), (0.127, 0.846), (0.117, 0.86), (0.113, 0.895), (0.12, 0.93), (0.136, 0.955), (0.156, 0.968), (0.163, 0.982), (0.155, 0.995),
-             (0.136, 1.0), (0.122, 0.993), (0.102, 0.965), (0.088, 0.88), (0.11, 0.74), (0.0, 0.68)],
+             (0.25, 0.72), (0.186, 0.772), (0.138, 0.808), (0.122, 0.83), (0.127, 0.846), (0.117, 0.86), (0.113, 0.895), (0.118, 0.93), (0.128, 0.955), (0.14, 0.973), (0.145, 0.985), (0.14, 0.995),
+             (0.129, 1.0), (0.119, 0.994), (0.102, 0.965), (0.088, 0.88), (0.11, 0.74), (0.0, 0.68)],
     handles=[dict(a=8.0, z_top=0.89, z_bot=0.715, reach=0.05, w=0.078, t=0.062, k=1.0), dict(a=191.0, z_top=0.875, z_bot=0.73, reach=0.044, w=0.066, t=0.066, k=1.12)],
-    chips=[dict(a=300.0, z=0.99, r=0.142, up=3.0, size=0.034), dict(a=282.0, z=0.98, r=0.164, up=0.6, size=0.014)],
+    chips=[dict(a=300.0, z=0.994, r=0.13, up=3.0, size=0.03), dict(a=283.0, z=0.986, r=0.146, up=0.6, size=0.012)],
     crack=None,
     rope_on=1,
     glaze=dict(z=0.25, wave=0.022, drips=19, drip_len=(0.04, 0.15), drip_w=(0.012, 0.024), tint=(0.98, 0.86, 0.7), honey=0.2),
     bands=[("band_spray", 0.235, 0.655, 0.3, 3), ("band_neck", 0.695, 0.795, 0.25, 3)],
-    lip=0.962,
+    lip=0.97,
     tint=(0.97, 0.96, 0.95),
 )
 
 AMPHORA_MID = Pot(
     # pots_a's tall one: the same family, thinner, one handle broken clean off (its two stumps remain), so the group isn't three whole pots.
-    id="pots_a_amphora", kind="storage_jar", height=0.78, segments=26, wobble=0.01, wobble_freq=1.4, lean=2.0, lean_dir=320.0, rim=0.0045, rim_band=0.06, sink=0.016, seed=31,
+    id="pots_a_amphora", kind="storage_jar", height=0.78, segments=28, wobble=0.01, wobble_freq=1.4, lean=2.0, lean_dir=320.0, rim=0.0045, rim_band=0.06, sink=0.016, seed=31,
     profile=[(0.0, 0.0), (0.098, 0.0), (0.112, 0.006), (0.116, 0.036), (0.1, 0.066), (0.106, 0.08), (0.146, 0.135), (0.196, 0.23), (0.232, 0.33), (0.243, 0.42), (0.226, 0.5), (0.178, 0.565),
-             (0.124, 0.614), (0.094, 0.645), (0.097, 0.66), (0.088, 0.672), (0.087, 0.7), (0.094, 0.722), (0.108, 0.738), (0.122, 0.748), (0.127, 0.76), (0.12, 0.772), (0.105, 0.778), (0.092, 0.772), (0.074, 0.74), (0.066, 0.66), (0.085, 0.59), (0.0, 0.54)],
+             (0.124, 0.614), (0.094, 0.645), (0.097, 0.66), (0.088, 0.672), (0.087, 0.7), (0.092, 0.722), (0.1, 0.74), (0.11, 0.753), (0.114, 0.763), (0.11, 0.773), (0.1, 0.778), (0.09, 0.772), (0.074, 0.74), (0.066, 0.66), (0.085, 0.59), (0.0, 0.54)],
     handles=[dict(a=40.0, z_top=0.695, z_bot=0.54, reach=0.044, w=0.06, t=0.048, k=1.0)],
-    chips=[dict(a=150.0, z=0.77, r=0.108, up=3.0, size=0.028), dict(a=134.0, z=0.762, r=0.128, up=0.6, size=0.012)],
+    chips=[dict(a=150.0, z=0.772, r=0.1, up=3.0, size=0.024), dict(a=135.0, z=0.766, r=0.114, up=0.6, size=0.01)],
     crack=None,
     glaze=dict(z=0.17, wave=0.02, drips=12, drip_len=(0.03, 0.1), drip_w=(0.009, 0.017), tint=(0.92, 0.86, 0.72), honey=0.1),
     bands=[("band_spray", 0.19, 0.5, 0.24, 3), ("band_neck", 0.515, 0.6, 0.17, 3)],
-    lip=0.745,
+    lip=0.75,
     tint=(0.94, 0.9, 0.86),
 )
 
@@ -111,9 +111,9 @@ ROUND = Pot(
     # pots_a's round pot: a squat cooking pot, sooted a little low down from the fire. Slip band with the dark vine.
     id="pots_a_round", kind="pot", height=0.44, segments=22, wobble=0.014, wobble_freq=1.5, lean=1.8, lean_dir=110.0, rim=0.004, rim_band=0.05, sink=0.014, seed=37,
     profile=[(0.0, 0.0), (0.086, 0.0), (0.098, 0.005), (0.1, 0.026), (0.096, 0.042), (0.13, 0.075), (0.172, 0.13), (0.2, 0.2), (0.202, 0.26), (0.178, 0.32), (0.14, 0.36), (0.118, 0.38), (0.114, 0.395),
-             (0.122, 0.41), (0.134, 0.42), (0.138, 0.43), (0.129, 0.439), (0.114, 0.44), (0.102, 0.432), (0.096, 0.4), (0.11, 0.33), (0.0, 0.29)],
+             (0.119, 0.41), (0.126, 0.422), (0.129, 0.431), (0.124, 0.438), (0.113, 0.44), (0.103, 0.432), (0.096, 0.4), (0.11, 0.33), (0.0, 0.29)],
     handles=[],
-    chips=[dict(a=20.0, z=0.434, r=0.118, up=3.0, size=0.022), dict(a=34.0, z=0.428, r=0.139, up=0.6, size=0.01)],
+    chips=[dict(a=20.0, z=0.436, r=0.114, up=3.0, size=0.02), dict(a=33.0, z=0.43, r=0.128, up=0.6, size=0.009)],
     crack=None,
     glaze=dict(z=0.09, wave=0.012, drips=9, drip_len=(0.02, 0.05), drip_w=(0.008, 0.013), tint=(0.95, 0.85, 0.75), honey=0.08),
     bands=[("band_garland", 0.1, 0.34, 0.2, 4)],
@@ -135,11 +135,137 @@ CUP = Pot(
     tint=(1.0, 0.94, 0.88),
 )
 
-# The group's layout (old pots_a positions, Blender metres)
+# pots_b: a lidded grain jar, a pouring jug, a bowl of windfalls (the old group's places)
+STORAGE = Pot(
+    id="pots_b_store", kind="storage_jar", height=0.62, segments=22, wobble=0.011, wobble_freq=1.3, lean=1.4, lean_dir=250.0, rim=0.004, rim_band=0.05, sink=0.016, seed=51,
+    profile=[(0.0, 0.0), (0.11, 0.0), (0.124, 0.006), (0.128, 0.03), (0.122, 0.056), (0.15, 0.1), (0.2, 0.17), (0.236, 0.25), (0.246, 0.33), (0.232, 0.4), (0.196, 0.46), (0.156, 0.5), (0.136, 0.525), (0.133, 0.55),
+             (0.142, 0.572), (0.149, 0.59), (0.145, 0.6), (0.135, 0.604), (0.124, 0.598), (0.112, 0.57), (0.11, 0.48), (0.0, 0.42)],
+    handles=[dict(a=128.0, z_top=0.5, z_bot=0.42, reach=0.034, w=0.05, t=0.038, k=1.0), dict(a=309.0, z_top=0.478, z_bot=0.39, reach=0.02, w=0.038, t=0.046, k=1.26)],
+    chips=[dict(a=40.0, z=0.6, r=0.14, up=3.0, size=0.02)],
+    crack=None,
+    lid=dict(r=0.158, z=0.598, h=0.05, knob=0.03),
+    glaze=dict(z=0.14, wave=0.02, drips=11, drip_len=(0.03, 0.09), drip_w=(0.01, 0.018), tint=(0.92, 0.82, 0.7), honey=0.12),
+    bands=[("band_vine", 0.2, 0.4, 0.24, 4), ("band_neck", 0.43, 0.505, 0.17, 3)],
+    lip=0.575,
+    tint=(0.96, 0.93, 0.9),
+)
+
+JUG = Pot(
+    id="pots_b_jug", kind="pot", height=0.44, segments=16, wobble=0.012, wobble_freq=1.5, lean=2.0, lean_dir=20.0, rim=0.005, rim_band=0.05, sink=0.012, seed=53,
+    profile=[(0.0, 0.0), (0.078, 0.0), (0.09, 0.005), (0.092, 0.024), (0.088, 0.04), (0.112, 0.08), (0.142, 0.14), (0.153, 0.2), (0.14, 0.26), (0.108, 0.305), (0.086, 0.335), (0.08, 0.365),
+             (0.084, 0.395), (0.094, 0.418), (0.098, 0.43), (0.092, 0.438), (0.082, 0.44), (0.074, 0.432), (0.066, 0.39), (0.07, 0.3), (0.0, 0.25)],
+    handles=[dict(a=200.0, z_top=0.4, z_bot=0.21, reach=0.05, w=0.052, t=0.036, k=1.0)],
+    chips=[],
+    crack=None,
+    spout=dict(a=20.0, out=0.024, z0=0.38, z1=0.44),
+    glaze=dict(z=0.1, wave=0.014, drips=8, drip_len=(0.02, 0.06), drip_w=(0.008, 0.014), tint=(0.96, 0.86, 0.72), honey=0.16),
+    bands=[("band_garland", 0.1, 0.27, 0.15, 2)],
+    lip=0.408,
+    tint=(1.0, 0.95, 0.9),
+)
+
+BOWL = Pot(
+    id="pots_b_bowl", kind="pot_small", height=0.2, segments=18, wobble=0.016, wobble_freq=1.6, lean=1.5, lean_dir=140.0, rim=0.004, rim_band=0.03, sink=0.008, seed=57,
+    profile=[(0.0, 0.0), (0.075, 0.0), (0.085, 0.006), (0.09, 0.022), (0.128, 0.06), (0.16, 0.115), (0.176, 0.165), (0.18, 0.19), (0.174, 0.2), (0.165, 0.196), (0.15, 0.15), (0.115, 0.085), (0.0, 0.05)],
+    handles=[],
+    chips=[dict(a=300.0, z=0.196, r=0.176, up=2.0, size=0.018)],
+    crack=None,
+    fruit=[(0.056, 0.036, 0.115, 0.058), (-0.064, 0.05, 0.115, 0.055), (-0.006, -0.07, 0.112, 0.057), (0.0, 0.004, 0.158, 0.052)],
+    glaze=dict(z=0.05, wave=0.008, drips=7, drip_len=(0.012, 0.03), drip_w=(0.006, 0.01), tint=(0.95, 0.85, 0.72), honey=0.1),
+    bands=[("band_neck", 0.09, 0.16, 0.17, 3)],
+    lip=0.176,
+    tint=(0.98, 0.93, 0.88),
+)
+
+# pots_c: a big round pot, a little amphora, two cups, one tipped
+ROUND_BIG = Pot(
+    id="pots_c_round", kind="pot", height=0.56, segments=24, wobble=0.013, wobble_freq=1.4, lean=1.5, lean_dir=75.0, rim=0.004, rim_band=0.06, sink=0.016, seed=61,
+    profile=[(0.0, 0.0), (0.1, 0.0), (0.114, 0.006), (0.118, 0.03), (0.114, 0.05), (0.16, 0.095), (0.218, 0.16), (0.256, 0.24), (0.262, 0.32), (0.236, 0.4), (0.18, 0.46), (0.146, 0.492),
+             (0.142, 0.515), (0.15, 0.535), (0.156, 0.549), (0.151, 0.558), (0.14, 0.56), (0.129, 0.554), (0.118, 0.51), (0.135, 0.42), (0.0, 0.36)],
+    handles=[],
+    chips=[dict(a=210.0, z=0.556, r=0.146, up=3.0, size=0.024), dict(a=224.0, z=0.55, r=0.158, up=0.6, size=0.01)],
+    crack=None,
+    glaze=dict(z=0.12, wave=0.018, drips=10, drip_len=(0.03, 0.08), drip_w=(0.01, 0.018), tint=(0.94, 0.84, 0.72), honey=0.1),
+    bands=[("band_spray", 0.13, 0.42, 0.26, 4)],
+    lip=0.532,
+    tint=(0.97, 0.92, 0.88),
+    soot=0.3,
+)
+
+AMPHORA_SMALL = Pot(
+    id="pots_c_amph", kind="pot", height=0.42, segments=20, wobble=0.012, wobble_freq=1.5, lean=2.4, lean_dir=300.0, rim=0.004, rim_band=0.04, sink=0.012, seed=63,
+    profile=[(0.0, 0.0), (0.056, 0.0), (0.066, 0.005), (0.068, 0.022), (0.06, 0.038), (0.086, 0.08), (0.118, 0.14), (0.13, 0.2), (0.118, 0.255), (0.086, 0.295), (0.062, 0.32), (0.056, 0.35),
+             (0.06, 0.38), (0.07, 0.402), (0.074, 0.412), (0.07, 0.418), (0.061, 0.42), (0.053, 0.413), (0.046, 0.36), (0.05, 0.28), (0.0, 0.24)],
+    handles=[dict(a=60.0, z_top=0.37, z_bot=0.26, reach=0.036, w=0.036, t=0.028, k=1.0), dict(a=238.0, z_top=0.358, z_bot=0.272, reach=0.024, w=0.03, t=0.032, k=1.14)],
+    chips=[dict(a=330.0, z=0.416, r=0.068, up=3.0, size=0.014)],
+    crack=None,
+    glaze=dict(z=0.09, wave=0.012, drips=8, drip_len=(0.02, 0.05), drip_w=(0.007, 0.012), tint=(0.97, 0.88, 0.74), honey=0.14),
+    bands=[("band_garland", 0.11, 0.255, 0.13, 2)],
+    lip=0.392,
+    tint=(1.0, 0.96, 0.92),
+)
+
+CUP_B = Pot(
+    id="pots_c_cup", kind="pot_small", height=0.12, segments=16, wobble=0.03, wobble_freq=1.7, lean=4.0, lean_dir=200.0, rim=0.003, rim_band=0.02, sink=0.005, seed=67,
+    profile=[(0.0, 0.0), (0.038, 0.0), (0.048, 0.006), (0.052, 0.03), (0.058, 0.08), (0.062, 0.11), (0.058, 0.12), (0.052, 0.112), (0.044, 0.065), (0.0, 0.022)],
+    handles=[],
+    chips=[],
+    crack=None,
+    glaze=dict(z=0.045, wave=0.006, drips=4, drip_len=(0.006, 0.014), drip_w=(0.004, 0.006), tint=(0.95, 0.85, 0.75), honey=0.08),
+    bands=[],
+    lip=0.1,
+    tint=(0.96, 0.92, 0.86),
+)
+
+CUP_C = Pot(
+    id="pots_c_cup2", kind="pot_small", height=0.11, segments=16, wobble=0.034, wobble_freq=1.9, lean=2.0, lean_dir=40.0, rim=0.003, rim_band=0.02, sink=0.005, seed=69,
+    profile=[(0.0, 0.0), (0.042, 0.0), (0.05, 0.005), (0.056, 0.03), (0.06, 0.07), (0.062, 0.102), (0.058, 0.11), (0.052, 0.103), (0.046, 0.06), (0.0, 0.02)],
+    handles=[],
+    chips=[],
+    crack=None,
+    glaze=dict(z=0.04, wave=0.006, drips=4, drip_len=(0.006, 0.014), drip_w=(0.004, 0.006), tint=(0.96, 0.88, 0.78), honey=0.1),
+    bands=[("band_neck", 0.05, 0.095, 0.058, 1)],
+    lip=0.09,
+    tint=(1.0, 0.94, 0.88),
+)
+
+JAR_SMALL = Pot(
+    id="jar_small", kind="pot", height=0.45, segments=24, wobble=0.012, wobble_freq=1.3, lean=1.8, lean_dir=150.0, rim=0.004, rim_band=0.05, sink=0.012, seed=71,
+    profile=[(0.0, 0.0), (0.082, 0.0), (0.094, 0.006), (0.097, 0.026), (0.092, 0.044), (0.124, 0.085), (0.16, 0.145), (0.178, 0.205), (0.168, 0.265), (0.134, 0.312), (0.098, 0.345), (0.086, 0.368),
+             (0.088, 0.395), (0.098, 0.42), (0.104, 0.436), (0.1, 0.446), (0.09, 0.45), (0.081, 0.445), (0.07, 0.405), (0.08, 0.32), (0.0, 0.27)],
+    handles=[dict(a=75.0, z_top=0.37, z_bot=0.28, reach=0.036, w=0.042, t=0.032, k=1.0), dict(a=258.0, z_top=0.358, z_bot=0.292, reach=0.024, w=0.036, t=0.036, k=1.16)],
+    chips=[dict(a=190.0, z=0.446, r=0.09, up=3.0, size=0.018)],
+    crack=None,
+    glaze=dict(z=0.11, wave=0.014, drips=9, drip_len=(0.02, 0.07), drip_w=(0.008, 0.014), tint=(0.92, 0.84, 0.72), honey=0.12),
+    bands=[("band_spray", 0.11, 0.3, 0.17, 3)],
+    lip=0.425,
+    tint=(0.98, 0.93, 0.88),
+)
+
+PLANTER = Pot(
+    # Doorsteps, the plaza's rim: a wide unglazed pot with a rolled rim and a band of thumb marks, salt bloom and algae on it, earth and herbs in it.
+    id="planter", kind="pot", height=0.34, segments=24, wobble=0.018, wobble_freq=1.6, lean=2.1, lean_dir=30.0, rim=0.004, rim_band=0.04, sink=0.016, seed=73,
+    profile=[(0.0, 0.0), (0.18, 0.0), (0.2, 0.008), (0.23, 0.05), (0.272, 0.12), (0.298, 0.2), (0.29, 0.262), (0.284, 0.285), (0.3, 0.3), (0.318, 0.318), (0.316, 0.333), (0.298, 0.34), (0.278, 0.33), (0.268, 0.3), (0.0, 0.25)],
+    handles=[],
+    chips=[dict(a=140.0, z=0.336, r=0.31, up=2.0, size=0.024)],
+    crack=None,
+    soil=dict(r=0.272, z=0.285),
+    thumbs=dict(z=0.15, n=19, r=0.0195),
+    glaze=dict(z=0.5, wave=0.002, drips=3, drip_len=(0.0, 0.0), drip_w=(0.01, 0.01), tint=(1.0, 1.0, 1.0), honey=0.0),
+    bands=[],
+    lip=None,
+    tint=(0.92, 0.9, 0.88),
+)
+
+# The group's layout (old positions, Blender metres)
 GROUPS = {
     "jar": [(JAR, (0.0, 0.0))],
     "pot_tall": [(AMPHORA_TALL, (0.0, 0.0))],
     "pots_a": [(AMPHORA_MID, (0.0, 0.0)), (ROUND, (0.38, 0.18)), (CUP, (0.22, 0.42))],
+    "pots_b": [(STORAGE, (0.0, 0.0)), (JUG, (-0.42, 0.13)), (BOWL, (0.25, 0.4))],
+    "pots_c": [(ROUND_BIG, (0.0, 0.0)), (AMPHORA_SMALL, (0.4, -0.12)), (CUP_B, (-0.3, 0.3)), (CUP_C, (-0.12, 0.42))],
+    "jar_small": [(JAR_SMALL, (0.0, 0.0))],
+    "planter": [(PLANTER, (0.0, 0.0))],
 }
 
 
@@ -164,15 +290,25 @@ def strap_handle(spec, h, i, high):
         return best
 
     rt, rb = radius_at(zt), radius_at(zb)
+    # (wave 2b: the point before the lower root dipped in toward the belly, then the tongue turned out along it: a fold in the tube, a dark notch up close.
+    # It now lies halfway between its neighbours, so the handle comes down onto the belly in one curve.)
     # an arch, as the concept: out of the neck and a little up, round a tight shoulder, then a long fall to the belly, close to it. Roots go well inside.
     top = max(rt, rb) + reach
-    arc = [(rt - 0.05, zt - 0.006), (rt + 0.2 * (top - rt), zt + 0.016), (rt + 0.62 * (top - rt), zt + 0.024), (top - 0.008, zt - 0.012), (top, zt - 0.36 * (zt - zb)), (rb + 0.56 * (top - rb), zb + 0.16 * (zt - zb)), (rb + 0.16 * (top - rb), zb + 0.012), (rb - 0.06, zb - 0.01)]
+    arc = [(rt - 0.05, zt - 0.006), (rt + 0.2 * (top - rt), zt + 0.016), (rt + 0.62 * (top - rt), zt + 0.024), (top - 0.008, zt - 0.012), (top, zt - 0.36 * (zt - zb)), (rb + 0.56 * (top - rb), zb + 0.16 * (zt - zb)), (0.5 * (rb + 0.56 * (top - rb) + radius_at(zb - 0.012) + 0.016) + 0.006, 0.5 * (zb + 0.16 * (zt - zb) + zb - 0.012)), (radius_at(zb - 0.02) + 0.012, zb - 0.02), (radius_at(zb - 0.05) + 0.003, zb - 0.05), (radius_at(zb - 0.088) - 0.022, zb - 0.088)]
     k = h.get("k", 1.0)
     pts = [(p[0], rng.uniform(-0.003, 0.003), p[1]) for p in arc]
     h["_path"] = arc  # (the rope needs it)
-    n_sec = 28 if high else 10
+    n_sec = 28 if high else 8
     sec = [(h["t"] * 0.5 * k * math.cos(a), h["w"] * 0.5 * k * math.sin(a)) for a in np.linspace(0, 2 * math.pi, n_sec, endpoint=False)]
-    ob = shapes.sweep(sec, pts, scale=lambda t: 1.0 + 1.0 * max(0.0, 1.0 - min(t, 1.0 - t) / 0.2) ** 2, name=f"{spec.id}_h{i}", mat=SLOT, part=f"{spec.id}_h{i}", path_subdiv=8 if high else 3, up=(0, 1, 0))
+
+    def root_scale(t):
+        top_end = 1.0 + 0.9 * max(0.0, 1.0 - t / 0.16) ** 2
+        tail = max(0.0, (t - 0.5) / 0.5)  # (wave 2b: from 0.62: the section stepped down where the handle met the belly, a shelf with a dark shadow under it)  # the lower end is pressed out to a tongue that sinks into the belly: a fillet in the silhouette too. (A spade spread wide read as a flap stuck on.)
+        # (wave 2b: the tongue's end stayed half as thick as the handle and blunt, so where it went into the belly it left a dark notch up close;
+        # it now thins to a third and narrows as it sinks)
+        return (top_end * (1.0 - 0.66 * tail ** 1.3), top_end * (1.0 + 0.3 * math.sin(math.pi * min(1.0, tail * 1.3)) - 0.72 * tail * tail))
+
+    ob = shapes.sweep(sec, pts, scale=root_scale, name=f"{spec.id}_h{i}", mat=SLOT, part=f"{spec.id}_h{i}", path_subdiv=8 if high else 2, up=(0, 1, 0))
     v = shapes.verts_of(ob)
     # (the neck's wall is about a centimetre: whatever goes further in is pressed back against the throat, or it shows in the mouth)
     inner = sorted((p[1], p[0]) for p in prof[top_i + 1:])
@@ -216,6 +352,11 @@ def chips_of(spec, ob, high):
     return shapes.chip_at(ob, centers, sizes, seed=spec.seed + 5, normals=normals, solver="EXACT")
 
 
+def _ss0(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
 def build_pot(spec, high=False):
     """[body, handle...]: base at z = -sink, chips cut, leaning. Same spec, same shape at both densities."""
     body = body_of(spec, high)
@@ -225,7 +366,38 @@ def build_pot(spec, high=False):
         # the seam goes on the back, exactly on a column of vertices (before the lean moves them off the half plane)
         uv.seam_on_lathe(body, seam_angle(spec.segments))
     chips_of(spec, body, high)
+    sp = getattr(spec, "spout", None)
+    if sp:
+        v = shapes.verts_of(body)
+        th = np.arctan2(v[:, 1], v[:, 0])
+        d = np.abs((th - math.radians(sp["a"]) + math.pi) % (2 * math.pi) - math.pi)
+        k = np.exp(-((d / 0.42) ** 2)) * _ss0(sp["z0"], sp["z1"], v[:, 2])
+        kside = np.exp(-(((d - 0.75) / 0.3) ** 2)) * _ss0(sp["z0"], sp["z1"], v[:, 2])
+        rr = np.hypot(v[:, 0], v[:, 1])
+        q = (rr + sp["out"] * k - 0.35 * sp["out"] * kside) / np.maximum(rr, 1e-5)
+        v[:, 0] *= q
+        v[:, 1] *= q
+        shapes.set_verts(body, v)
     parts = [body]
+    ld = getattr(spec, "lid", None)
+    if ld:
+        r, z, hh, kn = ld["r"], ld["z"], ld["h"], ld["knob"]
+        prof = [(0.0, z - 0.012), (r * 0.8, z - 0.012), (r, z), (r * 0.94, z + 0.012), (r * 0.6, z + hh * 0.72), (kn * 0.8, z + hh), (kn, z + hh + 0.02), (kn * 1.08, z + hh + 0.036), (kn * 0.7, z + hh + 0.05), (0.0, z + hh + 0.052)]
+        prof = prof if not high else [prof[0]] + shapes.smooth_polyline(prof[1:-1], 6) + [prof[-1]]
+        lid = shapes.lathe(prof, 160 if high else 16, name=f"{spec.id}_lid", mat=SLOT, part=f"{spec.id}_lid", seed=spec.seed + 2, wobble=spec.wobble * 1.4, wobble_freq=1.6)
+        parts.append(lid)
+    sl = getattr(spec, "soil", None)
+    if sl:
+        prof = [(0.0, sl["z"] - 0.03), (sl["r"], sl["z"]), (sl["r"] * 0.5, sl["z"] + 0.03), (0.0, sl["z"] + 0.034)]
+        soil = shapes.lathe(prof, 48 if high else 10, name=f"{spec.id}_soil", mat=SLOT, part=f"{spec.id}_soil", seed=spec.seed + 2, wobble=0.04, wobble_freq=2.3)
+        if not high:
+            soil.data.uv_layers[0].name = "met"
+        parts.append(soil)
+    for j, (fx, fy, fz, fr) in enumerate(getattr(spec, "fruit", ())):
+        prof = [(0.0, -fr * 0.95), (fr * 0.55, -fr * 0.8), (fr, -fr * 0.1), (fr * 0.86, fr * 0.6), (fr * 0.34, fr * 0.92), (fr * 0.1, fr * 0.84), (0.0, fr * 0.86)]
+        prof = prof if not high else [prof[0]] + shapes.smooth_polyline(prof[1:-1], 6) + [prof[-1]]
+        fo = shapes.lathe(prof, 48 if high else 7, name=f"{spec.id}_fruit{j}", mat=SLOT, part=f"{spec.id}_fruit{j}", seed=spec.seed + 3 + j, wobble=0.05, wobble_freq=2.0, center=(fx, fy, fz))
+        parts.append(fo)
     for i, h in enumerate(spec.handles):
         parts.append(strap_handle(spec, h, i, high))
     if getattr(spec, "rope_on", None) is not None:
@@ -271,6 +443,12 @@ def plan_of(asset, group):
             h = spec.handles[spec.rope_on]
             parts.append({"name": f"{spec.id}_rope", "center": [x, y, h["z_top"] - 0.1], "size": [0.12, 0.12, 0.16], "attach": f"{spec.id}_h{spec.rope_on}", "material": SLOT, "tol": 6.0})
             parts.append({"name": f"{spec.id}_rope_tail", "center": [x + (rmax + h["reach"]) * math.cos(math.radians(h["a"])), y + (rmax + h["reach"]) * math.sin(math.radians(h["a"])), h["z_top"] - 0.2], "size": [0.03, 0.03, 0.13], "attach": f"{spec.id}_rope", "material": SLOT, "tol": 8.0})
+        if getattr(spec, "lid", None):
+            parts.append({"name": f"{spec.id}_lid", "center": [x, y, spec.lid["z"] + 0.03], "size": [spec.lid["r"] * 2, spec.lid["r"] * 2, 0.1], "attach": spec.id, "material": SLOT, "tol": 0.5})
+        if getattr(spec, "soil", None):
+            parts.append({"name": f"{spec.id}_soil", "center": [x, y, spec.soil["z"]], "size": [spec.soil["r"] * 2, spec.soil["r"] * 2, 0.06], "attach": spec.id, "material": SLOT, "tol": 0.5})
+        for j, f in enumerate(getattr(spec, "fruit", ())):
+            parts.append({"name": f"{spec.id}_fruit{j}", "center": [x + f[0], y + f[1], f[2]], "size": [f[3] * 2, f[3] * 2, f[3] * 2], "attach": spec.id, "material": SLOT, "tol": 0.8, "repeat": "fruit"})
     return {"asset": asset, "kind": group[0][0].kind, "budget_tris": [300, 3400], "ground": {"sink_min": 0.004, "sink_max": 0.06}, "parts": parts,
             "thresholds": {}}
 
@@ -285,10 +463,17 @@ class Masks:
         g = spec.glaze
         rng = random.Random(spec.seed * 3 + 1)
         self.drips = []
-        for k in range(g["drips"]):
-            a = rng.uniform(0, 2 * math.pi)
-            self.drips.append((a, rng.uniform(*g["drip_w"]) / max(0.12, self.radius_at(g["z"])), rng.uniform(*g["drip_len"])))
+        # (wave 2b: drips spaced round the pot at random, all alike in width and length, made the edge a row of even scallops on the jar.
+        # Now they gather where the pot was tipped while dipping: two or three runs of drips, a few loners, lengths from a bead to a long tongue.)
+        n_d = max(3, int(g["drips"] * 0.55))
+        runs = [rng.uniform(0, 2 * math.pi) for _ in range(rng.randint(2, 3))]
+        for k in range(n_d):
+            a = runs[k % len(runs)] + rng.gauss(0.0, 0.32) if rng.random() < 0.75 else rng.uniform(0, 2 * math.pi)
+            ln = rng.uniform(*g["drip_len"]) * (0.25 + 1.1 * rng.random() ** 1.6)
+            self.drips.append((a, rng.uniform(*g["drip_w"]) * rng.uniform(0.6, 1.5) / max(0.12, self.radius_at(g["z"])), ln))
         self.phase = [rng.uniform(0, 6.28) for _ in range(3)]
+        # the edge's own wander: a few incommensurate waves of falling amplitude, not three fixed harmonics
+        self.waves = [(f, rng.uniform(0.3, 1.0) / f ** 0.9, rng.uniform(0, 6.28)) for f in (1, 2, 3, 4, 6, 7, 9)]
         top_i = max(range(len(spec.profile)), key=lambda k: spec.profile[k][1])
         arc = [0.0]
         for i in range(1, len(spec.profile)):
@@ -325,7 +510,7 @@ class Masks:
     def glaze_d(self, theta, z):
         """Metres above the glaze's lower edge (negative: bare clay). Waves plus drip tongues."""
         g = self.spec.glaze
-        e = g["z"] + g["wave"] * (0.6 * np.sin(theta * 2 + self.phase[0]) + 0.3 * np.sin(theta * 5 + self.phase[1]) + 0.15 * np.sin(theta * 11 + self.phase[2]))
+        e = g["z"] + 1.25 * g["wave"] * sum(amp * np.sin(theta * f + ph) for f, amp, ph in self.waves)
         for a, w, ln in self.drips:
             d = np.abs((theta - a + math.pi) % (2 * math.pi) - math.pi) / w
             # a tongue: narrow neck, round end, longest at its centre
@@ -362,7 +547,7 @@ def high_poly_of(spec, seed_offset=0):
     roots = []
     for h in spec.handles:
         a = math.radians(h["a"])
-        for z in (h["z_top"], h["z_bot"]):
+        for z in (h["z_top"], h["z_bot"], h["z_bot"] - 0.045, h["z_bot"] - 0.085):  # (wave 2b: and down the tongue)
             r = masks.radius_at(z)
             roots.append((r * math.cos(a), r * math.sin(a), z - spec.sink))
     if roots:
@@ -373,6 +558,16 @@ def high_poly_of(spec, seed_offset=0):
             return (d < 0.075 * max(1.0, spec.height / 0.7)).astype(np.float64)
 
         shapes.smooth_verts(hi, iterations=int(26 * voxel / 0.002), factor=0.65, mask=near)
+    # a band of thumb marks round the belly, each a real dent
+    tb = getattr(spec, "thumbs", None)
+    if tb:
+        v0 = shapes.verts_of(hi)
+        rb_ = masks.radius_at(tb["z"])
+        cent = np.array([(rb_ * math.cos(2 * math.pi * k / tb["n"]), rb_ * math.sin(2 * math.pi * k / tb["n"]), tb["z"] - spec.sink + 0.004 * math.sin(k * 2.3)) for k in range(tb["n"])])
+        dd = np.min(np.linalg.norm(v0[:, None, :] - cent[None, :, :], axis=2), axis=1)
+        nt0 = np.empty(len(v0) * 3, np.float32)
+        hi.data.vertex_normals.foreach_get("vector", nt0)
+        shapes.set_verts(hi, v0 - nt0.reshape(-1, 3) * (np.clip(1.0 - dd / tb["r"], 0.0, 1.0) ** 0.8 * 0.009)[:, None])
     # (the potter's two thumb presses where the handle's lower root meets the belly)
     thumbs = []
     for h in spec.handles:
@@ -387,13 +582,13 @@ def high_poly_of(spec, seed_offset=0):
 
         def thumb(p):
             dd = np.min(np.linalg.norm(p[:, None, :] - tp[None, :, :], axis=2), axis=1)
-            return np.clip(1.0 - dd / 0.024, 0.0, 1.0) ** 2
+            return np.clip(1.0 - dd / 0.034, 0.0, 1.0) ** 2 * (3.0 - 2.0 * np.clip(1.0 - dd / 0.034, 0.0, 1.0))  # (wave 2b: wider, a smooth bowl: the 2.4 cm press 7 mm deep read as a dark gash up close)
 
         shapes.displace(hi, [{"kind": "fbm", "freq": 0.001, "amp": 0.0}], seed=1)
         vt = shapes.verts_of(hi)
         nt = np.empty(len(vt) * 3, np.float32)
         hi.data.vertex_normals.foreach_get("vector", nt)
-        shapes.set_verts(hi, vt - nt.reshape(-1, 3) * (thumb(vt) * 0.007)[:, None])
+        shapes.set_verts(hi, vt - nt.reshape(-1, 3) * (thumb(vt) * 0.0032)[:, None])
     # what's where
     v = shapes.verts_of(hi)
     theta = np.arctan2(v[:, 1], v[:, 0]) % (2 * math.pi)
@@ -498,7 +693,7 @@ BASKET_R = 0.3
 RIM_R = 0.293
 BASKET_H = 0.33
 BASKET_PROFILE = [(0.0, 0.016), (0.18, 0.0), (0.215, 0.004), (0.242, 0.028), (0.268, 0.08), (0.287, 0.15), (0.297, 0.22), (0.3, 0.265)]
-BASKET_INNER = [(0.272, 0.272), (0.262, 0.21), (0.24, 0.14), (0.2, 0.08), (0.0, 0.055)]
+BASKET_INNER = [(0.279, 0.271), (0.262, 0.21), (0.24, 0.14), (0.2, 0.08), (0.0, 0.055)]
 BASKET_LEAN = 1.8
 BASKET_LEAN_DIR = 40.0
 
@@ -522,6 +717,13 @@ def _weave_h(theta, s, seed, stakes=30, row=WEAVE_ROW):
     return h, ki, jphase
 
 
+def ring_point(c, d, t, R, q):
+    """Props wave 2: a point on a basket's hanging rope ring at angle q (0 = along t, pi/2 = up): it sags, the bottom longer than the top."""
+    s = math.sin(q)
+    sag = 1.0 + 0.32 * max(-s, 0.0)
+    return c + t * (R * 0.92 * math.cos(q)) + Vector((0, 0, R * s * sag)) + d * (0.004 * math.sin(q * 2))
+
+
 def basket_parts(high=False, seed=3):
     """Body (outer wall and inside, one lathe), base rim, braided top rim, two rope loops, broken strands. The weave itself is in the high poly and the bake; the rim and strands are real low poly geometry, the silhouette's relief."""
     nz_seed = seed + 200
@@ -535,7 +737,8 @@ def basket_parts(high=False, seed=3):
     # the rim: a thick braid, lumps resolved in the low poly so the outline is not a perfect ring
     n = 36
     pts = [(RIM_R * math.cos(a), RIM_R * math.sin(a), 0.272 + 0.003 * math.sin(a * 3 + 1)) for a in np.linspace(0, 2 * math.pi, n, endpoint=False)]
-    rim = shapes.sweep(shapes.circle_section(0.021, 8, 0.0, seed), pts, closed_path=True, name="basket_rim", mat=SLOT, part="basket_rim", cap_start=False, cap_end=False)
+    # (wave 2: from 0.0155: the rim read rope-thick)
+    rim = shapes.sweep(shapes.circle_section(0.0125, 7, 0.0, seed), pts, closed_path=True, name="basket_rim", mat=SLOT, part="basket_rim", cap_start=False, cap_end=False)
     parts.append(rim)
     # the foot ring: a coil under the wall
     pts = [(0.222 * math.cos(a), 0.222 * math.sin(a), 0.016) for a in np.linspace(0, 2 * math.pi, 26, endpoint=False)]
@@ -548,8 +751,9 @@ def basket_parts(high=False, seed=3):
         t = Vector((-math.sin(a0), math.cos(a0), 0))
         R = 0.046 + i * 0.005
         c = d * 0.316 + Vector((0, 0, 0.27 - R))
-        path = [tuple(c + t * (R * math.cos(q)) + Vector((0, 0, R * math.sin(q))) + d * (0.004 * math.sin(q * 2))) for q in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
-        loop = shapes.sweep(shapes.circle_section(0.0115, 5, 0.04, seed + i), path, closed_path=True, name=f"basket_loop{i}", mat=SLOT, part=f"basket_loop{i}", cap_start=False, cap_end=False)
+        # (wave 2: the side ring was a plain torus: now it hangs, a drop longer than it is wide, and twists)
+        path = [tuple(ring_point(c, d, t, R, q)) for q in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+        loop = shapes.sweep(shapes.circle_section(0.0095, 5, 0.04, seed + i), path, closed_path=True, scale=lambda s_: 1.0 + 0.16 * math.sin(s_ * 2 * math.pi * 7.0), name=f"basket_loop{i}", mat=SLOT, part=f"basket_loop{i}", cap_start=False, cap_end=False)
         parts.append(loop)
     # broken strands poking out at the rim, clustered on one side: the story of a used basket
     for i in range(7):
@@ -570,7 +774,7 @@ def basket_parts(high=False, seed=3):
 
 def basket_plan():
     parts = [{"name": "basket", "center": [0, 0, 0.13], "size": [0.6, 0.6, 0.28], "attach": "ground", "material": SLOT, "tol": 0.15},
-             {"name": "basket_rim", "center": [0, 0, 0.27], "size": [0.63, 0.63, 0.048], "attach": "basket", "material": SLOT, "tol": 0.3},
+             {"name": "basket_rim", "center": [0, 0, 0.27], "size": [0.61, 0.61, 0.03], "attach": "basket", "material": SLOT, "tol": 0.3},
              {"name": "basket_foot", "center": [0, 0, 0.012], "size": [0.48, 0.48, 0.035], "attach": "basket", "material": SLOT, "tol": 0.3}]
     for i in range(2):
         a = math.radians((14.0, 197.0)[i])
@@ -694,15 +898,203 @@ def basket_high():
     attr.data.foreach_set("color", rgba.ravel())
     objs = [ob]
     # the rim's and foot's strands: a twisted coil at full density; paint them straw too
-    objs += _braid_high(RIM_R, 0.272, 0.0098, 0.0115, 24, seed + 1)
+    objs += _braid_high(RIM_R, 0.272, 0.0056, 0.0066, 30, seed + 1)  # (wave 2: from 0.0074, 0.0088, 26: rope-thick)
     objs.append(_coil_high([(0.222, 0.016, 0.017, 8, 2)], seed + 2))
     high_loops = basket_parts_high_extras()
     objs += high_loops
+    for i, a0 in enumerate((math.radians(14.0), math.radians(197.0))):
+        d_ = Vector((math.cos(a0), math.sin(a0), 0))
+        t_ = Vector((-math.sin(a0), math.cos(a0), 0))
+        R_ = 0.046 + i * 0.005
+        objs += _rope_ring_high(d_ * 0.316 + Vector((0, 0, 0.27 - R_)), d_, t_, R_, 0.0095, seed + 20 + i, f"loop_rope{i}")
     for o in objs:
         shapes.shear(o, BASKET_LEAN, BASKET_LEAN_DIR)
     low = None
     # same snap as the low poly's: the lowest point of the low parts (0 - sink)
     return shapes_join_keep_paint(objs, "basket_high")
+
+
+TALL_OUT = [(0.0, 0.012), (0.12, 0.0), (0.145, 0.004), (0.166, 0.03), (0.186, 0.09), (0.204, 0.17), (0.212, 0.26), (0.204, 0.35), (0.176, 0.44), (0.152, 0.505), (0.142, 0.55), (0.148, 0.59)]
+TALL_IN = [(0.133, 0.592), (0.126, 0.55), (0.13, 0.49), (0.16, 0.4), (0.0, 0.36)]
+TALL_LEAN = 1.5
+TALL_LEAN_DIR = 310.0
+TALL_RIM_Z = 0.594
+TALL_RIM_R = 0.143
+
+
+def _rope_ring_high(c, d, t, R_, r, seed, name):
+    """A ring of three twisted strands for the bake (the old side ring was a plain torus). c centre, d and t the ring's plane (Vector), R_ the ring's radius."""
+    out = []
+    n = 90
+    for k in range(3):
+        pts = []
+        for j in range(n):
+            q = 2 * math.pi * j / n
+            ph = 9.0 * q + 2 * math.pi * k / 3
+            radial = (t * math.cos(q) + Vector((0, 0, 1)) * math.sin(q))
+            pos = ring_point(c, d, t, R_, q) + radial * (r * 0.62 * math.cos(ph)) + d * (r * 0.62 * math.sin(ph))
+            pts.append(tuple(pos))
+        o = shapes.sweep(shapes.circle_section(r * 0.56, 8, 0.0, seed + k), pts, closed_path=True, name=f"{name}{k}", mat=SLOT, part=name, cap_start=False, cap_end=False)
+        col = np.tile(np.array([*S(182, 148, 96), 1.0], np.float32), (len(o.data.vertices), 1))
+        o.data.color_attributes.new("paint", "FLOAT_COLOR", "POINT").data.foreach_set("color", col.ravel())
+        out.append(o)
+    return out
+
+
+TALL_LOOPS = ((math.radians(62.0), 0.034), (math.radians(246.0), 0.037))
+REEDS = 15
+
+
+def tall_reeds(high=False, seed=9):
+    """A bundle of dry reeds standing in the basket: thin bent stalks with a seed head. Real geometry, three-sided: 22 triangles apiece."""
+    rng = random.Random(seed)
+    out = []
+    for i in range(REEDS):
+        a = rng.uniform(0, 2 * math.pi)
+        r0 = rng.uniform(0.01, 0.1)
+        base = Vector((r0 * math.cos(a), r0 * math.sin(a), 0.4))
+        lean = Vector((math.cos(a), math.sin(a), 0)) * rng.uniform(0.03, 0.17) + Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), 0))
+        H = rng.uniform(0.54, 0.8)
+        pts = [tuple(base), tuple(base + lean * 0.22 + Vector((0, 0, H * 0.5))), tuple(base + lean * 0.62 + Vector((0, 0, H * 0.82))), tuple(base + lean * 1.25 + Vector((0, 0, H)))]
+        st = shapes.sweep(shapes.circle_section(rng.uniform(0.0042, 0.0058), 8 if high else 3, 0.0, seed + i), pts, scale=lambda t: 1.0 - 0.45 * t, name=f"reed{i}", mat=SLOT, part=f"reed{i}", path_subdiv=4 if high else 0)
+        out.append(st)
+        # the head: a slim plume along the stalk's last third
+        p2, p3 = Vector(pts[2]), Vector(pts[3])
+        tip = p3 + (p3 - p2) * 0.42 + Vector((lean.x, lean.y, 0)) * 0.1
+        w = rng.uniform(0.016, 0.024)
+        head = shapes.sweep(shapes.circle_section(w * 0.72, 10 if high else 4, 0.12, seed + 50 + i), [tuple(p2.lerp(p3, 0.4)), tuple(p3), tuple(tip)], scale=lambda t: max(0.08, min(1.0, t * 4.0) ** 0.6 * min(1.0, (1.0 - t) * 2.6) ** 0.7), name=f"reedh{i}", mat=SLOT, part=f"reedh{i}", path_subdiv=4 if high else 2)
+        if high:
+            shapes.displace(head, [{"kind": "fbm", "freq": 110.0, "amp": 0.0035, "octaves": 2}], seed=i)
+        out.append(head)
+    return out
+
+
+def tall_parts(seed=5):
+    prof = TALL_OUT + TALL_IN
+    body = shapes.lathe(prof, 22, name="basket_tall", mat=SLOT, part="basket_tall", seed=seed, wobble=0.014, wobble_freq=1.5, rim=0.0, rim_band=0.04)
+    body.data.uv_layers[0].name = "met"
+    uv.seam_on_lathe(body, seam_angle(22))
+    parts = [body]
+    pts = [(TALL_RIM_R * math.cos(a), TALL_RIM_R * math.sin(a), TALL_RIM_Z + 0.002 * math.sin(a * 3 + 1)) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
+    parts.append(shapes.sweep(shapes.circle_section(0.0125, 6, 0.0, seed), pts, closed_path=True, name="basket_tall_rim", mat=SLOT, part="basket_tall_rim", cap_start=False, cap_end=False))
+    pts = [(0.153 * math.cos(a), 0.153 * math.sin(a), 0.012) for a in np.linspace(0, 2 * math.pi, 22, endpoint=False)]
+    parts.append(shapes.sweep(shapes.circle_section(0.013, 4, 0.0, seed + 1), pts, closed_path=True, name="basket_tall_foot", mat=SLOT, part="basket_tall_foot", cap_start=False, cap_end=False))
+    for i, (a0, R_) in enumerate(TALL_LOOPS):
+        d = Vector((math.cos(a0), math.sin(a0), 0))
+        c = d * (0.182 + R_ * 0.4) + Vector((0, 0, 0.47))
+        path = [tuple(c + d * (R_ * math.cos(q)) + Vector((0, 0, R_ * math.sin(q)))) for q in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
+        parts.append(shapes.sweep(shapes.circle_section(0.0078, 4, 0.04, seed + i), path, closed_path=True, name=f"basket_tall_loop{i}", mat=SLOT, part=f"basket_tall_loop{i}", cap_start=False, cap_end=False))
+    parts += tall_reeds()
+    for o in parts:
+        shapes.shear(o, TALL_LEAN, TALL_LEAN_DIR)
+    shapes.snap_to_ground(parts, sink=0.012)
+    for o in parts:
+        shapes.apply_transform(o)
+    return parts
+
+
+def tall_plan():
+    parts = [{"name": "basket_tall", "center": [0, 0, 0.29], "size": [0.42, 0.42, 0.6], "attach": "ground", "material": SLOT, "tol": 0.15},
+             {"name": "basket_tall_rim", "center": [0, 0, 0.59], "size": [0.31, 0.31, 0.03], "attach": "basket_tall", "material": SLOT, "tol": 0.3},
+             {"name": "basket_tall_foot", "center": [0, 0, 0.012], "size": [0.33, 0.33, 0.03], "attach": "basket_tall", "material": SLOT, "tol": 1.0}]
+    for i in range(2):
+        parts.append({"name": f"basket_tall_loop{i}", "center": [0, 0, 0.47], "size": [0.08, 0.08, 0.08], "attach": "basket_tall", "material": SLOT, "tol": 6.0, "repeat": "loops"})
+    for i in range(REEDS):
+        parts.append({"name": f"reed{i}", "center": [0, 0, 0.8], "size": [0.2, 0.2, 0.8], "attach": "basket_tall", "material": SLOT, "tol": 6.0, "repeat": "reeds"})
+        parts.append({"name": f"reedh{i}", "center": [0, 0, 1.3], "size": [0.05, 0.05, 0.2], "attach": f"reed{i}", "material": SLOT, "tol": 20.0, "repeat": "heads"})
+    return {"asset": "basket_tall", "budget_tris": [300, 2800], "ground": {"sink_min": 0.002, "sink_max": 0.06}, "parts": parts, "thresholds": {"coplanar_faces": 1.0}}
+
+
+def tall_high(seed=5):
+    """The weave at full density with strand colours: the basket's recipe on the taller profile, the moss band and the repair back in."""
+    prof = shapes.smooth_polyline(TALL_OUT + TALL_IN, 6)
+    P = np.array(prof)
+    seg = np.linalg.norm(np.diff(P, axis=0), axis=1)
+    arc = np.concatenate([[0], np.cumsum(seg)])
+    n_s = int(arc[-1] / 0.0018)
+    n_a = int(2 * math.pi * 0.212 / 0.0018)
+    ss_ = np.linspace(0, arc[-1], n_s)
+    th = np.linspace(0, 2 * math.pi, n_a, endpoint=False)
+    TH, SS = np.meshgrid(th, ss_)
+    RR = np.interp(SS, arc, P[:, 0])
+    ZZ = np.interp(SS, arc, P[:, 1])
+    nz = Noise(seed)
+    Pn = np.stack([np.cos(TH.ravel()) * 1.5 * 0.8, np.sin(TH.ravel()) * 1.5 * 0.8, ZZ.ravel() * 2.0 + 0.3], 1).astype(np.float32)
+    RR = RR * (1.0 + 0.014 * nz.fbm(Pn, 2).reshape(RR.shape))
+    h, ki, jp = _weave_h(TH.ravel(), SS.ravel(), seed + 4, stakes=26)
+    h = h.reshape(RR.shape)
+    dr = np.gradient(RR, axis=0)
+    dz = np.gradient(ZZ, axis=0)
+    ln = np.maximum(np.hypot(dr, dz), 1e-6)
+    nr, nz_ = dz / ln, -dr / ln
+    RH = RR + nr * h
+    ZH = ZZ + nz_ * h
+    verts = np.stack([(RH * np.cos(TH)).ravel(), (RH * np.sin(TH)).ravel(), ZH.ravel()], 1)
+    I, J = np.meshgrid(np.arange(n_s - 1), np.arange(n_a), indexing="ij")
+    a = I * n_a + J
+    b = I * n_a + (J + 1) % n_a
+    c = (I + 1) * n_a + (J + 1) % n_a
+    d = (I + 1) * n_a + J
+    faces = np.stack([a.ravel(), b.ravel(), c.ravel(), d.ravel()], 1)
+    me = bpy.data.meshes.new("tall_high")
+    me.vertices.add(len(verts))
+    me.vertices.foreach_set("co", verts.astype(np.float32).ravel())
+    me.loops.add(faces.size)
+    me.loops.foreach_set("vertex_index", faces.ravel().astype(np.int32))
+    me.polygons.add(len(faces))
+    me.polygons.foreach_set("loop_start", (np.arange(len(faces)) * 4).astype(np.int32))
+    me.update(calc_edges=True)
+    me.validate()
+    me.shade_smooth()
+    ob = bpy.data.objects.new("tall_high", me)
+    bpy.context.scene.collection.objects.link(ob)
+    rng = np.random.RandomState(seed)
+    rows = ki.astype(np.int64) % 997
+    tone = rng.uniform(0.0, 1.0, 997)[rows]
+    segid = (np.floor(jp / 2.0 + (ki % 2) * 0.5).astype(np.int64) + rows * 13) % 4099
+    seg_tone = rng.uniform(-1.0, 1.0, 4099)[segid]
+    straw, honey, pale, rust = (np.array(S(*c_), np.float32) for c_ in ((186, 160, 112), (150, 116, 72), (206, 188, 146), (122, 84, 52)))
+    col = straw[None] * (1 - tone[:, None]) + honey[None] * tone[:, None]
+    col = col + (pale[None] - col) * np.clip(seg_tone[:, None] * 0.3 - 0.06, 0, 1)
+    col = col + (rust[None] - col) * (np.clip(-seg_tone[:, None] * 1.6 - 0.9, 0, 1) * 0.7)
+    z_v = ZZ.ravel()
+    i_top = int(np.argmax(P[:, 1]))
+    outer = SS.ravel() < arc[i_top]
+    over_c = np.cos(np.pi * (jp + ki))
+    col = col * (0.72 + 0.28 * (0.5 + 0.5 * over_c))[:, None]
+    deep = np.clip((0.58 - z_v) / 0.2, 0.0, 1.0)[:, None]
+    inner_c = np.array(S(116, 90, 58), np.float32)[None] * (0.8 + 0.2 * tone[:, None]) * (1.0 - 0.6 * deep)
+    col = np.where((~outer)[:, None], inner_c, col)
+    # the band: rows of old moss-stained weave round the belly, by whole rows
+    row_s = ki * WEAVE_ROW
+    s0, s1 = np.interp([0.205, 0.31], P[:i_top + 1, 1], arc[:i_top + 1])
+    is_band = (row_s > s0) & (row_s < s1) & outer
+    moss = np.array(S(118, 108, 80), np.float32)[None] * (0.8 + 0.4 * tone[:, None])
+    col = np.where(is_band[:, None], moss, col)
+    # the repair: a patch of darker strips, one side
+    th_v = TH.ravel()
+    dth = np.abs((th_v - 1.2 + math.pi) % (2 * math.pi) - math.pi)
+    # (only some strands of a patch are the new, darker ones: a mend, not a hole)
+    patch = (dth < 0.24 + 0.05 * np.sin(z_v * 60.0) + 0.04 * np.sin(z_v * 23.0)) & (z_v > 0.095) & (z_v < 0.175) & outer & (seg_tone > -0.25)
+    col = np.where(patch[:, None], np.array(S(124, 94, 62), np.float32)[None] * (0.8 + 0.5 * tone[:, None]), col)
+    sect = np.clip(h.ravel() / 0.0052, 0.0, 1.0)
+    col = col * (0.74 + 0.26 * sect[:, None])
+    rgba = np.concatenate([np.clip(col, 0, 1), np.ones((len(col), 1), np.float32)], 1).astype(np.float32)
+    me.color_attributes.new("paint", "FLOAT_COLOR", "POINT").data.foreach_set("color", rgba.ravel())
+    objs = [ob]
+    objs += _braid_high(TALL_RIM_R, TALL_RIM_Z, 0.0062, 0.0072, 19, seed + 1)
+    objs.append(_coil_high([(0.153, 0.012, 0.013, 8, 2)], seed + 2))
+    for i, (a0, R_) in enumerate(TALL_LOOPS):
+        d_ = Vector((math.cos(a0), math.sin(a0), 0))
+        t_ = Vector((-math.sin(a0), math.cos(a0), 0))
+        objs += _rope_ring_high(d_ * (0.182 + R_ * 0.4) + Vector((0, 0, 0.47)), t_, d_, R_, 0.0078, seed + i * 7, f"tall_rope{i}")
+    for o in tall_reeds(True):
+        c_ = np.tile(np.array([*S(176, 146, 94), 1.0], np.float32), (len(o.data.vertices), 1))
+        o.data.color_attributes.new("paint", "FLOAT_COLOR", "POINT").data.foreach_set("color", c_.ravel())
+        objs.append(o)
+    for o in objs:
+        shapes.shear(o, TALL_LEAN, TALL_LEAN_DIR)
+    return shapes_join_keep_paint(objs, "tall_high")
 
 
 def shapes_join_keep_paint(objs, name):
@@ -792,7 +1184,7 @@ def _coil_high(rings, seed):
 def basket_parts_high_extras():
     """Loops and strands at full density: the low poly's own paths, subdivided (subsurf), painted rope."""
     lows = basket_parts(False)
-    keep = [o for o in lows if o["part"].startswith(("basket_loop", "basket_strand"))]
+    keep = [o for o in lows if o["part"].startswith("basket_strand")]
     for o in lows:
         if o not in keep:
             shapes.remove(o)
@@ -821,7 +1213,7 @@ def basket_mound():
 
 # ---------------------------------------------------------------- the page: unwrap all, bake all, paint
 
-KIND_BODY, KIND_HANDLE, KIND_ROPE, KIND_WEAVE, KIND_MOUND = 0, 1, 2, 3, 4
+KIND_BODY, KIND_HANDLE, KIND_ROPE, KIND_WEAVE, KIND_MOUND, KIND_FRUIT = 0, 1, 2, 3, 4, 5
 
 
 def tag_layers(ob, pid, kind):
@@ -927,12 +1319,12 @@ def paint_page(low, pots, maps, maps_dir):
         pz = [p[1] + k * 1e-6 for k, p in enumerate(spec.profile[1:top_i + 1])]
         pr = [p[0] for p in spec.profile[1:top_i + 1]]
         dn = np.hypot(xy[..., 0], xy[..., 1]) - np.interp(z + spec.sink, pz, pr)
-        root_all = np.where((pid == i) & (kind == KIND_HANDLE), 1.0 - _ss(0.004, 0.034, dn), root_all)
+        root_all = np.where((pid == i) & (kind == KIND_HANDLE), 1.0 - _ss(0.006, 0.04, dn), root_all)
     for spec, xoff, i in pots:
         pm = (pid == i) & (kind == KIND_BODY)
         for h in spec.handles:
             a_h = math.radians(h["a"])
-            for z_h in (h["z_top"], h["z_bot"]):
+            for z_h in (h["z_top"], h["z_bot"], h["z_bot"] - 0.03, h["z_bot"] - 0.06, h["z_bot"] - 0.09):
                 r_h = Masks(spec).radius_at(z_h)
                 dr = np.sqrt((xy[..., 0] - r_h * math.cos(a_h)) ** 2 + (xy[..., 1] - r_h * math.sin(a_h)) ** 2 + (z + spec.sink - z_h) ** 2)
                 root_all = np.where(pm, np.maximum(root_all, 1.0 - _ss(0.03, 0.075, dr)), root_all)
@@ -993,8 +1385,14 @@ def paint_page(low, pots, maps, maps_dir):
             # the strokes wear thin where the clay's height stands proud
             r_b = rag[idx]
             al = al * np.clip(1.15 - np.clip(r_b - 0.62, 0.0, 1.0) * 3.5, 0.0, 1.0)
+            # (slip flakes: patches rubbed thin, the brush's ground showing, and the edge of every stroke broken by the clay's grain: never a stamp)
+            big = bake.sample_tiled(img.luma(clay)[..., None], np.stack([u_m[idx] * 0.42 + 1.3, s_b * 0.42], -1), 0.8)[..., 0]
+            big = np.clip((big - 0.5) * 4.0 + 0.5, 0.0, 1.0)
+            al = al * (0.25 + 0.75 * _ss(0.18, 0.62, big)) * _ss(0.2, 0.44, r_b + 0.12)  # (wave 2: from 0.42 + 0.58: the sprays still read as neat stamps from 2 m)
             cl = img.to_lin(col)
-            layer = layer * (1 - al[..., None] * 0.96) + cl * (al[..., None] * 0.96)
+            cl = img.luma(cl)[..., None] + (cl - img.luma(cl)[..., None]) * 0.62  # (the strips' greens and reds, keyed down to the world)
+            cl = cl * 0.85 + layer * 0.15  # (wave 2: slip takes a little of the clay under it)
+            layer = layer * (1 - al[..., None] * 0.86) + cl * (al[..., None] * 0.86)
             pa = np.maximum(pa, al)
         paint_all[idx] = pa
         # soot low down on the cooking pot
@@ -1017,8 +1415,8 @@ def paint_page(low, pots, maps, maps_dir):
         hk = (spec.glaze.get("honey", 0.0) * (0.55 + 0.7 * run) * (1.0 - pa))[..., None]
         glazed = glazed * (1 - hk) + HONEY_LIN * hk
         # the glaze runs fat at its edge: bright honey, like the concept's drips (paint under it stays readable higher up)
-        fat = (_ss(0.0, 0.0025, gd) * (1.0 - _ss(0.008, 0.03, gd)))[..., None]
-        glazed = glazed * (1 - fat * 0.82) + HONEY_LIN * (fat * 0.82)
+        fat = (_ss(0.0, 0.0025, gd) * (1.0 - _ss(0.006, 0.022, gd)))[..., None]
+        glazed = glazed * (1 - fat * 0.42) + HONEY_LIN * (fat * 0.42)
         layer = layer * (1 - gl[..., None]) + glazed * gl[..., None]
         glaze_all[idx] = gl
         # a thick cream slip dipped over the lip: a pale ring round the dark mouth from the game camera, thin and dry at its lower edge
@@ -1026,16 +1424,21 @@ def paint_page(low, pots, maps, maps_dir):
             sl = mk.s_of_z(spec.lip)
             below = (s_b - sl) + (rag[idx] - 0.5) * 0.014 + 0.004 * np.sin(th_b * 7.0 + spec.seed)
             lp = _ss(-0.002, 0.004, below) * is_body * (1.0 - _ss(mk.s_top + 0.004, mk.s_top + 0.034, s_b))
-            lpk = (lp * np.clip(0.88 + (rag[idx] - 0.5) * 0.5, 0.6, 0.96))[..., None]
+            lpk = (lp * _ss(0.3, 0.52, rag[idx] + 0.14 * (1.0 - _ss(0.0, 0.012, mk.s_top - s_b))) * 0.92)[..., None]  # (the slip is worn through on the lip's own edge, in the grain)
             layer = layer * (1 - lpk) + (CREAM_LIN * (0.92 + 0.14 * (rag[idx] - 0.5)[..., None])) * lpk
             pa = np.maximum(pa, lp)
         # fire clouds: the kiln's big soft blushes, darker and redder on one side
         blush = blush_page[idx]
         blush = np.clip((blush - blush_mid) * 4.0 + 0.5, 0.0, 1.0)[..., None]
         layer = layer * (1.0 - 0.28 * blush * (1.0 - 0.7 * pa[..., None])) * (1.0 + np.array((0.03, -0.02, -0.04), np.float32) * blush)
+        # salt bloom on what's never been glazed: pale patches on the belly, algae low down
+        if spec.glaze["z"] > spec.height:
+            bloom = np.clip((bake.sample_tiled(img.luma(clay)[..., None], np.stack([u_m[idx] * 0.5, zz_b * 0.5], -1), 0.8)[..., 0] - 0.47) * 6.0, 0.0, 1.0)[..., None]
+            layer = layer * (1 - bloom * 0.46) + S(196, 176, 150) * (bloom * 0.46)
         # the bare foot below the glaze: paler, raw, chalky
         bare = (1.0 - gl)[..., None]
-        layer = layer * (1 - bare * 0.75) + (S(206, 130, 86) * (0.85 + 0.4 * rag[idx][..., None])) * (bare * 0.75)
+        bare_k = 0.3 if spec.glaze["z"] > spec.height else 0.75  # (an unglazed pot keeps its clay and its bloom: only the foot rim is chalky)
+        layer = layer * (1 - bare * bare_k) + (S(206, 130, 86) * (0.85 + 0.4 * rag[idx][..., None])) * (bare * bare_k)
         lin[idx] = layer
     # rope and straw parts: the weave swatch
     weave = _sw(os.path.join(INBOX, "props_07_weave_swatch", "weave_wicker.png"), 1024, 0.4, (0.85, -0.05, 0.03))
@@ -1052,16 +1455,27 @@ def paint_page(low, pots, maps, maps_dir):
     m_weave = kind == KIND_WEAVE
     if m_weave.any():
         paint = maps["paint"][..., :3].copy()
-        miss = paint.sum(-1) < 0.01
+        miss = paint.sum(-1) < 0.12  # (wave 2: from 0.01: rays that grazed the braid's inside came back near-black, black blobs on the rim)
         paint[miss] = S(190, 158, 104)
         grain = bake.sample_tiled(img.luma(weave_a)[..., None], coords, 0.08)[..., 0]
         grain = grain / max(float(grain.mean()), 1e-3)
         lin[m_weave] = np.clip(paint[m_weave] * (0.72 + 0.28 * grain[m_weave][..., None]), 0, 1)
+        # (wave 2: black blobs on the inner rim and behind the side ring, from rays caught between the rim's braid and the wall:
+        # a weave is never black in its albedo; the AO does the shading)
+        floor_c = S(120, 96, 62) * (0.8 + 0.4 * grain)[..., None]
+        lin = np.where(m_weave[..., None], np.maximum(lin, floor_c), lin)
         rough[m_weave] = 0.88
     m_mound = kind == KIND_MOUND
     if m_mound.any():
         lin[m_mound] = S(70, 52, 32) * (0.62 + 0.76 * rag[m_mound][..., None])
         rough[m_mound] = 1.0
+    # windfall fruit in the bowl
+    m_fr = kind == KIND_FRUIT
+    if m_fr.any():
+        fr_n = bake.sample_tiled(img.luma(clay)[..., None], coords * 3.0, 0.8)[..., 0]
+        fr_c = S(156, 84, 44)[None, None] * (1 - _ss(0.4, 0.6, fr_n))[..., None] + S(170, 130, 62)[None, None] * _ss(0.4, 0.6, fr_n)[..., None]
+        lin[m_fr] = fr_c[m_fr]
+        rough[m_fr] = 0.7
     # ---- story and weather, on pottery
     m_pot = kind <= KIND_HANDLE
     # edge wear: pale raw clay where hands and knocks reach it (lips, handles, foot rim)
@@ -1072,7 +1486,7 @@ def paint_page(low, pots, maps, maps_dir):
     glaze_vis = glaze_all * (1.0 - np.clip(wear * 0.9, 0, 1))
     # a fresh break: the clay's own body, grainy and a little paler than the skin, its edge not ruled, dirtier in its hollows; nothing bright
     # (the clay all the way through: the body colour, a little paler and drier, dark only deep in the fracture)
-    body = (1.0 + (img.to_lin(bake.sample_tiled(clay, coords * 2.3, 0.8)[..., :3]) / img.to_lin(clay[..., :3]).reshape(-1, 3).mean(0) - 1.0) * 0.3) * S(134, 82, 58)
+    body = (1.0 + (img.to_lin(bake.sample_tiled(clay, coords * 2.3, 0.8)[..., :3]) / img.to_lin(clay[..., :3]).reshape(-1, 3).mean(0) - 1.0) * 0.3) * S(168, 116, 86)
     body = body * np.array((0.96, 0.92, 0.9), np.float32)  # (the break is the foot's own raw clay: a bite, not a plate)
     k = np.clip((chip_mask * (1.0 + (rag - 0.5) * 1.6) - 0.14) * 5.0, 0.0, 1.0)[..., None]
     body = body * (0.74 + 0.3 * np.clip(ao * 1.15, 0.0, 1.0))[..., None] * (0.62 + 0.76 * rag)[..., None]
@@ -1145,8 +1559,13 @@ def paint_page(low, pots, maps, maps_dir):
     ao_page = np.where(kind == KIND_MOUND, 0.85, ao_page)
     n2, a2, r2 = clean_page(maps["normal"]["array"][..., :3], np.clip(ao_page, 0, 1), r)
     # (flat normal only on the handle's own root, whose rays start inside the body; the body keeps its fillet's normals)
-    rn = np.where(kind == KIND_HANDLE, root_all, 0.0)[..., None]
+    rn = np.where(kind == KIND_HANDLE, root_all, np.where(kind == KIND_BODY, _ss(0.35, 0.8, root_all), 0.0))[..., None]
     n2 = n2 * (1.0 - rn) + np.array((0.5, 0.5, 1.0), np.float32) * rn
+    # (wave 2: black blobs under the basket's rim and behind its side rings were the normal bake catching the inside of the
+    # rim's braid and the ring's strands, normals turned away from the light: on the weave, a normal that leans past 60
+    # degrees, or sits in a crevice the AO calls closed, goes flat)
+    bad = ((kind == KIND_WEAVE) & ((n2[..., 2] < 0.75) | (ao < 0.22)))[..., None].astype(np.float32)
+    n2 = n2 * (1.0 - bad) + np.array((0.5, 0.5, 1.0), np.float32) * bad
     bake.pack_orm(a2, r2, 0.0, orm_path)
     n_path = os.path.join(maps_dir, "pa_pottery_n.png")
     img.save(n_path, n2)
@@ -1197,13 +1616,15 @@ def seam_all(ob):
     uv.seam_on_lathe(ob, 268.0)
 
 
-ALL = ["jar", "pot_tall", "pots_a", "basket"]
+ALL = ARGS.get("assets", "jar,pot_tall,pots_a,basket,pots_b,pots_c,jar_small,basket_tall,planter").split(",")
 
 
 def contact_spots(asset):
     """Where a piece touches the ground: (x, y, foot radius), for the dark ring."""
     if asset == "basket":
         return [(0.0, 0.0, 0.24)]
+    if asset == "basket_tall":
+        return [(0.0, 0.0, 0.165)]
     return [(x, y, max(r for r, z in spec.profile if z < 0.06 * spec.height + 0.01) * 1.02) for spec, (x, y) in GROUPS[asset]]
 
 
@@ -1211,6 +1632,8 @@ def build_group(asset, reports=True):
     """Low parts of one asset, in its own frame."""
     if asset == "basket":
         return basket_parts()
+    if asset == "basket_tall":
+        return tall_parts()
     parts = []
     for spec, (x, y) in GROUPS[asset]:
         ps = build_pot(spec)
@@ -1224,7 +1647,7 @@ def rubric():
 
 
 CONCEPTS = {"jar": os.path.join(INBOX, "foundation_turnaround_test", "jar_turnaround.png"), "pot_tall": os.path.join(INBOX, "props_05_amphora_turn", "amphora_turn.png"),
-            "pots_a": None, "basket": os.path.join(INBOX, "props_08_basket_turn", "basket_turn.png")}
+            "pots_a": None, "basket": os.path.join(INBOX, "props_08_basket_turn", "basket_turn.png"), "basket_tall": os.path.join(INBOX, "props_r_basket_tall", "basket_tall.png")}
 
 
 def main():
@@ -1236,7 +1659,7 @@ def main():
         for a in only:
             lib.reset()
             parts = build_group(a)
-            pl = basket_plan() if a == "basket" else plan_of(a, GROUPS[a])
+            pl = basket_plan() if a == "basket" else tall_plan() if a == "basket_tall" else plan_of(a, GROUPS[a])
             rep = report.check(parts, pl, out=os.path.join(OUT, f"{a}_report.json"))
             c = CONCEPTS.get(a)
             rig.critique_sheet(parts, os.path.join(OUT, f"{a}_fast.png"), a.upper() + ", FAST", c if c and os.path.exists(c) else None, builder=lambda s: build_group(a), report=rep, rubric=rubric(), fast=True)
@@ -1247,7 +1670,7 @@ def main():
     for a in only:
         lib.reset()
         parts = build_group(a)
-        pl = basket_plan() if a == "basket" else plan_of(a, GROUPS[a])
+        pl = basket_plan() if a == "basket" else tall_plan() if a == "basket_tall" else plan_of(a, GROUPS[a])
         rep = report.check(parts, pl, out=os.path.join(OUT, f"{a}_report.json"))
         results["reports"][a] = {"pass": rep["pass"], "failed": rep["failed"]}
     # the page
@@ -1268,7 +1691,7 @@ def main():
                     kind = KIND_MOUND
                 tag_layers(o, 90, kind)
                 if nm == "basket_rim":
-                    seam_ring(o, 36, 8)  # (thin, round section)
+                    seam_ring(o, 36, 7)  # (thin, round section)
                 if nm == "basket_foot":
                     seam_ring(o, 26, 5)
                 if nm.startswith("basket_loop"):
@@ -1280,11 +1703,28 @@ def main():
             translate(hb, x)
             highs.append(hb)
             continue
+        if a == "basket_tall":
+            for o in tall_parts():
+                nm = o.get("part", o.name)
+                tag_layers(o, 91, KIND_ROPE if nm.startswith("reed") else KIND_WEAVE)
+                if nm == "basket_tall_rim":
+                    seam_ring(o, 28, 6)
+                if nm == "basket_tall_foot":
+                    seam_ring(o, 22, 4)
+                if nm.startswith("basket_tall_loop"):
+                    seam_ring(o, 12, 4)
+                translate(o, x)
+                o["asset"] = a
+                lows.append(o)
+            hb = tall_high()
+            translate(hb, x)
+            highs.append(hb)
+            continue
         for spec, (px, py) in GROUPS[a]:
             parts = build_pot(spec)
             for o in parts:
                 nm = o.get("part", o.name)
-                kind = KIND_BODY if nm == spec.id else KIND_ROPE if "_rope" in nm else KIND_HANDLE
+                kind = KIND_BODY if nm == spec.id else KIND_ROPE if "_rope" in nm else KIND_FRUIT if "_fruit" in nm else KIND_MOUND if "_soil" in nm else KIND_HANDLE
                 # (handles have their own metre UVs: their "around the pot" is nonsense, but kind tells the painter)
                 tag_layers(o, pid, kind)
                 translate(o, x + px)
@@ -1378,7 +1818,8 @@ def main():
         export.texture_import_settings(os.path.join(TEX_OUT, "pa_pottery.png"))
         export.texture_import_settings(os.path.join(TEX_OUT, "pa_pottery_n.png"), normal=True)
         export.texture_import_settings(os.path.join(TEX_OUT, "pa_pottery_orm.png"))
-    OLD_META = {"jar": {"radius": 0.3}, "pot_tall": {"radius": 0.45}, "pots_a": {"radius": 0.618}, "basket": {"radius": 0.35}}
+    OLD_META = {"jar": {"radius": 0.3}, "pot_tall": {"radius": 0.45}, "pots_a": {"radius": 0.618, "footprint": 0.95}, "basket": {"radius": 0.35}, "pots_b": {"radius": 0.625, "footprint": 1.05}, "pots_c": {"radius": 0.607, "footprint": 1.0}, "jar_small": {"radius": 0.22}, "basket_tall": {"radius": 0.3}, "planter": {"radius": 0.38}}
+    FAR_TRIS = {"jar": 320, "pot_tall": 320, "pots_a": 420, "pots_b": 420, "pots_c": 420, "jar_small": 240, "basket": 260, "basket_tall": 300, "planter": 200}
     for a, ob in asset_obs.items():
         print(a, "check:", export.check_asset(ob, a))
         if "sheets" in ARGS:
@@ -1389,6 +1830,7 @@ def main():
                 o.hide_viewport = True
             numbers = rig.critique_sheet([ob], os.path.join(OUT, f"{a}_sheet.png"), a.upper(), c if c and os.path.exists(c) else None, builder=None, rubric=rubric())
             rig.render_view([ob], os.path.join(OUT, f"{a}_view.png"), az=35, el=22)
+            rig.render_view([ob], os.path.join(OUT, f"{a}_view2.png"), az=120, el=14)
             for o in lows_hidden:
                 o.hide_render = False
                 o.hide_viewport = False
@@ -1396,12 +1838,23 @@ def main():
     for a, ob in asset_obs.items():
         pieces = [ob, export.contact_card(contact_spots(a))]
         if a == "basket":
-            pieces.append(pa_common.heap((0.0, 0.0, 0.0), 0.26, 0.2, n_green=10, n_flower=26, name="basket_cards", height=(0.23, 0.31), kinds=("pink",) * 8 + ("gold", "white")))
+            # (wave 2: gathered in clumps, leaves over the rim, not heap()'s dome)
+            pieces.append(pa_common.armful((0.0, 0.0, 0.0), 0.26, 0.2, n_green=11, n_flower=30, name="basket_cards", height=(0.22, 0.32), kinds=("pink", "pink", "gold", "pink"), clusters=4, trail=5, bloom_elev=(30.0, 64.0), green_p=0.04))  # (wave 2b: blooms lean out to face the plaza camera, a gold clump for contrast, fewer green stand-ins)
+        if a == "planter":
+            pieces.append(pa_common.armful((0.0, 0.0, 0.0), 0.25, 0.3, n_green=14, n_flower=10, seed=11, name="planter_cards", height=(0.2, 0.32), kinds=("white", "gold", "pink"), clusters=3, trail=4))
         out_dir = MODELS if install else glb_dir
+        far = export.make_far(ob, FAR_TRIS[a], "far_src")
         m = export.kit_piece(pieces, a, out_dir)
         m.update(OLD_META[a])
         meta[a] = m
-        print(a, m)
+        far_cards = []
+        if a == "basket":
+            far_cards = [pa_common.heap((0.0, 0.0, 0.0), 0.26, 0.2, n_green=3, n_flower=8, name="basket_far_cards", height=(0.28, 0.36), kinds=("pink",) * 8 + ("gold", "white"))]
+        elif a == "planter":
+            far_cards = [pa_common.heap((0.0, 0.0, 0.0), 0.25, 0.3, n_green=5, n_flower=3, seed=11, name="planter_far_cards", height=(0.28, 0.38), kinds=("white", "white", "gold"))]
+        # (wave 2: the far meshes carry the contact ring too, as pa_wood's do: without it a far pot stood on the grass)
+        meta[a + "_far"] = export.kit_piece([far, export.contact_card(contact_spots(a))] + far_cards, a + "_far", out_dir)
+        print(a, m, meta[a + "_far"])
     if install:
         export.write_kit_meta(meta, MODELS)
     results["meta"] = meta

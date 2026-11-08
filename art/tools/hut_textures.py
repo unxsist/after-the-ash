@@ -37,8 +37,20 @@ def save(name, a, normal=False):
 
 
 def panels():
-    a = img.load(os.path.join(INBOX, "buildings_daub_panels", "daub_panels.png"))[..., :3]
+    # Two sheets of the same panels from the relay: buildings_r_daub_worn (the weathering is right, the paint almost gone, the clay grey) and buildings_r_daub_worn2 (readable paint, warm clay, too clean).
+    # Mixed by the worn sheet's own relief: its raised flakes show it, its hollows and cracks keep the second sheet's paint and clay, so the paint breaks along the surface. Only a mix of the two images.
+    a1 = img.load(os.path.join(INBOX, "buildings_r_daub_worn", "daub_worn.png"))[..., :3]
+    a2 = img.load(os.path.join(INBOX, "buildings_r_daub_worn2", "daub_worn2.png"))[..., :3]
+    h1, w1 = a1.shape[:2]
+    lum = a1 @ np.array((0.3, 0.59, 0.11), np.float32)
+    blur = img.resize(img.resize(lum[..., None], w1 // 24, h1 // 24, "box"), w1, h1, "lanczos")[..., 0]
+    hp = lum - blur
+    keep = np.clip(0.62 - hp * 7.0, 0.0, 1.0)[..., None]
+    keep = keep * 0.8 + 0.2
+    a = a2 * keep + a1 * (1.0 - keep)
+    a = np.clip(a, 0.0, 1.0)
     h, w = a.shape[:2]
+    img.save_jpg(os.path.join(ROOT, "build", "bu", "daub_mix.jpg"), a)
     nrm = tex.normal_from_height(tex.height_from_luma(a, tex.BANDS["coarse"]), 0.7)  # ("fine" brought out the painted stipple: orange peel at 4 m)
     save("village_daub_panels", a)
     save("village_daub_panels_n", nrm, normal=True)
@@ -48,12 +60,12 @@ def panels():
             # (u0, v0, u1, v1); v0 = the panel's bottom edge, the ground
             cells.append([round(col / 4 + 0.004, 5), round(1 - (row + 1) / 2 + 0.006, 5), round((col + 1) / 4 - 0.004, 5), round(1 - row / 2 - 0.006, 5)])
     with open(os.path.join(VILLAGE, "hut_panels.json"), "w", newline="\n") as f:
-        json.dump({"source": "art/inbox/buildings_daub_panels/daub_panels.png", "panel_m": [1.35, 1.8], "panels": cells}, f, indent=1)
+        json.dump({"source": "art/inbox/buildings_r_daub_worn/daub_worn.png", "panel_m": [1.35, 1.8], "panels": cells}, f, indent=1)
     print("panels:", w, h)
 
 
 def turf():
-    a = img.load(os.path.join(INBOX, "buildings_swatch_turf", "swatch_turf.png"))[..., :3]
+    a = img.load(os.path.join(INBOX, "buildings_r_swatch_moss", "swatch_moss.png"))[..., :3]
     albedo, nrm, rough, height, info = tex.process_swatch(a, 2.5, 1024, 1.3, (0.95, -0.05, 0.03))
     print("turf: seam", info["seam_before"], "->", info["seam_after"], info["gates"])
     save("village_turf", albedo)
@@ -64,7 +76,8 @@ def turf():
 def trim():
     strips = [
         {"name": "thatch", "path": os.path.join(INBOX, "buildings_trim_thatch", "trim_thatch.png"), "height_m": 1.0, "width_m": 1.5, "normal": 1.4, "rough": 0.95},
-        {"name": "edge", "path": os.path.join(INBOX, "buildings_trim_thatch_edge", "trim_thatch_edge.png"), "height_m": 0.5, "width_m": 1.5, "normal": 1.6, "rough": 0.95},
+        # (buildings_r_trim_old_timber took the unused edge strip's place, same height, so the others' rows don't move)
+        {"name": "timber_old", "path": os.path.join(INBOX, "buildings_r_trim_old_timber", "trim_old_timber.png"), "height_m": 0.5, "width_m": 1.5, "normal": 1.5, "rough": 0.9},
         # (buildings_trim_log, not _timber: at 8 m the first strip read as smooth plank)
         {"name": "timber", "path": os.path.join(INBOX, "buildings_trim_log", "trim_log.png"), "height_m": 0.5, "width_m": 1.5, "normal": 1.5, "rough": 0.88},
         {"name": "wattle", "path": os.path.join(INBOX, "buildings_trim_wattle", "trim_wattle.png"), "height_m": 0.75, "width_m": 1.5, "normal": 1.3, "rough": 0.9},
@@ -73,6 +86,11 @@ def trim():
     ]
     strips = [st for st in strips if os.path.exists(st["path"])]
     albedo, nrm, rough, t = tex.compose_trim(strips, size=2048, px_per_m=640.0, gutter=16)
+    # the log strip is a saturated red-brown as drawn, the posts read as red from the game camera: graded towards the concepts' warm tan
+    for name_, grade in (("timber", (0.86, 0.98, 1.16)), ("wattle", (1.3, 1.45, 1.55))):  # (wave 2: wattle from 0.84, 1.0, 1.2: woven walls read dark red (storehouse, granary). Vertex tints over 1 clamp in the glb, so only the strip can lighten it)
+        s_ = t["strips"][name_]
+        y0, y1 = int((1.0 - s_["v1"]) * albedo.shape[0]), int((1.0 - s_["v0"]) * albedo.shape[0])
+        albedo[y0:y1, :, :3] = img.to_srgb(img.to_lin(albedo[y0:y1, :, :3]) * np.array(grade, np.float32))
     save("village_hut_trim", albedo)
     save("village_hut_trim_n", nrm, normal=True)
     with open(os.path.join(VILLAGE, "hut_trim.json"), "w", newline="\n") as f:
@@ -101,6 +119,65 @@ def _sprigs(job, name, size):
             out.setdefault(s_name + "_" + col, []).append({"uv": [round(xa / size, 5), round(1 - yb / size, 5), round(xb / size, 5), round(1 - ya / size, 5)], "aspect": round((yb - ya) / max(xb - xa, 1), 3)})
     print(job, {n: v[0]["aspect"] for n, v in out.items()})
     return k, out
+
+
+def _masses(job, name, size):
+    """The flower masses, one card per grid cell: rows are colours (MASS_ROWS). The colour is theirs: only the key and its despill."""
+    a = img.load(os.path.join(INBOX, job, name))[..., :3]
+    k = tex.chroma_key(a, key=GRASS_KEY, tol=(0.05, 0.2))
+    if k.shape[0] != size:
+        k = img.resize(k, size, size, "lanczos")
+    out = {}
+    # (graded down in linear light, the white most: full value burned out next to the moss. The second column, the round ones, read as cauliflowers on the roof: not used)
+    lin = img.to_lin(k[..., :3])
+    for r, gain in enumerate((0.92, 0.88, 0.72, 0.8)):
+        y0, y1 = r * size // 4, (r + 1) * size // 4
+        lin[y0:y1] *= gain
+    k[..., :3] = img.to_srgb(lin)
+    for r, col in enumerate(MASS_ROWS):
+        for c in (0, 2, 3):
+            x0, y0 = c * size // 4, r * size // 4
+            cell = k[y0:y0 + size // 4, x0:x0 + size // 4, 3] > 0.3
+            ys, xs = np.nonzero(cell)
+            xa, xb, ya, yb = x0 + xs.min() - 2, x0 + xs.max() + 3, y0 + ys.min() - 2, y0 + ys.max() + 3
+            out.setdefault("mass_" + col, []).append({"uv": [round(xa / size, 5), round(1 - yb / size, 5), round(xb / size, 5), round(1 - ya / size, 5)], "aspect": round((yb - ya) / max(xb - xa, 1), 3)})
+    return k, out
+
+
+def _strips(job, name, w_out, h_out):
+    """The lip fringe's long strips, each squeezed into one row of a w_out x h_out block, all its pixels between its top and bottom. Returns (RGBA block, {"fringe": [...]}), UVs inside the block."""
+    a = img.load(os.path.join(INBOX, job, name))[..., :3]
+    k = tex.chroma_key(a, key=GRASS_KEY, tol=(0.05, 0.2))
+    k[..., 0] = np.minimum(k[..., 0], k[..., 1] * 1.25)
+    k[..., 2] = np.minimum(k[..., 2], k[..., 1] * 0.8)
+    # (darker and greener than the sheet: as drawn it was a pale grey collar between the moss and the straw)
+    k[..., :3] = img.to_srgb(img.to_lin(k[..., :3]) * np.array((0.82, 0.88, 0.6), np.float32))
+    al = k[..., 3] > 0.5
+    rows = al.mean(1) > 0.015
+    bands = []
+    y = 0
+    while y < len(rows):
+        if rows[y]:
+            y1 = y
+            while y1 < len(rows) and rows[y1]:
+                y1 += 1
+            if y1 - y > 30:
+                bands.append((y, y1))
+            y = y1
+        else:
+            y += 1
+    print(job, "bands", bands)
+    out = np.zeros((h_out, w_out, 4), np.float32)
+    table = []
+    rh = h_out // len(bands)
+    for i, (y0, y1) in enumerate(bands):
+        y0, y1 = max(y0 - 3, 0), min(y1 + 3, k.shape[0])
+        band = k[y0:y1]
+        block = img.resize(band, w_out, rh - 6, "lanczos")
+        out[i * rh + 3:i * rh + 3 + block.shape[0]] = block
+        aspect = (y1 - y0) / k.shape[1]
+        table.append({"uv": [0.004, round(1 - (i * rh + 3 + block.shape[0]) / h_out, 5), 0.996, round(1 - (i * rh + 3) / h_out, 5)], "aspect": round(aspect, 3)})
+    return out, {"fringe": table}
 
 
 def _pack(job, name, size, kinds=None, default="straw", key=(0.0, 1.0, 0.0), min_area=None):
@@ -137,7 +214,7 @@ def straw():
     a = img.resize(a, 2048, 1024, "lanczos")
     # (a tight key: pixels between the tips are straw and green mixed, and at the default tolerance they stay in as lime specks in the roof)
     k = tex.chroma_key(a, tol=(-0.07, 0.06))
-    k[..., 1] = np.minimum(k[..., 1], k[..., 0] * 0.86)  # straw is always redder than green
+    k[..., 1] = np.minimum(k[..., 1], k[..., 0] * 0.76)  # straw is always redder than green (0.86, then 0.8: faint green-yellow flecks along the rows at 5 m; 0.76 in wave 2)
     comps, _ = img.components(k[..., 3] > 0.5, 3000)
     table = {"fresh": [], "old": []}
     h, w = k.shape[:2]
@@ -199,40 +276,60 @@ def tex_mip_scales(alpha, cut=0.44, n=12):
 
 
 def curtain():
+    """Wave 2: two pages side by side, 2048 x 1024: the door linen (left) and the four worn emblem cloths (right, buildings_r2_emblem_worn, same cells as village_banners).
+    HutKit.merge_slots maps the curtain's u to the left half and the emblem cloth's to the right."""
     a = img.load(os.path.join(INBOX, "buildings_curtain_cloth", "curtain_cloth.png"))[..., :3]
+    e = img.load(os.path.join(INBOX, "buildings_r2_emblem_worn", "emblem_worn.png"))[..., :3]
+    a = np.concatenate([img.resize(a, 1024, 1024, "lanczos"), img.resize(e, 1024, 1024, "lanczos")], axis=1)
     save("village_curtain", a)
     nrm = tex.normal_from_height(tex.height_from_luma(a, tex.BANDS["fine"]), 0.5)
     save("village_curtain_n", nrm, normal=True)
     print("curtain:", a.shape)
 
 
+def awning():
+    """Wave 2: the shade linen (canopy, the porch's awning, bolts and covers on the canopy slot): sun-faded homespun with a few woven bands and a patch (buildings_r2_awning_linen).
+    The old village_canopy read as new deck-chair stripes. Seamless as drawn."""
+    a = img.load(os.path.join(INBOX, "buildings_r2_awning_linen", "awning_linen.png"))[..., :3]
+    save("village_canopy", a)
+    print("awning:", a.shape)
+
+
 GRASS_KEY = (1.0, 0.0, 1.0)
 # (the blossom sheet's rows, top down)
 BLOSSOM_KINDS = [(0.5, 0.125, "blossom_pink"), (0.5, 0.375, "blossom_white"), (0.5, 0.625, "blossom_mixed"), (0.5, 0.875, "blossom_gold")]
 # (the sprig sheet: rows are sizes, columns colours)
+MASS_ROWS = ("pink", "mixed", "white", "gold")
 SPRIG_KINDS = [(0.125 + 0.25 * c, 0.125 + 0.25 * r, s + "_" + col) for r, s in enumerate(("low", "cluster", "spray", "tall")) for c, col in enumerate(("pink", "white", "mixed", "gold"))]
 
 
 def cards():
-    """One 2048 atlas: top left two 512 squares (turf, blossom bunches), ivy top right, the blossom sprigs bottom left, grass wisps bottom right."""
+    """One 2048 atlas. Top left: the lip fringe's strips (1024 x 512), under it the turf sheet's pieces and the flower masses (512 squares). Ivy top right, the blossom sprigs bottom left, grass wisps bottom right."""
     canvas = np.zeros((2048, 2048, 4), np.float32)
     table = {}
-    for job, name, kinds, default, (ox, oy), size in (("buildings_sprig_turf", "sprig_turf.png", TURF_KINDS, "tussock", (0, 0), 512), ("buildings_blossom_drifts", "blossom_drifts.png", BLOSSOM_KINDS, "blossom_mixed", (512, 0), 512), ("buildings_sprig_ivy", "sprig_ivy.png", None, "ivy", (1024, 0), 1024), ("buildings_blossom_sprigs", "blossom_sprigs.png", SPRIG_KINDS, "cluster_mixed", (0, 1024), 1024), ("buildings_grass_wisps", "grass_wisps.png", None, "wisp", (1024, 1024), 1024)):
-        atlas, out = _sprigs(job, name, size) if job.endswith("sprigs") else _pack(job, name, size, kinds, default, GRASS_KEY if job.endswith("wisps") else (0.0, 1.0, 0.0))
+    if os.path.exists(os.path.join(INBOX, "buildings_r_lip_fringe", "lip_fringe.png")):
+        strip_block, strip_tab = _strips("buildings_r_lip_fringe", "lip_fringe.png", 1024, 512)
+        canvas[0:512, 0:1024] = strip_block
+        for c in strip_tab["fringe"]:
+            u0, v0, u1, v1 = c["uv"]
+            c["uv"] = [round(u0 * 0.5, 5), round(0.75 + v0 * 0.25, 5), round(u1 * 0.5, 5), round(0.75 + v1 * 0.25, 5)]
+        table["fringe"] = strip_tab["fringe"]
+    for job, name, kinds, default, (ox, oy), size in (("buildings_sprig_turf", "sprig_turf.png", TURF_KINDS, "tussock", (0, 512), 512), ("buildings_r_flower_masses", "flower_masses.png", None, "x", (512, 512), 512), ("buildings_sprig_ivy", "sprig_ivy.png", None, "ivy", (1024, 0), 1024), ("buildings_blossom_sprigs", "blossom_sprigs.png", SPRIG_KINDS, "cluster_mixed", (0, 1024), 1024), ("buildings_grass_wisps", "grass_wisps.png", None, "wisp", (1024, 1024), 1024)):
+        atlas, out = _masses(job, name, size) if job.endswith("masses") else _sprigs(job, name, size) if job.endswith("sprigs") else _pack(job, name, size, kinds, default, GRASS_KEY if job.endswith("wisps") else (0.0, 1.0, 0.0))
         if job.endswith("turf"):
             # graded down in linear light: the foliage shader's sun and translucency burn these out next to the dark moss
             lin = img.to_lin(atlas[..., :3])
             # (the flowers keep their brightness: pixels redder than green, or pale)
             pale = np.clip((lin.min(-1) - 0.35) * 5.0, 0.0, 1.0)
-            warm = np.clip((lin[..., 0] - lin[..., 1]) * 8.0, 0.0, 1.0)
+            warm = np.clip((lin[..., 0] - lin[..., 1] - 0.14) * 8.0, 0.0, 1.0)
             keep = np.maximum(pale, warm)[..., None]
-            lin = lin * (np.array((0.72, 0.76, 0.5), np.float32) * (1 - keep) + keep)
+            lin = lin * (np.array((0.42, 0.42, 0.26), np.float32) * (1 - keep) + keep)  # (from 0.72, 0.76, 0.5: lime at the foot of the wall)
             atlas[..., :3] = img.to_srgb(lin)
         elif job.endswith("wisps"):
-            lin = img.to_lin(atlas[..., :3]) * np.array((0.5, 0.6, 0.4), np.float32)
+            lin = img.to_lin(atlas[..., :3]) * np.array((0.4, 0.45, 0.28), np.float32)  # (from 0.5, 0.6, 0.4: lime at the foot of the wall)
             atlas[..., :3] = img.to_srgb(lin)
         elif job.endswith("ivy"):
-            lin = img.to_lin(atlas[..., :3]) * np.array((0.62, 0.7, 0.52), np.float32)
+            lin = img.to_lin(atlas[..., :3]) * np.array((0.56, 0.58, 0.4), np.float32)
             atlas[..., :3] = img.to_srgb(lin)
         canvas[oy:oy + size, ox:ox + size] = atlas
         # into the big atlas: UV v is up, the square's top row is at 1 - oy / 2048
@@ -252,4 +349,4 @@ def cards():
 
 
 for name in ARGS:
-    {"panels": panels, "turf": turf, "trim": trim, "cards": cards, "straw": straw, "curtain": curtain}[name]()
+    {"panels": panels, "turf": turf, "trim": trim, "cards": cards, "straw": straw, "curtain": curtain, "awning": awning}[name]()

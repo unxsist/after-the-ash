@@ -22,5 +22,5 @@ for i, ((lab, f), m) in enumerate(zip(items, ims)):
     y, x = (i // cols) * ch, (i % cols) * cw
     sheet[y:y + ch, x:x + cw] = r[..., :3]
     img.text(sheet, x + 6, y + 6, lab, (1, 1, 0.6), 2)
-img.save_jpg(out, sheet)
+img.save_jpg(out, sheet, 80)  # (decision 10: quality 80)
 print("montage", out)

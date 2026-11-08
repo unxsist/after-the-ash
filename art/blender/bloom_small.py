@@ -22,21 +22,38 @@ def done(geo, asset_id):
         vc.bpy.data.objects.remove(o)
 
 
-def bush(asset_id, seed, lobes, n_cards, card_size, leaf_mats, mat_weights=None, stems=4, atlases=None):
-    """atlases (M7 nature): one spray atlas per leaf material; the crown is then built from spray cards."""
+def bush(asset_id, seed, lobes, n_cards, card_size, leaf_mats, mat_weights=None, stems=4, atlases=None, fan=0, fan_len=0.55, base_r=0.06, far=None):
+    """atlases (M7 nature): one spray atlas per leaf material; the crown is then built from spray cards.
+    fan (vegetation rollout, wave 2): that many stems leave the ground in a vase before the crown grows from them (broom); 0 = one stem, as before.
+    far (wave 2b): a far LOD of the same shrub, (min wood radius, card count, card scale): the main switches as 3-sided
+    tubes, fewer and bigger spray cards; exported as <id>_far."""
     rng = random.Random(seed)
     crown = vt.Crown([vt.Lobe(c, r) for c, r in lobes])
     height = max(l.c.z + l.r.z for l in crown.lobes)
     attractors = crown.sample(rng, 500, shell=0.4)
     # a few stems fanning out from the ground
     trunk = [Vector((0, 0, -0.15)), Vector((0, 0, 0.05))]
-    nodes = vt.grow(trunk, attractors, 0.12, 0.9, 0.2, tropism=Vector((0, 0, 0.1)))
+    init = None
+    if fan:
+        limbs = []
+        for k in range(fan):
+            a = k / fan * math.tau + rng.uniform(-0.35, 0.35)
+            d = Vector((math.cos(a) * 0.5, math.sin(a) * 0.5, 1.0)).normalized()
+            L = fan_len * rng.uniform(0.8, 1.2)
+            foot = Vector((math.cos(a) * 0.1, math.sin(a) * 0.1, 0.0))  # (each switch from its own spot: a clump, not one trunk)
+            limbs.append((0, [foot + d * (L * j / 3) for j in range(1, 4)]))
+        init = vt.scaffold(trunk, limbs)
+    nodes = vt.grow(trunk, attractors, 0.12, 0.9, 0.2, tropism=Vector((0, 0, 0.1)), init_nodes=init)
     vt.wiggle(nodes, 0.05, 1.2, seed=seed, keep=2)
-    order = vt.finish(nodes, 0.06, 0.008)
+    order = vt.finish(nodes, base_r, 0.008)
     reach = max(Vector((n.p.x, n.p.y)).length for n in nodes)
     geo = vc.Geo(["bark"] + leaf_mats)
-    vt.build_bark(geo, nodes, 0, height * 1.6, reach * 1.6, 0.016, crown, bark_tile=0.4, flare=0.2,
-                  rng=rng, sides_for=lambda r: 4 if r > 0.03 else 3, ao_floor=0.3)
+    if far:
+        n_cards = far[1]
+        card_size = (card_size[0] * far[2], card_size[1] * far[2])
+        asset_id += "_far"
+    vt.build_bark(geo, nodes, 0, height * 1.6, reach * 1.6, far[0] if far else 0.016, crown, bark_tile=0.4, flare=0.2,
+                  rng=rng, sides_for=(lambda r: 3) if far else (lambda r: 4 if r > 0.03 else 3), ao_floor=0.3)
     mats = list(range(1, 1 + len(leaf_mats)))
     for a in atlases or []:
         vt.atlas_info(a)
@@ -193,18 +210,24 @@ def bloom_wildflowers():
     # A drift of colourful wildflowers, ~0.7 m.
     rng = random.Random(61)
     geo = vc.Geo(["leaves"])
-    clump(geo, rng, [(0.0, 0.0, 4, 0.72, 0.85, 0.3), (0.45, 0.25, 3, 0.6, 0.7, 0.35),
-                     (-0.4, 0.3, 3, 0.55, 0.65, 0.4), (0.05, -0.45, 3, 0.62, 0.7, 0.35)], 0)
+    clump(geo, rng, [(0.0, 0.0, 2, 0.72, 0.85, 0.3), (0.45, 0.25, 2, 0.6, 0.7, 0.35),  # (rollout: fewer cards, the new atlas's heads are big; 13 cards read as confetti)
+                     (-0.4, 0.3, 2, 0.55, 0.65, 0.4), (0.05, -0.45, 2, 0.62, 0.7, 0.35)], 0)
     done(geo, "bloom_wildflowers")
 
 
-def bloom_broom():
+def bloom_broom(far=None):
     # Golden flowering broom: a loose rounded shrub of thin switches, ~1.7 m.
     # A loose vase of upright switches, open in the middle, flowering toward the tips.
     bush("bloom_broom", 67,
          [((0.45, 0.1, 1.25), (0.5, 0.45, 0.6)), ((-0.3, 0.4, 1.15), (0.45, 0.5, 0.55)),
           ((-0.2, -0.45, 1.3), (0.5, 0.45, 0.6)), ((0.1, 0.0, 1.75), (0.55, 0.55, 0.3))],
-         n_cards=170, card_size=(0.45, 0.7), leaf_mats=["leaves"], atlases=["broom7"])
+         n_cards=170, card_size=(0.45, 0.7), leaf_mats=["leaves"], atlases=["broom7"],
+         fan=7, fan_len=0.7, base_r=0.065, far=far)  # (wave 2: seven switches from the ground; one stem made it a small tree)
+
+
+def bloom_broom_far():
+    # Wave 2b (decision 8): the broom showed its 1593 triangles to 117 m. Scatter hands over to this at 55 m.
+    bloom_broom(far=(0.03, 70, 1.3))
 
 
 def bloom_moss():
@@ -299,6 +322,7 @@ BUILDERS = {
     "bloom_tallgrass": bloom_tallgrass,
     "bloom_wildflowers": bloom_wildflowers,
     "bloom_broom": bloom_broom,
+    "bloom_broom_far": bloom_broom_far,
     "bloom_moss": bloom_moss,
     # (premium vegetation: bloom_bush_round comes from bloom_premium.py now. Listed here, a full build would overwrite it with the old mesh.)
     "bloom_bush_wide": bloom_bush_wide,

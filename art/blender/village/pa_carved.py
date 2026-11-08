@@ -601,7 +601,7 @@ def gourd_high_detail(ob, base_z, s, seed=1):
     shapes.displace(ob, [{"kind": "fbm", "freq": 22.0, "amp": 0.0009, "octaves": 2}, {"kind": "fbm", "freq": 110.0, "amp": 0.00022, "octaves": 2}], seed=seed)
     col = np.zeros((len(v), 3), np.float32)
     # by day the windows are thin brown parchment: dark amber
-    col[:] = S(58, 32, 16)
+    col[:] = S(96, 60, 30)  # (wave 2: from 58, 32, 16: by day the windows were black holes; thin parchment is a dark amber)
     # glow: the windows, a halo on the shell at their rims, a dim honey through the shell near them
     glow = np.clip(glass * 1.0 + rim * 0.18 + 0.1 * (1.0 - w), 0.0, 1.0)
     set_paint(ob, col, glass, ember=glow)
@@ -914,10 +914,13 @@ def carving_mask():
         a = img.load(os.path.join(INBOX, "props_16_post_carving", "post_carving.png"))[..., 0].astype(np.float32)
         _CARVE["a"] = a
         _CARVE["soft"] = img.blur(a, 6.0, wrap=False)
+        # (wave 2: the vine stands proud in a sunk field. dome: the stem's rounded top, highest down its middle; halo: the field cut back round it, fading out into the post)
+        _CARVE["dome"] = img.blur(a, 11.0, wrap=False)
+        _CARVE["halo"] = img.blur(a, 26.0, wrap=False)
     return _CARVE["a"], _CARVE["soft"]
 
 
-def carve_at(th, z):
+def carve_at(th, z, relief=False):
     """(cut 0..1, bevel 0..1) at angle round the post and height: the design on the two faces square to the arm, twice up, between the lashings."""
     a, soft = carving_mask()
     # the faces at +90 and -90 degrees; +90 reads upward mirrored, a second hand's work
@@ -932,7 +935,13 @@ def carve_at(th, z):
     # (image row 0 is the top)
     cut = bake.sample_tiled(a[::-1, :, None], uvs, (1.0, 1.0))[..., 0] * on
     bev = bake.sample_tiled(soft[::-1, :, None], uvs, (1.0, 1.0))[..., 0] * on
-    return cut, bev
+    if not relief:
+        return cut, bev
+    # (the field fades out toward the panel's sides instead of ending at the image's edge)
+    edge = _ss(0.5, 0.36, np.abs(u - 0.5))
+    dome = bake.sample_tiled(_CARVE["dome"][::-1, :, None], uvs, (1.0, 1.0))[..., 0] * on
+    halo = bake.sample_tiled(_CARVE["halo"][::-1, :, None], uvs, (1.0, 1.0))[..., 0] * on * edge
+    return cut, bev, dome, halo
 
 
 def post_surface(th, z, detail=False):
@@ -960,7 +969,13 @@ def post_field(P, detail=False):
     bud = np.maximum(bud, plane_d(M, (0.058, 0.0, POST_TOP + 0.2), (0.8, 0.0, 0.6)))
     bud = np.maximum(bud, plane_d(M, (0.0, 0.048, POST_TOP + 0.13), (0.0, 0.98, 0.2)))
     bud = np.maximum(bud, plane_d(M, (0.0, -0.048, POST_TOP + 0.13), (0.0, -0.98, 0.2)))
+    # (wave 2b: the finial was a plain bud. Four seams cut down it from the tip, so it reads as a closed leaf bud, and a rounded collar
+    # where it sits on the neck, a carved cap)
+    for g in (np.abs(x), np.abs(y)):
+        bud = np.maximum(bud, -np.maximum(g - 0.0045, -bud - 0.011))
+    collar = np.maximum(rho - 0.094, np.abs(z - (POST_TOP + 0.005)) - 0.016)
     d = union(d, neck, 0.01)
+    d = union(d, collar, 0.006)
     d = union(d, bud, 0.012)
     return d
 
@@ -991,11 +1006,19 @@ def post_high():
     g1 = nz.fbm(grain_a, 3).reshape(T.shape)
     g2 = nz.fbm(grain_b, 2).reshape(T.shape)
     bark = (1.0 - _ss(0.25, 0.62, Z)) + _ss(1.98, 2.12, Z) * (1.0 - _ss(2.24, 2.28, Z))
-    cut, bev = carve_at(T.ravel(), Z.ravel())
-    cut, bev = cut.reshape(T.shape), bev.reshape(T.shape)
+    cut, bev, dome, halo = carve_at(T.ravel(), Z.ravel(), relief=True)
+    cut, bev, dome, halo = (c_.reshape(T.shape) for c_ in (cut, bev, dome, halo))
     shaft_only = 1.0 - _ss(POST_TOP - 0.02, POST_TOP + 0.01, Z)
     off = (0.0022 * g1 + 0.0008 * g2 + bark * (0.0075 * g1 + 0.0035 * g2)) * shaft_only
-    off = off - 0.014 * _ss(0.3, 0.7, cut) * shaft_only - 0.004 * _ss(0.15, 0.5, bev) * shaft_only
+    # (wave 2: the vine was a soft recess full of cream paint, which read as painted on. Now it's raised relief: the field round it
+    # is cut back 13 mm with a steep wall at the vine, the stem and leaves stand with rounded tops, the leaves' veins are cuts.
+    # The chisel's facets: the field's floor is uneven.)
+    vine = _ss(0.32, 0.62, cut)
+    field = np.clip(halo * 2.8, 0.0, 1.0) * (1.0 - vine)
+    chis = 0.0018 * np.sin(T * 41.0 + Z * 23.0) * np.sin(Z * 57.0 + T * 7.0)
+    off = off + (-0.013 * field + chis * field + vine * (0.0012 + 0.0055 * np.clip(dome * 1.5, 0.0, 1.0))) * shaft_only
+    # (the vine's own grain is finer: no bark on the carved face)
+    off = off - 0.4 * vine * bark * (0.0075 * g1 + 0.0035 * g2) * shaft_only
     # cracks along the grain, clustered
     for a0, z1, z0, w, depth, ph in ((0.5, 2.3, 1.75, 0.005, 0.016, 0.4), (2.4, 0.72, 0.1, 0.007, 0.02, 1.3), (-1.3, 2.25, 1.92, 0.004, 0.012, 2.1), (-2.5, 0.65, 0.2, 0.005, 0.015, 3.0)):
         t = np.clip((z1 - Z) / (z1 - z0), 0.0, 1.0)
@@ -1028,8 +1051,10 @@ def post_high():
     bpy.context.scene.collection.objects.link(ob)
     ob["part"] = "post"
     shapes.set_material(ob, SLOT)
-    col = np.tile(S(188, 136, 76), (verts.shape[0], 1))
-    amt = np.clip(_ss(0.3, 0.7, cut), 0.0, 1.0).ravel()
+    # paint: the sunk field keeps the carver's old clay-red, worn and flaking; the proud vine is bare wood rubbed pale
+    v_r, f_r = vine.ravel(), field.ravel()
+    col = np.where(v_r[:, None] > 0.5, S(206, 168, 116)[None, :], S(128, 62, 38)[None, :]).astype(np.float32)
+    amt = np.clip(np.maximum(f_r * 0.85, v_r * 0.6), 0.0, 1.0)
     set_paint(ob, col, amt)
     return ob
 
@@ -1052,7 +1077,7 @@ def lantern_arm(high):
     brace = shapes.sweep(shapes.circle_section(0.036, seg, 0.12, 9), [(0.0, 0.0, 1.32), (0.0, 0.17, 1.62), (0.0, 0.37, 2.07)], scale=lambda t: 1.0 - 0.25 * t, name="lbrace", mat=SLOT, part="lbrace", path_subdiv=6 if high else 1)
     out = [arm, brace]
     for z, wraps, nm in LASHES:
-        r0 = float(post_r(z)) + 0.004
+        r0 = float(post_r(z)) + 0.002  # (wave 2: from 0.004, tighter)
         if high:
             out.append(shapes.rope_lashing((0.0, 0.0, z), (0, 0, 1), r0, wraps, LR, seed=wraps + 3, name=nm, mat=SLOT, part=nm, steps=36, sides=10, tails=0.0))
         else:
@@ -1078,9 +1103,11 @@ def x_band(k, sign, high):
         pts = []
         for j in range(n):
             a = 2 * math.pi * j / n
-            # the angle from +Y (the arm): the band is highest on one side of it, lowest on the other, so it crosses its twin over the arm
-            z = 2.015 + dz + sign * 0.105 * math.sin(a)
-            r = r0 + 0.012 * (math.cos(a) > 0.82) * (math.cos(a) - 0.82) / 0.18 * 3.0
+            # (wave 2: the old rings crossed on the arm, where the arm hides the crossing, and swelled over it: from the side, two loose
+            # hoops.) Now the two turns cross on the post's two sides, where the camera sees them, and pass above and below the arm:
+            # one goes over it in front and under it behind, its twin the other way. Each hugs the post's own surface, a little sunk.
+            z = 2.025 + dz + sign * 0.112 * math.cos(a)
+            r = float(post_surface(np.array(a), np.array(z))) + LR * 0.55
             pts.append((r * math.sin(a), r * math.cos(a), z))
         return pts
 
@@ -1209,7 +1236,11 @@ def paint_page(low, maps, maps_dir, offsets):
     wood, _, _, wood_h, _ = sw(os.path.join(INBOX, "props_06_wood_swatch", "wood_oak.png"), 1024, 0.8, fallback=os.path.join(lib.TEXTURES, "village", "village_timber.png"))
     rock, _, _, rock_h, _ = sw(os.path.join(lib.TEXTURES, "vegetation", "rock_surface.png"), 1024, 1.2)
     clay, _, _, clay_h, _ = sw(os.path.join(INBOX, "foundation_swatch_test", "fired_clay.png"), 1024, 0.8, (0.75, -0.06, 0.03))
-    gourd, _, _, gourd_h, _ = sw(os.path.join(INBOX, "props_11_gourd_swatch", "gourd_skin.png"), 1024, 0.4, fallback=os.path.join(lib.TEXTURES, "village", "village_wood_carved.png"))
+    # (wave 2: the dried, mottled gourd skin, props_r2_gourd_dried; the old swatch was clean orange)
+    gourd_src = os.path.join(INBOX, "props_r2_gourd_dried", "gourd_dried.png")
+    dried = os.path.exists(gourd_src)
+    gourd, _, _, gourd_h, _ = sw(gourd_src if dried else os.path.join(INBOX, "props_11_gourd_swatch", "gourd_skin.png"), 1024, 0.4, fallback=os.path.join(lib.TEXTURES, "village", "village_wood_carved.png"))
+    print("gourd swatch:", "dried" if dried else "old")
     weave, _, _, _, _ = sw(os.path.join(INBOX, "props_07_weave_swatch", "weave_wicker.png"), 1024, 0.4, fallback=os.path.join(lib.TEXTURES, "village", "village_wattle.png"))
     moss_tex = img.load(os.path.join(lib.TEXTURES, "vegetation", "moss_surface.png"))[..., :3]
     H, W = z.shape
@@ -1234,7 +1265,7 @@ def paint_page(low, maps, maps_dir, offsets):
     silver = _ss(-0.15, 0.75, up)[..., None]
     y_n = img.luma(lin)[..., None]
     y_n = y_n / max(float(np.mean(y_n[m_wood])), 1e-3)
-    gold_w, dark_w = S(188, 130, 72), S(110, 72, 44)
+    gold_w, dark_w = S(188, 130, 72), S(178, 146, 110)  # (wave 2: the post from 110, 72, 44, then 126, 88, 56, then 142, 108, 80: still the darkest wood in the village. Wave 2b: a weathered honey-grey, with the plaza posts and benches)
     tone = np.where((pid[..., None] == 0), gold_w, dark_w)
     lin = np.where(m_wood[..., None], tone * (0.46 + 0.54 * y_n) * (0.96 + 0.2 * silver), lin)
     # ---- paint, only in the recesses: the carver's colour, worn off the proud surfaces
@@ -1242,12 +1273,13 @@ def paint_page(low, maps, maps_dir, offsets):
     keep = keep * (m_wood | (kind == KIND_GOURD))
     keep = np.where(p_solid > 0.5, p_amt * (1.0 - 0.45 * np.clip(wear, 0.0, 1.0)), keep)
     keep = np.where(kind == KIND_MET, np.where(p_solid > 0.5, keep * np.clip(0.72 + (grain_h - 0.5) * 2.6, 0.2, 1.0), 0.0), keep)  # (the crown's leaves: painted whole, worn at the edges)
-    keep = np.where(kind == KIND_POST, np.clip(p_amt * 0.86 * (0.72 + 0.56 * np.clip(ao, 0.0, 1.0)), 0.0, 1.0), keep)  # (the carving's cream is the post's whole read: a cut full of paint, whatever the curvature says)
+    # (wave 2: the post's sunk field keeps old clay-red paint, flaked by the grain and gone where hands and weather rub; the proud vine is bare wood, a little bleached)
+    keep = np.where(kind == KIND_POST, np.clip(p_amt * np.clip(0.62 + (grain_h - 0.5) * 2.4 - 0.9 * np.clip(wear, 0.0, 1.0), 0.0, 1.0) * (0.75 + 0.35 * np.clip(ao, 0.0, 1.0)), 0.0, 1.0), keep)
     k_paint = keep[..., None] * 0.94
     lin = np.where(m_wood[..., None], lin * (1 - k_paint) + np.clip(paint, 0, 1) * k_paint, lin)
     # ---- dirt and depth: cracks and undercuts dark, edges pale where hands and weather rub
     pale = S(226, 188, 128)
-    k = np.clip(wear * 0.42 * (0.5 + grain_h) * (1.0 - 0.85 * p_solid) * np.where(kind == KIND_POST, 0.25, 1.0), 0.0, 0.6)[..., None]
+    k = np.clip(wear * 0.42 * (0.5 + grain_h) * (1.0 - 0.85 * p_solid) * np.where(kind == KIND_POST, 0.7, 1.0), 0.0, 0.6)[..., None]
     lin = np.where(m_wood[..., None], lin * (1 - k) + pale * k, lin)
     grime = np.clip(cavity * 0.6 * (1.0 - np.where(p_solid > 0.5, 0.95, keep * 0.88)), 0.0, 0.7)[..., None]
     lin = np.where(m_wood[..., None], lin * (1 - grime) + S(66, 42, 24) * grime, lin)
@@ -1314,14 +1346,22 @@ def paint_page(low, maps, maps_dir, offsets):
     m_g = kind == KIND_GOURD
     if m_g.any():
         gc = img.to_lin(bake.sample_tiled(gourd, np.stack([u_met, v_met], -1), 0.4)[..., :3])
-        gc = gc * 0.25 + S(172, 118, 62) * (0.55 + 0.45 * img.luma(gc)[..., None] / max(float(img.luma(gc).mean()), 1e-3)) * 0.75
+        if dried:
+            # (the swatch's own mottling, its value range widened a little and warmed toward the world's straw: a dull, greyed tan, never orange)
+            gy = img.luma(gc)[..., None]
+            gm = max(float(gy.mean()), 1e-3)
+            # (first try: the swatch's contrast widened read as camouflage, grey-white blotches on near-black: now a warm tan with the mottling held in a narrow band)
+            # (second try, 0.62 + 0.38: a smooth plain shell. The mottling has to read from the path)
+            gc = (gc / gm) ** 0.5 * 0.25 * gm + S(160, 128, 90) * (0.42 + 0.58 * np.clip(gy / gm, 0.3, 1.5) ** 1.5) * 0.75  # (fourth try: 156, 122, 82 was peach-orange in the sun, 150, 128, 100 grey-blue under the sky)
+        else:
+            gc = gc * 0.25 + S(160, 128, 88) * (0.55 + 0.45 * img.luma(gc)[..., None] / max(float(img.luma(gc).mean()), 1e-3)) * 0.75
         wind = p_amt[..., None]
         gcw = gc * (1 - wind * 0.95) + np.clip(paint, 0, 1) * (wind * 0.95)
-        wr = np.clip(wear * 0.5, 0.0, 0.7)[..., None]
-        gcw = gcw * (1 - wr) + S(222, 190, 130) * wr
+        wr = np.clip(wear * 0.25, 0.0, 0.35)[..., None]  # (wave 2: from 0.5, 0.7: pale blotches)
+        gcw = gcw * (1 - wr) + S(200, 170, 120) * wr
         gcw = gcw * (1.0 - np.clip(cavity * 0.6, 0, 0.7))[..., None]
         lin = np.where(m_g[..., None], gcw, lin)
-        rough[m_g] = 0.55 + 0.25 * p_amt[m_g]
+        rough[m_g] = 0.72 + 0.18 * p_amt[m_g]  # (wave 2: dry, not oiled: from 0.55)
     # the spiral's heart on the log, the windows: glow from the high poly's mask
     glow = np.maximum(glow, np.where(m_cyl | m_g, p_glow, 0.0))
     # the ember in the log's heart
@@ -1424,7 +1464,9 @@ def remove_hidden(low, part_names):
 def main():
     t0 = time.time()
     os.makedirs(OUT, exist_ok=True)
-    only = ARGS.get("only", "totem,lantern").split(",")
+    # (wave 2: the prayer totem lives on its own page now (pa_totem.py); the lantern gets this whole page unless --with-totem)
+    with_totem = "with-totem" in ARGS
+    only = ARGS.get("only", "totem,lantern" if with_totem else "lantern").split(",")
     results = {"reports": {}}
     if "fast" in ARGS:
         for a in only:
@@ -1464,7 +1506,7 @@ def main():
     lib.reset()
     offsets = {"totem": 0.0, "lantern": 7.0}
     lows, highs = [], []
-    t_parts, t_glow = totem_low()
+    t_parts, t_glow = totem_low() if with_totem else ([], None)
     l_parts, l_glow = lantern_low()
     sway_names = ("gourd", "lgourd")
     for o in t_parts:
@@ -1500,7 +1542,7 @@ def main():
     st = weigh_density(low, part_names, margin=0.004 * 2048 / PAGE)
     print("page uv:", st)
     print(f"low {shapes.tri_count(low)} tris; {time.time() - t0:.0f} s")
-    highs = totem_high()
+    highs = totem_high() if with_totem else []
     hl = lantern_high()
     for o in hl:
         translate(o, offsets["lantern"])
@@ -1536,6 +1578,8 @@ def main():
         uv.drop_layer(low, lay_name)
     obs = {}
     for k, a in enumerate(("totem_prayer", "lantern_post")):
+        if k == 0 and not with_totem:
+            continue
         ob = shapes.duplicate(low, a)
         bm = bmesh.new()
         bm.from_mesh(ob.data)
@@ -1578,14 +1622,16 @@ def main():
     off = Vector(OFFER)
     lamps = [export.to_godot(off + Vector((-0.17, 0.02, OFFER_TOP + 0.08))), export.to_godot((TOP_BOWL[0], TOP_BOWL[1], TOP_Z + 0.05))]
     meta = {}
-    flowers = pa_common.heap((OFFER[0] + 0.3, OFFER[1] + 0.12, 0.0), 0.16, 0.1, n_green=3, n_flower=6, seed=8, name="totem_cards", height=(0.16, 0.24))
-    flowers = shapes.join([flowers, pa_common.wreath((0.0, 0.0, 0.0), 0.4, TOP_Z - 0.03, n=6, seed=9, name="totem_wreath", height=(0.17, 0.24), arc=(math.radians(-70.0), math.radians(40.0))), pa_common.wreath((0.0, 0.0, 0.0), 0.4, TOP_Z - 0.03, n=6, seed=10, name="totem_wreath2", height=(0.17, 0.24), arc=(math.radians(140.0), math.radians(250.0))), pa_common.heap((-0.66, 0.5, 0.0), 0.16, 0.2, n_green=3, n_flower=4, seed=12, name="totem_foot", height=(0.2, 0.3), kinds=("pink", "white", "gold")), pa_common.heap((0.72, 0.28, 0.0), 0.14, 0.2, n_green=2, n_flower=3, seed=14, name="totem_foot2", height=(0.18, 0.26), kinds=("pink", "white", "gold"))], "totem_cards")
-    m = export.kit_piece([obs["totem_prayer"], flowers, export.contact_card([(0.0, 0.0, 0.5), (OFFER[0], OFFER[1], 0.3)], spread=2.3)], "totem_prayer", MODELS if install else glb_dir)
-    m.update({"radius": 1.25, "footprint": 0.55, "height": 3.65, "lanterns": [export.to_godot(t_glow)], "lamps": lamps, "offering": export.to_godot(off)})
-    meta["totem_prayer"] = m
+    if with_totem:
+        flowers = pa_common.heap((OFFER[0] + 0.3, OFFER[1] + 0.12, 0.0), 0.16, 0.1, n_green=3, n_flower=6, seed=8, name="totem_cards", height=(0.16, 0.24))
+        flowers = shapes.join([flowers, pa_common.wreath((0.0, 0.0, 0.0), 0.4, TOP_Z - 0.03, n=6, seed=9, name="totem_wreath", height=(0.17, 0.24), arc=(math.radians(-70.0), math.radians(40.0))), pa_common.wreath((0.0, 0.0, 0.0), 0.4, TOP_Z - 0.03, n=6, seed=10, name="totem_wreath2", height=(0.17, 0.24), arc=(math.radians(140.0), math.radians(250.0))), pa_common.heap((-0.66, 0.5, 0.0), 0.16, 0.2, n_green=3, n_flower=4, seed=12, name="totem_foot", height=(0.2, 0.3), kinds=("pink", "white", "gold")), pa_common.heap((0.72, 0.28, 0.0), 0.14, 0.2, n_green=2, n_flower=3, seed=14, name="totem_foot2", height=(0.18, 0.26), kinds=("pink", "white", "gold"))], "totem_cards")
+    # (the prayer totem lives in pa_totem.py now: its old version here only ever goes to the output folder, so a rebuild of the lantern can't overwrite it)
+        export.kit_piece([obs["totem_prayer"], flowers, export.contact_card([(0.0, 0.0, 0.5), (OFFER[0], OFFER[1], 0.3)], spread=2.3)], "totem_prayer", glb_dir)
+    far_l = export.make_far(obs["lantern_post"], 300, "far_src")
     m = export.kit_piece([obs["lantern_post"], export.contact_card([(0.0, 0.0, 0.17)], spread=3.0)], "lantern_post", MODELS if install else glb_dir)
     m.update({"radius": 0.4, "lanterns": [export.to_godot(l_glow)]})
     meta["lantern_post"] = m
+    meta["lantern_post_far"] = export.kit_piece([far_l], "lantern_post_far", MODELS if install else glb_dir)
     print(meta)
     if install:
         export.write_kit_meta(meta, MODELS)

@@ -1,0 +1,15 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/bloom/bloom_bush_wide_far.glb" id="1"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/leaves_bushwide_pr.tres" id="2"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/blob_bushwide_pr.tres" id="3"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/skirt_bushwide_pr.tres" id="4"]
+[ext_resource type="Material" path="res://assets/models/bloom/materials/flowers_bushwide_pr.tres" id="5"]
+
+[node name="bloom_bush_wide_far" instance=ExtResource("1")]
+
+[node name="mesh" parent="." index="0"]
+surface_material_override/0 = ExtResource("2")
+surface_material_override/1 = ExtResource("3")
+surface_material_override/2 = ExtResource("4")
+surface_material_override/3 = ExtResource("5")

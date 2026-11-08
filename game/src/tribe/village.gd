@@ -93,6 +93,8 @@ var _rng := RandomNumberGenerator.new()
 var _t := Vector3.RIGHT  # local tangent frame at the heart: x
 var _b := Vector3.FORWARD  # y
 var _occupied: Array[Vector3] = []  # (x, y, radius) in the local plane
+var _dressing := false  # (props wave 2b: _prop's footing and lane tests are for yard props only)
+var _yard_skip: Array[int] = []  # (props wave 2: the _occupied entries of the home _compound is dressing; _prop ignores them)
 var _excl: Array = []  # [dir, radius]
 var _path_jobs: Array = []  # [start Vector2, end Vector2, width]
 var _path_widths: Array = []
@@ -687,6 +689,7 @@ func _place(id: String, p: Vector2, face: Vector2, r: float, occupy := true, ter
 			mi.visibility_range_end = 220.0
 			mi.visibility_range_end_margin = 30.0
 			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		kit.add_far(mi, id)  # premium buildings
 		add_child(mi)
 		mi.global_transform = Transform3D(basis, pos)
 	var rr: float = info.get("radius", r)
@@ -1072,7 +1075,40 @@ func _clutter() -> void:
 	for k in 10:
 		var a := TAU * (k + _rng.randf_range(0.2, 0.8)) / 10.0
 		var at := Vector2(cos(a), sin(a)) * _rng.randf_range(4.8, 5.6)
-		_place(["stool", "planter", "pots_b", "basket", "pots_a"][k % 5], at, -at, 0.0, false)
+		# (props send-back: these weren't checked against anything, and a prop-check found 7 of the 10 on a lane's mouth or in
+		# a plaza post. Now they skip a spot that touches a lane, a post or another prop. No random draws are skipped.)
+		var pid: String = ["stool", "planter", "pots_b", "basket", "pots_a"][k % 5]
+		var foot := _prop_reach(pid)
+		# (if the spot is taken, slide round the ring a little, either way)
+		for j in 7:
+			var t := at.rotated([0.0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3][j])
+			if not _near_lane(t, foot) and _clear_of_things(t, foot):
+				_place(pid, t, -t, 0.0, false)
+				break
+
+
+## How far a small prop reaches from its origin on the ground: its mesh's half extent (props send-back: the
+## footprint * 0.6 and radius * 0.7 it used were smaller than the meshes, so a stool still stood against a jar).
+func _prop_reach(id: String) -> float:
+	var r := maxf(float(kit.info(id).get("footprint", 0.0)) * 0.6, float(kit.info(id).get("radius", 0.3)) * 0.7)
+	var m := kit.mesh(id)
+	if m != null:
+		var bb := m.get_aabb()
+		var c := Vector2(bb.get_center().x, bb.get_center().z).length()
+		r = maxf(r, 0.5 * maxf(bb.size.x, bb.size.z) * 0.92 + c)
+	return r
+
+
+## No placed thing within reach of `p` (small things by their mesh, big ones by their radius).
+func _clear_of_things(p: Vector2, reach: float) -> bool:
+	for b in buildings:
+		var d := p.distance_to(b.local)
+		if d > reach + 6.0:
+			continue
+		var big := float(b.radius) >= 2.0
+		if d < reach + (float(b.radius) * 0.8 if big else _prop_reach(b.id)) + 0.05:
+			return false
+	return true
 
 
 ## Clutter by a home's doors (jars, baskets, stools, planters) and firewood against its wall.
@@ -1080,6 +1116,7 @@ func _clutter_home(rec: Dictionary) -> void:
 	var items := ["jar", "jar_small", "basket", "basket_tall", "stool", "planter", "planter", "pots_c", "planter_log",
 		"basket"]
 	var info := kit.info(rec.id)
+	var here: Array[Vector3] = []  # premium props: what's already by these doors (a stool stood in a pot)
 	for d in info.get("doors", []):
 		var out := _flat((rec.basis as Basis) * _v3(d.out))
 		var door := local_of((rec.pos as Vector3) + (rec.basis as Basis) * _v3(d.pos))
@@ -1090,17 +1127,31 @@ func _clutter_home(rec: Dictionary) -> void:
 				var along: Vector2 = out.orthogonal() * float(sgn) * (1.3 + 0.45 * k + _rng.randf_range(-0.1, 0.15))
 				var at: Vector2 = door - out * 0.6 + along + out * _rng.randf_range(-0.1, 0.15)
 				var id: String = items[_rng.randi() % items.size()]
-				_place(id, at, out.rotated(_rng.randf_range(-1.0, 1.0)), 0.0, false)
-				_occupied.append(Vector3(at.x, at.y, 0.3))
+				var turn := _rng.randf_range(-1.0, 1.0)
+				var r_c := _prop_reach(id)
+				var clear := true
+				for h: Vector3 in here:
+					clear = clear and at.distance_to(Vector2(h.x, h.y)) > r_c + h.z
+				if not clear or _in_parts(rec, at, r_c * 0.5) or at.distance_to(rec.local) - r_c * 1.15 < float(info.get("wall", [0.0])[0]) - 0.12 or not _clear_of_small(at, r_c) or not _clear_of_walls(at, r_c) or not _level_footing(_footprint(id, at, out.rotated(turn))):
+					continue
+				here.append(Vector3(at.x, at.y, r_c))
+				_place(id, at, out.rotated(turn), 0.0, false)
+				_occupied.append(Vector3(at.x, at.y, r_c))
 	# Firewood stacked against the wall round the side.
 	if rec.id in KIT_HUTS and _rng.randf() < 0.7:
 		var b: Basis = rec.basis
 		var side := _flat(b * Vector3(1.0 if _rng.randf() < 0.5 else -1.0, 0.0, 0.0))
 		var wall: float = float(info.get("wall", [3.0])[0])
-		var at: Vector2 = (rec.local as Vector2) + side * (wall + 0.32)
-		if not _in_parts(rec, at, 0.5):
-			_place("firewood", at, side, 0.0, false)
-			_occupied.append(Vector3(at.x, at.y, 0.55))
+		# (props wave 2b: at wall + 0.32 the stack stood 0.22 m into the wall and half over the platform's rim. Now further out,
+		# and it slides round the wall, either way, until it stands wholly on one level, off the lanes.)
+		for turn: float in [0.0, 0.3, 0.6, -0.3, 0.9, -0.6, 1.2]:
+			var dv := side.rotated(turn * signf(side.cross(_flat(b * Vector3(0, 0, 1)))))
+			var at: Vector2 = (rec.local as Vector2) + dv * (wall + 0.44)
+			var fp := _footprint("firewood", at, dv)
+			if not _in_parts(rec, at, 0.5) and _level_footing(fp) and not _fp_on_lane(fp) and _clear_of_small(at, 0.55):
+				_place("firewood", at, dv, 0.0, false)
+				_occupied.append(Vector3(at.x, at.y, 0.55))
+				break
 
 
 func _grove() -> void:
@@ -1768,10 +1819,11 @@ func _plaza_posts() -> void:
 			var f := float(i) / m
 			var q := pa.lerp(pb, f) - up * sag * 4.0 * f * (1.0 - f)
 			for w: Vector3 in [side * 0.012, up * 0.012]:
-				var i0 := _vtx(rope, prev - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0, 0))
-				_vtx(rope, prev + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(1, 0))
-				_vtx(rope, q + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(1, 1))
-				_vtx(rope, q - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0, 1))
+				# (one spot of the texture: repeating it along each short segment drew a barber pole from the plaza camera)
+				var i0 := _vtx(rope, prev - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0.31, 0.37))
+				_vtx(rope, prev + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0.31, 0.37))
+				_vtx(rope, q + w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0.31, 0.37))
+				_vtx(rope, q - w, origin, Color(0.7, 0.62, 0.5, 0.0), Vector2(0.31, 0.37))
 				_quad(rope, i0)
 			prev = q
 		# small gourds every ~0.65 m along the cord
@@ -2387,6 +2439,42 @@ func _multimesh(id: String, xforms: Array, view_range: float, shadows := true) -
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(mmi)
 	mmi.global_position = origin
+	_multimesh_far(id, mmi, view_range, shadows)
+
+
+## premium props: a batched prop with a `<id>_far` in the kit takes a second MultiMesh beyond VillageKit.FAR_AT, on the same transforms (decision 8).
+## A hard switch, as add_far; the near one ends there. The far copy follows _fill_multimesh.
+func _multimesh_far(id: String, mmi: MultiMeshInstance3D, view_range: float, shadows: bool) -> void:
+	if not kit.meta.has(id + "_far"):
+		return
+	var far_mesh := kit.mesh(id + "_far")
+	if far_mesh == null:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = far_mesh
+	_copy_multimesh(mmi.multimesh, mm)
+	var far := MultiMeshInstance3D.new()
+	far.name = "far"
+	far.multimesh = mm
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far.visibility_range_begin = kit.FAR_AT
+	far.visibility_range_end = view_range
+	far.visibility_range_end_margin = 20.0
+	far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	mmi.add_child(far)
+	mmi.visibility_range_end = kit.FAR_AT
+	mmi.visibility_range_end_margin = 0.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+
+## premium props: instance by instance (a dummy renderer, as in headless runs, has no buffer to copy).
+func _copy_multimesh(from: MultiMesh, to: MultiMesh) -> void:
+	to.instance_count = from.instance_count
+	for i in from.instance_count:
+		to.set_instance_transform(i, from.get_instance_transform(i))
+		to.set_instance_custom_data(i, from.get_instance_custom_data(i))
 
 
 ## Milestone 6: a plant of the village's own planting round a grown home (a Bloom vegetation model),
@@ -2485,6 +2573,9 @@ func _fill_multimesh(mmi: MultiMeshInstance3D, xforms: Array) -> void:
 		xf.origin -= origin
 		mm.set_instance_transform(i, xf)
 		mm.set_instance_custom_data(i, Color(seeds[i] if i < old else fposmod(i * 0.618034, 1.0), 0.0, 0.0, 0.0))
+	var far := mmi.get_node_or_null(^"far") as MultiMeshInstance3D  # premium props
+	if far:
+		_copy_multimesh(mm, far.multimesh)
 
 
 # --- Village v2: work places, households, lanes ----------------------------------------------
@@ -2581,6 +2672,22 @@ func _compound(rec: Dictionary, kitchen := true) -> int:
 	if doors.is_empty():
 		return 0
 	var c: Vector2 = rec.local
+	# (props wave 2: the home's own room in _occupied (its terrace's circle, 4-6 m) covers its whole compound, so _prop turned
+	# down every yard prop: no village had mats, door pots, tools, a ladder or a log planter. While the compound is dressed,
+	# _prop ignores the entries that hold this home's centre; everything else still keeps them apart.)
+	_yard_skip.clear()
+	for k in _occupied.size():
+		if c.distance_to(Vector2(_occupied[k].x, _occupied[k].y)) < _occupied[k].z:
+			_yard_skip.append(k)
+	_dressing = true
+	var made_ := _compound_dress(rec, kitchen, c, b, info, doors)
+	_dressing = false
+	_yard_skip.clear()
+	return made_ | made
+
+
+func _compound_dress(rec: Dictionary, kitchen: bool, c: Vector2, b: Basis, info: Dictionary, doors: Array) -> int:
+	var made := 0
 	var door := local_of((rec.pos as Vector3) + b * _v3(doors[0].pos))
 	var out := _flat(b * _v3(doors[0].out))
 	var side := out.orthogonal()
@@ -2598,7 +2705,11 @@ func _compound(rec: Dictionary, kitchen := true) -> int:
 	_yards.append({at = door + out * maxf(room - yr * 1.25, 0.2), out = out, r = yr, top = top})
 	var sgn := 1.0 if _rng.randf() < 0.5 else -1.0
 	if _rng.randf() < 0.55 and rec.id != "hut_porch":
-		_prop("mats", door + out * 1.6 + side * sgn * 0.9, out.rotated(_rng.randf_range(-0.3, 0.3)))
+		# (props wave 2b: at 1.6 m out it lay on the lane and half over the platform's rim. Now the yard's spot, the other side, nearer
+		# the door, and last the doorstep (where a lane may end: people step over a mat; but it's under the eaves, unseen from above).)
+		var mat_turn := out.rotated(_rng.randf_range(-0.3, 0.3))
+		var _m := (_prop("mats", door + out * 1.6 + side * sgn * 0.9, mat_turn) or _prop("mats", door + out * 1.6 - side * sgn * 0.9, mat_turn)
+			or _prop("mats", door + out * 1.2 + side * sgn * 0.5, mat_turn) or _prop("mats", door + out * 0.85 + side * sgn * 0.15, mat_turn, 0.0, true))
 	if _rng.randf() < 0.75:
 		_prop(["pots_a", "pots_b", "pots_c"][_rng.randi() % 3], door + side * -sgn * 1.55 + out * 0.25,
 			out.rotated(_rng.randf_range(-1.0, 1.0)))
@@ -2634,12 +2745,87 @@ func _compound(rec: Dictionary, kitchen := true) -> int:
 
 
 ## A batched prop at `p` facing `face`, if there is room (`r` keeps others away; 0 = only its footprint).
-func _prop(id: String, p: Vector2, face: Vector2, r := 0.0) -> void:
+func _prop(id: String, p: Vector2, face: Vector2, r := 0.0, lanes_ok := false) -> bool:
 	var foot: float = maxf(float(kit.info(id).get("footprint", kit.info(id).get("radius", 0.5))) * 0.6, r)
-	if not _free(p, foot, 0.05):
-		return
+	for k in _occupied.size():
+		if k in _yard_skip:
+			continue
+		if p.distance_to(Vector2(_occupied[k].x, _occupied[k].y)) < foot + _occupied[k].z + 0.05:
+			return false
+	# (props wave 2b: _occupied is circles; the yard props also stood on lanes and half over a platform's rim)
+	# (only while a compound is dressed: the lane posts stand by their lanes on purpose)
+	if _dressing:
+		var fp := _footprint(id, p, face)
+		if not _level_footing(fp) or (not lanes_ok and _fp_on_lane(fp)) or not _clear_of_small(p, _prop_reach(id)):
+			return false
 	_place(id, p, face, 0.0, false)
 	_occupied.append(Vector3(p.x, p.y, foot))
+	return true
+
+
+## A small prop's footprint on the local plane: its mesh's bounds (x, z) turned as _place would turn it, 92% (as
+## village_test's prop check measures it), plus its centre last.
+func _footprint(id: String, p: Vector2, face: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var m := kit.mesh(id)
+	if m == null:
+		out.append(p)
+		return out
+	var dir := dir_at(p)
+	var basis := _basis_at(dir, face)
+	var pos := dir * (data.radius + ground_h(p))
+	var bb := m.get_aabb()
+	var c := bb.get_center()
+	for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		out.append(local_of(pos + basis * Vector3(c.x + s.x * bb.size.x * 0.46, 0.0, c.z + s.y * bb.size.z * 0.46)))
+	out.append(p)
+	return out
+
+
+## No small prop (radius under 2 m: clutter, pots, posts) within reach of `p`, each by its own mesh's reach. (props wave 2b: the yard
+## props and the door clutter only kept apart by _occupied's circles, smaller than the meshes, so they stood in each other.)
+func _clear_of_small(p: Vector2, reach: float) -> bool:
+	for b in buildings:
+		if float(b.radius) >= 2.0:
+			continue
+		var d := p.distance_to(b.local)
+		if d < 3.0 and d < (reach + _prop_reach(b.id)) * 1.25:  # (reach is a circle; the meshes' corners reach further)
+			return false
+	return true
+
+
+## Not more than 10 cm into any home's or hall's wall (props stand against walls by design; the walls lean in).
+func _clear_of_walls(p: Vector2, reach: float) -> bool:
+	for b in buildings:
+		if float(b.radius) < 2.0:
+			continue
+		var wall := float((kit.info(b.id).get("wall", [float(b.radius) * 0.8]) as Array)[0])
+		if p.distance_to(b.local) < wall + reach * 1.15 - 0.1:  # (reach is a circle; the corners reach further)
+			return false
+	return true
+
+
+## Is a footprint wholly on one level: not half over a platform's rim (where it floats or sinks into the wall)?
+func _level_footing(fp: PackedVector2Array) -> bool:
+	var p := fp[fp.size() - 1]
+	for t in _terraces:
+		if p.distance_to(t.center) > float(t.reach) + 1.5:
+			continue
+		var ins := 0
+		for q in fp:
+			ins += 1 if _inside(t.outline, q) else 0
+		if ins > 0 and ins < fp.size():
+			return false
+	return true
+
+
+## Does a footprint touch a lane (its corners, its edges' middles and its centre, against the lane's width)?
+func _fp_on_lane(fp: PackedVector2Array) -> bool:
+	var n := fp.size() - 1
+	for i in n:
+		if _near_lane(fp[i], 0.15) or _near_lane((fp[i] + fp[(i + 1) % n]) * 0.5, 0.15):
+			return true
+	return _near_lane(fp[n], 0.15)
 
 
 ## Does a rectangle (half extents `half`: across, along `out`) centred at `p` lie on the home's platform?
@@ -2912,6 +3098,11 @@ func _cell_or_free(p: Vector2) -> bool:
 func _batch(id: String, xf: Transform3D) -> void:
 	# (one set of MultiMeshes per cluster: the village, each hamlet)
 	var key := id if _cluster == 0 else "%s@%d" % [id, _cluster]
+	# premium props: a MultiMesh switches to its far mesh as one, by the distance to its middle. So kinds with a far mesh batch per 40 m cell:
+	# a copy never shows its far mesh closer than about 52 m (FAR_AT less half a cell's diagonal), however wide the village is.
+	if kit.meta.has(id + "_far"):
+		var q := local_of(xf.origin.normalized())
+		key += "@c%d_%d" % [int(floorf(q.x / 40.0)), int(floorf(q.y / 40.0))]
 	if not _batches.has(key):
 		_batches[key] = []
 	_batches[key].append(xf)

@@ -1,6 +1,6 @@
 {
  "fps_note": "per clip",
- "frames": 836,
+ "frames": 892,
  "bones": 31,
  "bone_names": [
   "root",
@@ -66,19 +66,19 @@
   },
   "walk": {
    "start": 524,
-   "frames": 56,
+   "frames": 112,
    "duration": 1.15,
    "speed": 1.0261,
    "once": false
   },
   "flee": {
-   "start": 580,
+   "start": 636,
    "frames": 256,
    "duration": 0.66,
-   "speed": 5.303,
+   "speed": 4.6667,
    "once": false
   }
  },
- "height": 1.398,
- "length": 1.727
+ "height": 1.244,
+ "length": 1.433
 }

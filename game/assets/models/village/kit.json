@@ -6,14 +6,30 @@
    "pa_contact",
    "pa_flowers"
   ],
-  "tris": 2416
+  "tris": 2404
+ },
+ "basket_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_flowers",
+   "pa_contact"
+  ],
+  "tris": 369
  },
  "basket_tall": {
   "radius": 0.3,
   "surfaces": [
-   "wattle"
+   "pa_pottery",
+   "pa_contact"
   ],
-  "tris": 144
+  "tris": 2372
+ },
+ "basket_tall_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_contact"
+  ],
+  "tris": 321
  },
  "bench": {
   "radius": 1.2,
@@ -35,47 +51,45 @@
    ]
   ],
   "surfaces": [
-   "wood",
-   "cloth",
-   "logend"
+   "pa_wood",
+   "pa_contact"
   ],
-  "tris": 92
+  "tris": 512
  },
  "canopy": {
   "footprint": 1.4,
   "height": 2.5,
   "radius": 1.8,
   "surfaces": [
-   "wood",
-   "rope",
-   "logend",
-   "ribbon",
-   "canopy"
+   "canopy",
+   "hut_trim"
   ],
-  "tris": 396
+  "tris": 492
  },
  "carved_post": {
   "footprint": 0.3,
-  "height": 2.8,
+  "height": 2.66,
   "radius": 0.35,
   "surfaces": [
-   "wood",
-   "carved",
-   "stone",
-   "logend",
-   "ribbon",
-   "trim"
+   "pa_wood",
+   "pa_contact"
   ],
-  "tris": 394
+  "tris": 1204
+ },
+ "carved_post_far": {
+  "surfaces": [
+   "pa_wood",
+   "pa_contact"
+  ],
+  "tris": 347
  },
  "chopping_block": {
   "radius": 0.9,
   "surfaces": [
-   "wood",
-   "stone",
-   "logend"
+   "pa_wood",
+   "pa_contact"
   ],
-  "tris": 162,
+  "tris": 433,
   "work": [
    [
     0.0,
@@ -143,19 +157,16 @@
   "radius": 2.2,
   "surfaces": [
    "wattle",
-   "wood",
-   "thatch",
-   "cloth",
-   "rope",
-   "logend",
    "clay",
    "herbs",
-   "roof_grass",
-   "thatch_rim",
    "reed",
-   "herbs_dry"
+   "herbs_dry",
+   "hut_trim",
+   "daub_panels",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 2376,
+  "tris": 5612,
   "work": [
    [
     0.3,
@@ -164,54 +175,47 @@
    ]
   ]
  },
+ "drying_shelter_far": {
+  "far": true,
+  "surfaces": [
+   "hut_trim",
+   "daub_panels",
+   "hut_straw"
+  ],
+  "tris": 382
+ },
  "fence": {
   "length": 2.4,
   "radius": 1.2,
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "logend"
+   "hut_trim"
   ],
-  "tris": 164
+  "tris": 82
  },
  "fence_gate": {
   "length": 2.4,
   "radius": 1.2,
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "logend",
-   "ribbon"
+   "hut_trim"
   ],
-  "tris": 160
+  "tris": 74
  },
  "fence_low": {
   "length": 2.0,
   "radius": 1.0,
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "logend",
-   "trim"
+   "hut_trim"
   ],
-  "tris": 232
+  "tris": 82
  },
  "fence_low_gate": {
   "length": 2.0,
   "radius": 1.0,
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "rope",
-   "logend",
-   "trim",
-   "herbs_dry"
+   "herbs_dry",
+   "hut_trim"
   ],
-  "tris": 226
+  "tris": 88
  },
  "field_tools": {
   "footprint": 0.6,
@@ -240,35 +244,38 @@
   ],
   "radius": 1.6,
   "surfaces": [
-   "daub",
-   "wood",
-   "stone",
-   "logend",
-   "ember"
+   "pa_wood",
+   "ember",
+   "pa_contact"
   ],
-  "tris": 4248
+  "tris": 3265
+ },
+ "fire_ring_far": {
+  "surfaces": [
+   "pa_wood",
+   "pa_contact"
+  ],
+  "tris": 694
  },
  "firewood": {
   "radius": 0.6,
   "surfaces": [
-   "wattle",
-   "wood",
-   "logend"
+   "pa_wood",
+   "pa_contact"
   ],
-  "tris": 526
+  "tris": 588
  },
  "gourd_small": {
   "glow": [
    0.0,
-   -0.2496,
+   -0.2732,
    -0.0
   ],
   "radius": 0.1,
   "surfaces": [
-   "gourd",
-   "rope"
+   "pa_wood"
   ],
-  "tris": 192
+  "tris": 162
  },
  "granary": {
   "footprint": 1.5,
@@ -277,26 +284,45 @@
   "surfaces": [
    "wattle",
    "wood",
-   "thatch",
-   "stone",
-   "rope",
-   "logend",
+   "carved",
    "clay",
-   "grass",
-   "flowers",
-   "roof_grass",
-   "trim",
-   "canopy"
+   "canopy",
+   "hut_trim",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 2574
+  "tris": 3782
+ },
+ "granary_far": {
+  "far": true,
+  "surfaces": [
+   "wood",
+   "hut_trim",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 500
  },
  "hall": {
   "a": 7.2,
   "b": 4.4,
   "chimney": [
-   0.0,
-   5.8685,
-   -0.0
+   -2.3131,
+   5.8095,
+   -0.0645
+  ],
+  "chimneys": [
+   [
+    -2.3131,
+    5.8095,
+    -0.0645
+   ],
+   [
+    2.2585,
+    5.7721,
+    -0.0704
+   ]
   ],
   "doors": [
    {
@@ -326,26 +352,26 @@
   ],
   "eave": 2.45,
   "footprint": 6.75,
-  "height": 5.1,
+  "height": 5.3,
   "lanterns": [
    [
     -1.5811,
-    1.8686,
+    1.8258,
     -3.9651
    ],
    [
     -3.614,
-    1.8983,
+    1.796,
     -3.4799
    ],
    [
     3.614,
-    1.8764,
+    1.8255,
     -3.4799
    ],
    [
     1.5811,
-    1.8877,
+    1.8759,
     -3.9651
    ]
   ],
@@ -377,31 +403,19 @@
   ],
   "radius": 7.2,
   "surfaces": [
-   "daub",
-   "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
-   "clay",
-   "grass",
-   "flowers",
-   "ivy",
-   "blossom",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
    "trim",
    "herbs_dry",
-   "meadow"
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 14574,
+  "tris": 19562,
   "wall": [
    6.4,
    3.6
@@ -467,6 +481,32 @@
      2.0727
     ]
    }
+  ]
+ },
+ "hall_far": {
+  "a": 7.2,
+  "b": 4.4,
+  "doors": [],
+  "eave": 2.45,
+  "far": true,
+  "footprint": 6.75,
+  "height": 5.3,
+  "lanterns": [],
+  "lights": [],
+  "radius": 7.2,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 3119,
+  "wall": [
+   6.4,
+   3.6
   ]
  },
  "hall_s0": {
@@ -499,28 +539,48 @@
    }
   ],
   "eave": 2.45,
-  "footprint": 5.043,
-  "height": 5.1,
+  "footprint": 6.75,
+  "height": 5.3,
   "lanterns": [],
   "lights": [],
   "radius": 7.2,
   "stage": "staked",
   "surfaces": [
    "wattle",
-   "wood",
-   "stone",
-   "rope",
-   "logend",
    "earth",
    "ribbon",
-   "thatch_rim"
+   "thatch_rim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 4353,
+  "tris": 4156,
   "wall": [
    6.4,
    3.6
   ],
   "windows": []
+ },
+ "hall_s0_far": {
+  "a": 7.2,
+  "b": 4.4,
+  "doors": [],
+  "eave": 2.45,
+  "far": true,
+  "footprint": 6.75,
+  "height": 5.3,
+  "lanterns": [],
+  "lights": [],
+  "radius": 7.2,
+  "surfaces": [
+   "earth",
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 612,
+  "wall": [
+   6.4,
+   3.6
+  ]
  },
  "hall_s1": {
   "a": 7.2,
@@ -553,25 +613,43 @@
   ],
   "eave": 2.45,
   "footprint": 6.75,
-  "height": 5.1,
+  "height": 5.3,
   "lanterns": [],
   "lights": [],
   "radius": 7.2,
   "stage": "frame",
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "stone",
-   "logend",
-   "trim"
+   "trim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 7686,
+  "tris": 12002,
   "wall": [
    6.4,
    3.6
   ],
   "windows": []
+ },
+ "hall_s1_far": {
+  "a": 7.2,
+  "b": 4.4,
+  "doors": [],
+  "eave": 2.45,
+  "far": true,
+  "footprint": 6.75,
+  "height": 5.3,
+  "lanterns": [],
+  "lights": [],
+  "radius": 7.2,
+  "surfaces": [
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 2770,
+  "wall": [
+   6.4,
+   3.6
+  ]
  },
  "hall_s2": {
   "a": 7.2,
@@ -604,23 +682,21 @@
   ],
   "eave": 2.45,
   "footprint": 6.75,
-  "height": 5.1,
+  "height": 5.3,
   "lanterns": [],
   "lights": [],
   "radius": 7.2,
   "stage": "walls",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "stone",
    "interior",
-   "logend",
-   "daub_painted",
-   "trim"
+   "earth",
+   "trim",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
   ],
-  "tris": 9592,
+  "tris": 14104,
   "wall": [
    6.4,
    3.6
@@ -688,13 +764,36 @@
    }
   ]
  },
+ "hall_s2_far": {
+  "a": 7.2,
+  "b": 4.4,
+  "doors": [],
+  "eave": 2.45,
+  "far": true,
+  "footprint": 6.75,
+  "height": 5.3,
+  "lanterns": [],
+  "lights": [],
+  "radius": 7.2,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
+  ],
+  "tris": 3000,
+  "wall": [
+   6.4,
+   3.6
+  ]
+ },
  "hall_s3": {
   "a": 7.2,
   "b": 4.4,
   "chimney": [
-   0.0,
-   5.8685,
-   -0.0
+   -0.037,
+   5.7186,
+   -0.1118
   ],
   "doors": [
    {
@@ -724,7 +823,7 @@
   ],
   "eave": 2.45,
   "footprint": 6.75,
-  "height": 5.1,
+  "height": 5.3,
   "lanterns": [],
   "lights": [
    {
@@ -739,22 +838,19 @@
   "radius": 7.2,
   "stage": "roof",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
    "interior",
-   "logend",
+   "earth",
    "clay",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
-   "trim"
+   "trim",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 8708,
+  "tris": 17398,
   "wall": [
    6.4,
    3.6
@@ -822,6 +918,31 @@
    }
   ]
  },
+ "hall_s3_far": {
+  "a": 7.2,
+  "b": 4.4,
+  "doors": [],
+  "eave": 2.45,
+  "far": true,
+  "footprint": 6.75,
+  "height": 5.3,
+  "lanterns": [],
+  "lights": [],
+  "radius": 7.2,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 3366,
+  "wall": [
+   6.4,
+   3.6
+  ]
+ },
  "hearth_small": {
   "flame": [
    0.0,
@@ -846,20 +967,20 @@
   "a": 4.06,
   "b": 4.06,
   "chimney": [
-   0.0,
-   5.4765,
-   -0.0
+   0.0347,
+   5.3775,
+   0.0583
   ],
   "chimneys": [
    [
-    0.0,
-    5.4765,
-    -0.0
+    0.0347,
+    5.3775,
+    0.0583
    ],
    [
-    -3.25,
-    4.0212,
-    2.4
+    -3.2229,
+    3.9455,
+    2.362
    ]
   ],
   "doors": [
@@ -878,16 +999,16 @@
   ],
   "eave": 2.25,
   "footprint": 6.19,
-  "height": 4.65,
+  "height": 4.95,
   "lanterns": [
    [
     0.97,
-    1.6761,
+    1.6634,
     -3.82
    ],
    [
     -0.97,
-    1.6989,
+    1.6165,
     -3.82
    ]
   ],
@@ -937,31 +1058,19 @@
   },
   "radius": 6.29,
   "surfaces": [
-   "daub",
-   "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
-   "clay",
-   "grass",
-   "flowers",
-   "ivy",
-   "blossom",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
    "trim",
    "herbs_dry",
-   "meadow"
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 11835,
+  "tris": 14002,
   "wall": [
    3.4,
    3.4
@@ -993,6 +1102,51 @@
    }
   ]
  },
+ "hut_annex_far": {
+  "a": 4.06,
+  "b": 4.06,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.25,
+  "footprint": 6.19,
+  "height": 4.95,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    3.4
+   ],
+   [
+    -3.25,
+    2.4,
+    1.8
+   ]
+  ],
+  "plat": {
+   "a": 5.486,
+   "b": 5.04,
+   "x": -0.825,
+   "z": 0.4
+  },
+  "radius": 6.29,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 2290,
+  "wall": [
+   3.4,
+   3.4
+  ],
+  "windows": []
+ },
  "hut_annex_s0": {
   "a": 4.06,
   "b": 4.06,
@@ -1012,41 +1166,80 @@
    }
   ],
   "eave": 2.25,
-  "footprint": 9.2,
-  "height": 4.65,
+  "footprint": 6.19,
+  "height": 4.95,
   "lanterns": [],
   "lights": [],
   "parts": [
    [
     0.0,
     -0.0,
-    5.215
+    3.4
    ],
    [
     -3.25,
     2.4,
-    4.81
+    1.8
    ]
   ],
   "plat": {
-   "a": 8.02,
+   "a": 5.486,
    "b": 5.04,
-   "x": -1.422,
+   "x": -0.825,
    "z": 0.4
   },
-  "radius": 9.3,
+  "radius": 6.29,
   "stage": "staked",
   "surfaces": [
    "wattle",
-   "wood",
-   "stone",
-   "rope",
-   "logend",
    "earth",
    "ribbon",
-   "thatch_rim"
+   "thatch_rim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 4374,
+  "tris": 5305,
+  "wall": [
+   3.4,
+   3.4
+  ],
+  "windows": []
+ },
+ "hut_annex_s0_far": {
+  "a": 4.06,
+  "b": 4.06,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.25,
+  "footprint": 6.19,
+  "height": 4.95,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    3.4
+   ],
+   [
+    -3.25,
+    2.4,
+    1.8
+   ]
+  ],
+  "plat": {
+   "a": 5.486,
+   "b": 5.04,
+   "x": -0.825,
+   "z": 0.4
+  },
+  "radius": 6.29,
+  "surfaces": [
+   "earth",
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 590,
   "wall": [
    3.4,
    3.4
@@ -1073,7 +1266,7 @@
   ],
   "eave": 2.25,
   "footprint": 6.19,
-  "height": 4.65,
+  "height": 4.95,
   "lanterns": [],
   "lights": [],
   "parts": [
@@ -1097,14 +1290,51 @@
   "radius": 6.29,
   "stage": "frame",
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "stone",
-   "logend",
-   "trim"
+   "trim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 6799,
+  "tris": 10029,
+  "wall": [
+   3.4,
+   3.4
+  ],
+  "windows": []
+ },
+ "hut_annex_s1_far": {
+  "a": 4.06,
+  "b": 4.06,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.25,
+  "footprint": 6.19,
+  "height": 4.95,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    3.4
+   ],
+   [
+    -3.25,
+    2.4,
+    1.8
+   ]
+  ],
+  "plat": {
+   "a": 5.486,
+   "b": 5.04,
+   "x": -0.825,
+   "z": 0.4
+  },
+  "radius": 6.29,
+  "surfaces": [
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 1862,
   "wall": [
    3.4,
    3.4
@@ -1131,7 +1361,7 @@
   ],
   "eave": 2.25,
   "footprint": 6.19,
-  "height": 4.65,
+  "height": 4.95,
   "lanterns": [],
   "lights": [],
   "parts": [
@@ -1155,17 +1385,15 @@
   "radius": 6.29,
   "stage": "walls",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "stone",
    "interior",
-   "logend",
-   "daub_painted",
-   "trim"
+   "earth",
+   "trim",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
   ],
-  "tris": 8199,
+  "tris": 11459,
   "wall": [
    3.4,
    3.4
@@ -1197,24 +1425,66 @@
    }
   ]
  },
+ "hut_annex_s2_far": {
+  "a": 4.06,
+  "b": 4.06,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.25,
+  "footprint": 6.19,
+  "height": 4.95,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    3.4
+   ],
+   [
+    -3.25,
+    2.4,
+    1.8
+   ]
+  ],
+  "plat": {
+   "a": 5.486,
+   "b": 5.04,
+   "x": -0.825,
+   "z": 0.4
+  },
+  "radius": 6.29,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
+  ],
+  "tris": 2040,
+  "wall": [
+   3.4,
+   3.4
+  ],
+  "windows": []
+ },
  "hut_annex_s3": {
   "a": 4.06,
   "b": 4.06,
   "chimney": [
-   0.0,
-   5.4765,
-   -0.0
+   0.0347,
+   5.3775,
+   0.0583
   ],
   "chimneys": [
    [
-    0.0,
-    5.4765,
-    -0.0
+    0.0347,
+    5.3775,
+    0.0583
    ],
    [
-    -3.25,
-    4.0212,
-    2.4
+    -3.2229,
+    3.9455,
+    2.362
    ]
   ],
   "doors": [
@@ -1233,7 +1503,7 @@
   ],
   "eave": 2.25,
   "footprint": 6.19,
-  "height": 4.65,
+  "height": 4.95,
   "lanterns": [],
   "lights": [
    {
@@ -1274,22 +1544,19 @@
   "radius": 6.29,
   "stage": "roof",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
    "interior",
-   "logend",
+   "earth",
    "clay",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
-   "trim"
+   "trim",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 8315,
+  "tris": 14299,
   "wall": [
    3.4,
    3.4
@@ -1321,24 +1588,68 @@
    }
   ]
  },
+ "hut_annex_s3_far": {
+  "a": 4.06,
+  "b": 4.06,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.25,
+  "footprint": 6.19,
+  "height": 4.95,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    3.4
+   ],
+   [
+    -3.25,
+    2.4,
+    1.8
+   ]
+  ],
+  "plat": {
+   "a": 5.486,
+   "b": 5.04,
+   "x": -0.825,
+   "z": 0.4
+  },
+  "radius": 6.29,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 2188,
+  "wall": [
+   3.4,
+   3.4
+  ],
+  "windows": []
+ },
  "hut_double": {
   "a": 3.5700000000000003,
   "b": 3.5700000000000003,
   "chimney": [
-   0.0,
-   5.12,
-   -0.0
+   -0.1965,
+   5.0452,
+   0.1386
   ],
   "chimneys": [
    [
-    0.0,
-    5.12,
-    -0.0
+    -0.1965,
+    5.0452,
+    0.1386
    ],
    [
-    4.0,
-    4.5463,
-    0.7
+    3.8551,
+    4.4248,
+    0.6222
    ]
   ],
   "doors": [
@@ -1369,16 +1680,16 @@
   ],
   "eave": 2.2,
   "footprint": 6.611,
-  "height": 4.35,
+  "height": 4.6,
   "lanterns": [
    [
     0.945,
-    1.6354,
+    1.5419,
     -3.37
    ],
    [
     -0.945,
-    1.6168,
+    1.5667,
     -3.37
    ]
   ],
@@ -1436,31 +1747,19 @@
   },
   "radius": 6.781,
   "surfaces": [
-   "daub",
-   "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
-   "clay",
-   "grass",
-   "flowers",
-   "ivy",
-   "blossom",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
    "trim",
    "herbs_dry",
-   "meadow"
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 11790,
+  "tris": 15474,
   "wall": [
    2.95,
    2.95
@@ -1516,6 +1815,51 @@
    }
   ]
  },
+ "hut_double_far": {
+  "a": 3.5700000000000003,
+  "b": 3.5700000000000003,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.2,
+  "footprint": 6.611,
+  "height": 4.6,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    2.95
+   ],
+   [
+    4.0,
+    0.7,
+    2.2
+   ]
+  ],
+  "plat": {
+   "a": 5.853,
+   "b": 4.148,
+   "x": 1.625,
+   "z": -0.0
+  },
+  "radius": 6.781,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 2248,
+  "wall": [
+   2.95,
+   2.95
+  ],
+  "windows": []
+ },
  "hut_double_s0": {
   "a": 3.5700000000000003,
   "b": 3.5700000000000003,
@@ -1548,7 +1892,7 @@
   ],
   "eave": 2.2,
   "footprint": 6.611,
-  "height": 4.35,
+  "height": 4.6,
   "lanterns": [],
   "lights": [],
   "parts": [
@@ -1564,24 +1908,63 @@
    ]
   ],
   "plat": {
-   "a": 5.159,
+   "a": 5.853,
    "b": 4.148,
-   "x": 2.284,
+   "x": 1.625,
    "z": -0.0
   },
   "radius": 6.781,
   "stage": "staked",
   "surfaces": [
    "wattle",
-   "wood",
-   "stone",
-   "rope",
-   "logend",
    "earth",
    "ribbon",
-   "thatch_rim"
+   "thatch_rim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 6276,
+  "tris": 5284,
+  "wall": [
+   2.95,
+   2.95
+  ],
+  "windows": []
+ },
+ "hut_double_s0_far": {
+  "a": 3.5700000000000003,
+  "b": 3.5700000000000003,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.2,
+  "footprint": 6.611,
+  "height": 4.6,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    2.95
+   ],
+   [
+    4.0,
+    0.7,
+    2.2
+   ]
+  ],
+  "plat": {
+   "a": 5.853,
+   "b": 4.148,
+   "x": 1.625,
+   "z": -0.0
+  },
+  "radius": 6.781,
+  "surfaces": [
+   "earth",
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 572,
   "wall": [
    2.95,
    2.95
@@ -1620,7 +2003,7 @@
   ],
   "eave": 2.2,
   "footprint": 6.611,
-  "height": 4.35,
+  "height": 4.6,
   "lanterns": [],
   "lights": [],
   "parts": [
@@ -1644,14 +2027,51 @@
   "radius": 6.781,
   "stage": "frame",
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "stone",
-   "logend",
-   "trim"
+   "trim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 7080,
+  "tris": 10333,
+  "wall": [
+   2.95,
+   2.95
+  ],
+  "windows": []
+ },
+ "hut_double_s1_far": {
+  "a": 3.5700000000000003,
+  "b": 3.5700000000000003,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.2,
+  "footprint": 6.611,
+  "height": 4.6,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    2.95
+   ],
+   [
+    4.0,
+    0.7,
+    2.2
+   ]
+  ],
+  "plat": {
+   "a": 5.853,
+   "b": 4.148,
+   "x": 1.625,
+   "z": -0.0
+  },
+  "radius": 6.781,
+  "surfaces": [
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 1862,
   "wall": [
    2.95,
    2.95
@@ -1690,7 +2110,7 @@
   ],
   "eave": 2.2,
   "footprint": 6.611,
-  "height": 4.35,
+  "height": 4.6,
   "lanterns": [],
   "lights": [],
   "parts": [
@@ -1714,17 +2134,15 @@
   "radius": 6.781,
   "stage": "walls",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "stone",
    "interior",
-   "logend",
-   "daub_painted",
-   "trim"
+   "earth",
+   "trim",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
   ],
-  "tris": 8664,
+  "tris": 12053,
   "wall": [
    2.95,
    2.95
@@ -1780,24 +2198,66 @@
    }
   ]
  },
+ "hut_double_s2_far": {
+  "a": 3.5700000000000003,
+  "b": 3.5700000000000003,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.2,
+  "footprint": 6.611,
+  "height": 4.6,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    2.95
+   ],
+   [
+    4.0,
+    0.7,
+    2.2
+   ]
+  ],
+  "plat": {
+   "a": 5.853,
+   "b": 4.148,
+   "x": 1.625,
+   "z": -0.0
+  },
+  "radius": 6.781,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
+  ],
+  "tris": 2026,
+  "wall": [
+   2.95,
+   2.95
+  ],
+  "windows": []
+ },
  "hut_double_s3": {
   "a": 3.5700000000000003,
   "b": 3.5700000000000003,
   "chimney": [
-   0.0,
-   5.12,
-   -0.0
+   -0.1965,
+   5.0452,
+   0.1386
   ],
   "chimneys": [
    [
-    0.0,
-    5.12,
-    -0.0
+    -0.1965,
+    5.0452,
+    0.1386
    ],
    [
-    4.0,
-    4.5463,
-    0.7
+    3.8551,
+    4.4248,
+    0.6222
    ]
   ],
   "doors": [
@@ -1828,7 +2288,7 @@
   ],
   "eave": 2.2,
   "footprint": 6.611,
-  "height": 4.35,
+  "height": 4.6,
   "lanterns": [],
   "lights": [
    {
@@ -1869,22 +2329,19 @@
   "radius": 6.781,
   "stage": "roof",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
    "interior",
-   "logend",
+   "earth",
    "clay",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
-   "trim"
+   "trim",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 8538,
+  "tris": 14993,
   "wall": [
    2.95,
    2.95
@@ -1940,13 +2397,57 @@
    }
   ]
  },
+ "hut_double_s3_far": {
+  "a": 3.5700000000000003,
+  "b": 3.5700000000000003,
+  "chimneys": [],
+  "doors": [],
+  "eave": 2.2,
+  "footprint": 6.611,
+  "height": 4.6,
+  "lanterns": [],
+  "lights": [],
+  "parts": [
+   [
+    0.0,
+    -0.0,
+    2.95
+   ],
+   [
+    4.0,
+    0.7,
+    2.2
+   ]
+  ],
+  "plat": {
+   "a": 5.853,
+   "b": 4.148,
+   "x": 1.625,
+   "z": -0.0
+  },
+  "radius": 6.781,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 2158,
+  "wall": [
+   2.95,
+   2.95
+  ],
+  "windows": []
+ },
  "hut_large": {
   "a": 4.3,
   "b": 4.3,
   "chimney": [
-   0.0,
-   5.6363,
-   -0.0
+   0.0416,
+   5.6157,
+   -0.1202
   ],
   "doors": [
    {
@@ -1964,16 +2465,16 @@
   ],
   "eave": 2.3,
   "footprint": 3.95,
-  "height": 4.8,
+  "height": 5.2,
   "lanterns": [
    [
     0.995,
-    1.7465,
+    1.6625,
     -4.02
    ],
    [
     -0.995,
-    1.7034,
+    1.7371,
     -4.02
    ]
   ],
@@ -1997,30 +2498,19 @@
   ],
   "radius": 4.3,
   "surfaces": [
-   "daub",
-   "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
-   "clay",
-   "grass",
-   "flowers",
-   "ivy",
-   "blossom",
-   "roof_grass",
-   "thatch_rim",
    "trim",
    "herbs_dry",
-   "meadow"
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 9312,
+  "tris": 11628,
   "wall": [
    3.6,
    3.6
@@ -2062,6 +2552,32 @@
      3.65
     ]
    }
+  ]
+ },
+ "hut_large_far": {
+  "a": 4.3,
+  "b": 4.3,
+  "doors": [],
+  "eave": 2.3,
+  "far": true,
+  "footprint": 3.95,
+  "height": 5.2,
+  "lanterns": [],
+  "lights": [],
+  "radius": 4.3,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1824,
+  "wall": [
+   3.6,
+   3.6
   ]
  },
  "hut_large_s0": {
@@ -2083,27 +2599,47 @@
   ],
   "eave": 2.3,
   "footprint": 3.95,
-  "height": 4.8,
+  "height": 5.2,
   "lanterns": [],
   "lights": [],
   "radius": 4.3,
   "stage": "staked",
   "surfaces": [
    "wattle",
-   "wood",
-   "stone",
-   "rope",
-   "logend",
    "earth",
    "ribbon",
-   "thatch_rim"
+   "thatch_rim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 3734,
+  "tris": 3603,
   "wall": [
    3.6,
    3.6
   ],
   "windows": []
+ },
+ "hut_large_s0_far": {
+  "a": 4.3,
+  "b": 4.3,
+  "doors": [],
+  "eave": 2.3,
+  "far": true,
+  "footprint": 3.95,
+  "height": 5.2,
+  "lanterns": [],
+  "lights": [],
+  "radius": 4.3,
+  "surfaces": [
+   "earth",
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 460,
+  "wall": [
+   3.6,
+   3.6
+  ]
  },
  "hut_large_s1": {
   "a": 4.3,
@@ -2124,25 +2660,43 @@
   ],
   "eave": 2.3,
   "footprint": 3.95,
-  "height": 4.8,
+  "height": 5.2,
   "lanterns": [],
   "lights": [],
   "radius": 4.3,
   "stage": "frame",
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "stone",
-   "logend",
-   "trim"
+   "trim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 4914,
+  "tris": 8068,
   "wall": [
    3.6,
    3.6
   ],
   "windows": []
+ },
+ "hut_large_s1_far": {
+  "a": 4.3,
+  "b": 4.3,
+  "doors": [],
+  "eave": 2.3,
+  "far": true,
+  "footprint": 3.95,
+  "height": 5.2,
+  "lanterns": [],
+  "lights": [],
+  "radius": 4.3,
+  "surfaces": [
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 1426,
+  "wall": [
+   3.6,
+   3.6
+  ]
  },
  "hut_large_s2": {
   "a": 4.3,
@@ -2163,22 +2717,21 @@
   ],
   "eave": 2.3,
   "footprint": 3.95,
-  "height": 4.8,
+  "height": 5.2,
   "lanterns": [],
   "lights": [],
   "radius": 4.3,
   "stage": "walls",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "stone",
    "interior",
-   "logend",
-   "trim"
+   "earth",
+   "trim",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
   ],
-  "tris": 6228,
+  "tris": 9448,
   "wall": [
    3.6,
    3.6
@@ -2222,13 +2775,36 @@
    }
   ]
  },
+ "hut_large_s2_far": {
+  "a": 4.3,
+  "b": 4.3,
+  "doors": [],
+  "eave": 2.3,
+  "far": true,
+  "footprint": 3.95,
+  "height": 5.2,
+  "lanterns": [],
+  "lights": [],
+  "radius": 4.3,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
+  ],
+  "tris": 1566,
+  "wall": [
+   3.6,
+   3.6
+  ]
+ },
  "hut_large_s3": {
   "a": 4.3,
   "b": 4.3,
   "chimney": [
-   0.0,
-   5.6363,
-   -0.0
+   0.0416,
+   5.6157,
+   -0.1202
   ],
   "doors": [
    {
@@ -2246,7 +2822,7 @@
   ],
   "eave": 2.3,
   "footprint": 3.95,
-  "height": 4.8,
+  "height": 5.2,
   "lanterns": [],
   "lights": [
    {
@@ -2261,21 +2837,19 @@
   "radius": 4.3,
   "stage": "roof",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
    "interior",
-   "logend",
+   "earth",
    "clay",
-   "roof_grass",
-   "thatch_rim",
-   "trim"
+   "trim",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 6112,
+  "tris": 11464,
   "wall": [
    3.6,
    3.6
@@ -2317,6 +2891,31 @@
      3.65
     ]
    }
+  ]
+ },
+ "hut_large_s3_far": {
+  "a": 4.3,
+  "b": 4.3,
+  "doors": [],
+  "eave": 2.3,
+  "far": true,
+  "footprint": 3.95,
+  "height": 5.2,
+  "lanterns": [],
+  "lights": [],
+  "radius": 4.3,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1698,
+  "wall": [
+   3.6,
+   3.6
   ]
  },
  "hut_medium": {
@@ -2347,12 +2946,12 @@
   "lanterns": [
    [
     0.945,
-    1.5209,
+    1.5424,
     -3.37
    ],
    [
     -0.945,
-    1.6182,
+    1.5219,
     -3.37
    ]
   ],
@@ -2376,12 +2975,8 @@
   ],
   "radius": 3.49,
   "surfaces": [
-   "wood",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
    "trim",
    "herbs_dry",
    "hut_trim",
@@ -2392,7 +2987,7 @@
    "hut_straw",
    "curtain"
   ],
-  "tris": 10286,
+  "tris": 10132,
   "wall": [
    2.95,
    2.95
@@ -2436,6 +3031,32 @@
    }
   ]
  },
+ "hut_medium_far": {
+  "a": 3.49,
+  "b": 3.49,
+  "doors": [],
+  "eave": 2.2,
+  "far": true,
+  "footprint": 3.3,
+  "height": 4.65,
+  "lanterns": [],
+  "lights": [],
+  "radius": 3.49,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1513,
+  "wall": [
+   2.95,
+   2.95
+  ]
+ },
  "hut_medium_s0": {
   "a": 3.49,
   "b": 3.49,
@@ -2462,20 +3083,40 @@
   "stage": "staked",
   "surfaces": [
    "wattle",
-   "rope",
-   "logend",
    "earth",
    "ribbon",
    "thatch_rim",
    "hut_trim",
    "fieldstone"
   ],
-  "tris": 3122,
+  "tris": 3558,
   "wall": [
    2.95,
    2.95
   ],
   "windows": []
+ },
+ "hut_medium_s0_far": {
+  "a": 3.49,
+  "b": 3.49,
+  "doors": [],
+  "eave": 2.2,
+  "far": true,
+  "footprint": 3.3,
+  "height": 4.65,
+  "lanterns": [],
+  "lights": [],
+  "radius": 3.49,
+  "surfaces": [
+   "earth",
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 392,
+  "wall": [
+   2.95,
+   2.95
+  ]
  },
  "hut_medium_s1": {
   "a": 3.49,
@@ -2502,19 +3143,37 @@
   "radius": 3.49,
   "stage": "frame",
   "surfaces": [
-   "wattle",
-   "wood",
-   "logend",
    "trim",
    "hut_trim",
    "fieldstone"
   ],
-  "tris": 6624,
+  "tris": 6973,
   "wall": [
    2.95,
    2.95
   ],
   "windows": []
+ },
+ "hut_medium_s1_far": {
+  "a": 3.49,
+  "b": 3.49,
+  "doors": [],
+  "eave": 2.2,
+  "far": true,
+  "footprint": 3.3,
+  "height": 4.65,
+  "lanterns": [],
+  "lights": [],
+  "radius": 3.49,
+  "surfaces": [
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 1176,
+  "wall": [
+   2.95,
+   2.95
+  ]
  },
  "hut_medium_s2": {
   "a": 3.49,
@@ -2542,17 +3201,14 @@
   "stage": "walls",
   "surfaces": [
    "wattle",
-   "wood",
-   "rope",
    "interior",
-   "logend",
    "earth",
    "trim",
    "hut_trim",
    "daub_panels",
    "fieldstone"
   ],
-  "tris": 7997,
+  "tris": 8199,
   "wall": [
    2.95,
    2.95
@@ -2594,6 +3250,29 @@
      2.9227
     ]
    }
+  ]
+ },
+ "hut_medium_s2_far": {
+  "a": 3.49,
+  "b": 3.49,
+  "doors": [],
+  "eave": 2.2,
+  "far": true,
+  "footprint": 3.3,
+  "height": 4.65,
+  "lanterns": [],
+  "lights": [],
+  "radius": 3.49,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
+  ],
+  "tris": 1292,
+  "wall": [
+   2.95,
+   2.95
   ]
  },
  "hut_medium_s3": {
@@ -2636,9 +3315,7 @@
   "stage": "roof",
   "surfaces": [
    "wattle",
-   "wood",
    "interior",
-   "logend",
    "earth",
    "clay",
    "trim",
@@ -2649,7 +3326,7 @@
    "fieldstone",
    "hut_straw"
   ],
-  "tris": 9764,
+  "tris": 9797,
   "wall": [
    2.95,
    2.95
@@ -2693,13 +3370,38 @@
    }
   ]
  },
+ "hut_medium_s3_far": {
+  "a": 3.49,
+  "b": 3.49,
+  "doors": [],
+  "eave": 2.2,
+  "far": true,
+  "footprint": 3.3,
+  "height": 4.65,
+  "lanterns": [],
+  "lights": [],
+  "radius": 3.49,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1412,
+  "wall": [
+   2.95,
+   2.95
+  ]
+ },
  "hut_porch": {
   "a": 3.79,
   "b": 3.79,
   "chimney": [
-   0.0,
-   5.2791,
-   -0.0
+   0.0936,
+   5.2364,
+   -0.1189
   ],
   "doors": [
    {
@@ -2717,21 +3419,21 @@
   ],
   "eave": 2.25,
   "footprint": 3.5,
-  "height": 4.5,
+  "height": 4.8,
   "lanterns": [
    [
     0.945,
-    1.6505,
+    1.6226,
     -3.57
    ],
    [
     -0.945,
-    1.6629,
+    1.6714,
     -3.57
    ],
    [
     0.0,
-    1.251,
+    1.2319,
     -5.34
    ]
   ],
@@ -2773,34 +3475,21 @@
   ],
   "radius": 3.79,
   "surfaces": [
-   "daub",
-   "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
-   "clay",
-   "grass",
-   "flowers",
-   "ivy",
-   "blossom",
-   "ribbon",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
    "reed",
    "trim",
    "canopy",
    "herbs_dry",
-   "meadow"
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 8722,
+  "tris": 11713,
   "wall": [
    3.15,
    3.15
@@ -2844,6 +3533,39 @@
    }
   ]
  },
+ "hut_porch_far": {
+  "a": 3.79,
+  "b": 3.79,
+  "doors": [],
+  "eave": 2.25,
+  "far": true,
+  "footprint": 3.5,
+  "height": 4.8,
+  "lanterns": [],
+  "lights": [],
+  "plat": {
+   "a": 4.15,
+   "b": 5.1,
+   "x": 0.0,
+   "z": -0.95
+  },
+  "radius": 3.79,
+  "surfaces": [
+   "interior",
+   "canopy",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1634,
+  "wall": [
+   3.15,
+   3.15
+  ]
+ },
  "hut_porch_s0": {
   "a": 3.79,
   "b": 3.79,
@@ -2863,7 +3585,7 @@
   ],
   "eave": 2.25,
   "footprint": 3.5,
-  "height": 4.5,
+  "height": 4.8,
   "lanterns": [],
   "lights": [],
   "plat": {
@@ -2876,20 +3598,46 @@
   "stage": "staked",
   "surfaces": [
    "wattle",
-   "wood",
-   "stone",
-   "rope",
-   "logend",
    "earth",
    "ribbon",
-   "thatch_rim"
+   "thatch_rim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 3552,
+  "tris": 3523,
   "wall": [
    3.15,
    3.15
   ],
   "windows": []
+ },
+ "hut_porch_s0_far": {
+  "a": 3.79,
+  "b": 3.79,
+  "doors": [],
+  "eave": 2.25,
+  "far": true,
+  "footprint": 3.5,
+  "height": 4.8,
+  "lanterns": [],
+  "lights": [],
+  "plat": {
+   "a": 4.15,
+   "b": 5.1,
+   "x": 0.0,
+   "z": -0.95
+  },
+  "radius": 3.79,
+  "surfaces": [
+   "earth",
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 416,
+  "wall": [
+   3.15,
+   3.15
+  ]
  },
  "hut_porch_s1": {
   "a": 3.79,
@@ -2910,7 +3658,7 @@
   ],
   "eave": 2.25,
   "footprint": 3.5,
-  "height": 4.5,
+  "height": 4.8,
   "lanterns": [],
   "lights": [],
   "plat": {
@@ -2934,19 +3682,43 @@
   "radius": 3.79,
   "stage": "frame",
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "stone",
-   "logend",
-   "trim"
+   "trim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 4794,
+  "tris": 7732,
   "wall": [
    3.15,
    3.15
   ],
   "windows": []
+ },
+ "hut_porch_s1_far": {
+  "a": 3.79,
+  "b": 3.79,
+  "doors": [],
+  "eave": 2.25,
+  "far": true,
+  "footprint": 3.5,
+  "height": 4.8,
+  "lanterns": [],
+  "lights": [],
+  "plat": {
+   "a": 4.15,
+   "b": 5.1,
+   "x": 0.0,
+   "z": -0.95
+  },
+  "radius": 3.79,
+  "surfaces": [
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 1260,
+  "wall": [
+   3.15,
+   3.15
+  ]
  },
  "hut_porch_s2": {
   "a": 3.79,
@@ -2967,7 +3739,7 @@
   ],
   "eave": 2.25,
   "footprint": 3.5,
-  "height": 4.5,
+  "height": 4.8,
   "lanterns": [],
   "lights": [],
   "plat": {
@@ -2991,17 +3763,15 @@
   "radius": 3.79,
   "stage": "walls",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "stone",
    "interior",
-   "logend",
-   "daub_painted",
-   "trim"
+   "earth",
+   "trim",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
   ],
-  "tris": 6006,
+  "tris": 9048,
   "wall": [
    3.15,
    3.15
@@ -3045,13 +3815,42 @@
    }
   ]
  },
+ "hut_porch_s2_far": {
+  "a": 3.79,
+  "b": 3.79,
+  "doors": [],
+  "eave": 2.25,
+  "far": true,
+  "footprint": 3.5,
+  "height": 4.8,
+  "lanterns": [],
+  "lights": [],
+  "plat": {
+   "a": 4.15,
+   "b": 5.1,
+   "x": 0.0,
+   "z": -0.95
+  },
+  "radius": 3.79,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
+  ],
+  "tris": 1388,
+  "wall": [
+   3.15,
+   3.15
+  ]
+ },
  "hut_porch_s3": {
   "a": 3.79,
   "b": 3.79,
   "chimney": [
-   0.0,
-   5.2791,
-   -0.0
+   0.0936,
+   5.2364,
+   -0.1189
   ],
   "doors": [
    {
@@ -3069,7 +3868,7 @@
   ],
   "eave": 2.25,
   "footprint": 3.5,
-  "height": 4.5,
+  "height": 4.8,
   "lanterns": [],
   "lights": [
    {
@@ -3102,22 +3901,19 @@
   "radius": 3.79,
   "stage": "roof",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
    "interior",
-   "logend",
+   "earth",
    "clay",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
-   "trim"
+   "trim",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 5926,
+  "tris": 10892,
   "wall": [
    3.15,
    3.15
@@ -3161,13 +3957,44 @@
    }
   ]
  },
+ "hut_porch_s3_far": {
+  "a": 3.79,
+  "b": 3.79,
+  "doors": [],
+  "eave": 2.25,
+  "far": true,
+  "footprint": 3.5,
+  "height": 4.8,
+  "lanterns": [],
+  "lights": [],
+  "plat": {
+   "a": 4.15,
+   "b": 5.1,
+   "x": 0.0,
+   "z": -0.95
+  },
+  "radius": 3.79,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1516,
+  "wall": [
+   3.15,
+   3.15
+  ]
+ },
  "hut_small": {
   "a": 2.9000000000000004,
   "b": 2.9000000000000004,
   "chimney": [
-   0.0,
-   4.685,
-   -0.0
+   -0.048,
+   4.6159,
+   0.0711
   ],
   "doors": [
    {
@@ -3185,16 +4012,16 @@
   ],
   "eave": 2.1,
   "footprint": 2.7,
-  "height": 3.9,
+  "height": 4.15,
   "lanterns": [
    [
     0.945,
-    1.4988,
+    1.5206,
     -2.77
    ],
    [
     -0.945,
-    1.5043,
+    1.4398,
     -2.77
    ]
   ],
@@ -3218,31 +4045,19 @@
   ],
   "radius": 2.9,
   "surfaces": [
-   "daub",
-   "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
-   "clay",
-   "grass",
-   "flowers",
-   "ivy",
-   "blossom",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
    "trim",
    "herbs_dry",
-   "meadow"
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 6290,
+  "tris": 8283,
   "wall": [
    2.35,
    2.35
@@ -3272,6 +4087,32 @@
      2.005
     ]
    }
+  ]
+ },
+ "hut_small_far": {
+  "a": 2.9000000000000004,
+  "b": 2.9000000000000004,
+  "doors": [],
+  "eave": 2.1,
+  "far": true,
+  "footprint": 2.7,
+  "height": 4.15,
+  "lanterns": [],
+  "lights": [],
+  "radius": 2.9,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1231,
+  "wall": [
+   2.35,
+   2.35
   ]
  },
  "hut_small_s0": {
@@ -3292,28 +4133,48 @@
    }
   ],
   "eave": 2.1,
-  "footprint": 2.751,
-  "height": 3.9,
+  "footprint": 2.7,
+  "height": 4.15,
   "lanterns": [],
   "lights": [],
   "radius": 2.9,
   "stage": "staked",
   "surfaces": [
    "wattle",
-   "wood",
-   "stone",
-   "rope",
-   "logend",
    "earth",
    "ribbon",
-   "thatch_rim"
+   "thatch_rim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 3297,
+  "tris": 3068,
   "wall": [
    2.35,
    2.35
   ],
   "windows": []
+ },
+ "hut_small_s0_far": {
+  "a": 2.9000000000000004,
+  "b": 2.9000000000000004,
+  "doors": [],
+  "eave": 2.1,
+  "far": true,
+  "footprint": 2.7,
+  "height": 4.15,
+  "lanterns": [],
+  "lights": [],
+  "radius": 2.9,
+  "surfaces": [
+   "earth",
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 328,
+  "wall": [
+   2.35,
+   2.35
+  ]
  },
  "hut_small_s1": {
   "a": 2.9000000000000004,
@@ -3334,25 +4195,43 @@
   ],
   "eave": 2.1,
   "footprint": 2.7,
-  "height": 3.9,
+  "height": 4.15,
   "lanterns": [],
   "lights": [],
   "radius": 2.9,
   "stage": "frame",
   "surfaces": [
-   "wattle",
-   "wood",
-   "carved",
-   "stone",
-   "logend",
-   "trim"
+   "trim",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 3764,
+  "tris": 5306,
   "wall": [
    2.35,
    2.35
   ],
   "windows": []
+ },
+ "hut_small_s1_far": {
+  "a": 2.9000000000000004,
+  "b": 2.9000000000000004,
+  "doors": [],
+  "eave": 2.1,
+  "far": true,
+  "footprint": 2.7,
+  "height": 4.15,
+  "lanterns": [],
+  "lights": [],
+  "radius": 2.9,
+  "surfaces": [
+   "hut_trim",
+   "fieldstone"
+  ],
+  "tris": 936,
+  "wall": [
+   2.35,
+   2.35
+  ]
  },
  "hut_small_s2": {
   "a": 2.9000000000000004,
@@ -3373,23 +4252,21 @@
   ],
   "eave": 2.1,
   "footprint": 2.7,
-  "height": 3.9,
+  "height": 4.15,
   "lanterns": [],
   "lights": [],
   "radius": 2.9,
   "stage": "walls",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "stone",
    "interior",
-   "logend",
-   "daub_painted",
-   "trim"
+   "earth",
+   "trim",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
   ],
-  "tris": 4638,
+  "tris": 6348,
   "wall": [
    2.35,
    2.35
@@ -3421,13 +4298,36 @@
    }
   ]
  },
+ "hut_small_s2_far": {
+  "a": 2.9000000000000004,
+  "b": 2.9000000000000004,
+  "doors": [],
+  "eave": 2.1,
+  "far": true,
+  "footprint": 2.7,
+  "height": 4.15,
+  "lanterns": [],
+  "lights": [],
+  "radius": 2.9,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone"
+  ],
+  "tris": 1034,
+  "wall": [
+   2.35,
+   2.35
+  ]
+ },
  "hut_small_s3": {
   "a": 2.9000000000000004,
   "b": 2.9000000000000004,
   "chimney": [
-   0.0,
-   4.685,
-   -0.0
+   -0.048,
+   4.6159,
+   0.0711
   ],
   "doors": [
    {
@@ -3445,7 +4345,7 @@
   ],
   "eave": 2.1,
   "footprint": 2.7,
-  "height": 3.9,
+  "height": 4.15,
   "lanterns": [],
   "lights": [
    {
@@ -3460,22 +4360,19 @@
   "radius": 2.9,
   "stage": "roof",
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "roof",
-   "thatch",
-   "stone",
    "interior",
-   "logend",
+   "earth",
    "clay",
-   "roof_grass",
-   "daub_painted",
-   "thatch_rim",
-   "trim"
+   "trim",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 4692,
+  "tris": 7762,
   "wall": [
    2.35,
    2.35
@@ -3507,31 +4404,77 @@
    }
   ]
  },
+ "hut_small_s3_far": {
+  "a": 2.9000000000000004,
+  "b": 2.9000000000000004,
+  "doors": [],
+  "eave": 2.1,
+  "far": true,
+  "footprint": 2.7,
+  "height": 4.15,
+  "lanterns": [],
+  "lights": [],
+  "radius": 2.9,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "turf",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1152,
+  "wall": [
+   2.35,
+   2.35
+  ]
+ },
  "jar": {
   "radius": 0.3,
   "surfaces": [
    "pa_pottery",
    "pa_contact"
   ],
-  "tris": 2622
+  "tris": 2674
+ },
+ "jar_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_contact"
+  ],
+  "tris": 368
  },
  "jar_small": {
   "radius": 0.22,
   "surfaces": [
-   "clay"
+   "pa_pottery",
+   "pa_contact"
   ],
-  "tris": 216
+  "tris": 1594
+ },
+ "jar_small_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_contact"
+  ],
+  "tris": 288
  },
  "ladder": {
   "footprint": 0.4,
   "height": 2.7,
   "radius": 0.5,
   "surfaces": [
-   "wood",
-   "rope",
-   "logend"
+   "pa_wood",
+   "pa_contact"
   ],
-  "tris": 286
+  "tris": 1086
+ },
+ "ladder_far": {
+  "surfaces": [
+   "pa_wood",
+   "pa_contact"
+  ],
+  "tris": 335
  },
  "lantern_post": {
   "lanterns": [
@@ -3548,42 +4491,50 @@
   ],
   "tris": 1944
  },
+ "lantern_post_far": {
+  "surfaces": [
+   "pa_carved"
+  ],
+  "tris": 296
+ },
  "lookout_tower": {
   "footprint": 1.6,
   "height": 7.7,
   "lanterns": [
    [
     0.0,
-    5.6097,
+    5.5877,
     -0.0
    ]
   ],
   "radius": 1.7,
   "surfaces": [
-   "wattle",
    "wood",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
-   "logend",
-   "grass",
-   "flowers",
-   "ribbon",
-   "roof_grass",
-   "trim"
+   "hut_trim",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 2266
+  "tris": 3996
+ },
+ "lookout_tower_far": {
+  "far": true,
+  "surfaces": [
+   "wood",
+   "hut_trim",
+   "hut_straw"
+  ],
+  "tris": 366
  },
  "mats": {
   "footprint": 0.9,
   "radius": 0.95,
   "surfaces": [
-   "rope",
-   "reed"
+   "pa_wood"
   ],
-  "tris": 76
+  "tris": 332
  },
  "meadow_buttercup": {
   "height": 0.58,
@@ -3638,26 +4589,36 @@
  "planter": {
   "radius": 0.38,
   "surfaces": [
-   "earth",
-   "clay",
-   "flowers",
-   "ivy",
-   "herbs"
+   "pa_pottery",
+   "pa_contact",
+   "pa_flowers"
   ],
-  "tris": 232
+  "tris": 904
+ },
+ "planter_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_flowers",
+   "pa_contact"
+  ],
+  "tris": 300
  },
  "planter_log": {
   "footprint": 0.65,
   "radius": 0.7,
   "surfaces": [
-   "wood",
-   "logend",
-   "earth",
-   "flowers",
-   "ivy",
-   "herbs"
+   "pa_wood",
+   "pa_flowers",
+   "pa_contact"
   ],
-  "tris": 92
+  "tris": 860
+ },
+ "planter_log_far": {
+  "surfaces": [
+   "pa_wood",
+   "pa_contact"
+  ],
+  "tris": 316
  },
  "plaza_post": {
   "footprint": 0.35,
@@ -3670,23 +4631,25 @@
   "lanterns": [
    [
     0.72,
-    2.131,
+    2.1772,
     -0.02
    ]
   ],
   "radius": 0.45,
   "surfaces": [
-   "wood",
-   "carved",
-   "stone",
+   "pa_wood",
    "cloth",
-   "gourd",
-   "rope",
-   "logend",
    "ribbon",
-   "trim"
+   "pa_contact"
   ],
-  "tris": 770
+  "tris": 2373
+ },
+ "plaza_post_far": {
+  "surfaces": [
+   "pa_wood",
+   "pa_contact"
+  ],
+  "tris": 423
  },
  "pot_tall": {
   "radius": 0.45,
@@ -3694,30 +4657,62 @@
    "pa_pottery",
    "pa_contact"
   ],
-  "tris": 2926
+  "tris": 2876
+ },
+ "pot_tall_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_contact"
+  ],
+  "tris": 367
  },
  "pots_a": {
+  "footprint": 0.95,
   "radius": 0.618,
   "surfaces": [
    "pa_pottery",
    "pa_contact"
   ],
-  "tris": 3282
+  "tris": 3240
+ },
+ "pots_a_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_contact"
+  ],
+  "tris": 564
  },
  "pots_b": {
+  "footprint": 1.05,
   "radius": 0.625,
   "surfaces": [
-   "clay",
-   "pottery"
+   "pa_pottery",
+   "pa_contact"
   ],
-  "tris": 1216
+  "tris": 3542
+ },
+ "pots_b_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_contact"
+  ],
+  "tris": 564
  },
  "pots_c": {
+  "footprint": 1.0,
   "radius": 0.607,
   "surfaces": [
-   "pottery"
+   "pa_pottery",
+   "pa_contact"
   ],
-  "tris": 868
+  "tris": 3074
+ },
+ "pots_c_far": {
+  "surfaces": [
+   "pa_pottery",
+   "pa_contact"
+  ],
+  "tris": 612
  },
  "potter_yard": {
   "chimney": [
@@ -3729,20 +4724,19 @@
   "height": 1.9,
   "radius": 2.1,
   "surfaces": [
-   "daub",
    "wood",
-   "thatch",
    "stone",
-   "logend",
    "ember",
+   "earth",
    "clay",
-   "grass",
-   "flowers",
-   "roof_grass",
    "pottery",
-   "thatch_rim"
+   "hut_trim",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 5359,
+  "tris": 6833,
   "work": [
    [
     0.85,
@@ -3751,38 +4745,46 @@
    ]
   ]
  },
+ "potter_yard_far": {
+  "far": true,
+  "surfaces": [
+   "wood",
+   "ember",
+   "clay",
+   "hut_trim",
+   "daub_panels",
+   "hut_straw"
+  ],
+  "tris": 278
+ },
  "screen": {
   "footprint": 0.5,
   "height": 1.75,
   "radius": 0.9,
   "surfaces": [
-   "wood",
-   "carved",
-   "logend",
-   "ribbon",
    "reed",
-   "trim"
+   "hut_trim"
   ],
-  "tris": 270
+  "tris": 130
  },
  "shrine": {
   "canopy": 6.78,
   "height": 9.0,
   "lamps": [
    [
-    0.0207,
+    -0.1715,
     0.97,
-    -1.6672
+    -1.6057
    ],
    [
-    -1.4002,
+    -1.4506,
     0.97,
-    0.8633
+    0.9723
    ],
    [
-    1.4205,
+    1.6955,
     0.97,
-    0.7981
+    0.9251
    ]
   ],
   "lanterns": [
@@ -3952,10 +4954,28 @@
    "blossom",
    "bark",
    "ribbon",
-   "shrine_floor"
+   "shrine_floor",
+   "fieldstone"
   ],
   "top": 0.85,
-  "tris": 14829
+  "tris": 15627
+ },
+ "shrine_far": {
+  "canopy": 6.78,
+  "far": true,
+  "height": 9.0,
+  "radius": 3.3,
+  "surfaces": [
+   "stone",
+   "carved_stone",
+   "leaves",
+   "blossom",
+   "bark",
+   "shrine_floor",
+   "fieldstone"
+  ],
+  "top": 0.85,
+  "tris": 2899
  },
  "site_fire": {
   "flame": [
@@ -3972,23 +4992,20 @@
   "radius": 0.8,
   "surfaces": [
    "wood",
-   "stone",
-   "rope",
-   "logend",
    "ember",
-   "clay"
+   "clay",
+   "hut_trim",
+   "fieldstone"
   ],
-  "tris": 986
+  "tris": 682
  },
  "site_poles": {
   "footprint": 1.0,
   "radius": 1.9,
   "surfaces": [
-   "wood",
-   "rope",
-   "logend"
+   "hut_trim"
   ],
-  "tris": 460,
+  "tris": 525,
   "work": [
    [
     0.8,
@@ -4003,48 +5020,45 @@
   "radius": 1.5,
   "surfaces": [
    "wood",
-   "rope",
-   "logend"
+   "hut_trim"
   ],
-  "tris": 368
+  "tris": 216
  },
  "site_stake": {
   "height": 0.55,
   "radius": 0.12,
   "surfaces": [
-   "wood",
-   "logend",
-   "ribbon"
+   "ribbon",
+   "hut_trim"
   ],
-  "tris": 25
+  "tris": 23
  },
  "site_thatch": {
   "footprint": 0.9,
   "radius": 1.3,
   "surfaces": [
-   "roof",
-   "rope",
-   "flowers",
-   "roof_grass",
-   "thatch_rim"
+   "hut_trim",
+   "turf",
+   "hut_cards",
+   "hut_straw"
   ],
-  "tris": 2192
+  "tris": 1076
  },
  "stool": {
   "radius": 0.25,
   "surfaces": [
-   "wood",
-   "logend"
+   "pa_wood",
+   "pa_contact"
   ],
-  "tris": 70
+  "tris": 321
  },
  "storehouse": {
   "a": 3.35,
   "b": 2.4,
   "chimney": [
-   0.0,
-   3.954,
-   -0.0
+   -0.1778,
+   3.6543,
+   -0.1262
   ],
   "doors": [
    {
@@ -4065,8 +5079,8 @@
   "height": 3.15,
   "lanterns": [
    [
-    -1.12,
-    1.1257,
+    1.12,
+    1.1652,
     -2.32
    ]
   ],
@@ -4096,46 +5110,73 @@
   },
   "radius": 3.35,
   "surfaces": [
-   "daub",
    "wattle",
-   "wood",
-   "carved",
-   "thatch",
-   "stone",
-   "cloth",
    "gourd",
-   "rope",
    "interior",
-   "logend",
    "clay",
-   "grass",
-   "flowers",
    "herbs",
-   "roof_grass",
-   "thatch_rim",
    "trim",
-   "canopy"
+   "canopy",
+   "hut_trim",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 6272,
+  "tris": 8875,
   "wall": [
    2.85,
    1.9
   ],
   "windows": []
  },
+ "storehouse_far": {
+  "a": 3.35,
+  "b": 2.4,
+  "doors": [],
+  "eave": 1.75,
+  "far": true,
+  "footprint": 3.2,
+  "height": 3.15,
+  "lanterns": [],
+  "lights": [],
+  "plat": {
+   "a": 3.85,
+   "b": 3.15,
+   "x": 0.0,
+   "z": -0.45
+  },
+  "radius": 3.35,
+  "surfaces": [
+   "interior",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 1170,
+  "wall": [
+   2.85,
+   1.9
+  ]
+ },
  "tools": {
   "footprint": 0.5,
   "height": 1.6,
   "radius": 0.7,
   "surfaces": [
-   "wood",
-   "thatch",
-   "stone",
-   "rope",
-   "logend",
-   "trim"
+   "pa_wood",
+   "pa_contact"
   ],
-  "tris": 202
+  "tris": 858
+ },
+ "tools_far": {
+  "surfaces": [
+   "pa_wood",
+   "pa_contact"
+  ],
+  "tris": 386
  },
  "totem_build": {
   "footprint": 0.5,
@@ -4149,83 +5190,94 @@
   ],
   "lanterns": [
    [
-    -0.55,
-    1.821,
+    -0.56,
+    1.9272,
     -0.05
    ]
   ],
   "radius": 1.15,
   "surfaces": [
-   "wood",
-   "carved",
-   "stone",
-   "gourd",
-   "rope",
-   "logend",
-   "ember",
+   "pa_gate",
    "ribbon",
-   "trim"
+   "pa_contact"
   ],
-  "tris": 2252
+  "tris": 3305
+ },
+ "totem_build_far": {
+  "surfaces": [
+   "pa_gate",
+   "pa_contact"
+  ],
+  "tris": 328
  },
  "totem_plank": {
   "height": 4.5,
   "radius": 0.65,
   "surfaces": [
-   "wood",
-   "carved",
-   "stone",
-   "totem",
-   "ribbon"
+   "pa_gate",
+   "pa_contact"
   ],
-  "tris": 460
+  "tris": 2605
+ },
+ "totem_plank_far": {
+  "surfaces": [
+   "pa_gate",
+   "pa_contact"
+  ],
+  "tris": 552
  },
  "totem_prayer": {
   "footprint": 0.55,
-  "height": 3.65,
+  "height": 3.68,
   "lamps": [
    [
-    -0.17,
-    0.3,
-    -1.24
-   ],
-   [
-    0.0,
-    3.015,
-    -0.1
+    -0.1,
+    0.35,
+    -0.91
    ]
   ],
   "lanterns": [
    [
-    0.73,
-    1.5577,
+    0.585,
+    1.2725,
     -0.0
    ]
   ],
   "offering": [
    0.0,
    0.0,
-   -1.22
+   -0.9
   ],
-  "radius": 1.25,
+  "radius": 1.1,
   "surfaces": [
-   "pa_carved",
+   "pa_totem",
    "pa_flowers",
    "pa_contact"
   ],
-  "tris": 6363
+  "tris": 5236
+ },
+ "totem_prayer_far": {
+  "surfaces": [
+   "pa_totem",
+   "pa_contact"
+  ],
+  "tris": 679
  },
  "totem_round": {
   "height": 4.65,
   "radius": 0.7,
   "surfaces": [
-   "wood",
-   "carved",
-   "stone",
-   "totem",
-   "ribbon"
+   "pa_gate",
+   "pa_contact"
   ],
-  "tris": 656
+  "tris": 3286
+ },
+ "totem_round_far": {
+  "surfaces": [
+   "pa_gate",
+   "pa_contact"
+  ],
+  "tris": 551
  },
  "trough": {
   "footprint": 0.8,
@@ -4245,20 +5297,15 @@
   "surfaces": [
    "wattle",
    "wood",
-   "carved",
-   "thatch",
-   "rope",
-   "logend",
-   "grass",
-   "flowers",
    "ribbon",
-   "roof_grass",
-   "thatch_rim",
    "reed",
-   "trim",
-   "canopy"
+   "canopy",
+   "hut_trim",
+   "hut_cards",
+   "hut_straw",
+   "curtain"
   ],
-  "tris": 2286,
+  "tris": 3822,
   "work": [
    [
     0.0,
@@ -4267,12 +5314,21 @@
    ]
   ]
  },
+ "weaver_shed_far": {
+  "far": true,
+  "surfaces": [
+   "hut_trim",
+   "hut_straw",
+   "curtain"
+  ],
+  "tris": 230
+ },
  "well": {
   "height": 2.8,
   "lanterns": [
    [
     -0.9,
-    1.521,
+    1.5019,
     -0.1
    ]
   ],
@@ -4289,27 +5345,35 @@
   ],
   "surfaces": [
    "wood",
-   "carved",
-   "thatch",
-   "stone",
    "carved_stone",
    "gourd",
-   "rope",
-   "logend",
    "water",
-   "grass",
-   "flowers",
    "stonewall",
-   "roof_grass",
-   "thatch_rim",
-   "trim"
+   "hut_trim",
+   "daub_panels",
+   "hut_cards",
+   "fieldstone",
+   "hut_straw"
   ],
-  "tris": 2292,
+  "tris": 5523,
   "water": [
    0.0,
    0.0,
    -1.55
   ]
+ },
+ "well_far": {
+  "far": true,
+  "surfaces": [
+   "carved_stone",
+   "water",
+   "stonewall",
+   "hut_trim",
+   "daub_panels",
+   "fieldstone",
+   "hut_straw"
+  ],
+  "tris": 368
  },
  "woodpile": {
   "radius": 1.6,

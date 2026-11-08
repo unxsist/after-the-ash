@@ -192,64 +192,257 @@ def stone_a_field(seed=1):
     return f, form_field, masks, (-1.05, -0.8, -1.1), (1.05, 0.8, H + 0.3)
 
 
-PLAN = {"asset": "site_stone_a", "kind": "ring_stone", "budget_tris": [1000, 4000], "ground": {"sink_min": 0.8, "sink_max": 1.1},
-        "parts": [{"name": "stone", "center": [0.0, 0.0, 2.8], "size": [1.6, 0.84, 7.6], "attach": "ground", "tol": 0.2, "open": True}]}
+# ---------------------------------------------------------------- the rest of the ring (stone rollout), after art/inbox/stone_r_ring_stones. The same language as stone a, table-driven: one calm dressed panel, one side broken in a stair of cuts, each stone its own silhouette.
+
+def _stair(hull_w, t_at, stops, ins, rng, side=-1.0, roofed=(), z_end=None, cut=(0.84, 0.54)):
+    """A stair of big planar cuts up one corner of the stone, as on stone a: each takes the corner off to its own depth and runs on upward, leaving a slanted ledge where the next goes deeper. Returns Spalls."""
+    out = []
+    for k, z0 in enumerate(stops):
+        z1 = stops[k + 1] if k + 1 < len(stops) else z_end
+        zm = (z0 + z1) * 0.5
+        wz = hull_w(zm)
+        x_in = ins[k] * rng.uniform(0.92, 1.08)
+        c = np.array((side * (wz - x_in), -t_at(zm) + 0.02, zm), np.float32)
+        floor_n = unit((side * (cut[0] + rng.uniform(-0.12, 0.12)), -cut[1] + rng.uniform(-0.12, 0.12), -rng.uniform(0.04, 0.13)))
+        ledge = unit((-side * rng.uniform(0.8, 1.25), rng.uniform(-0.25, 0.1), -1.0))     # (the concept's ledges fall outward at 40-50 degrees: level ones read as a stack of drums)
+        risers = [(ledge, float(ledge @ (np.array((side * wz, 0.0, z0), np.float32) - c)))]
+        if k in roofed:
+            roof = unit((-side * rng.uniform(0.1, 0.4), rng.uniform(-0.2, 0.2), 1.0))
+            risers.append((roof, float(roof @ (np.array((side * wz, 0.0, z1 + 0.5), np.float32) - c))))
+        out.append(Spall(c, floor_n, 0.0, risers, extent=1e3, chamfer=0.022, dish=0.02, reach=1.2))
+    return out
+
+
+def _hull_for(sid, s, tw, tt):
+    """The primary form by hand: faces, then the top that gives each stone its silhouette."""
+    H, w0, t0, w1, t1 = s["H"], s["w0"], s["t0"], s["w1"], s["t1"]
+    base = [plane((0.0, -1.0, tt), (0, -t0, 0), 0.03), plane((0.0, 1.0, tt), (0, t0, 0), 0.04),
+            plane((-1.0, 0.0, tw), (-w0, 0, 0), 0.05), plane((1.0, 0.0, tw), (w0, 0, 0), 0.05)]
+    corners = [plane((-0.7, 0.68, 0.05), (-w0 * 0.8, t0 * 0.8, 0), 0.05), plane((0.7, 0.7, 0.03), (w0 * 0.86, t0 * 0.8, 0), 0.05), plane((0, 0, -1), (0, 0, -1.0), 0.0)]
+    if sid == "site_stone_b":
+        # the broad menhir: a blunt uneven dome, weathered round on the left, a little higher right of the middle
+        top = [plane((-0.3, 0.05, 1.0), (0.1, 0, H), 0.08), plane((0.42, 0.08, 1.0), (0.3, 0, H - 0.04), 0.09), plane((-0.86, 0.02, 0.72), (-w1 * 0.72, 0, H - 0.28), 0.1), plane((0.8, 0.0, 0.68), (w1 * 0.8, 0, H - 0.3), 0.08),
+               plane((-0.1, 0.72, 0.7), (0, t1 * 0.5, H - 0.25), 0.07), plane((-0.05, -0.62, 0.78), (0, -t1 * 0.72, H - 0.2), 0.06)]
+    elif sid == "site_stone_c":
+        # the slender pillar: a steep broken point high on +X
+        top = [plane((-1.05, 0.04, 1.0), (w1 - 0.02, 0, H), 0.05), plane((-0.12, 0.72, 0.7), (0.15, t1 * 0.45, H - 0.3), 0.05), plane((0.72, -0.4, 0.6), (w1 + 0.04, -t1 * 0.4, H - 0.36), 0.05)]
+    else:
+        # the slab that broke: d and e are its two pieces
+        top = [plane((-0.42, 0.05, 1.0), (w1 - 0.02, 0, H), 0.05), plane((-0.12, 0.72, 0.7), (0.2, t1 * 0.45, H - 0.3), 0.05), plane((0.7, -0.4, 0.6), (w1 + 0.04, -t1 * 0.4, H - 0.32), 0.05)]
+    return base + top + corners
+
+
+CHISEL = {
+    # stops and depths of the stair up the broken side, other big cuts, triangles for the game mesh, keep_below
+    "site_stone_b": dict(stops=[0.35, 1.3, 1.95, 3.0, 3.7], ins=[0.2, 0.34, 0.26, 0.42, 0.34], roofed=(1,), right=dict(stops=[3.55, 4.2], ins=[0.2, 0.36], cut=(0.86, 0.5)), top=((-0.1, 0.12, (-0.5, 0.1, 1.0), 0.13), (-0.42, 0.34, (-0.9, 0.05, 0.7), 0.11)), tris=3300, size=[1.9, 1.1, 6.4]),
+    # (wave 2: the pillar's stair was long, short, long, short with depths alternating: regular ledges. Now one long run, two quick steps, a long one, and depths that don't alternate.)
+    "site_stone_c": dict(stops=[0.45, 2.05, 2.45, 2.8, 4.55, 5.95], ins=[0.1, 0.22, 0.3, 0.17, 0.33, 0.25], roofed=(3,), top=((0.06, 0.42, (-1.05, 0.1, 1.0), 0.1),), tris=3400, size=[1.32, 0.84, 8.7]),
+    "site_stone_d": dict(stops=[0.4, 1.45, 2.2, 3.5, 4.1, 5.2], ins=[0.24, 0.42, 0.3, 0.5, 0.42, 0.56], roofed=(1,), tris=2700, size=[1.65, 0.92, 4.0]),
+    "site_stone_e": dict(stops=[0.4, 1.45, 2.2, 3.5, 4.1, 5.2], ins=[0.24, 0.42, 0.3, 0.5, 0.42, 0.56], roofed=(1,), tris=2900, size=[1.65, 4.0, 1.1]),
+}
+
+
+def break_height(P, s, nz):
+    """Where the slab broke (d and e share it, so the pieces fit): a jagged diagonal, big uneven planes stepping down it. Returns z of the break at each point's x, y."""
+    x, y = P[:, 0], P[:, 1]
+    u = x / s["w0"]
+    # stepped: a slow slope, with teeth in it
+    teeth = np.abs(((u * 1.15 + 0.3) % 1.0) - 0.5) * 2.0    # (stronger and more of them read as molars)
+    return s["break_z"] + 0.62 * u + 0.1 * (y / s["t0"]) + 0.11 * (teeth - 0.5) + 0.05 * nz.fbm(P * np.array((2.2, 2.2, 0.0), np.float32) + 3.0, 2)
+
+
+def chisel_field(sid):
+    ss = _glyphs()
+    base = "site_stone_d" if sid == "site_stone_e" else sid
+    s = dict(ss.STONES[base])
+    seed = s["seed"]
+    ch = CHISEL[sid]
+    rng = np.random.RandomState(seed * 7 + 3)
+    nz = sc.Noise(100 + seed)
+    H, w0, w1, t0, t1 = s["H"], s["w0"], s["w1"], s["t0"], s["t1"]
+    tw = (w0 - w1) / H
+    tt = (t0 - t1) / H
+
+    def wid(z):
+        return w0 - tw * z
+
+    def tee(z):
+        return t0 - tt * z
+
+    hull = Hull(_hull_for(base, s, tw, tt), center=(0, 0, min(2.5, H * 0.4)))
+    n_hand = len(hull.n)
+    big = _stair(wid, tee, ch["stops"], ch["ins"], rng, side=-1.0, roofed=ch.get("roofed", ()), z_end=H + 0.4)
+    r = ch.get("right")
+    if r:
+        big += _stair(wid, tee, r["stops"], r["ins"], rng, side=1.0, z_end=H + 0.4, cut=r.get("cut", (0.84, 0.54)))
+    # the broken flank's facets, then the calmer side's long diagonal fractures, as on stone a
+    for z, ln, dp in ((H * 0.15, H * 0.25, 0.13), (H * 0.45, H * 0.22, 0.17), (H * 0.7, H * 0.24, 0.14)):
+        c = np.array((-wid(z), rng.uniform(0.05, 0.22), z), np.float32)
+        big.append(rc._long_flake(c, unit((-1.0, 0.25, rng.uniform(-0.05, 0.08))), np.array((0.03, 0.0, 1.0), np.float32), ln, dp, rng, 0.02))
+    for z0, dz, dp, sign in ((H * 0.17, H * 0.16, 0.1, 1.0), (H * 0.48, H * 0.17, 0.12, -1.0)):
+        c = np.array((wid(z0), 0.0, z0 + dz * 0.5), np.float32)
+        fl = unit((1.0, 0.12 * sign, rng.uniform(0.0, 0.1)))
+        rim = unit(np.cross(unit((0.0, sign * t0 * 2.0, dz)), fl))
+        if rim[2] > 0:
+            rim = -rim
+        big.append(Spall(c - fl * dp, fl, 0.0, [(rim - fl * 0.5, 0.0)], extent=1e3, chamfer=0.02, dish=0.02, reach=1.2))
+    for z, ln, dp in ((H * 0.26, H * 0.36, 0.05), (H * 0.71, H * 0.2, 0.07)):
+        big.append(rc._long_flake(np.array((wid(z) - 0.02, -tee(z), z), np.float32), unit((0.72, -0.68, 0.02)), np.array((-0.04, 0.0, 1.0), np.float32), ln, dp, rng, 0.02))
+    big.append(rc._long_flake(np.array((wid(H * 0.45) * 0.86, tee(H * 0.45) * 0.8, H * 0.45), np.float32), unit((0.66, 0.74, 0.04)), np.array((-0.03, -0.02, 1.0), np.float32), H * 0.33, 0.06, rng, 0.02))
+    # the top: slabs gone from it, each leaving a step that runs off the stone
+    for tx, tdz, tn, dp in ch.get("top", ()):
+        c = np.array((tx, 0.0, H - tdz), np.float32)
+        big.append(Spall(c, unit(tn), dp, [(unit((1.0, 0.1, -0.42)), 0.0)], extent=1e3, chamfer=0.02, dish=0.02, reach=0.8))
+    hull.refine(rng, per_face=3, faces=[1, 3], tilt=(1.0, 3.5))
+    hull.refine(rng, per_face=2, faces=[2, 4], tilt=(2.0, 5.0))
+
+    def where(p):
+        side = 0.9 if p[0] < 0.0 else 0.08
+        top = 0.5 + 0.5 * float(smoothstep(H * 0.66, H * 0.92, float(p[2])))
+        foot = 0.5 + 0.5 * float(1.0 - smoothstep(0.0, 1.0, float(p[2])))
+        return side * max(top, foot)
+
+    stone = Mass(hull, big, rc.edge_chips(hull, rng, 30, (0.04, 0.13), (0.006, 0.02), where=where, chamfer=0.004))
+    beds = Beds(seed + 40, (0.02, -0.03, 1.0), thick=(0.5, 1.5), setback=0.008, notch=0.006, notch_w=0.014, wobble=0.06, wobble_f=0.5)
+    grooves = [Groove((wid(1.5) - 0.05, -0.1, 1.5), (0.02, 0.5, -0.85), 1.1, 0.016, 0.014, seed=1),
+               Groove((-wid(3.0) * 0.7, 0.05, 3.0), (0.2, 0.6, 0.77), 0.9, 0.016, 0.016, seed=2),
+               Groove((0.25, tee(2.5) - 0.02, 2.5), (0.8, 0.0, 0.6), 1.2, 0.016, 0.012, seed=3)]
+
+    # stone e lies on its back: the field is asked in the stone's own space
+    R = sc.rot_matrix((1, 0, 0), -86.0)
+    mid = (s.get("break_z", 0.0) + H) * 0.5
+    off = -(np.array([0, 0, mid], np.float32) @ R.T) + np.array([0, 0, t0 * 0.55], np.float32)
+    lying = sid == "site_stone_e"
+
+    def to_stone(P):
+        return (P - off) @ R if lying else P
+
+    def primary(P):
+        """In the stone's space. The game mesh comes from this."""
+        Q = rc.sine_warp(P, seed + 3, 0.012, 3.7)
+        Q[:, 0] = Q[:, 0] - 0.018 * np.sin(P[:, 2] * 0.5)
+        d = apply_flakes(stone.big, Q, hull.field(Q))
+        if sid == "site_stone_d":
+            d = np.maximum(d, P[:, 2] - break_height(P, s, nz))
+        elif sid == "site_stone_e":
+            d = np.maximum(d, break_height(P, s, nz) - P[:, 2])
+        return d, Q
+
+    def f(Pw):
+        P = to_stone(Pw)
+        d, Q = primary(P)
+        near = np.abs(d) < BAND
+        if near.any():
+            q = Q[near]
+            pp = P[near]
+            dn = apply_flakes(stone.small, q, d[near])
+            dressed = np.zeros(len(pp), np.float32)
+            for side in (1, -1):
+                u, v, ok = ss.band_uv(pp, s, side)
+                edge = np.minimum(np.minimum(u, 1 - u) / 0.12, np.minimum(v, 1 - v) * 8.0)
+                dressed = np.maximum(dressed, np.where(ok, np.clip(edge, 0, 1), 0.0).astype(np.float32))
+            front = np.clip((np.abs(pp[:, 1]) - (t0 * 0.4)) / 0.2, 0, 1)
+            dressed = dressed * front
+            across = 1.0 - np.abs(hull.N[hull.face(q)] @ beds.dip)
+            dn = dn + beds.offset(q) * smoothstep(0.1, 0.5, across) * (1.0 - dressed * 0.8)
+            dn = dn + (apply_grooves(grooves, q, dn, nz) - dn) * (1.0 - front)
+            busy = smoothstep(-0.12, 0.3, nz.fbm(q * 0.6 + 21.0, 2))
+            dn = finish(q, dn, nz, busy * (1.0 - dressed * 0.85), voxel=VOX[0])
+            dn = dn + CARVE * smoothstep(0.42, 0.82, ss.glyph_value(pp, s, 2))
+            cd = ss.cracks(pp, s, nz)
+            dn = sc.smax(dn, -(np.maximum(cd - 0.006 * np.clip(1 + dn / 0.016, 0, 1), -(dn + 0.016))), 0.003)
+            d = d.copy()
+            d[near] = dn
+        floor = -0.6 if lying else -1.0
+        return np.maximum(d, -(Pw[:, 2] - floor))
+
+    def form_field(Pw):
+        d, _ = primary(to_stone(Pw))
+        return np.maximum(d, -(Pw[:, 2] - (-0.6 if lying else -1.0)))
+
+    def masks(Pw):
+        P = to_stone(Pw)
+        glyph = np.clip((ss.glyph_value(P, s, 0) - 0.4) / 0.4, 0.0, 1.0)
+        crack = np.clip(1.0 - ss.cracks(P, s, nz) / 0.02, 0.0, 1.0)
+        return crack, glyph
+
+    if lying:
+        half = (H - s["break_z"]) * 0.5 + 0.7
+        lo, hi = (-w0 - 0.35, -half, -0.7), (w0 + 0.35, half, t0 * 2 + 0.35)
+    else:
+        hz = s["break_z"] + 1.0 if sid == "site_stone_d" else H + 0.3
+        lo, hi = (-w0 - 0.25, -t0 - 0.3, -1.1), (w0 + 0.25, t0 + 0.3, hz)
+    return f, form_field, masks, lo, hi
+
+
+PLAN = {"site_stone_a": {"asset": "site_stone_a", "kind": "ring_stone", "budget_tris": [1000, 4000], "ground": {"sink_min": 0.8, "sink_max": 1.1},
+                         "parts": [{"name": "stone", "center": [0.0, 0.0, 2.8], "size": [1.6, 0.84, 7.6], "attach": "ground", "tol": 0.2, "open": True}]}}
+for _sid, _c in CHISEL.items():
+    _lying = _sid == "site_stone_e"
+    PLAN[_sid] = {"asset": _sid, "kind": "ring_stone", "budget_tris": [1000, 4000], "ground": {"sink_min": 0.3 if _lying else 0.8, "sink_max": 0.7 if _lying else 1.1},
+                  "parts": [{"name": "stone", "center": [0.0, 0.0, 0.25 if _lying else _c["size"][2] * 0.5 - 1.0], "size": _c["size"], "attach": "ground", "tol": 0.3, "open": True}]}
 VIEWS = {"front": {"az": 180.0, "el": 0.0, "index": 0}, "side": {"az": 90.0, "el": 0.0, "index": 1}, "three_quarter": {"az": 215.0, "el": 20.0, "index": 2}}
 
 
-def form_stage():
+def _field(sid):
+    return stone_a_field() if sid == "site_stone_a" else chisel_field(sid)
+
+
+def form_stage(sid):
     lib.reset()
-    f, form_field, masks, lo, hi = stone_a_field()
+    f, form_field, masks, lo, hi = _field(sid)
     vox = float(ARGS.get("voxel", "0.02"))
     VOX[0] = vox
-    high = sdf.mesh(f, lo, hi, vox, name="site_stone_a", mat="stone", part="stone")
+    high = sdf.mesh(f, lo, hi, vox, name=sid, mat="stone", part="stone")
     os.makedirs(OUT, exist_ok=True)
     seen = rb.above_ground(high)
-    nums = rig.critique_sheet([seen], os.path.join(OUT, "site_stone_a_form.png"), "SITE_STONE_A", concept=os.path.join(lib.ROOT, CONCEPT), views=VIEWS, rubric=rig.RUBRICS["stone"], fast=True)
-    print("form:", shapes.bounds(high), nums.get("concept", {}))
+    nums = rig.critique_sheet([seen], os.path.join(OUT, f"{sid}_form.png"), sid.upper(), rubric=rig.RUBRICS["stone"], fast=True)
+    print("form:", shapes.bounds(high))
     for az in [float(a) for a in ARGS.get("closeups", "").split(",") if a]:
-        rig.render_view([high], os.path.join(OUT, f"site_stone_a_close_{int(az)}.png"), az=az, el=float(ARGS.get("el", "14")), res=1100, samples=32, proxy=False, close=True)
+        rig.render_view([seen], os.path.join(OUT, f"{sid}_close_{int(az)}.png"), az=az, el=float(ARGS.get("el", "14")), res=1100, samples=32, proxy=False, close=True)
 
 
-def full_stage():
+def full_stage(sid):
     lib.reset()
-    d = os.path.join(OUT, "site_stone_a")
-    f, form_field, masks, lo, hi = stone_a_field()
+    d = os.path.join(OUT, sid)
+    f, form_field, masks, lo, hi = _field(sid)
     voxel = float(ARGS.get("voxel", "0.012"))
     VOX[0] = voxel
     bake_size = int(ARGS.get("bake", "2048"))
-    low, high, maps = rb.build_stone("site_stone_a", f, None, lo, hi, voxel, 3600, 0.05, 0.14, bake_size, d, keep_below=-0.75, seed=1, form=form_field, form_voxel=0.025, extra_masks=masks)
+    tris = 3600 if sid == "site_stone_a" else CHISEL[sid]["tris"]
+    low, high, maps = rb.build_stone(sid, f, None, lo, hi, voxel, tris, 0.05, 0.14, bake_size, d, keep_below=(-0.45 if sid == "site_stone_e" else -0.75), seed=1, form=form_field, form_voxel=0.025, extra_masks=masks)
     curv = rb.curv_mix(maps)
     cavity = 1.0 - rc.smoothstep(0.26, 0.47, curv)
     wear = rc.smoothstep(0.56, 0.76, curv)
     rain = np.clip(maps["stain"], 0, 1)    # ochre: joints and rain, as on the rocks
-    # ledges: what faces up, in the world's sense: baked through the mask from the high poly's normals
-    img.save(os.path.join(d, "site_stone_a_n.png"), maps["normal"][..., :3])
-    img.save(os.path.join(d, "site_stone_a_mask.png"), np.stack([maps["crack"], np.clip(maps["ao"], 0, 1), cavity, maps["glyph"]], -1))
-    img.save(os.path.join(d, "site_stone_a_mask2.png"), np.stack([maps["ledge"], rain, wear], -1))
+    img.save(os.path.join(d, sid + "_n.png"), maps["normal"][..., :3])
+    img.save(os.path.join(d, sid + "_mask.png"), np.stack([maps["crack"], np.clip(maps["ao"], 0, 1), cavity, maps["glyph"]], -1))
+    img.save(os.path.join(d, sid + "_mask2.png"), np.stack([maps["ledge"], rain, wear], -1))
     high.hide_render = True
     high.hide_viewport = True
     low["part"] = "stone"
-    rep = report.check({"stone": low}, PLAN, out=os.path.join(d, "site_stone_a_report.json"))
-    glb = os.path.join(d, "site_stone_a.glb")
+    rep = report.check({"stone": low}, PLAN[sid], out=os.path.join(d, sid + "_report.json"))
+    glb = os.path.join(d, sid + ".glb")
     export.export_glb(low, glb, vertex_color="NONE", images="NONE")
     if "ship" in ARGS:
         import shutil
         models = os.path.join(lib.MODELS, "sites")
-        shutil.copy(glb, os.path.join(models, "site_stone_a.glb"))
+        shutil.copy(glb, os.path.join(models, sid + ".glb"))
         for tail in ("_n.png", "_mask.png", "_mask2.png"):
-            shutil.copy(os.path.join(d, "site_stone_a" + tail), os.path.join(models, "site_stone_a" + tail))
-        if not os.path.exists(os.path.join(models, "site_stone_a_mask2.png.import")):
-            export.texture_import_settings(os.path.join(models, "site_stone_a_mask2.png"), normal=False)
+            shutil.copy(os.path.join(d, sid + tail), os.path.join(models, sid + tail))
+        if not os.path.exists(os.path.join(models, sid + "_mask2.png.import")):
+            export.texture_import_settings(os.path.join(models, sid + "_mask2.png"), normal=False)
         print("shipped to", models)
     if "nosheet" not in ARGS:
         seen = rb.above_ground(low)
-        rig.critique_sheet([seen], os.path.join(d, "site_stone_a_sheet.png"), "SITE_STONE_A", concept=os.path.join(lib.ROOT, CONCEPT), views=VIEWS, report=rep, rubric=rig.RUBRICS["stone"], fast="fast" in ARGS)
-    print(f"site_stone_a: {shapes.tri_count(low)} tris, uv {maps['uv']}, report {'PASS' if rep['pass'] else 'FAIL ' + str(rep['failed'])}")
+        rig.critique_sheet([seen], os.path.join(d, sid + "_sheet.png"), sid.upper(), report=rep, rubric=rig.RUBRICS["stone"], fast="fast" in ARGS)
+    v = sc.vert_array(low)
+    print(f"{sid}: {shapes.tri_count(low)} tris, uv {maps['uv']}, report {'PASS' if rep['pass'] else 'FAIL ' + str(rep['failed'])}, size {np.ptp(v, axis=0).round(2).tolist()}, above ground z max {v[:, 2].max():.2f}")
 
 
 if __name__ == "__main__":
-    if ARGS.get("stage", "full") == "form":
-        form_stage()
-    else:
-        full_stage()
+    for _id in ARGS.get("only", "site_stone_a").split(","):
+        if ARGS.get("stage", "full") == "form":
+            form_stage(_id)
+        else:
+            full_stage(_id)

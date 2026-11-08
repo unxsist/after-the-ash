@@ -183,6 +183,17 @@ class Kind:
 	var band_lo := 0.0
 	var band_hi := 1.0
 	var marsh := false  # also grows on marsh (PlanetData.cover_at().r), whatever the site rule says
+	# Stone wave 2: a twin grows only where its parent kind grows (same candidates, same rolls), offset in the parent's frame (see ECO "twin").
+	var twin: Kind
+	var twin_id := ""
+	var twin_at := Vector3.ZERO  # offset in the parent's local frame (m, scaled with the parent)
+	var twin_flip := false  # mirror the offset's x at random (either end of the parent)
+	var twin_scale := Vector2.ONE  # its scale, relative to the parent's
+	var twin_follow := 0.8  # how much it follows the hill at its own spot
+	var twin_odds := 1.0  # share of the parent's instances that get one
+	var twin_site := false  # must pass the parent's site rule at its own spot
+	var twin_wide := 0  # texels: clear of cleared ground (paths, plaza) within its offset
+	var twin_jitter := Vector3.ZERO  # stone wave 2b: per instance, a turn of up to x degrees, a stretch up to y times along one axis (and 1/y across), z m of shift
 	var base_range := 0.0
 	var base_far := 0.0
 
@@ -362,6 +373,7 @@ func setup(planet_data: PlanetData) -> void:
 		if kind:
 			kind.index = _kinds.size()
 			_kinds.append(kind)
+	_link_twins()
 	var t := Time.get_ticks_msec()
 	for face in 6:
 		for ry in REGIONS:
@@ -382,6 +394,28 @@ func setup(planet_data: PlanetData) -> void:
 		_grass.name = "GrassField"
 		add_child(_grass)
 		_grass.call("setup", data, self)
+
+
+## Stone wave 2: points each twin kind at its parent and gives it the parent's density and scale range, so its
+## candidates and rolls are the parent's (a twin whose parent isn't loaded is dropped).
+func _link_twins() -> void:
+	var by_id := {}
+	for k: Kind in _kinds:
+		by_id[k.id] = k
+	var kept: Array[Kind] = []
+	for k: Kind in _kinds:
+		if k.twin_id != "":
+			var p: Kind = by_id.get(k.twin_id)
+			if p == null or p.twin_id != "":
+				continue
+			k.twin = p
+			k.density = p.density
+			k.spacing = p.spacing
+			k.scale_min = p.scale_min
+			k.scale_max = p.scale_max
+		k.index = kept.size()
+		kept.append(k)
+	_kinds = kept
 
 
 ## The quality preset's view ranges on every kind and live chunk (density stays as set up).
@@ -762,8 +796,8 @@ const ECO := {
 	# Shrubs: the round bushes and the flowering ones line the grove edges (a few stand inside), broom
 	# takes dry, open slopes.
 	"bloom_bush_round": {"forest": [0.3, 0.42, 0.62, 0.74], "forest_floor": 0.12, "reach": 260.0},
-	"bloom_bush_wide": {"forest": [0.26, 0.38, 0.5, 0.6]},
-	"bloom_broom": {"moist": [0.92, 0.66], "life": [0.3, 0.7], "slope_min": 6.0, "forest": [0.5, 0.36]},
+	"bloom_bush_wide": {"forest": [0.26, 0.38, 0.5, 0.6], "reach": 260.0},
+	"bloom_broom": {"moist": [0.92, 0.66], "life": [0.3, 0.7], "slope_min": 6.0, "forest": [0.5, 0.36], "far": 55.0, "reach": 117.0},  # (wave 2b: a far LOD from 55 m; reach kept at its old 117 m, so nothing new is drawn)
 	# Ground cover: grass everywhere (thinner in deep shade); ferns and moss under the trees; the
 	# meadows between groves carry drifts of either wildflowers, tall grass or small flowers.
 	"bloom_grass": {"forest": [0.75, 0.6], "forest_floor": 0.45},
@@ -781,17 +815,29 @@ const ECO := {
 	"ash_shrub_dead": {"role": Role.STILLED, "ash": [0.5, 0.82, 0.7], "life_end": [0.12, 0.38], "range": 120.0},
 	"ash_log_fallen": {"role": Role.STILLED, "ash": [0.55, 0.85, 0.45], "range": 150.0},
 	"ash_snag_bleached": {"role": Role.STILLED, "ash": [0.8, 0.96, 0.5]},
+	# Stone wave 2b (decision 8): the two crystals over 1k triangles get far meshes (the big blades only); reach = the old view range on High.
+	"ash_crystal_cluster": {"far": 70.0, "reach": 115.0},
+	"ash_crystal_geode": {"far": 50.0, "reach": 85.0},
 	# Rocks.
-	"rock_sea_stack": {"site": Site.SEA, "h": [-7.0, 0.4]},
-	"rock_ledge": {"site": Site.CLIFF, "slope_min": 30.0, "downhill": true},
-	"rock_sea_boulder": {"site": Site.SHORE, "h": [-0.8, 3.0], "range": 160.0},
+	"rock_sea_stack": {"site": Site.SEA, "h": [-7.0, 0.4], "far": 120.0, "reach": 470.0},  # stone wave 2: far meshes; reach = the old view range
+	"rock_ledge": {"site": Site.CLIFF, "slope_min": 30.0, "downhill": true, "far": 90.0, "reach": 190.0},
+	"rock_sea_boulder": {"site": Site.SHORE, "h": [-0.8, 3.0], "range": 160.0, "far": 95.0, "reach": 170.0},
 	"rock_pebbles": {"site": Site.WATER, "h": [-0.4, 8.0]},
-	"rock_outcrop": {"site": Site.RIDGE, "h": [5.0, 80.0], "downhill": true, "lies": true},  # premium stone: the dip slope faces down the hill and lies along it
+	# (Far meshes switch per chunk, ~80 m across, measured to the chunk's centre: from the 95 m village-far camera nearly all of them are far meshes, from the 42 m village camera the nearest stay near.)
+	"rock_boulder_round": {"far": 105.0, "reach": 240.0},
+	"rock_boulder_flat": {"far": 95.0, "reach": 170.0},
+	"rock_outcrop": {"site": Site.RIDGE, "h": [5.0, 80.0], "downhill": true, "lies": true, "far": 110.0, "reach": 300.0},  # premium stone: the dip slope faces down the hill and lies along it
+	# Stone wave 2: twins of the outcrop (they take its ECO entry, candidates and rolls): the rubble skirt of fallen blocks downhill
+	# of its foot, under the high end, and a second, smaller outcrop along the strike, so a hill reads as having bedrock.
+	"rock_outcrop_rubble": {"twin": "rock_outcrop", "twin_at": Vector3(0.8, 0.0, 2.7), "twin_scale": Vector2(1.1, 1.3), "twin_follow": 0.8, "range": 95.0,
+			"twin_jitter": Vector3(55.0, 1.3, 0.7)},  # stone wave 2b: turned up to 55 degrees, stretched up to 1.3 times one way, shifted 0.7 m
+	"rock_outcrop_strike": {"twin": "rock_outcrop", "twin_at": Vector3(10.5, 0.0, 0.6), "twin_flip": true, "twin_scale": Vector2(0.55, 0.85),
+			"twin_follow": 0.35, "twin_odds": 0.6, "twin_site": true},
 	"rock_scree": {"site": Site.FOOT},
 	# M7: scree and broken rock on the steep slopes themselves (same meshes as rock_scree / rock_medium_b).
 	"rock_scree_slope": {"slope_min": 24.0, "range": 170.0},
 	"rock_shards_slope": {"slope_min": 30.0, "range": 190.0},
-	"rock_boulder_moss": {"life": [0.45, 0.85], "forest": [0.45, 0.6], "forest_floor": 0.25},
+	"rock_boulder_moss": {"life": [0.45, 0.85], "forest": [0.45, 0.6], "forest_floor": 0.25, "far": 95.0, "reach": 170.0},
 }
 
 # --- Order (M7 nature) ------------------------------------------------------------------------------
@@ -812,6 +858,8 @@ const QUALITY_FAR: Array[float] = [0.7, 0.85, 1.0, 1.3]
 const QUALITY_COVER: Array[float] = [0.45, 0.7, 1.0, 1.25]
 
 ## Where trees switch to their far LOD (m), and the cross-fade around it.
+## Stone: the share of a lying rock's height (the outcrop's) that goes under the ground (wave 2: 0.4 hid most of the dip face).
+const OUTCROP_SINK := 0.3
 const FAR_BEGIN := 170.0
 const FAR_FADE := 30.0
 ## Far LODs are drawn out to here (m); see terrain.gdshader's distant canopy.
@@ -991,6 +1039,20 @@ func _load_kind(entry: Dictionary) -> Kind:
 		_:
 			k.role = Role.TREE if k.height >= 5.0 else Role.BUSH if k.height >= 1.2 else Role.GROUND
 	var eco: Dictionary = ECO.get(k.id, {})
+	if eco.has("twin"):
+		# A twin takes its parent's ecology (setup() then gives it the parent's density and scale range).
+		var own := eco
+		eco = (ECO.get(String(own.twin), {}) as Dictionary).duplicate()
+		eco.merge(own, true)
+		k.twin_id = String(own.twin)
+		k.twin_at = own.get("twin_at", Vector3.ZERO)
+		k.twin_flip = own.get("twin_flip", false)
+		k.twin_scale = own.get("twin_scale", Vector2.ONE)
+		k.twin_follow = own.get("twin_follow", 0.8)
+		k.twin_odds = own.get("twin_odds", 1.0)
+		k.twin_site = own.get("twin_site", false)
+		k.twin_jitter = own.get("twin_jitter", Vector3.ZERO)
+		k.twin_wide = roundi(Vector2(k.twin_at.x, k.twin_at.z).length() / 1.5)
 	k.role = eco.get("role", k.role)
 	var ramp: Array = eco.get("life", LIFE_RAMP.get(k.id, ROLE_LIFE_RAMP.get(k.role, [0.0, 0.0])))
 	k.life_lo = ramp[0]
@@ -1037,7 +1099,8 @@ func _load_kind(entry: Dictionary) -> Kind:
 			k.far_mesh = far[0]
 			k.far_begin = eco.get("far", FAR_BEGIN)
 			# Shadows from the far trees still shape the land at mid altitude; small kinds don't cast.
-			k.far_shadow = k.shadow if k.role == Role.TREE else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# (The big rocks too, stone rollout: the far mesh's shadow keeps them on the ground.)
+			k.far_shadow = k.shadow if k.role == Role.TREE or (k.role == Role.ROCK and k.height > 2.0) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# Cheap far meshes reach out to where the terrain's painted canopy (380-560 m) has taken
 			# over, so no species fades out before it; dead trees reach across the ash plains.
 			k.view_range = maxf(k.view_range, FAR_REACH if k.role == Role.TREE else FAR_REACH * 0.7)
@@ -1114,7 +1177,7 @@ func _make_tile(key: Vector3i) -> Tile:
 func _new_slot(tile: Tile, k: Kind) -> Slot:
 	var slot := Slot.new()
 	slot.kind = k
-	slot.base = hash([tile.face, tile.rx, tile.ry, k.id, int(data.seed)])
+	slot.base = hash([tile.face, tile.rx, tile.ry, k.twin.id if k.twin else k.id, int(data.seed)])  # a twin draws its parent's candidates
 	slot.cell_start.resize(CELL_COUNT)
 	slot.cell_start.fill(-1)
 	slot.cell_count.resize(CELL_COUNT)
@@ -1461,7 +1524,7 @@ func _eval_cell(tile: Tile, slot: Slot, cell: int, surf: PackedByteArray, hgt: P
 	var excl: PackedByteArray = _exclusion[tile.face] if has_excl else PackedByteArray()
 	# Wide crowns (the giant oak) also keep clear of cleared ground within half their radius, so they
 	# don't spread over huts and paths.
-	var wide := roundi(k.radius * 0.5 / 1.5) if k.radius > 8.0 else 0
+	var wide := roundi(k.radius * 0.5 / 1.5) if k.radius > 8.0 else k.twin_wide
 	# Read-only locals (packed arrays are shared until written, so these are not copies).
 	var texel := slot.texel
 	var gates := slot.gate
@@ -1614,7 +1677,8 @@ func _refit(ch: Chunk, i: int) -> void:
 ## doesn't suit the kind (sea, too steep, or a rock that belongs elsewhere). Sets _placed_h.
 func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array, on_marsh := false,
 		forest := 1.0) -> PackedFloat32Array:
-	var k := slot.kind
+	var tk := slot.kind
+	var k := tk.twin if tk.twin else tk  # a twin is placed as its parent first, then moved (_twin_place)
 	_site_failed = false
 	var hsh := _cand_seed(slot, cell, j)
 	var at := _cand_at(slot, cell, j, slot.cell_count[cell], hsh)
@@ -1659,7 +1723,8 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array, 
 		return PackedFloat32Array()
 	var up := dir
 	if k.follow_slope:
-		up = up.slerp((dir - es * gs - et * gt).normalized(), 0.8)
+		# (Stone rollout: what lies along the slope already dips 47 degrees: following the hill as well stood it up like a stack of planks.)
+		up = up.slerp((dir - es * gs - et * gt).normalized(), 0.35 if k.downhill else 0.8)
 	# A right-handed basis (MultiMesh instances get no mirrored-winding fix-up), turned by yaw.
 	var x0 := (es - up * up.dot(es)).normalized()
 	if k.downhill and gs * gs + gt * gt > 1e-6:
@@ -1670,11 +1735,20 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array, 
 	var xa := x0 * cos(yaw) + up.cross(x0) * sin(yaw)
 	var basis := Basis(xa, up, xa.cross(up)).scaled(Vector3.ONE * sc)
 	# Assets extend ~0.4 m below their origin, so the origin goes at ground height (a touch lower on slopes).
-	var sink := 0.05 + k.radius * sin(slope) * (0.06 if k.downhill and k.follow_slope else 0.35 if k.role == Role.ROCK else 0.0 if k.follow_slope else 0.25)  # premium stone: what lies along the slope needs little
+	var sink := 0.05 + k.radius * sin(slope) * (0.16 if k.downhill and k.follow_slope else 0.35 if k.role == Role.ROCK else 0.0 if k.follow_slope else 0.25)  # premium stone: what lies along the slope needs little
+	if k.downhill and k.follow_slope:
+		# Stone send-back: bedrock breaks out of the hill, it isn't set on it. Its lower 40% goes under at every
+		# placement, and more on steep ground, where the hill falls away under its low side (the mesh reaches 2.5 m down).
+		sink = 0.05 + sc * (k.height * OUTCROP_SINK + k.radius * sin(slope) * 0.3)
 	var x := Transform3D(basis, dir * (data.radius + h - sink))
+	_placed_h = h
+	if tk != k:
+		x = _twin_place(tile, tk, k, basis, dir, h, sc, hsh, hgt)
+		if x.origin == Vector3.ZERO:
+			return PackedFloat32Array()
+		k = tk
 	if k.has_local:
 		x = x * k.local
-	_placed_h = h
 	var grow := floorf(lerpf(k.grow_min, k.grow_max + 0.999, vseed))
 	var bx := x.basis
 	return PackedFloat32Array([
@@ -1682,6 +1756,77 @@ func _place(tile: Tile, slot: Slot, cell: int, j: int, hgt: PackedFloat32Array, 
 		bx.x.y, bx.y.y, bx.z.y, x.origin.y,
 		bx.x.z, bx.y.z, bx.z.z, x.origin.z,
 		grow + vseed * 0.999, 0.0, 0.0, 0.0])
+
+
+## Stone wave 2: where twin kind tk of parent p stands, given the parent's placement (basis scaled by sc, at
+## dir and ground height h): its offset in the parent's frame, laid on the ground there, front along the parent's
+## front (blended with the hill's own fall when it lies downhill). Sets _placed_h. Origin ZERO = not here.
+func _twin_place(tile: Tile, tk: Kind, p: Kind, basis: Basis, dir: Vector3, h: float, sc: float, hsh: int,
+		hgt: PackedFloat32Array) -> Transform3D:
+	var none := Transform3D(Basis(), Vector3.ZERO)
+	if ((hsh >> 4) & 255) / 256.0 >= tk.twin_odds:
+		return none
+	var off := tk.twin_at
+	if tk.twin_flip and (hsh >> 12) & 1 == 1:
+		off.x = -off.x
+	# Stone wave 2b: the rubble skirt is one mesh under every outcrop; a turn, a stretch and a shift per instance hide it.
+	var turn := 0.0
+	var stretch := 1.0
+	if tk.twin_jitter != Vector3.ZERO:
+		var hh := hash(hsh ^ 0x5bd1e995)
+		off.x += ((hh & 255) / 127.5 - 1.0) * tk.twin_jitter.z
+		off.z += (((hh >> 8) & 255) / 127.5 - 1.0) * tk.twin_jitter.z * 0.5
+		turn = (((hh >> 16) & 255) / 127.5 - 1.0) * deg_to_rad(tk.twin_jitter.x)
+		stretch = pow(tk.twin_jitter.y, ((hh >> 24) & 255) / 127.5 - 1.0)
+	var r := data.radius
+	var dir2 := (dir * (r + h) + basis * off).normalized()
+	var h2 := data.height_at(dir2)
+	if h2 < maxf(p.h_min, LAND) or h2 > p.h_max:
+		return none
+	# the hill at its own spot, from four samples 1.5 m out
+	var t1 := (basis.x - dir2 * dir2.dot(basis.x)).normalized()
+	var t2 := dir2.cross(t1)
+	var step := 1.5
+	var g1 := (data.height_at((dir2 * r + t1 * step).normalized()) - data.height_at((dir2 * r - t1 * step).normalized())) / (2.0 * step)
+	var g2 := (data.height_at((dir2 * r + t2 * step).normalized()) - data.height_at((dir2 * r - t2 * step).normalized())) / (2.0 * step)
+	var slope2 := atan(sqrt(g1 * g1 + g2 * g2))
+	if slope2 > tk.slope_max:
+		return none
+	var f := PlanetData.face_st(dir2)
+	var n := PlanetData.FACE_SIZE
+	if int(f.x) == tile.face:
+		var i2 := clampi(int(f.z * n), 1, n - 2) * n + clampi(int(f.y * n), 1, n - 2)
+		var ex: PackedByteArray = _exclusion[tile.face] if not _exclusion.is_empty() else PackedByteArray()
+		if ex.size() > i2 and ex[i2] != 0:
+			return none
+		if tk.twin_site and p.site == Site.RIDGE:
+			# The ridge rule without "stands above its surroundings" (only 9 of 421 passed that 10 m along the strike):
+			# not in a hollow, not on a knife ridge or a cliff's edge.
+			var x2 := i2 % n
+			var y2 := i2 / n
+			var r6 := _ring(hgt, x2, y2, 6)
+			if h2 - r6.z < -0.5 or h2 - r6.x > 4.6 or h2 - _ring(hgt, x2, y2, 3).x > 2.0:
+				return none
+		elif tk.twin_site and p.site != Site.ANY and not _site_ok(p, hgt, i2, h2, slope2):
+			return none
+	elif tk.twin_site:
+		return none
+	var up2 := dir2.slerp((dir2 - t1 * g1 - t2 * g2).normalized(), tk.twin_follow)
+	var front := basis.z.normalized()
+	if p.downhill and g1 * g1 + g2 * g2 > 1e-6:
+		front = (front + (-(t1 * g1 + t2 * g2)).normalized()).normalized()
+	front = (front - up2 * up2.dot(front)).normalized()
+	if turn != 0.0:
+		front = front.rotated(up2, turn)
+	var xa := up2.cross(front).normalized()
+	var sc2 := sc * lerpf(tk.twin_scale.x, tk.twin_scale.y, ((hsh >> 16) & 255) / 255.0)
+	var b2 := Basis(xa * stretch, up2, xa.cross(up2) / stretch).scaled(Vector3.ONE * sc2)
+	var sink := 0.04 + tk.radius * sin(slope2) * 0.1
+	if tk.twin_site:
+		# another outcrop: buried as the parent's rule buries it
+		sink = 0.05 + sc2 * (p.height * OUTCROP_SINK + p.radius * sin(slope2) * 0.3)
+	_placed_h = h2
+	return Transform3D(b2, dir2 * (r + h2 - sink))
 
 
 ## Whether the land around texel i (height h, slope in radians) suits a Site kind. Rings of 8 height
@@ -1713,7 +1858,11 @@ func _site_ok(k: Kind, hgt: PackedFloat32Array, i: int, h: float, slope: float) 
 			return slope < deg_to_rad(26.0) and r.y - h > 5.0 and h - r.x < 2.5
 		Site.RIDGE:
 			var r := _ring(hgt, x, y, 6)
-			return h - r.z > 1.0 and h - r.x < 5.5  # premium stone: not on a cliff's edge with half of it in the air
+			# premium stone: not on a cliff's edge or a knife ridge with half of it in the air. Stone send-back: nor where
+			# the land falls more than 2 m within the rock's own half-length (~4.5 m): there its root showed, a pale wedge
+			# hanging down the ridge's side, and the plates stood against the sky like planks.
+			var r3 := _ring(hgt, x, y, 3)
+			return h - r.z > 1.0 and h - r.x < 4.6 and h - r3.x < 2.0
 	return true
 
 

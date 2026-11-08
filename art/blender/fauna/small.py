@@ -3,7 +3,8 @@
 
     blender -b --python art/blender/fauna/small.py
 
-  butterfly.glb   two hinged wings, 1 unit across, 0.72 long, nose toward Godot -Z. Vertex colour A = 1 away from the hinge.
+  butterfly.glb   two hinged wings, 1 unit across, either side of a flat body strip, and a keel card under it (vertex
+                  colour R = 1); nose toward Godot -Z. Vertex colour A = 1 away from the hinge.
   fish.glb        a strip 1 unit long, 0.5 wide (ten segments), nose toward Godot -Z. Vertex colour A = 0 at the nose, 1 at the tail.
 UV spans one atlas cell, the nose at the top of the image; the shader picks the species' cell.
 """
@@ -39,16 +40,31 @@ def write(name, verts, faces, uvs, cols):
     print("wrote", name)
 
 
+# wave 2b: the body. The wings hinge either side of a flat strip HINGE wide (the painted body, about 4.4% of the
+# cell), so the body no longer splits in two and folds up with the wings, and a keel card hangs under that strip,
+# textured with the same body strip, so a butterfly seen from the side has a body (vertex colour R = 1 marks it).
+HINGE = 0.022
+KEEL = ((0.21, -0.022), (0.08, -0.042), (-0.22, -0.018))  # (y along the body, toward the nose; how deep below)
+
+
 def butterfly():
     verts, faces, uvs, cols = [], [], [], []
-    ys = (-0.5, 0.5)
-    xs = (-0.5, 0.0, 0.5)
-    for y in ys:
+    xs = (-0.5, -HINGE, HINGE, 0.5)
+    for y in (-0.5, 0.5):
         for x in xs:
             verts.append((x, y, 0.0))
             uvs.append((x + 0.5, y + 0.5))
             cols.append((0.0, 0.0, 0.0, abs(x) * 2.0))
-    faces = [(0, 1, 4, 3), (1, 2, 5, 4)]
+    faces = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6)]
+    base = len(verts)
+    for y, depth in KEEL:
+        for z, u in ((0.0, 0.5 + HINGE), (depth, 0.5 - HINGE)):
+            verts.append((0.0, y, z))
+            uvs.append((u, y + 0.5))
+            cols.append((1.0, 0.0, 0.0, 0.0))
+    for k in range(len(KEEL) - 1):
+        a = base + k * 2
+        faces.append((a, a + 1, a + 3, a + 2))
     write("butterfly", verts, faces, uvs, cols)
 
 

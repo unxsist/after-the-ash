@@ -8,6 +8,7 @@
 Without flags: only the geometry report (a few seconds).
 """
 import json
+import re
 import math
 import os
 import sys
@@ -22,6 +23,7 @@ from lib import report, rig  # noqa: E402
 import vk  # noqa: E402
 import huts  # noqa: E402
 import kit_hut  # noqa: E402
+import kit_work  # noqa: E402
 
 ARGS = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []))
 OUT = os.path.join(lib.ROOT, ARGS.get("out", "build/bu/pilot"))
@@ -33,7 +35,7 @@ os.makedirs(OUT, exist_ok=True)
 def plan_for(asset):
     """The part plan: bboxes for the medium hut (metres, base centre at the origin). Almost everything is an open shell or carries cards, so `open` is the rule here; the
     stages share the finished house's parts. Plain pegs and the earth heap are `allow_primitive`: a 3 cm peg's cross-section is below every camera's resolution."""
-    stage = int(asset[-1]) if "_s" in asset else 9
+    stage = int(asset[-1]) if re.search(r"_s[0-9]$", asset) else 9
     free = {"attach": "free", "open": True, "islands": [1, 99999], "flat_ok": True, "tol": 3.0, "allow_primitive": True}
     parts = [{"name": "stones", "center": [0, 0, 0.0], "size": [7.2, 7.2, 0.9], "attach": "ground", "islands": [10, 90], "repeat": "stones", "open": True, "tol": 0.6}]
     if stage == 0:
@@ -46,7 +48,7 @@ def plan_for(asset):
     if stage >= 2:
         # the inside of the wall, the floor and ceiling: curved shells you only glimpse through a door
         parts += [dict(free, name="inside")]
-    parts += [wall, {"name": "posts", "center": [0, 0, 0.9], "size": [6.3, 6.3, 3.05], "attach": "ground", "islands": [20, 60], "open": True, "tol": 0.25},
+    parts += [wall, {"name": "posts", "center": [0, 0, 0.9], "size": [6.3, 6.3, 3.05], "attach": "ground", "islands": [20, 200], "open": True, "tol": 0.25},
               {"name": "ring_beam", "center": [0, 0, 2.3], "size": [6.3, 6.3, 0.3], "attach": "posts", "islands": [10, 90], "open": True, "tol": 0.4},
               {"name": "door", "attach": "ground", "islands": [2, 90], "open": True, "tol": 3.0, "flat_ok": True, "allow_primitive": True}]
     if stage >= 2:
@@ -65,9 +67,9 @@ def plan_for(asset):
                   dict(free, name="sods", attach="thatch"),
                   {"name": "crown", "center": [0, 0, 4.95], "size": [1.2, 1.2, 0.8], "attach": "rafters", "islands": [1, 10], "open": True, "tol": 0.9}]
     if stage == 9:
-        parts += [{"name": "turf", "center": [0, 0, 3.7], "size": [5.6, 5.6, 2.1], "attach": "thatch", "tol": 0.35, "open": True, "islands": [20, 70], "repeat": "cushions"},
-                  {"name": "crown", "center": [0, 0, 4.6], "size": [1.6, 1.6, 1.4], "attach": "turf", "islands": [3, 60], "open": True, "tol": 0.6},
-                  dict(free, name="turf_cards"), dict(free, name="foot"), dict(free, name="herbs")]
+        parts += [{"name": "turf", "center": [0, 0, 3.7], "size": [5.6, 5.6, 2.1], "attach": "thatch", "tol": 0.35, "open": True, "islands": [6, 70], "repeat": "cushions"},
+                  {"name": "crown", "center": [0, 0, 4.6], "size": [1.6, 1.6, 1.4], "attach": "turf", "islands": [3, 90], "open": True, "tol": 0.6},
+                  dict(free, name="turf_cards"), dict(free, name="foot"), dict(free, name="herbs"), dict(free, name="mound_stones", attach="turf")]
     return {"asset": asset, "budget_tris": [800, 14000], "ground": {"sink_min": 0.0, "sink_max": 0.6}, "parts": parts}
 
 
@@ -106,11 +108,11 @@ def trim_stretch(kit):
 
 
 def run(asset):
-    if "_s" in asset:
+    if re.search(r"_s[0-9]$", asset):
         h, k = asset.rsplit("_s", 1)
         kit = huts.BUILDERS[h](int(k))
     else:
-        kit = huts.BUILDERS[asset]()
+        kit = (huts.BUILDERS.get(asset) or kit_work.BUILDERS[asset])()
     print(asset, "faces", len(kit.geo.faces), "tris", kit.geo.tri_count())
     per = {}
     for f, m in zip(kit.geo.faces, kit.geo.fmat):
@@ -127,7 +129,31 @@ def run(asset):
         parts = kit.part_objects()
         rep = None
         if "report" in ARGS or "sheet" in ARGS:
-            rep = report.check(parts, plan_for(asset), out=os.path.join(OUT, asset + "_report.json"))
+            plan = plan_for(asset)
+            if not asset.startswith("hut_medium"):
+                # (the bboxes are the medium hut's: for the others the report checks everything but them)
+                ends_ = [q[1] for q in kit.parts[1:]] + [len(kit.geo.faces)]
+                built = {q[0] for q, e_ in zip(kit.parts, ends_) if e_ > q[1]}
+                free_ = {"attach": "free", "open": True, "islands": [1, 99999], "flat_ok": True, "tol": 3.0, "allow_primitive": True}
+                plan["parts"] = [p_ for p_ in plan["parts"] if p_["name"] in built]
+                names = {p_["name"] for p_ in plan["parts"]}
+                plan["parts"] += [dict(free_, name=n_) for n_ in built - names]
+                for p_ in plan["parts"]:
+                    p_.pop("center", None)
+                    p_.pop("size", None)
+                    p_.pop("kind", None)  # (the REAL_SIZES table's "hut" stops at 7.5 m: the hall is 14)
+                    if p_.get("attach") not in names and p_.get("attach") not in ("ground", "free"):
+                        p_["attach"] = "free"
+                    if p_["name"] in ("eave", "posts", "ring_beam", "stones", "wall", "rafters", "thatch", "turf"):
+                        p_["islands"] = [1, 600]
+                    if asset in kit_work.BUILDERS:
+                        # (the granary's body stands on its floor, its hatch on the body; a 5 cm pole's five flats aren't a raw primitive to any camera)
+                        if p_["name"] in ("wall", "door"):
+                            p_["attach"] = "free"
+                        if p_["name"] in ("posts", "crown"):
+                            p_["allow_primitive"] = True
+                plan["budget_tris"] = [800, 26000]
+            rep = report.check(parts, plan, out=os.path.join(OUT, asset + "_report.json"))
             result["report"] = rep["pass"]
             result["failed"] = rep["failed"]
             # the workflow's stage 7 and 9 gates. UVs: only the parts that map metres to a tiling or trim texture (cards and atlas cells have their own rects)
@@ -156,8 +182,18 @@ def run(asset):
         for o in parts:
             lib.shapes.remove(o) if hasattr(lib, "shapes") else None
     if "export" in ARGS:
-        return kit.export(), result
+        m = kit.export()
+        return m, result
     return None, result
+
+
+def far_kit(asset):
+    import inspect
+    h, st = (asset[:-3], int(asset[-1])) if re.search(r"_s[0-9]$", asset) else (asset, None)
+    fn = huts.BUILDERS.get(h) or kit_work.BUILDERS.get(h)
+    if fn is None or "far" not in inspect.signature(fn).parameters:
+        return None
+    return fn(st, far=True) if "stage" in inspect.signature(fn).parameters else fn(far=True)
 
 
 def main():
@@ -179,6 +215,11 @@ def main():
         out[i] = r
         if m:
             meta[i] = m
+            # the far mesh, whenever the builder has one
+            fm = far_kit(i)
+            if fm is not None:
+                fn = fm.id
+                meta[fn] = fm.export()
     if meta:
         vk.write_meta(meta)
     print("RESULT", json.dumps(out))

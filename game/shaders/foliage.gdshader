@@ -46,6 +46,23 @@ uniform float normal_end = 40.0;
 // How close to the camera leaves dissolve (metres; a body under the cards would show bare much further out than this).
 uniform float near_fade_begin = 2.5;
 uniform float near_fade_end = 7.0;
+// Vegetation rollout, wave 2: a strip of species_strip one-species clumps side by side (veg_clusters.strip). Each instance takes one cell, picked
+// from a smooth field over the planet species_size metres across, so a drift is one species and one colour. 0 = off (one image, as before).
+uniform int species_strip = 0;
+uniform float species_size = 16.0;
+
+float species_hash(vec3 p) {
+	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+// Smooth value noise, 0..1.
+float species_field(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(species_hash(i), species_hash(i + vec3(1, 0, 0)), f.x), mix(species_hash(i + vec3(0, 1, 0)), species_hash(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(species_hash(i + vec3(0, 0, 1)), species_hash(i + vec3(1, 0, 1)), f.x), mix(species_hash(i + vec3(0, 1, 1)), species_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
 
 varying vec3 v_up;
 varying vec3 v_world_normal;
@@ -95,6 +112,11 @@ void vertex() {
 		if ((lod_role < 0.0 && m >= h) || (lod_role > 0.0 && m < h)) {
 			VERTEX = vec3(0.0);
 		}
+	}
+	if (species_strip > 1) {
+		// (value noise spreads its values toward the middle: stretched, so every cell gets a fair share)
+		float n = clamp((species_field(MODEL_MATRIX[3].xyz / species_size) - 0.5) * 1.7 + 0.5, 0.0, 0.999);
+		UV.x = (UV.x + floor(n * float(species_strip))) / float(species_strip);
 	}
 	v_up = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);

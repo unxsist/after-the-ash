@@ -754,10 +754,15 @@ BUILDERS = {
     "meadow_lupin": meadow_lupin, "plaza_post": plaza_post, "gourd_small": gourd_small,
 }
 
+# premium buildings: these now come from kit_work.py (the functions above are the old models)
+import kit_work  # noqa: E402
+for _id in ("granary", "drying_shelter", "lookout_tower", "potter_yard", "weaver_shed", "canopy", "screen", "fence_low", "fence_low_gate"):
+    BUILDERS[_id] = kit_work.BUILDERS[_id]
+
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    # premium props: these now come from pa_pottery.py and pa_carved.py; a full rebuild must not overwrite them (name one explicitly to get the old model)
-    ids = argv or [k for k in BUILDERS if k not in {"pots_a", "pot_tall"}]
+    # premium props: these now come from pa_pottery.py, pa_carved.py, pa_totem.py, pa_wood.py and pa_gate_totems.py; a full rebuild must not overwrite them (name one explicitly to get the old model)
+    ids = argv or [k for k in BUILDERS if k not in {"pots_a", "pots_b", "pots_c", "pot_tall", "plaza_post", "carved_post", "gourd_small", "planter_log"}]
     vk.vc.reset()
     meta = {}
     for i in ids:

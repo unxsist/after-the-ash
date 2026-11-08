@@ -51,7 +51,7 @@ def smoothstep_(e0, e1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def weathering(high, tone=None, up=(0, 0, 1), seed=0, decay_m=2.4, source_noise=1.3, extra_masks=None, stain_reach_m=0.32):
+def weathering(high, tone=None, up=(0, 0, 1), seed=0, decay_m=2.4, source_noise=1.3, extra_masks=None, stain_reach_m=0.32, moss_sites=None):
     """Per-vertex masks on the high poly, stored as colour attributes for the bakes: wm_a = (curvature, wide curvature, rain), wm_c = ledge (faces up, with somewhere to sit), wm_e = extra_masks(verts)."""
     co, nor, ed = rc.mesh_arrays(high)
     fine = rc.curvature(co, nor, ed, gain=4.0, smooth=1)
@@ -73,6 +73,8 @@ def weathering(high, tone=None, up=(0, 0, 1), seed=0, decay_m=2.4, source_noise=
     # where moss could sit: big blotches, a little more in hollows
     nm = sc.Noise(seed + 131)
     site = 0.5 + 0.9 * nm.fbm(co * 0.5 + 3.0, 3) + 0.35 * (0.5 - wide)
+    if moss_sites is not None:
+        site = moss_sites(co)
     set_attr(high, "wm_c", np.stack([ledge, upm, np.clip(site, 0, 1)], 1))
     if extra_masks is not None:
         c, g = extra_masks(co)
@@ -125,14 +127,14 @@ def delete_buried(low, keep_below):
     bm.free()
 
 
-def build_stone(name, field, tone, lo, hi, voxel, tris, extrusion, ray, bake_size=1024, out=None, keep_below=None, seed=0, ao_samples=96, uv_angle=60.0, up=(0, 0, 1), ground_ao=True, form=None, form_voxel=0.03, extra_masks=None, keep_min=40):
+def build_stone(name, field, tone, lo, hi, voxel, tris, extrusion, ray, bake_size=1024, out=None, keep_below=None, seed=0, ao_samples=96, uv_angle=60.0, up=(0, 0, 1), ground_ao=True, form=None, form_voxel=0.03, extra_masks=None, keep_min=40, moss_sites=None, decay_m=2.4):
     """Meshes the field, makes the game mesh, bakes. Returns (low, high, maps): maps has the numpy bakes (top row first): normal, ao, curv (fine), wide, rain, ledge, and tone / crack / glyph when asked for.
     form: the field without its small layers: the game mesh is decimated from it, so triangles go to the planes and the silhouette, not to carved glyphs or chips (those come from the bake)."""
     high = sdf.mesh(field, lo, hi, voxel, name=name + "_high", part=name + "_high")
     if not high.data.materials:
         high.data.materials.append(bpy.data.materials.new("bake_high"))
     print(f"{name}: high poly {shapes.tri_count(high)} tris")
-    weathering(high, tone, up=up, seed=seed, extra_masks=extra_masks)
+    weathering(high, tone, up=up, seed=seed, extra_masks=extra_masks, moss_sites=moss_sites, decay_m=decay_m)
     if form is not None:
         mid = sdf.mesh(form, lo, hi, form_voxel, name=name + "_form", part=name + "_form")
         drop_small_islands(mid, keep_min=keep_min)
@@ -148,6 +150,18 @@ def build_stone(name, field, tone, lo, hi, voxel, tris, extrusion, ray, bake_siz
     # planar faces in, big islands out; the old route through a smoothed copy stretched them (p95 3)
     uv.smart(low, uv_angle, 0.005)
     st = uv.stats(low, bake_size)
+    if st["uv_coverage"] < 0.3:
+        # stone send-back: the crag's pack used 9% of its map (5.5 px/m at 2048), so its bakes were mush. Pack again, by convex outline.
+        from lib import compat
+        compat.select_only(low)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        compat.uv_select_all(low)
+        bpy.ops.uv.pack_islands(rotate=True, margin=0.003, shape_method="CONVEX")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        st2 = uv.stats(low, bake_size)
+        print(f"{name}: uv packed again, coverage {st['uv_coverage']} -> {st2['uv_coverage']}")
+        st = st2
     print(f"{name}: low {shapes.tri_count(low)} tris, uv {st}")
     os.makedirs(out, exist_ok=True)
     maps = bake.bake_maps(low, [high], bake_size, ("normal", "ao"), out, name, ao_samples=ao_samples, extrusion=extrusion, ray=ray, ground_ao=ground_ao)
@@ -202,12 +216,12 @@ def rock_colours(low, field, ao_steps=(0.08, 0.2, 0.45, 0.9, 1.6)):
     low.data.color_attributes.render_color_index = low.data.color_attributes.active_color_index
 
 
-def rock_mask(maps):
+def rock_mask(maps, alpha_moss=False):
     """R = AO, G = curvature (0.5 flat, fine and wide mixed), B = ochre stain (joints, rain, per block), A = tone."""
     curv = curv_mix(maps)
     tone = maps.get("tone", np.full_like(curv, 0.5))
     # alpha: tone on the steep faces, moss sites on what faces up (the shader only asks for each where it applies)
-    alpha = tone * (1.0 - maps["up"]) + maps["moss"] * maps["up"]
+    alpha = maps["moss"] if alpha_moss else tone * (1.0 - maps["up"]) + maps["moss"] * maps["up"]
     return np.stack([np.clip(maps["ao"], 0, 1), curv, np.clip(maps["stain"], 0, 1), alpha], -1)
 
 
@@ -219,9 +233,9 @@ def full_stage(rid, spec, args, out, ship):
     voxel = float(args.get("voxel", spec["voxel"]))
     rp.VOX[0] = voxel
     bake_size = int(args.get("bake", spec.get("bake", 1024)))
-    low, high, maps = build_stone(rid, f, tone, lo, hi, voxel, spec["tris"], spec["extrusion"], spec["ray"], bake_size, d, keep_below=spec.get("keep_below"), seed=spec.get("seed", 1), form=getattr(f, "form", None), ground_ao=False)
+    low, high, maps = build_stone(rid, f, tone, lo, hi, voxel, spec["tris"], spec["extrusion"], spec["ray"], bake_size, d, keep_below=spec.get("keep_below"), seed=spec.get("seed", 1), form=getattr(f, "form", None), ground_ao=False, form_voxel=spec.get("form_voxel", 0.03), moss_sites=getattr(f, "moss_sites", None))
     rock_colours(low, f)
-    mask = rock_mask(maps)
+    mask = rock_mask(maps, alpha_moss=spec.get("alpha_moss", False))
     n_path = os.path.join(d, rid + "_n.png")
     m_path = os.path.join(d, rid + "_m.png")
     img.save(n_path, maps["normal"][..., :3])
@@ -243,6 +257,35 @@ def full_stage(rid, spec, args, out, ship):
         low.data.transform(Matrix.Rotation(math.pi, 4, "Z"))
         low.data.update()
     export.export_glb(low, glb, vertex_color="ACTIVE", images="NONE")
+    # decision 8: the far mesh: same UVs and vertex colours, same material, a fraction of the triangles (Scatter: `far_scene` in the catalog, `far` and `reach` in ECO)
+    far_glb = None
+    if spec.get("far"):
+        low.name = "mesh_near"
+        src = low
+        if spec.get("far_trim") is not None:
+            # stone send-back: the far mesh spends its few triangles on what shows. Decimating the whole buried body as well
+            # left the outcrop's far mesh 33 cm lower and 1.1 m shallower than the near one above the ground, a pop at the hand-over.
+            src = shapes.duplicate(low, "mesh_trim")
+            bm = bmesh.new()
+            bm.from_mesh(src.data)
+            dead = [fc for fc in bm.faces if max(v.co.z for v in fc.verts) < float(spec["far_trim"])]
+            bmesh.ops.delete(bm, geom=dead, context="FACES")
+            bm.to_mesh(src.data)
+            bm.free()
+        far = export.make_far(src, int(spec["far"]), "mesh")
+        if src is not low:
+            shapes.remove(src)
+
+        def seen_bounds(ob):
+            co = np.array([v.co[:] for v in ob.data.vertices], np.float32)
+            co = co[co[:, 2] > 0.0]
+            return np.round(co.min(axis=0), 2).tolist(), np.round(co.max(axis=0), 2).tolist()
+        print(f"{rid}: above ground, near {seen_bounds(low)}, far {seen_bounds(far)}")
+        far_glb = os.path.join(d, rid + "_far.glb")
+        export.export_glb(far, far_glb, vertex_color="ACTIVE", images="NONE")
+        print(f"{rid}: far mesh {shapes.tri_count(far)} tris")
+        shapes.remove(far)
+        low.name = "mesh"
     if spec.get("turn"):
         low.data.transform(Matrix.Rotation(math.pi, 4, "Z"))
         low.data.update()
@@ -250,6 +293,11 @@ def full_stage(rid, spec, args, out, ship):
         import shutil
         models = os.path.join(lib.MODELS, "rocks")
         shutil.copy(glb, os.path.join(models, rid + ".glb"))
+        if far_glb:
+            shutil.copy(far_glb, os.path.join(models, rid + "_far.glb"))
+            with open(os.path.join(models, rid + "_far.tscn"), "w", newline="\n") as fh:
+                fh.write(f'[gd_scene load_steps=3 format=3]\n\n[ext_resource type="PackedScene" path="res://assets/models/rocks/{rid}_far.glb" id="1"]\n[ext_resource type="Material" path="res://assets/models/rocks/materials/{rid}.tres" id="2"]\n\n'
+                         f'[node name="{rid}_far" instance=ExtResource("1")]\n\n[node name="mesh" parent="." index="0"]\nsurface_material_override/0 = ExtResource("2")\n')
         shutil.copy(n_path, os.path.join(models, rid + "_n.png"))
         shutil.copy(m_path, os.path.join(models, rid + "_m.png"))
         if not os.path.exists(os.path.join(models, rid + "_m.png.import")):
@@ -262,3 +310,8 @@ def full_stage(rid, spec, args, out, ship):
     with open(os.path.join(d, rid + "_numbers.json"), "w") as fh:
         json.dump({"tris": shapes.tri_count(low), "uv": maps["uv"], "report_pass": rep["pass"], "failed": rep["failed"]}, fh, indent=1)
     print(f"{rid}: {shapes.tri_count(low)} tris, report {'PASS' if rep['pass'] else 'FAIL ' + str(rep['failed'])}")
+    # what the catalog wants: measured above the ground (the buried part doesn't matter for spacing)
+    v = sc.vert_array(low)
+    above = v[v[:, 2] > 0.0]
+    ext = above.max(axis=0) - above.min(axis=0)
+    print(f"{rid}: above ground x {ext[0]:.2f} y {ext[1]:.2f} height {above[:, 2].max():.2f}, whole x {np.ptp(v[:, 0]):.2f} y {np.ptp(v[:, 1]):.2f}, catalog height_m {above[:, 2].max():.2f} radius_m {float(np.linalg.norm(above[:, :2], axis=1).max()):.2f}")

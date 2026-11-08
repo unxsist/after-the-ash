@@ -107,6 +107,126 @@ func _report() -> void:
 			print("village_test: %s sits %.2f m off the ground" % [b.id, d])
 	print("village_test: worst base offset %.2f m" % worst)
 	_census()
+	if Shot.args.has("prop-check"):
+		_prop_check(String(Shot.arg("prop-check", "pots_b,basket_tall,stool")).split(",", false))
+
+
+## Props (send-back, decision 6): every placement of the given ids against every other placed thing.
+## Each asset's footprint is its mesh's bounds on the ground (x, z), turned by its basis and shrunk 8% (the
+## meshes are rounded); homes and halls are a circle of their wall; lanes are their polylines at half width.
+func _prop_check(ids: PackedStringArray) -> void:
+	prop_check(village, ids)
+
+
+## (props wave 2b) Also used by village_grow_test on the grown village. Batched props are in `village.buildings` too (one
+## record per placement), so they're checked like the rest. Besides things and lanes it now tests doors (a corridor 1 m wide
+## from the threshold 1.1 m out; a mat may lie there), platform edges (a footprint half on, half off a terrace) and the
+## places people stand (POIs, within 0.3 m). Returns {placements, overlapping}.
+static func prop_check(village: Village, ids: PackedStringArray) -> Dictionary:
+	var kit := VillageKit.get_kit()
+	var doors := []  # [door, out] in the local plane
+	for b in village.buildings:
+		for d in kit.info(b.id).get("doors", []):
+			doors.append([village.local_of((b.pos as Vector3) + (b.basis as Basis) * Village._v3(d.pos)),
+				village._flat((b.basis as Basis) * Village._v3(d.out))])
+	var stands := PackedVector2Array()
+	var stand_kind := []
+	for p in village.pois:
+		if p.type == TribeDefs.Poi.SITE:
+			continue  # (builders' spots: a home's yard is dressed when its building is done)
+		stands.append(village.local_of(p.pos))
+		stand_kind.append(TribeDefs.Poi.keys()[p.type])
+	var polys := []
+	for b in village.buildings:
+		var m: Mesh = kit.mesh(b.id)
+		var info: Dictionary = kit.info(b.id)
+		var big := float(info.get("radius", 0.0)) >= 2.0
+		var poly := PackedVector2Array()
+		if m != null and not big:
+			var bb := m.get_aabb()
+			var c := bb.get_center()
+			for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				var lp := Vector3(c.x + s.x * bb.size.x * 0.46, 0.0, c.z + s.y * bb.size.z * 0.46)
+				poly.append(village.local_of((b.pos as Vector3) + (b.basis as Basis) * lp))
+		polys.append({id = b.id, local = b.local, poly = poly, r = float((info.get("wall", [float(info.get("radius", 1.0)) * 0.8]) as Array)[0]) if big else 0.0})
+	var counts := {}
+	var bad := {}
+	for i in polys.size():
+		var a: Dictionary = polys[i]
+		if not (String(a.id) in ids):
+			continue
+		counts[a.id] = counts.get(a.id, 0) + 1
+		var hits := []
+		for j in polys.size():
+			if i == j:
+				continue
+			var o: Dictionary = polys[j]
+			if (a.local as Vector2).distance_to(o.local) > 12.0:
+				continue
+			var hit := false
+			if o.r > 0.0:
+				# (into a home's wall by more than 12 cm: the walls lean in and props stand against them by design)
+				var deepest := 0.0
+				for q: Vector2 in a.poly:
+					deepest = maxf(deepest, o.r - q.distance_to(o.local))
+				hit = deepest > 0.12
+				if hit:
+					o = o.duplicate()
+					o.id = "%s by %.2f m" % [o.id, deepest]
+			elif not (o.poly as PackedVector2Array).is_empty():
+				hit = not Geometry2D.intersect_polygons(a.poly, o.poly).is_empty()
+			if hit:
+				hits.append(o.id)
+		for k in village._path_local.size():
+			var pts: Array = village._path_local[k]
+			var hw := float(village._path_widths[k]) * 0.5
+			var on_lane := false
+			for q: Vector2 in [a.local as Vector2] + Array(a.poly):
+				for n in pts.size() - 1:
+					on_lane = on_lane or Geometry2D.get_closest_point_to_segment(q, pts[n], pts[n + 1]).distance_to(q) < hw
+			if on_lane and not (String(a.id) == "mats" and doors.any(func(dd: Array) -> bool: return (dd[0] as Vector2).distance_to(a.local) < 1.3)):
+				hits.append("lane%d" % k)  # (a mat on the doorstep, where the lane ends, is fine)
+		var near := (a.poly as PackedVector2Array).duplicate()
+		near.append(a.local)
+		if String(a.id) != "mats":
+			for dd: Array in doors:
+				var dp: Vector2 = dd[0]
+				var dout: Vector2 = dd[1]
+				if dp.distance_to(a.local) > 4.0:
+					continue
+				var side := dout.orthogonal()
+				var corridor := PackedVector2Array([dp - dout * 0.2 - side * 0.5, dp - dout * 0.2 + side * 0.5,
+					dp + dout * 1.1 + side * 0.5, dp + dout * 1.1 - side * 0.5])
+				if not Geometry2D.intersect_polygons(a.poly, corridor).is_empty():
+					hits.append("door")
+		for t: Dictionary in village._terraces:
+			if (t.center as Vector2).distance_to(a.local) > float(t.reach) + 2.0:
+				continue
+			var inside := 0
+			for q: Vector2 in a.poly:
+				inside += 1 if Village._inside(t.outline, q) else 0
+			if inside > 0 and inside < (a.poly as PackedVector2Array).size():
+				hits.append("terrace edge")
+		for si in (stands.size() if String(a.id) != "mats" else 0):  # (people may stand on a mat)
+			var s := stands[si]
+			if s.distance_to(a.local) < 2.5 and (Geometry2D.is_point_in_polygon(s, a.poly) or _poly_dist(a.poly, s) < 0.3):
+				hits.append("poi " + String(stand_kind[si]))
+				break
+		if not hits.is_empty():
+			bad[a.id] = bad.get(a.id, 0) + 1
+			print("village_test: prop-check %s at (%.1f, %.1f) overlaps %s" % [a.id, a.local.x, a.local.y, hits])
+	var total := 0
+	for k in bad:
+		total += int(bad[k])
+	print("village_test: prop-check placements ", counts, " overlapping ", bad, " (", total, " in all)")
+	return {placements = counts, overlapping = bad}
+
+
+static func _poly_dist(poly: PackedVector2Array, p: Vector2) -> float:
+	var best := INF
+	for n in poly.size():
+		best = minf(best, Geometry2D.get_closest_point_to_segment(p, poly[n], poly[(n + 1) % poly.size()]).distance_to(p))
+	return best
 
 
 ## Triangles and draw surfaces the village adds (MultiMeshes count instances x mesh), by kind.

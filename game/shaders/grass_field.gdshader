@@ -21,8 +21,8 @@ uniform bool has_exclusion = false;
 uniform sampler2D blade_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // Season (0 = early spring, 0.25 summer, 0.5 autumn, 0.75 winter), set by TimeOfDay.
 global uniform float season;
-uniform vec4 lush_tint : source_color = vec4(0.82, 0.86, 0.66, 1.0);
-uniform vec4 dry_tint : source_color = vec4(1.02, 0.9, 0.55, 1.0);
+uniform vec4 lush_tint : source_color = vec4(0.79, 0.79, 0.66, 1.0);
+uniform vec4 dry_tint : source_color = vec4(0.84, 0.73, 0.54, 1.0);  // rollout: (1.02, 0.9, 0.55): dry ground under full sun went lime
 uniform float translucency : hint_range(0.0, 2.0) = 0.7;
 uniform int grid = 112;
 uniform int face = 0;
@@ -178,7 +178,7 @@ void fragment() {
 	AO = v_shade;
 	AO_LIGHT_AFFECT = 0.5;
 	EMISSION += ALBEDO * sky_ambient(world_pos, v_ground_n) * v_shade;
-	BACKLIGHT = vec3(0.55, 0.7, 0.2) * translucency;
+	BACKLIGHT = vec3(0.34, 0.42, 0.18) * translucency;  // rollout: (0.55, 0.7, 0.2) glowed lime on slopes looking toward the sun
 }
 
 // M8 world: the planet's own shadow and the clouds' (the default light had neither: blades lit up by the sun under

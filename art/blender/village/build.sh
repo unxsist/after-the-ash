@@ -9,7 +9,7 @@ if [[ "${1:-}" != "--no-textures" ]]; then
 	# premium buildings: the hut kit's textures (art/inbox/buildings_*)
 	blender -b --factory-startup --python-exit-code 1 --python art/tools/hut_textures.py -- panels turf trim cards straw curtain >/dev/null
 fi
-# (The premium props are not rebuilt here: they bake for minutes on a GPU. See pa_pottery.py and pa_carved.py.)
+# (The premium props are not rebuilt here: they bake for minutes on a GPU. See pa_pottery.py, pa_carved.py, pa_totem.py, pa_wood.py and pa_gate_totems.py.)
 for s in huts props growth; do
 	blender -b --python "art/blender/village/$s.py" 2>&1 | grep -E "^[a-z_]+: [0-9]+ tris" || true
 done

@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vk  # noqa: E402
+import kit_hut  # noqa: E402  (premium buildings)
 from vk import C, Matrix, Vector, lerp, smoothstep  # noqa: E402
 
 import veg_tree as vt  # noqa: E402  (vk put art/blender on the path)
@@ -104,13 +105,14 @@ def bench():
 
 # ---------------------------------------------------------------- the shrine and its tree
 
-def shrine():
+def shrine(far=False):
+    """far (premium buildings, decision 8): the same dais and tree for beyond 80 m, 15.2k tris to about 4k: coarser rings, fewer and bigger crown cards, no ribbons, lanterns, offerings or flowers."""
     rng = random.Random(31)
-    kit = vk.Kit("shrine")
+    kit = vk.Kit("shrine_far" if far else "shrine")
     g = kit.geo
     tiers = [(3.1, 0.0, 0.42), (2.25, 0.42, 0.8)]
     for r, z0, z1 in tiers:
-        seg = 40
+        seg = 40 if not far else 18
 
         def side(i, j, r=r, z0=z0, z1=z1):
             a = 2 * math.pi * j / seg
@@ -124,15 +126,34 @@ def shrine():
                  lambda i, t, a: C((0.95, 0.92, 0.86), 0.95))
         # the paved top: one round carved floor (shrine_floor) mapped flat over the whole dais, so the
         # lower tier's ring shows its outer leaf band and the upper top its spiral
-        idx = vk.lathe(g, [(r - 0.25, z1 + 0.05), (0.0, z1 + 0.05)], seg * 2, kit.m("shrine_floor"),
-                       lambda i, t, a: C((1.0, 0.98, 0.94), lerp(1.0, 0.9, t)), uv_u=None)
+        # (wave 2: weathered, decision 3. It read as a clean ivory disc with painted-on motifs: now rings enough to carry grime in the vertex colour, soil and moss creeping in from the rim
+        # in patches, a darker trodden ring where people kneel, damp under the tree)
+        sd = 7.3 + z1
+
+        def floor_col(i, t, a, r=r, sd=sd):
+            p = (math.cos(a) * r * (1 - t) * 0.9, math.sin(a) * r * (1 - t) * 0.9, sd)
+            n = vk.fbm(p, 0.9, 11.0, 3)
+            rim = smoothstep(0.35, 0.0, t)
+            grime = min(1.0, rim * smoothstep(-0.25, 0.35, n) * 1.1 + 0.25 * smoothstep(0.1, 0.5, n))
+            kneel = 0.14 * smoothstep(0.25, 0.5, t) * smoothstep(0.75, 0.5, t)
+            k_ = 0.86 - 0.62 * grime - kneel * 1.6 - 0.2 * smoothstep(0.7, 1.0, t)  # (strong: vertex colour darkens less in the game than its number says)
+            moss = rim * smoothstep(0.05, 0.45, n)
+            col = (lerp(0.94, 0.62, moss) * k_, lerp(0.9, 0.7, moss) * k_, lerp(0.82, 0.42, moss) * k_)
+            return C(col, lerp(1.0, 0.86, t))
+        idx = vk.lathe(g, [(r - 0.25 - (r - 0.25) * f, z1 + 0.05) for f in (0.0, 0.12, 0.3, 0.55, 0.8, 1.0)] if not far else [(r - 0.25, z1 + 0.05), (0.0, z1 + 0.05)],
+                       seg if not far else seg * 2, kit.m("shrine_floor"), floor_col, uv_u=None)
         for row in idx:
             for vi in row:
                 co = g.co[vi]
                 g.uv[vi] = (co.x / 6.3 + 0.5, co.y / 6.3 + 0.5)
     # steps at the front (+Y)
     for k, (w, y, z) in enumerate([(1.6, 3.35, 0.14), (1.3, 2.55, 0.56)]):
-        vk.box(g, Vector((0, y, z - 0.1)), (w, 0.55, 0.28), kit.m("stone"), col=C((0.95, 0.92, 0.86), 0.9))
+        # premium buildings: worn slabs side by side, not one box
+        x_ = -w * 0.5
+        while x_ < w * 0.5 - 0.1:
+            ln_ = min(rng.uniform(0.62, 0.95), w * 0.5 - x_)
+            kit_hut.rock(g, kit, Vector((x_ + ln_ * 0.5, y + rng.uniform(-0.06, 0.06), z - 0.2)), (ln_ * 1.22, 0.84, 0.26), rng, sink=0.6, sides=10 if not far else 7, jag=(0.9, 1.08), top_r=0.97, tint=(0.94, 0.9, 0.82), rot=vk.Matrix.Rotation(rng.uniform(-0.06, 0.06), 3, "Z"))
+            x_ += ln_ * 0.86  # (wave 2: they overlap, a laid step, not a row of loaves)
     # the sacred tree: an old, low, wide broadleaf with a thick trunk, in blossom
     trng = random.Random(77)
     lobes = [((0, 0, 6.2), (4.6, 4.4, 2.8)), ((2.2, 1.0, 7.0), (2.6, 2.6, 2.0)),
@@ -151,10 +172,13 @@ def shrine():
     order = vt.finish(nodes, 0.62, 0.012)
     height = 9.0
     reach = max(Vector((n.p.x, n.p.y)).length for n in nodes)
-    vt.build_bark(g, nodes, kit.m("bark"), height, reach, 0.045, crown, flare=1.1, rng=trng)
+    vt.build_bark(g, nodes, kit.m("bark"), height, reach, 0.045 if not far else 0.09, crown, flare=1.1, rng=trng, sides_for=(lambda r_: 4 if r_ < 0.12 else 6) if far else None)
     # (M8 world: from 760 cards, 55% leaves: the village's heart should read as a tree in blossom, not dark leaves with pink specks.)
-    vt.build_crown(g, order, crown, [kit.m("leaves"), kit.m("blossom")], 880, (0.9, 1.35), height, reach, trng,
+    vt.build_crown(g, order, crown, [kit.m("leaves"), kit.m("blossom")], 880 if not far else 300, (0.9, 1.35) if not far else (1.55, 2.3), height, reach, trng,
                    mat_weights=[0.26, 0.74], clumps=20, clump_crown=clump, ao_floor=0.38)
+    if far:
+        kit.meta = {"radius": 3.3, "canopy": round(reach + 1.0, 2), "height": height, "top": 0.85, "far": True}
+        return kit
     # roots spilling over the dais
     for k in range(7):
         a = 2 * math.pi * k / 7 + trng.uniform(-0.2, 0.2)
@@ -184,7 +208,8 @@ def shrine():
                                                          scale=1.1, rng=trng)))
             continue
         tint = trng.choice(RIBBON_TINTS)
-        vk.ribbon(g, n.p - Vector((0, 0, n.r)), Vector((0, 0, -1)), trng.uniform(0.9, 2.1), trng.uniform(0.07, 0.12),
+        # (wave 2: shorter and narrower: at 0.9-2.1 m they hung through the dais as long flat plastic strips from the game camera)
+        vk.ribbon(g, n.p - Vector((0, 0, n.r)), Vector((0, 0, -1)), trng.uniform(0.45, 1.05), trng.uniform(0.05, 0.08),
                   kit.m("ribbon"), trng, tint=tint, segs=5)
     # offerings on the upper tier: bowls of fruit, jars, flowers, small lamps
     top_z = 0.85
@@ -716,10 +741,17 @@ BUILDERS = {
     "firewood": clutter_firewood,
 }
 
+# premium buildings: the well now comes from kit_work.py (the function above is the old model)
+import kit_work  # noqa: E402
+BUILDERS["shrine_far"] = lambda: shrine(far=True)  # premium buildings: the shrine's far mesh (decision 8)
+BUILDERS["well"] = kit_work.well
+BUILDERS["fence"] = kit_work.fence
+BUILDERS["fence_gate"] = kit_work.fence_gate
+
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    # premium props: these now come from pa_pottery.py and pa_carved.py; a full rebuild must not overwrite them (name one explicitly to get the old model)
-    ids = argv or [k for k in BUILDERS if k not in {"basket", "jar", "lantern_post"}]
+    # premium props: these now come from pa_pottery.py, pa_carved.py, pa_totem.py, pa_wood.py and pa_gate_totems.py; a full rebuild must not overwrite them (name one explicitly to get the old model)
+    ids = argv or [k for k in BUILDERS if k not in {"basket", "jar", "lantern_post", "fire_ring", "bench", "totem_round", "totem_plank", "basket_tall", "jar_small", "stool", "planter", "chopping_block", "firewood"}]
     vk.vc.reset()
     meta = {}
     for i in ids:

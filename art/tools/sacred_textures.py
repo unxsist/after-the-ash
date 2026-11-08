@@ -155,6 +155,26 @@ def cards(job, name, out_path, size):
     save(out_path, bleed(key_alpha(load(job, name, size))))
 
 
+def fauna_cards(job, name, out_path, size):
+    """Premium wave 2: butterflies and fish. key_alpha keeps anything under 0.22 of magenta opaque, so the translucent fins and the
+    wings' soft edges kept the background's pink (pink fins on every fish in the game). Here a hint of magenta already counts as
+    see-through: alpha from 0.05, the magenta taken back out of the colour, and the colour under soft or still pinkish pixels
+    bled in from the clean ones where it's still pink or below the shaders' cut (the alpha stays as keyed)."""
+    px = load(job, name, size)
+    r, g, b = px[..., 0], px[..., 1], px[..., 2]
+    mag = np.minimum(r, b) - g
+    alpha = 1.0 - np.clip((mag - 0.05) / 0.45, 0.0, 1.0)
+    k = (1.0 - alpha)[..., None]
+    col = np.clip((px[..., :3] - k * np.array([1.0, 0.0, 1.0], np.float32)) / np.maximum(alpha[..., None], 0.05), 0.0, 1.0)
+    out = np.concatenate([col, alpha[..., None]], -1).astype(np.float32)
+    m2 = np.minimum(out[..., 0], out[..., 2]) - out[..., 1]
+    tmp = out.copy()
+    tmp[..., 3] = np.where((m2 > 0.03) | (alpha < 0.4), 0.0, np.maximum(alpha, 0.81))  # (soft fins keep their own, decontaminated colour)
+    out2 = bleed(tmp)
+    out2[..., 3] = alpha
+    save(out_path, out2)
+
+
 JOBS = {
     "stone": ("sacred_01_stone/site_stone_v2.png", stone),
     "moss": ("sacred_04_moss/site_moss_v2.png", moss),
@@ -164,12 +184,12 @@ JOBS = {
               lambda: cards("sacred_06_bloom", "site_bloom.png", os.path.join(SITES, "site_bloom.png"), 1024)),
     "vines": ("sacred_07_vines/site_vines.png",
               lambda: cards("sacred_07_vines", "site_vines.png", os.path.join(SITES, "site_vines.png"), 1024)),
-    "butterflies": ("sacred_08_butterflies/butterflies.png",
-                    lambda: cards("sacred_08_butterflies", "butterflies.png", os.path.join(FAUNA, "butterflies.png"), 512)),
+    "butterflies": ("fauna_r2_butterflies/butterflies.png",  # premium wave 2 (was sacred_08_butterflies at 512)
+                    lambda: fauna_cards("fauna_r2_butterflies", "butterflies.png", os.path.join(FAUNA, "butterflies.png"), 1024)),
     "birds": ("sacred_09_birds/birds_top.png",
               lambda: cards("sacred_09_birds", "birds_top.png", os.path.join(FAUNA, "birds_top.png"), 1024)),
-    "fish": ("sacred_10_fish/fish_top.png",
-             lambda: cards("sacred_10_fish", "fish_top.png", os.path.join(FAUNA, "fish_top.png"), 512)),
+    "fish": ("fauna_r2_fish/fish_top.png",  # premium wave 2 (was sacred_10_fish at 512)
+             lambda: fauna_cards("fauna_r2_fish", "fish_top.png", os.path.join(FAUNA, "fish_top.png"), 1024)),
     "fur": ("sacred_11_fur/deer_fur.png", fur),
 }
 

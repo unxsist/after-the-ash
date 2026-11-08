@@ -18,3 +18,4 @@ shader_parameter/ash_base = 1.0
 shader_parameter/ash_cover = 1.0
 shader_parameter/moss_amount = 0.0
 shader_parameter/baked_strength = 0.0
+shader_parameter/ash_color = Color(1.2, 1.17, 1.18, 1)

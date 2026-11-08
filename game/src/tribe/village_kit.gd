@@ -92,6 +92,46 @@ func mesh(id: String) -> ArrayMesh:
 	return m
 
 
+## premium buildings: the near mesh ends and the far mesh begins here (camera to building, metres). A hard switch, on
+## purpose: the engine's visibility fade draws a fading instance in the alpha pass, with no depth writes, and a whole
+## house then shows its inside through its roof. At 20 px per metre the far mesh looks like the near one.
+const FAR_AT := 80.0
+
+
+static func m_aabb(m: Mesh) -> AABB:
+	return m.get_aabb() if m else AABB()
+
+
+## Gives a building's node its far mesh (`<id>_far` in kit.json), if it has one, as a child that takes over at FAR_AT.
+func add_far(mi: MeshInstance3D, id: String) -> void:
+	if not meta.has(id + "_far"):
+		return
+	var far_mesh := mesh(id + "_far")
+	if far_mesh == null:
+		return
+	var view_end := mi.visibility_range_end  # premium props: a small prop's far mesh keeps the range it had
+	# (the import's automatic LODs collapse the mound under the straw cards: this mesh doesn't live far enough to want them)
+	mi.lod_bias = 32.0
+	# (visibility ranges measure to the centre of the AABB: with one box for both, one takes over exactly where the other ends. Their own boxes left a gap where a house vanished)
+	var box := m_aabb(mi.mesh).merge(m_aabb(far_mesh))
+	mi.custom_aabb = box
+	var at := float(Shot.arg("far-at", FAR_AT))  # (dev: --far-at=1 shows every far mesh, --far-at=9000 none)
+	mi.visibility_range_end = at
+	mi.visibility_range_end_margin = 0.0
+	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	var far := MeshInstance3D.new()
+	far.name = "far"
+	far.mesh = far_mesh
+	far.set_instance_shader_parameter("variant", mi.get_instance_shader_parameter("variant"))
+	far.lod_bias = 8.0
+	far.custom_aabb = box
+	far.visibility_range_begin = at
+	far.visibility_range_begin_margin = 0.0
+	far.visibility_range_end = view_end
+	far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	mi.add_child(far)
+
+
 ## A Bloom vegetation model (res://assets/models/bloom/<id>.tscn, as Scatter uses them) with its
 ## materials and node transform baked in, for the village's own planting: [mesh, local Transform3D].
 func veg(id: String) -> Array:
@@ -128,6 +168,9 @@ func set_glow(glow: float, embers: float) -> void:
 	# (M8 world: lanterns from 3.2: at the night exposure of 2.1 they bleached to white bulbs under AgX.)
 	(materials.gourd as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)
 	(materials.pa_carved as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)  # premium props
+	(materials.pa_totem as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)
+	(materials.pa_wood as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)
+	(materials.pa_gate as ShaderMaterial).set_shader_parameter("emit_energy", 2.5 * glow)
 	(materials.interior as ShaderMaterial).set_shader_parameter("emit_energy", 2.6 * glow)
 	(materials.ember as ShaderMaterial).set_shader_parameter("emit_energy", 1.5 * embers)
 
@@ -232,8 +275,9 @@ func _build_materials() -> void:
 			roughness_value = 0.95, specular_value = 0.2, hue_variation = 0.04}, CLOTH_SHADER),
 		"ribbon": _surface(TEX + "village_cloth", {uv_scale = 1.4, sway = 0.35, flutter = 0.05,
 			roughness_value = 0.9, specular_value = 0.2, saturation = 0.6, brightness = 1.15}, CLOTH_SHADER),
-		"gourd": _surface(TEX + "village_wood_carved", {uv_scale2 = Vector2(2.0, 2.5), tint = Color(1.0, 0.7, 0.4),
-			saturation = 0.5, roughness_value = 0.55, specular_value = 0.5, emit_mode = 1, emit_color = fire,
+		# (props wave 2: a dried, mottled gourd skin (art/inbox/props_r2_gourd_dried), not wood tinted orange: the door lanterns were clean orange by day; the texture is lifted (0.7x + 0.3) so its mottling drives the lit glow, and brightness takes it back down by day)
+		"gourd": _surface(TEX + "village_gourd", {uv_scale2 = Vector2(2.0, 2.5), tint = Color(0.94, 0.86, 0.74),
+			saturation = 0.85, brightness = 0.62, roughness_value = 0.75, specular_value = 0.3, emit_mode = 1, emit_color = fire,
 			sway = 0.06}),
 		"rope": _surface(TEX + "village_thatch", {uv_scale = 3.0, tint = Color(0.85, 0.75, 0.55)}),
 		"interior": _surface(TEX + "village_daub", {uv_scale = 0.7, saturation = 0.4, brightness = 0.6,  # (M8 world: from 0.35: a black drum inside a house being built)
@@ -288,7 +332,7 @@ func _build_materials() -> void:
 		# (opaque, two back-to-back layers in the models: the two-sided cloth shader self-shadows on
 		# cloth lying face-up to the sun)
 		"canopy": _surface(TEX + "village_canopy", {uv_scale = 0.66, sway = 0.2, roughness_value = 0.95,
-			specular_value = 0.2, hue_variation = 0.05}),
+			specular_value = 0.2, hue_variation = 0.05, tint = Color(1.12, 1.02, 0.84)}),  # premium buildings w2: the worn awning linen read grey under the sky light
 		# Drying bundles (lavender, sage, garlic, chili) and the meadow's clumps (tall grass, daisies,
 		# buttercups, lupins): card atlases on the foliage shader.
 		"herbs_dry": _foliage(TEX + "village_herbs.png", {wind_bend = 0.06, flutter = 0.02, alpha_cut = 0.4,
@@ -299,13 +343,13 @@ func _build_materials() -> void:
 			tint = Color(0.95, 1.04, 0.86)}),
 		# premium buildings: one trim sheet for the hut's thatch, timber and stone bands (u along the strip), the turf of the living roofs.
 		"hut_trim": _surface(TEX + "village_hut_trim", {roughness_value = 0.92, normal_strength = 1.3, hue_variation = 0.06, saturation = 0.86, brightness = 1.06, tint = Color(1.0, 1.0, 0.94)}),
-		"turf": _surface(TEX + "village_turf", {uv_scale = 0.4, roughness_value = 0.96, normal_strength = 0.45, hue_variation = 0.08, seasonal = 1.0, saturation = 0.76, brightness = 1.14, tint = Color(0.9, 0.98, 0.7)}),
-		"daub_panels": _surface(TEX + "village_daub_panels", {saturation = 0.96, roughness_value = 0.95, normal_strength = 0.42, hue_variation = 0.08}),
+		"turf": _surface(TEX + "village_turf", {uv_scale = 0.4, roughness_value = 0.96, normal_strength = 0.4, hue_variation = 0.08, seasonal = 1.0, saturation = 0.84, brightness = 1.7, tint = Color(1.03, 1.0, 0.8)}),
+		"daub_panels": _surface(TEX + "village_daub_panels", {saturation = 0.9, brightness = 1.14, tint = Color(1.05, 1.0, 0.86), roughness_value = 0.95, normal_strength = 0.42, hue_variation = 0.06}),
 		"fieldstone": _surface(VEG + "rock_surface", {triplanar = 1.1, roughness_value = 0.88, moss_tex = _tex(VEG + "moss_surface.png"), moss_amount = 0.5,
 			tint = Color(1.32, 1.2, 1.02), hue_variation = 0.12}),
 		"hut_cards": _foliage(TEX + "village_hut_cards.png", {wind_bend = 0.08, flutter = 0.02, alpha_cut = 0.38, translucency = 0.75,
-			translucency_color = Color(0.8, 0.72, 0.3), hue_variation = 0.06, card_variation = 0.32, ambient_strength = 1.0, near_fade_end = 0.0,
-			alpha_mip_scale = PackedFloat32Array([1.0, 0.96, 0.978, 1.012, 1.059, 1.088, 1.229, 1.282, 1.197, 1.574, 2.177, 2.177])}),
+			translucency_color = Color(0.8, 0.72, 0.3), hue_variation = 0.06, card_variation = 0.32, ambient_strength = 1.0, near_fade_end = 0.0, no_card_shadow = true,
+			alpha_mip_scale = PackedFloat32Array([1.0, 0.963, 0.996, 1.014, 1.065, 1.068, 1.261, 1.158, 1.166, 1.427, 1.114, 1.114])}),
 		# premium buildings: the combed straw swaths of the roof (hair cards on the foliage shader, almost no wind), the door's linen.
 		"hut_straw": _foliage(TEX + "village_hut_straw.png", {wind_bend = 0.012, flutter = 0.004, alpha_cut = 0.34, translucency = 0.5,
 			translucency_color = Color(0.9, 0.66, 0.26), hue_variation = 0.04, card_variation = 0.3, ambient_strength = 1.0, wrap = 0.45, no_card_shadow = true, near_fade_end = 0.0,
@@ -320,6 +364,11 @@ func _build_materials() -> void:
 		"pa_contact": _surface("", {}, preload("res://shaders/village/contact_shadow.gdshader")),  # premium props: the dark ring round a prop's foot
 		"pa_carved": _surface(TEX + "pa_carved", {orm_tex = _tex(TEX + "pa_carved_orm.png"), has_orm = true, specular_value = 0.3,
 			hue_variation = 0.04, emit_mode = 1, emit_color = fire, sway = 0.06}),
+		"pa_wood": _surface(TEX + "pa_wood", {orm_tex = _tex(TEX + "pa_wood_orm.png"), has_orm = true, specular_value = 0.25,
+			hue_variation = 0.04, emit_mode = 1, emit_color = fire, sway = 0.06}),  # premium props: posts, seats, the hearth, the string lanterns (pa_wood.py)
+		"pa_gate": _surface(TEX + "pa_gate", {orm_tex = _tex(TEX + "pa_gate_orm.png"), has_orm = true, specular_value = 0.25, hue_variation = 0.02, emit_mode = 1, emit_color = fire, sway = 0.06}),  # premium props: the gate and build totems (pa_gate_totems.py)
+		"pa_totem": _surface(TEX + "pa_totem", {orm_tex = _tex(TEX + "pa_totem_orm.png"), has_orm = true, specular_value = 0.25,
+			hue_variation = 0.02, emit_mode = 1, emit_color = fire, sway = 0.06}),  # premium props: the prayer totem's own page (pa_totem.py)
 	}
 	# The water material needs a white albedo texture to tint (no texture -> white default).
 	set_glow(0.0, 0.25)

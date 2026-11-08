@@ -6,6 +6,8 @@ front (chest and face). What no view sees (the belly's midline) comes from the n
 
     albedo, info = deer_paint.paint(V, N, corner_uv, tris, views, size)
 """
+import json
+
 import numpy as np
 
 import deer_rig as R
@@ -165,65 +167,217 @@ def _lat_sign(V):
 
 # ------------------------------------------------------------------- where each concept lives
 EARS = None  # set by paint()
-TOP_K = 1.155 * R.K
-REAR_K = 1.085 * R.K
+TOP_K = 1.155 * R.DOE_FRAME["K"]
+REAR_K = 1.085 * R.DOE_FRAME["K"]
 FRONT_K = 1.69 / 960.0
 # unsqueezed model z (R.Zu: the concepts have the long legs) -> the rear view's z, and the front view's (the views place the hock, the belly and the nose a little differently)
-_ZC = lambda py: (R.PY0 - py) * R.K
+_ZC = lambda py: (R.DOE_FRAME["PY0"] - py) * R.DOE_FRAME["K"]
 REAR_Z = [(0.0, 0.0), (_ZC(690), 0.449), (_ZC(560), 0.693), (_ZC(335), 1.146), (1.45, 1.46), (1.69, 1.69)]
 FRONT_Z = [(0.0, 0.0), (0.47, 0.4224), (0.741, 0.669), (1.209, 1.118), (1.40, 1.30), (1.455, 1.373), (1.507, 1.47), (1.564, 1.557), (1.69, 1.69)]
 # model y -> the top view's x (tail tip, hips, shoulders, ears, eyes, nose)
-TOP_Y = [(R.Y(314), 84.0), (R.Y(470), 217.0), (R.Y(868), 564.0), (R.Y(1118), 780.0), (R.Y(1186), 848.0), (R.Y(1312), 948.0)]
+TOP_Y = [(R.Yd(314), 84.0), (R.Yd(470), 217.0), (R.Yd(868), 564.0), (R.Yd(1118), 780.0), (R.Yd(1186), 848.0), (R.Yd(1312), 948.0)]
 
 
 # The large head painting's place on the side view: doe_head_side.png x = 700 + HEAD_SCALE * (side x - 1186), y = 305 + HEAD_SCALE * (side y - 125). (Eye, nostril and mouth corner agree within a side pixel, no rotation.)
 HEAD_SCALE = 6.2
 
 
-# The stag's concept, warped into the doe's side view (the same skeleton carries both): thin-plate spline through these landmarks, (doe x, y, stag x, y). Nose, eye, brow, ear back, jaw corner, chin; mane and throat; neck base, chest;
-# withers to tail tip along the top; rump, thigh; belly; each leg's hock or knee, fetlock, toe.
-STAG_MARKS = [
-    (1310, 155, 1168, 297), (1186, 125, 1070, 272), (1150, 90, 1040, 250), (1105, 105, 985, 280), (1150, 195, 1060, 345), (1265, 180, 1130, 322),
-    (1050, 240, 960, 360), (1130, 250, 1080, 420), (975, 295, 905, 420), (1020, 470, 985, 590), (1000, 520, 960, 640),
-    (880, 305, 800, 440), (680, 310, 640, 445), (500, 300, 530, 450), (420, 318, 470, 455), (385, 335, 420, 480), (318, 442, 408, 575),
-    (345, 480, 425, 575), (365, 545, 445, 640), (405, 345, 492, 478), (372, 465, 462, 575), (412, 420, 518, 500), (555, 520, 610, 620), (700, 575, 720, 652), (860, 560, 860, 632), (868, 530, 870, 640),
-    (510, 590, 520, 720), (380, 685, 450, 745), (445, 930, 495, 935), (515, 988, 555, 985),
-    (305, 680, 400, 745), (282, 930, 385, 935), (340, 985, 432, 985),
-    (905, 718, 893, 770), (928, 930, 905, 935), (990, 985, 948, 985),
-    (845, 718, 825, 770), (815, 930, 815, 935), (872, 985, 860, 985)]
+# His sheet's main beam, base to tip, in its pixels: the antlers' colour runs along it.
+SHEET_BEAM = [(1036, 240), (1000, 218), (950, 198), (890, 188), (835, 178), (775, 172), (722, 135)]
 
 
-def tps_warp(rgb, marks, w, h, step=8):
-    """rgb resampled so that marks' (x, y) show what's at their (u, v): a thin-plate spline, a little smoothed so a misplaced mark can't fold the image."""
-    m = np.array(marks, np.float64)
-    A, B = m[:, :2], m[:, 2:]
-    def U(r2):
-        return 0.5 * r2 * np.log(np.maximum(r2, 1e-9))
-    d2 = ((A[:, None] - A[None]) ** 2).sum(2)
-    n = len(A)
-    Kk = U(d2) + np.eye(n) * 2e3
-    Pp = np.concatenate([np.ones((n, 1)), A], 1)
-    L = np.zeros((n + 3, n + 3))
-    L[:n, :n] = Kk
-    L[:n, n:] = Pp
-    L[n:, :n] = Pp.T
-    rhs = np.zeros((n + 3, 2))
-    rhs[:n] = B
-    sol = np.linalg.solve(L, rhs)
-    gx, gy = np.meshgrid(np.arange(0, w + step, step, dtype=np.float64), np.arange(0, h + step, step, dtype=np.float64))
-    G = np.stack([gx.ravel(), gy.ravel()], 1)
-    Dd = ((G[:, None] - A[None]) ** 2).sum(2)
-    uv = U(Dd) @ sol[:n] + np.concatenate([np.ones((len(G), 1)), G], 1) @ sol[n:]
-    uv = uv.reshape(gx.shape + (2,))
-    # up to full size
-    fx, fy = np.meshgrid(np.arange(w, dtype=np.float64) / step, np.arange(h, dtype=np.float64) / step)
-    x0, y0 = fx.astype(int), fy.astype(int)
-    ax, ay = (fx - x0)[..., None], (fy - y0)[..., None]
-    full = uv[y0, x0] * (1 - ax) * (1 - ay) + uv[y0, x0 + 1] * ax * (1 - ay) + uv[y0 + 1, x0] * (1 - ax) * ay + uv[y0 + 1, x0 + 1] * ax * ay
-    return bilinear(rgb, full[..., 0], full[..., 1]).astype(np.float32)
+def bbox(m):
+    ys, xs = np.nonzero(m)
+    return float(xs.min()), float(xs.max()), float(ys.min()), float(ys.max())
 
 
-def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png, head_png, size=2048, log=print, pose=None, variant="doe", stag_turn=None, doe_side_png=None):
+def job_view(job, V, tris_v, log, info):
+    """A painted view and where a point of V lands on it: the under-drawing's camera, then a small fit of the painting's outline to ours (the painter holds it within a few pixels). Returns (rgb, keep, to_px, depth map, IoU)."""
+    cam = json.load(open(job["cam"]))
+    right, up, f = (np.array(cam[k], np.float64) for k in ("right", "up", "forward"))
+    k = cam["px_per_m"]
+
+    def base(Pts):
+        return Pts @ right * k + cam["cx"], cam["cy"] - Pts @ up * k
+    rgb, keep = bled_image(job["png"], erode=job.get("erode", 3))
+    h, w = rgb.shape[:2]
+    bx, by = base(V)
+    xy = np.stack([bx, by], 1)
+    d0 = raster_depth(xy, -(V @ f), tris_v, w, h)
+    mm = np.isfinite(d0)
+    x0, x1, y0, y1 = bbox(mm)
+    u0, u1, v0, v1 = bbox(keep)
+    sx, sy = (u1 - u0) / max(x1 - x0, 1.0), (v1 - v0) / max(y1 - y0, 1.0)
+    iou_raw = float((mm & keep).sum()) / max(float((mm | keep).sum()), 1.0)
+
+    def to_px(Pts):
+        a, b = base(Pts)
+        return u0 + (a - x0) * sx, v0 + (b - y0) * sy
+    ax, ay = to_px(V)
+    D = raster_depth(np.stack([ax, ay], 1), -(V @ f), tris_v, w, h)
+    m2 = np.isfinite(D)
+    iou = float((m2 & keep).sum()) / max(float((m2 | keep).sum()), 1.0)
+    log(f"job {job['name']}: outline IoU {iou_raw:.3f} as drawn, {iou:.3f} fitted (scale {sx:.3f}, {sy:.3f}, moved {u0 - x0:.1f}, {v0 - y0:.1f} px)")
+    if iou_raw >= iou or not job.get("fit", True):
+        # (the bounding boxes can disagree about one tip: the camera alone is better then)
+        u0, x0, v0, y0, sx, sy = 0.0, 0.0, 0.0, 0.0, 1.0, 1.0
+        D = d0
+    info["job_" + job["name"]] = dict(iou_raw=round(iou_raw, 3), iou=round(iou, 3), sx=round(sx, 3), sy=round(sy, 3))
+    return rgb, keep, to_px, D, f
+
+
+def apply_jobs(out, mask, P_true, Nt, t_lat, t_head, t_ear, t_antler, t_tail, V_true, corner_v, uv, tris, size, jobs, info, log, stance):
+    """The paint-overs (fauna_r_*): painted on the model's own under-drawing, so they land where they were painted. They take over the body from the first pass; the head and ears keep their large paintings, recoloured to match."""
+    tris_v = corner_v[tris]
+    lin0 = img.to_lin(out)
+    cols, wts = [], []
+    Vp, Vmr, Vml = stance(V_true)
+    near_far = np.concatenate([Vmr, Vml], 1).astype(np.float32)
+    _, nf = raster_uv(uv, tris, near_far[corner_v], size)
+    keep_paint = (1.0 - np.clip(t_head * 1.4, 0.0, 1.0)) * (1.0 - np.clip(t_ear, 0.0, 1.0))
+    keep_all = keep_paint
+    hip_y, neck_y, tail_y = float(R.J["hip"][0]), float(R.J["neck0"][0]), float(R.J["tail0"][0])
+    rump = 1.0 - smooth01(hip_y - 0.05, hip_y + 0.15, P_true[..., 1])
+    for job in jobs:
+        view = job["view"]
+        keep_paint = (1.0 - np.clip(t_ear, 0.0, 1.0)) if job.get("paint_head") else keep_all
+        if view == "side":
+            rgb, keep, to_px, D, f = job_view(job, Vp, tris_v, log, info)
+            # The rump patch from the side: the paintings make it reach well forward on the outer haunch, where the rear painting has plain coat: from a three-quarter view, a big pale saddle. Read the painting so the cream stays behind the thigh's back edge.
+            xpx, ypx = to_px(Vp)
+            cream_k = float(np.array(json.load(open(job["cam"]))["px_per_m"]))
+            x_rear = float(xpx.min())
+            x_b = x_rear + 0.27 * cream_k
+            y_hock, _ = float(R.J["hock"][1]), None
+            hock_row = float(to_px(np.array([[0.0, float(R.J["hock"][0]), y_hock]]))[1][0])
+            def narrow(x, y):
+                k = 1.0 - smooth01(hock_row - 0.3 * cream_k, hock_row - 0.1 * cream_k, y)
+                return np.where(x < x_b, x + (x_b - x) * 0.42 * k, x)
+            def look(pts, bias=0.03):
+                x, y = to_px(pts.reshape(-1, 3))
+                x, y = x.reshape(pts.shape[:2]), y.reshape(pts.shape[:2])
+                dep = -(pts @ f)
+                dv = bilinear(np.where(np.isfinite(D), D, -9.0)[..., None], x, y)[..., 0]
+                return bilinear(rgb, narrow(x, y), y), np.clip((dep - dv + bias) / (bias * 0.5), 0.0, 1.0)
+            col, vis = look(nf[..., 0:3])
+            # What the swung thigh hides in the painting's stance has no paint of its own: it took the leg's outline and a muddy mix, a dark crease across the flank. It's cloned from the flank beside it, at the same height, where the depth says that's the same surface.
+            hole = mask & (vis < 0.5) & (t_lat > 0.12) & (P_true[..., 2] > float(R.J["hock"][1]))
+            if hole.any():
+                pts_h = nf[..., 0:3]
+                x0, y0 = to_px(pts_h.reshape(-1, 3))
+                x0, y0 = x0.reshape(hole.shape), y0.reshape(hole.shape)
+                dep0 = -(pts_h @ f)
+                Dm = np.where(np.isfinite(D), D, -9.0)[..., None]
+                fill = col.copy()
+                done = np.zeros(hole.shape, bool)
+                for shift in (45.0, -45.0, 80.0, -80.0, 120.0, -120.0, 170.0, -170.0):
+                    left = hole & ~done
+                    if not left.any():
+                        break
+                    dv = bilinear(Dm, x0[left] + shift, y0[left])[..., 0]
+                    ok = np.abs(dep0[left] - dv) < 0.03
+                    ys_, xs_ = np.nonzero(left)
+                    ys_, xs_ = ys_[ok], xs_[ok]
+                    fill[ys_, xs_] = bilinear(rgb, x0[ys_, xs_] + shift, y0[ys_, xs_])
+                    done[ys_, xs_] = True
+                k = np.clip(img.blur(done.astype(np.float32), 2.0, wrap=False) * 1.5, 0.0, 1.0) * done
+                col = col * (1.0 - k[..., None]) + fill * k[..., None]
+                vis = np.maximum(vis, k)
+                info["hidden_flank_texels"] = int(done.sum())
+            w = np.maximum(t_lat, 0.0) ** 1.2 * (0.05 + 0.95 * vis) * keep_paint + 1e-6
+            # (the side painting's band of cream, read on the buttock turning away, was a pale blotch across the haunch from a three-quarter view: what faces back is the rear painting's)
+            w = w * (1.0 - smooth01(0.1, 0.5, -Nt[..., 1]) * rump)
+            # antlers: every face of them wears the painted antler, seen from the side (bone has no flank and no underside): no first-pass bands
+            ant = np.clip(t_antler, 0.0, 1.0)
+            w = w * (1.0 - ant) + ant * 3.0
+            colm, vism = look(nf[..., 3:6], 0.025)
+            wm = np.maximum(-t_lat, 0.0) ** 2 * vism * keep_paint * np.clip((0.62 - P_true[..., 2]) / 0.08, 0.0, 1.0)
+            cols += [col, colm]
+            wts += [w * job.get("k", 1.0), wm * job.get("k", 1.0)]
+        else:
+            rgb, keep, to_px, D, f = job_view(job, V_true, tris_v, log, info)
+            Pl = P_true
+            top_rump = None
+            if view == "top":
+                cut = tail_y + 0.21
+                Pl = P_true.copy()
+                top_rump = Pl[..., 1] < cut
+                # (reflected about the cut, not clamped: clamped, the strokes ran on as stripes down the croup)
+                Pl[..., 1] = np.where(top_rump, 2.0 * cut - Pl[..., 1], Pl[..., 1])
+            x, y = to_px(Pl.reshape(-1, 3))
+            x, y = x.reshape(P_true.shape[:2]), y.reshape(P_true.shape[:2])
+            dep = -(P_true @ f)
+            look_x = x
+            if view == "rear":
+                # The painting's tail lands on the tail, and on the rump behind it: from any other angle a second tail, a tan oval in the patch. The rump behind the tail reads the cream beside the painted tail instead.
+                k_m = json.load(open(job["cam"]))["px_per_m"]
+                tail_hw = float(S.TAIL_L.hw.max()) * 1.35 * k_m
+                reach = tail_hw * 2.4
+                def tail_px(name, dz):
+                    jy, jz = R.J[name]
+                    return to_px(np.array([[0.0, float(jy), float(jz) + dz]]))
+                xc = float(tail_px("tail0", 0.0)[0][0])
+                y_top = float(tail_px("tail0", 0.045)[1][0])
+                y_bot = float(tail_px("tail2", -0.05)[1][0])
+                dx = x - xc
+                pushed = xc + np.sign(dx) * (tail_hw * 1.2 + np.abs(dx) * (reach - tail_hw * 1.2) / reach)
+                k_tail = smooth01(y_top - 12.0, y_top, y) * (1.0 - smooth01(y_bot, y_bot + 12.0, y)) * (np.abs(dx) < reach) * (1.0 - np.clip(t_tail * 2.0, 0.0, 1.0))
+                look_x = x * (1.0 - k_tail) + pushed * k_tail
+            dv = bilinear(np.where(np.isfinite(D), D, -9.0)[..., None], x, y)[..., 0]
+            bias = job.get("bias", 0.05)
+            vis = np.clip((dep - dv + bias) / (bias * 0.5), 0.0, 1.0)
+            if top_rump is not None:
+                vis = np.where(top_rump, 1.0, vis)
+            facing = np.maximum(Nt @ (-f), 0.0) ** job.get("power", 3.0)
+            if view == "rear":
+                # the rump's from here, wide; the neck's and the backs of the ears' narrowly; never the barrel
+                raw_f = np.maximum(Nt @ (-f), 0.0)
+                    # (not the neck's top third: the painting's eyes peek out beside the head there, and landed on the nape as two dark triangles)
+                poll_y = float(R.J["poll"][0])
+                facing = raw_f ** 1.6 * rump + raw_f ** 4.0 * smooth01(neck_y - 0.05, neck_y + 0.1, P_true[..., 1]) * (1.0 - smooth01(poll_y - 0.2, poll_y - 0.1, P_true[..., 1]))
+            # (the head's top and back are theirs too: from above, the side paintings' brow lines smear there. Only the ears keep their own painting.)
+            w = facing * vis * (1.0 - np.clip(t_ear, 0.0, 1.0)) * (1.0 - np.clip(t_antler, 0.0, 1.0)) * job.get("k", 1.0)
+            if job.get("front"):
+                w = w * keep_paint
+            if "where" in job:
+                w = w * job["where"](P_true, Nt)
+            cols.append(bilinear(rgb, look_x, y))
+            wts.append(w)
+    # every painting's coat level to the first's, where both see the same coat
+    def coat(c):
+        return (c[..., 0] > c[..., 2] * 1.5) & (c[..., 0] > 0.25)
+    ref = img.to_lin(cols[0])
+    lins = []
+    for c, w in zip(cols, wts):
+        l = img.to_lin(c)
+        both = mask & (w > 0.15) & (wts[0] > 0.1) & coat(c) & coat(cols[0])
+        if both.sum() > 500 and l is not ref:
+            g = np.clip(np.median(ref[both], 0) / np.maximum(np.median(l[both], 0), 1e-4), 0.75, 1.3)
+            l = l * g
+        lins.append(l)
+    raw = np.stack(wts, -1).sum(-1, keepdims=True)
+    W = np.stack(wts, -1) ** 2  # (squared: the view that sees a texel squarest wins, and its strokes stay crisp instead of averaging away)
+    tot = W.sum(-1, keepdims=True)
+    new = (np.stack(lins, -2) * (W / np.maximum(tot, 1e-6))[..., None]).sum(-2)
+    # the first pass (the head, the ears, the undersides no painting sees), brought to the paintings' colours
+    both = mask & (tot[..., 0] > 0.3) & coat(out) & coat(cols[0])
+    g0 = np.clip(np.median(new[both], 0) / np.maximum(np.median(lin0[both], 0), 1e-4), 0.6, 1.4) if both.sum() > 500 else np.ones(3)
+    info["first_pass_gain"] = [round(float(v), 3) for v in g0]
+    base_lin = lin0 * g0
+    # (on the plain sum: squared, three lukewarm views looked like none, and the first pass's old strokes came through as dark smears on the haunch)
+    a = smooth01(0.0, 0.03, raw)
+    res = base_lin * (1.0 - a) + new * a
+    # Value groups, as in the first pass: the dark back a little darker, the cream a little lighter. It's what's left of an animal at 40 pixels, and the paintings came back calmer than asked.
+    lum = np.maximum(res @ np.array((0.3, 0.59, 0.11), np.float32), 1e-4)
+    # (the fawn's coat is the most even of the three: 78% in the mid band at 0.3, over the 75% gate; a stronger push for it)
+    fawn = bool(jobs) and jobs[0]["name"].startswith("fawn")
+    res = res * np.clip((lum / 0.2) ** (0.62 if fawn else 0.3), 0.58 if fawn else 0.62, 1.45 if fawn else 1.4)[..., None]
+    # no white-hot antler tips: a warm bone tan at most
+    res = np.where((np.clip(t_antler, 0.0, 1.0) > 0.3)[..., None], np.minimum(res, img.to_lin(np.array((0.67, 0.55, 0.41), np.float32))), res)
+    return img.to_srgb(np.maximum(res, 0.0))
+
+
+def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png, head_png, size=2048, log=print, pose=None, variant="doe", stag_turn=None, doe_side_png=None, jobs=None):
     """V, N (Nv, 3) low poly; corner_v (C,) the vertex of each UV corner; uv (C, 2); tris (T, 3) into corners. Returns (albedo (H, W, 3) sRGB, info, debug panels)."""
     global EARS
     EARS = ears_png
@@ -232,21 +386,32 @@ def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png,
     V_true = np.asarray(V)
     V = S.paint_coords(V_true)
     # The side view reads the skinned stance: mirrored onto one side, so both flanks wear the near flank; the legs' inner faces wear the far legs'.
-    with S.doe_space():
+    def stance(Vs):
         Pose = R.solve(pose or R.pose_concept())
-        bones, wts = W.weights(V)
-        Vp = W.skin(V, bones, wts, Pose)
-        Vr = V.copy()
+        bones, wts = W.weights(Vs)
+        Vp = W.skin(Vs, bones, wts, Pose)
+        Vr = Vs.copy()
         Vr[:, 0] = np.abs(Vr[:, 0])
         b, w = W.weights(Vr)
         Vmr = W.skin(Vr, b, w, Pose)
-        Vl = V.copy()
+        Vl = Vs.copy()
         Vl[:, 0] = -np.abs(Vl[:, 0])
         b, w = W.weights(Vl)
         Vml = W.skin(Vl, b, w, Pose)
+        return Vp, Vmr, Vml
+    if variant == "stag":
+        # his flesh is fitted to his own sheet, in his own frame: the side view looks it up directly
+        side_frame = R.frame()
+        Vp, Vmr, Vml = stance(V_true)
+    else:
+        side_frame = R.DOE_FRAME
+        with S.doe_space():
+            Vp, Vmr, Vml = stance(V)
     lat = N[:, 0] * _lat_sign(V)
     # (part masks: the legs below the barrel get the medial view; the hinds stay out of the front view)
     pt = S.parts(np.asarray(V_true, np.float32))
+    own_frame = R.frame()
+    R.set_frame(R.DOE_FRAME)  # (the sheets are on the doe's frame; the side view's is side_frame)
     leg = np.minimum(np.minimum(pt["fore.R"], pt["fore.L"]), np.minimum(pt["hind.R"], pt["hind.L"]))
     hind = np.minimum(pt["hind.R"], pt["hind.L"])
     is_leg = (leg < pt["torso"]) & (V[:, 2] < R.Z(560))
@@ -267,8 +432,10 @@ def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png,
     tail_v = np.where(tail, np.clip(N @ np.array((0.0, 0.7, -0.7)), 0.0, 1.0), 0.0)
     tail_tris = tail[corner_v[tris]].all(1)
     antler = pt["antler"] < np.minimum(np.minimum(pt["head"], pt["neck"]), np.minimum(pt["ear.R"], pt["ear.L"])) - 0.004 if "antler" in pt else np.zeros(len(V), bool)
+    head_v = (pt["head"] < pt["neck"] + 0.01) & (pt["head"] < 0.12)
     attrs = np.concatenate([V, N, Vmr[:, 1:3], Vmr[:, 0:1], Vml[:, 1:3], Vml[:, 0:1], lat[:, None], is_leg[:, None].astype(np.float32), is_hind[:, None].astype(np.float32),
-                            ear_u[:, None], ear_w[:, None], ear_back[:, None], tail_v[:, None], ear[:, None].astype(np.float32), tail[:, None].astype(np.float32), antler[:, None].astype(np.float32)], 1).astype(np.float32)
+                            ear_u[:, None], ear_w[:, None], ear_back[:, None], tail_v[:, None], ear[:, None].astype(np.float32), tail[:, None].astype(np.float32), antler[:, None].astype(np.float32),
+                            head_v[:, None].astype(np.float32), V_true], 1).astype(np.float32)
     mask, m = raster_uv(uv, tris, attrs[corner_v], size)
     P = m[..., 0:3]
     Nt = m[..., 3:6]
@@ -281,29 +448,29 @@ def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png,
     t_ear_u = m[..., 15]
     t_ear_w = m[..., 16]
     t_ear_back = m[..., 17]
+    t_headv = m[..., 22]
+    P_true = m[..., 23:26]
     log(f"paint: {mask.mean() * 100:.0f}% of the texture covered")
+    def side_col(yv):
+        return yv / (side_frame["K"] * side_frame.get("LEN", 1.0)) + side_frame["PX0"]
+    def side_row(zv):
+        R.set_frame(side_frame)
+        out_ = R.PY(zv)
+        R.set_frame(R.DOE_FRAME)
+        return out_
 
     tris_v = corner_v[tris]
     side, side_keep = bled_image(side_png, erode=5 if variant == "stag" else 2)  # (the ruff's jagged edge keeps flecks of grey otherwise)
-    if variant == "stag":
-        side = tps_warp(side, STAG_MARKS, side.shape[1], side.shape[0])
     top_rear, tr_keep = bled_image(top_rear_png)
     front, front_keep = bled_image(front_png)
     H, Wd = side.shape[:2]
-    side_doe = side
-    rump_doe = None
-    if variant == "stag":
-        side_doe, _ = bled_image(doe_side_png)
-        # his rump is the doe's shape, so it takes her painting, in his coat's colour: the warp left a pale fleck and hard strokes on the croup
-        flank0 = np.median(img.to_lin(side[350:480, 560:800]).reshape(-1, 3), 0)
-        rump_doe = calm_coat(side_doe, np.ones((H, Wd), np.float32), flank0)
     # the side view's rump, the same way
     # (one target for every view: the flank's own colour, so nothing steps where the rear view hands over to the side view)
-    flank = np.median(img.to_lin(side[350:480, 560:800]).reshape(-1, 3), 0)
+    flank = np.median(img.to_lin(side[460:600, 640:800] if variant == "stag" else side[350:480, 560:800]).reshape(-1, 3), 0)
     Htr, Wtr = top_rear.shape[:2]
     top_rear = calm_coat(top_rear, smooth01(930.0, 980.0, np.arange(Wtr, dtype=np.float32))[None, :] * np.ones((Htr, 1), np.float32), flank)
     side = calm_coat(side, (1.0 - smooth01(430.0, 610.0, np.arange(Wd, dtype=np.float32)))[None, :] * np.ones((H, 1), np.float32), flank, white_from=372.0 if variant == "stag" else None)
-    side_xy = np.stack([Vp[:, 1] / R.K + R.PX0, R.PY(Vp[:, 2])], 1)
+    side_xy = np.stack([side_col(Vp[:, 1]), side_row(Vp[:, 2])], 1)
     D_side = raster_depth(side_xy, Vp[:, 0], tris_v, Wd, H)
     views = []
 
@@ -313,29 +480,28 @@ def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png,
         return np.clip((dep - d + bias) / (bias * 0.5), 0.0, 1.0)
 
     # side, lateral
-    x = t_mr[..., 0] / R.K + R.PX0
-    y = R.PY(t_mr[..., 1])
+    x = side_col(t_mr[..., 0])
+    y = side_row(t_mr[..., 1])
     vis = samp(x, y, D_side, t_mr[..., 2], 0.03)
     w_side = np.maximum(t_lat, 0.0) ** 3 * (0.08 + 0.92 * vis) + 1e-5
     col_side = bilinear(side, x, y)
-    if variant == "stag":
-        # his skull is the doe's: the warp drags the dark antler base and ruff over it, a dark wedge on the forehead when he bends his neck
-        k_skull = smooth01(1065.0, 1110.0, x)[..., None]
-        col_side = col_side * (1.0 - k_skull) + bilinear(side_doe, x, y) * k_skull
-        k_rump = (1.0 - smooth01(500.0, 620.0, x))[..., None]
-        col_side = col_side * (1.0 - k_rump) + bilinear(rump_doe, x, y) * k_rump
     # the head's own painting, six times the side view's resolution, where the side view reads the head and the top of the neck
     head_rgb, head_keep = bled_image(head_png)
-    hx = 700.0 + HEAD_SCALE * (x - 1186.0)
-    hy = 305.0 + HEAD_SCALE * (y - 125.0)
+    # (in the doe's frame: the head is the doe's sculpt on every variant, at P)
+    xd = P[..., 1] / R.K + R.PX0
+    yd = R.PY(P[..., 2])
+    hx = 700.0 + HEAD_SCALE * (xd - 1186.0)
+    hy = 305.0 + HEAD_SCALE * (yd - 125.0)
     col_head = bilinear(head_rgb, hx, hy)
     hk = bilinear(img.erode(head_keep, 6).astype(np.float32)[..., None], hx, hy)[..., 0]
-    region = np.clip((x - (1100.0 if variant == "stag" else 1090.0)) / 30.0, 0.0, 1.0) * np.clip((y - 60.0) / 10.0, 0.0, 1.0)  # (the stag's ruff is his own)
+    region = np.clip((xd - 1090.0) / 30.0, 0.0, 1.0) * np.clip((yd - 60.0) / 10.0, 0.0, 1.0)
+    if variant == "stag":
+        region = region * np.clip(t_headv, 0.0, 1.0)  # (the ruff is his own)
     # (not on top of the skull: squarely above, the side painting smears its brow line into pale stripes)
     w_head = np.maximum(t_lat, 0.0) ** 1.5 * (0.08 + 0.92 * vis) * region * hk * 16.0 * (1.0 - np.clip((Nt[..., 2] - 0.45) / 0.3, 0.0, 1.0))
     # side, medial: the far legs
-    x = t_ml[..., 0] / R.K + R.PX0
-    y = R.PY(t_ml[..., 1])
+    x = side_col(t_ml[..., 0])
+    y = side_row(t_ml[..., 1])
     vis = samp(x, y, D_side, t_ml[..., 2], 0.025)
     w_med = np.maximum(-t_lat, 0.0) ** 2 * t_leg * vis
     col_med = bilinear(side, x, y)
@@ -425,7 +591,7 @@ def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png,
     uu = np.clip(t_ear_u / S.EAR_LENGTH, 0.0, 1.0)
     prof = S.ear_profile(uu)
     wn = np.clip(t_ear_w / np.maximum(prof, 1e-3), -1.0, 1.0)
-    ey = e_bot - (0.13 + 0.87 * uu) * (e_bot - e_top)  # (above the painting's pale root tuft: on the skull it was a pale collar)
+    ey = e_bot - (0.26 + 0.74 * uu) * (e_bot - e_top)  # (above the painting's pale root tuft: on the skull it was a pale collar)
     ry = np.clip(ey.astype(np.int64), 0, Eh - 1)
     # (the two faces mirror across the rim, so strokes meet at the edge)
     col_earb = bilinear(ear_rgb, 0.5 * (lo_b[ry] + hi_b[ry]) + wn * 0.5 * (hi_b[ry] - lo_b[ry]) * 0.97, ey)
@@ -451,11 +617,17 @@ def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png,
     t_antler = np.clip(m[..., 21], 0.0, 1.0)
     col_ant = col_side
     if variant == "stag":
-        ax, ay = S.model_to_stag(P[..., 1], P[..., 2])
-        # (well inside the painting: its tips are thin, and the grey around them was bleeding in)
-        col_ant = bilinear(bled_image(side_png, erode=3)[0], ax, ay)
-        # (no white-hot tips: bone, a warm tan, and the base's brown)
-        col_ant = np.minimum(col_ant, np.array((0.74, 0.62, 0.46), np.float32))
+        # Read along his sheet's beam, base to tip, whichever antler this is: the sheet's bone and its strokes, no white-hot tips (a warm bone tan at most).
+        u = np.zeros(mask.shape, np.float32)
+        sel = mask & (t_antler > 0.3)
+        u[sel] = S.antler_u(P_true[sel].astype(np.float32))
+        k = np.clip(u, 0.0, 1.0)[..., None] * (len(SHEET_BEAM) - 1)
+        i0 = np.minimum(k.astype(np.int32), len(SHEET_BEAM) - 2)
+        pts = np.array(SHEET_BEAM, np.float32)
+        pos = pts[i0[..., 0]] + (pts[i0[..., 0] + 1] - pts[i0[..., 0]]) * (k - i0)
+        sheet = bled_image(side_png, erode=3)[0]
+        col_ant = bilinear(sheet, pos[..., 0] + P_true[..., 0] * 60.0, pos[..., 1] + P_true[..., 2] * 60.0 - np.floor(P_true[..., 2] * 60.0 / 8.0) * 8.0)
+        col_ant = np.minimum(col_ant, np.array((0.7, 0.58, 0.43), np.float32))
     w_ant = t_antler * 400.0
 
     weights = np.stack([w_side, w_head, w_med, w_top, w_rear, w_front, w_earb, w_earf, w_flag, w_ant], -1)
@@ -468,7 +640,10 @@ def paint(V, N, corner_v, uv, tris, side_png, top_rear_png, front_png, ears_png,
     lin = lin * np.clip((lum / 0.2) ** 0.33, 0.6, 1.45)[..., None]
     out = img.to_srgb(lin)
     # the gutter: colour pushed out of the islands so mips and seams stay clean
+    R.set_frame(own_frame)
+    if jobs:
+        out = apply_jobs(out, mask, P_true, Nt, t_lat, t_headv, e_mask, t_antler, t_tail, V_true, corner_v, uv, tris, size, jobs, info, log, stance)
     out = img.bleed(out, mask.astype(np.float32))
     info["coverage"] = round(float(mask.mean()), 3)
-    panels = {"mask": mask, "position": P, "normal": Nt}
+    panels = {"mask": mask, "position": P, "normal": Nt, "antler": m[..., 21], "true_position": m[..., 23:26]}  # (wave 2: the antler flag and the variant's own positions, for deer.py's maps)
     return np.clip(out, 0.0, 1.0), info, panels

@@ -17,6 +17,8 @@ const FX := "res://assets/fx/"
 const PUFF := preload("res://shaders/fx/fx_puff.gdshader")
 const GLOW := preload("res://shaders/fx/fx_glow.gdshader")
 const FLAMES := "res://assets/textures/village/village_flames.png"
+## Smoke emitters: buoyant (they keep rising) and only leaning with the wind (see _particles()).
+const SMOKE_NODES := ["Smoke", "HearthSmoke", "Chimney"]
 const COOKIE := "res://assets/textures/village/village_cookie_%s.png"  # fire, door, lantern, window, glow
 const HALO := preload("res://shaders/village/village_halo.gdshader")
 ## Pools of light fade out beyond this distance (m); halos stay (they are the lights seen from afar).
@@ -125,14 +127,14 @@ func add_fire(pos: Vector3, up: Vector3, light_height := 0.75) -> void:
 	mp.damping_max = 0.25
 	mp.angular_velocity_min = -12.0
 	mp.angular_velocity_max = 12.0
-	mp.scale_min = 0.9
-	mp.scale_max = 1.5
+	mp.scale_min = 1.3  # (0.9-1.5: from the game's cameras the plume was a few pixels of faint grey)
+	mp.scale_max = 2.1
 	mp.scale_curve = _curve([[0.0, 0.3], [0.4, 0.75], [1.0, 1.0]])
-	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.12, Color(1, 1, 1, 0.55)], [0.6, Color(1, 1, 1, 0.3)], [1.0, Color(1, 1, 1, 0)]])
-	_fire_smoke_mat = _mat(PUFF, {puff_tex = load(FX + "smoke.png"), albedo = Color(0.6, 0.6, 0.6),
-		albedo_base = Color(0.34, 0.32, 0.3), base_height = 3.0, origin = pos, axis = up, erode = 0.6,
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.1, Color(1, 1, 1, 0.75)], [0.6, Color(1, 1, 1, 0.4)], [1.0, Color(1, 1, 1, 0)]])
+	_fire_smoke_mat = _mat(PUFF, {puff_tex = load(FX + "smoke.png"), albedo = Color(0.62, 0.62, 0.61),
+		albedo_base = Color(0.34, 0.32, 0.3), base_height = 3.0, origin = pos, axis = up, erode = 0.5,
 		glow_color = VillageKit.FIRE_COLOR, glow_energy = 0.0, glow_height = 1.8, ambient = 1.0,
-		soft_distance = 0.8, density_gamma = 1.5, opacity = 0.42})
+		soft_distance = 0.8, density_gamma = 1.3, opacity = 0.7})
 	_fire_smoke = _particles("Smoke", 60, 8.0, mp, _fire_smoke_mat, box, basis, pos + up * 1.4, true)
 
 	# Firelight on the ground: the bright ring around the fire and a wide soft halo over the plaza
@@ -182,7 +184,7 @@ func add_small_fire(pos: Vector3, up: Vector3) -> void:
 	mp.scale_min = 0.7
 	mp.scale_max = 1.1
 	mp.scale_curve = _curve([[0.0, 0.3], [0.4, 0.75], [1.0, 1.0]])
-	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.12, Color(1, 1, 1, 0.5)], [1.0, Color(1, 1, 1, 0)]])
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.1, Color(1, 1, 1, 0.7)], [0.5, Color(1, 1, 1, 0.4)], [1.0, Color(1, 1, 1, 0)]])
 	var smoke := _particles("HearthSmoke", 24, 7.0, mp, _mat(PUFF, {puff_tex = load(FX + "smoke.png"),
 		albedo = Color(0.62, 0.62, 0.62), albedo_base = Color(0.36, 0.34, 0.32), base_height = 2.4, origin = pos,
 		axis = up, erode = 0.6, ambient = 1.0, soft_distance = 0.6, density_gamma = 1.4, opacity = 0.4}),
@@ -217,20 +219,23 @@ func remove_nodes(nodes: Array) -> void:
 
 ## Hearth smoke rising from a chimney at `pos`.
 func add_chimney(pos: Vector3, up: Vector3) -> GPUParticles3D:
-	var mp := _pm(8.0, 0.35, 0.6)
+	# A thin column: a slow buoyant rise (gravity up in _particles), widening as it climbs, held visible
+	# for most of its life (the old ramp peaked at 0.42 and faded from 15% of its life on: invisible).
+	var mp := _pm(6.0, 0.4, 0.6)
 	_ball(mp, 0.08)
-	mp.damping_min = 0.05
-	mp.damping_max = 0.15
+	mp.damping_min = 0.04
+	mp.damping_max = 0.1
 	mp.angular_velocity_min = -10.0
 	mp.angular_velocity_max = 10.0
-	mp.scale_min = 0.6
-	mp.scale_max = 0.95
-	mp.scale_curve = _curve([[0.0, 0.3], [0.5, 0.75], [1.0, 1.0]])
-	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.15, Color(1, 1, 1, 0.42)], [1.0, Color(1, 1, 1, 0)]])
-	var mat := _mat(PUFF, {puff_tex = load(FX + "smoke.png"), albedo = Color(0.7, 0.69, 0.67),
-		albedo_base = Color(0.5, 0.48, 0.46), base_height = 2.0, origin = pos, axis = up, erode = 0.6,
-		ambient = 1.05, soft_distance = 0.4, density_gamma = 1.3, opacity = 0.55})
-	var p := _particles("Chimney", 16, 8.0, mp, mat, AABB(Vector3(-7, -1, -7), Vector3(14, 16, 14)), _frame(up), pos, true)
+	mp.scale_min = 1.3  # (0.6-0.95 before: a wisp that small and that faint was invisible from 16 m up)
+	mp.scale_max = 1.8
+	mp.scale_curve = _curve([[0.0, 0.35], [0.4, 0.75], [1.0, 1.0]])
+	mp.color_ramp = _ramp([[0.0, Color(1, 1, 1, 0)], [0.08, Color(1, 1, 1, 0.85)], [0.5, Color(1, 1, 1, 0.6)],
+		[1.0, Color(1, 1, 1, 0)]])
+	var mat := _mat(PUFF, {puff_tex = load(FX + "smoke.png"), albedo = Color(0.74, 0.73, 0.71),
+		albedo_base = Color(0.5, 0.48, 0.46), base_height = 2.0, origin = pos, axis = up, erode = 0.5,
+		ambient = 1.05, soft_distance = 0.4, density_gamma = 1.15, opacity = 0.85})
+	var p := _particles("Chimney", 22, 8.0, mp, mat, AABB(Vector3(-7, -1, -7), Vector3(14, 16, 14)), _frame(up), pos, true)
 	_chimneys.append(p)
 	return p
 
@@ -570,5 +575,11 @@ func _particles(node_name: String, amount: int, lifetime: float, pm: ParticlePro
 	p.global_transform = Transform3D(basis, pos)
 	# Wind drifts smoke and sparks downwind (world space, like gravity).
 	var w := SpellFx.wind - basis.y * SpellFx.wind.dot(basis.y)
-	pm.gravity += w * (0.35 if node_name != "Flames" else 0.05)
+	# Smoke rises and only leans downwind. It used to take the sparks' 0.35 and no lift: damping stopped its rise
+	# within 2 m while the wind kept pushing, so by 8 s a puff had blown 15 m sideways along the roofs, spread too
+	# thin to see (no chimney smoke at all in the game, the fire's barely there).
+	if node_name in SMOKE_NODES:
+		pm.gravity += basis.y * 0.09 + w * 0.1
+	else:
+		pm.gravity += w * (0.35 if node_name != "Flames" else 0.05)
 	return p

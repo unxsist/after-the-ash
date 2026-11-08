@@ -139,21 +139,10 @@ func add_totem(kind: StringName, dir: Vector3) -> int:
 		return -1
 	var hub := _hub(_nearest_cluster(at)[0])
 	var face := (hub - at).normalized() if hub.distance_to(at) > 0.5 else Vector2(0, 1)
-	face = _face_to_camera(at, face)  # premium props
 	var op := {op = "totem", id = _next_id, kind = String(kind), at = _a2(at), face = _a2(face), seed = _rng.randi()}
 	_next_id += 1
 	_apply(op)
 	return int(_totems[_totems.size() - 1].poi)
-
-
-## premium props: a totem's face is the point of it, and a totem standing between the usual camera (PlanetCamera's default heading, 25 degrees,
-## as Main uses) and the hub had its back to the player. It looks toward that camera, turned up to 40 degrees toward the hub so it still belongs to the village.
-func _face_to_camera(at: Vector2, to_hub: Vector2) -> Vector2:
-	var d := v.dir_at(at)
-	var ahead := PlanetCamera._geo_north(d).rotated(d, -deg_to_rad(25.0))
-	var to_cam := -Vector2(ahead.dot(v._t), ahead.dot(v._b)).normalized()
-	var turn := to_cam.angle_to(to_hub)
-	return to_cam.rotated(clampf(turn, -deg_to_rad(40.0), deg_to_rad(40.0)))
 
 
 func field_yield() -> float:
@@ -990,6 +979,7 @@ func _node(site: Dictionary, id: String, xf: Transform3D) -> MeshInstance3D:
 	mi.name = "Site%d_%s" % [site.id, id]
 	mi.mesh = m
 	mi.set_instance_shader_parameter("variant", fposmod(float(site.seed) * 0.37, 1.0))
+	v.kit.add_far(mi, id)  # premium buildings
 	v.add_child(mi)
 	mi.global_transform = xf
 	site.nodes.append(mi)

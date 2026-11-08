@@ -1,8 +1,8 @@
 [gd_resource type="ShaderMaterial" load_steps=6 format=3]
 
 [ext_resource type="Shader" path="res://shaders/bark.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://assets/textures/vegetation/bark_charred.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/textures/vegetation/bark_charred_n.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/bark_charred2.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/vegetation/bark_charred2_n.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/textures/vegetation/moss_surface.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/textures/vegetation/ash_dust.png" id="5"]
 
@@ -14,7 +14,12 @@ shader_parameter/moss_tex = ExtResource("4")
 shader_parameter/ash_tex = ExtResource("5")
 shader_parameter/wind_bend = 0.0
 shader_parameter/moss_amount = 0.0
-shader_parameter/tint = Color(1.6, 1.5, 1.4, 1.0)
-shader_parameter/ash_base = 0.15
+shader_parameter/tint = Color(1.05, 1.0, 0.94, 1.0)
+shader_parameter/ash_base = 0.25
+shader_parameter/ash_crevice = 0.1
+shader_parameter/ash_top = 0.55
+shader_parameter/ash_foot = 0.6
+shader_parameter/ash_foot_h = 0.3
+shader_parameter/ash_color = Color(1.85, 1.81, 1.75, 1.0)
 shader_parameter/roughness = 0.95
 shader_parameter/hue_variation = 0.1

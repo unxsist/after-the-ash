@@ -9,4 +9,6 @@ shader_parameter/albedo_tex = ExtResource("2")
 shader_parameter/wind_bend = 0.1
 shader_parameter/flutter = 0.02
 shader_parameter/alpha_cut = 0.4
-shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.99, 0.99, 1.0478, 1.0586, 1.1571, 1.1989, 1.2325, 1.8228, 1.764, 3.7953, 3.7953)
+shader_parameter/translucency = 0.4
+shader_parameter/translucency_color = Color(0.55, 0.62, 0.34, 1.0)
+shader_parameter/alpha_mip_scale = PackedFloat32Array(1.0, 0.9844, 0.9844, 0.9637, 0.9394, 0.9323, 0.8937, 0.9854, 0.8711, 1.3397)

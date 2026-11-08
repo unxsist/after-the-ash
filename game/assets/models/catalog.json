@@ -3,8 +3,8 @@
     "id": "bloom_oak",
     "scene": "res://assets/models/bloom/bloom_oak.tscn",
     "category": "bloom",
-    "height_m": 12.85,
-    "radius_m": 7.81,
+    "height_m": 12.45,
+    "radius_m": 7.56,
     "density_hint": 0.014,
     "slope_max_deg": 28,
     "notes": "Big broadleaf with a full, clumped round crown (12.4 m at scale 1). Scale 0.75-1.0, random yaw, keep upright. The hero tree of a grove.",
@@ -59,8 +59,8 @@
     "id": "bloom_bush_round",
     "scene": "res://assets/models/bloom/bloom_bush_round.tscn",
     "category": "bloom",
-    "height_m": 2.12,
-    "radius_m": 1.71,
+    "height_m": 2.02,
+    "radius_m": 1.73,
     "density_hint": 0.06,
     "slope_max_deg": 38,
     "notes": "Rounded evergreen shrub. Cluster around trees and at forest edges. Scale 0.6-1.4.",
@@ -71,11 +71,13 @@
     "id": "bloom_bush_wide",
     "scene": "res://assets/models/bloom/bloom_bush_wide.tscn",
     "category": "bloom",
-    "height_m": 1.62,
-    "radius_m": 2.21,
+    "height_m": 1.42,
+    "radius_m": 2.14,
     "density_hint": 0.04,
     "slope_max_deg": 35,
-    "notes": "Low spreading flowering shrub. Scale 0.6-1.3, may tilt up to 10 deg with the slope."
+    "notes": "Low spreading flowering shrub. Scale 0.6-1.3, may tilt up to 10 deg with the slope.",
+    "far_scene": "res://assets/models/bloom/bloom_bush_wide_far.tscn",
+    "shadow_scene": "res://assets/models/bloom/bloom_bush_wide_shadow.tscn"
   },
   {
     "id": "bloom_grass",
@@ -111,33 +113,33 @@
     "id": "ash_stilled_tall",
     "scene": "res://assets/models/ash/ash_stilled_tall.tscn",
     "category": "ash",
-    "height_m": 8.17,
-    "radius_m": 2.91,
+    "height_m": 7.9,
+    "radius_m": 2.8,
     "density_hint": 0.01,
     "slope_max_deg": 30,
-    "notes": "Petrified dead tree, arms raised, snapped tips with crystal growths. No wind. Scale 0.8-1.2, may lean up to 8 deg.",
+    "notes": "Tall burnt dead tree, arms raised, a thick trunk with three strong limbs, most ends snapped. No wind. Scale 0.8-1.2, may lean up to 8 deg.",
     "far_scene": "res://assets/models/ash/ash_stilled_tall_far.tscn"
   },
   {
     "id": "ash_stilled_gnarled",
     "scene": "res://assets/models/ash/ash_stilled_gnarled.tscn",
     "category": "ash",
-    "height_m": 5.54,
-    "radius_m": 3.61,
+    "height_m": 5.29,
+    "radius_m": 3.87,
     "density_hint": 0.008,
     "slope_max_deg": 30,
-    "notes": "Low twisted petrified tree with long spreading arms. Scale 0.8-1.2.",
+    "notes": "Low twisted burnt tree with long spreading arms, one broken limb hanging. Scale 0.8-1.2.",
     "far_scene": "res://assets/models/ash/ash_stilled_gnarled_far.tscn"
   },
   {
     "id": "ash_stilled_snag",
     "scene": "res://assets/models/ash/ash_stilled_snag.tscn",
     "category": "ash",
-    "height_m": 4.46,
-    "radius_m": 1.23,
+    "height_m": 4.64,
+    "radius_m": 1.32,
     "density_hint": 0.015,
     "slope_max_deg": 35,
-    "notes": "Thick snapped stone trunk, crystals bursting from the break. Scale 0.7-1.3."
+    "notes": "Thick burnt trunk snapped into a long splinter, two broken stubs, roots in the ash. Scale 0.7-1.3."
   },
   {
     "id": "ash_crystal_spire",
@@ -157,7 +159,8 @@
     "radius_m": 2.75,
     "density_hint": 0.01,
     "slope_max_deg": 35,
-    "notes": "Fan of crystal blades out of an ash mound. Scale 0.6-1.3."
+    "notes": "Fan of crystal blades out of an ash mound. Scale 0.6-1.3.",
+    "far_scene": "res://assets/models/ash/ash_crystal_cluster_far.tscn"
   },
   {
     "id": "ash_crystal_small",
@@ -172,29 +175,31 @@
   {
     "id": "rock_boulder_round",
     "scene": "res://assets/models/rocks/rock_boulder_round.tscn",
+    "far_scene": "res://assets/models/rocks/rock_boulder_round_far.tscn",
     "category": "rock",
-    "height_m": 2.75,
-    "radius_m": 2.56,
+    "height_m": 2.59,
+    "radius_m": 2.5,
     "density_hint": 0.01,
     "slope_max_deg": 40,
-    "notes": "Large split block with a tall corner and an overhanging brow (its lowest ~0.4 m is below the origin, so it sits into slopes). Any yaw, may tilt freely. Scale 0.8-1.5."
+    "notes": "Large weathered boulder, a heavy low mass with an old crack and peeling sheets (its lowest ~0.4 m is below the origin, so it sits into slopes). Any yaw, may tilt freely. Scale 0.8-1.5."
   },
   {
     "id": "rock_boulder_flat",
     "scene": "res://assets/models/rocks/rock_boulder_flat.tscn",
+    "far_scene": "res://assets/models/rocks/rock_boulder_flat_far.tscn",
     "category": "rock",
-    "height_m": 1.11,
-    "radius_m": 2.43,
+    "height_m": 1.14,
+    "radius_m": 2.52,
     "density_hint": 0.01,
     "slope_max_deg": 40,
-    "notes": "Large flat-topped boulder with faint layering. Scale 0.8-1.5. Align to the slope."
+    "notes": "A long low whale's back of old stone, with one crack across it. Scale 0.8-1.5. Align to the slope."
   },
   {
     "id": "rock_medium_a",
     "scene": "res://assets/models/rocks/rock_medium_a.tscn",
     "category": "rock",
-    "height_m": 0.59,
-    "radius_m": 0.62,
+    "height_m": 0.55,
+    "radius_m": 0.53,
     "density_hint": 0.05,
     "slope_max_deg": 50,
     "notes": "Medium rock. Scatter in groups around boulders and cliffs. Scale 0.4-1.6."
@@ -203,8 +208,8 @@
     "id": "rock_medium_b",
     "scene": "res://assets/models/rocks/rock_medium_b.tscn",
     "category": "rock",
-    "height_m": 0.95,
-    "radius_m": 0.5,
+    "height_m": 0.73,
+    "radius_m": 0.45,
     "density_hint": 0.05,
     "slope_max_deg": 50,
     "notes": "Medium rock, more upright. Scale 0.4-1.6, any rotation."
@@ -257,11 +262,12 @@
     "id": "bloom_broom",
     "scene": "res://assets/models/bloom/bloom_broom.tscn",
     "category": "bloom",
-    "height_m": 2.36,
-    "radius_m": 1.53,
+    "height_m": 2.59,
+    "radius_m": 1.35,
     "density_hint": 0.03,
     "slope_max_deg": 38,
-    "notes": "Golden flowering broom shrub. Dry sunny slopes and hill flanks. Scale 0.7-1.3."
+    "notes": "Golden flowering broom shrub. Dry sunny slopes and hill flanks. Scale 0.7-1.3.",
+    "far_scene": "res://assets/models/bloom/bloom_broom_far.tscn"
   },
   {
     "id": "bloom_reeds",
@@ -287,8 +293,8 @@
     "id": "bloom_wildflowers",
     "scene": "res://assets/models/bloom/bloom_wildflowers.tscn",
     "category": "bloom",
-    "height_m": 0.71,
-    "radius_m": 0.93,
+    "height_m": 0.65,
+    "radius_m": 0.9,
     "density_hint": 0.9,
     "slope_max_deg": 30,
     "notes": "Colourful wildflower patch (poppies, cornflowers, daisies). Grows in drifts. Scale 0.7-1.3."
@@ -317,8 +323,8 @@
     "id": "ash_snag_bleached",
     "scene": "res://assets/models/ash/ash_snag_bleached.tscn",
     "category": "ash",
-    "height_m": 7.83,
-    "radius_m": 2.93,
+    "height_m": 7.52,
+    "radius_m": 2.46,
     "density_hint": 0.004,
     "slope_max_deg": 30,
     "notes": "Tall sun-bleached dead tree, silver deadwood, snapped limbs. Deep ash. Scale 0.8-1.2.",
@@ -338,8 +344,8 @@
     "id": "ash_log_fallen",
     "scene": "res://assets/models/ash/ash_log_fallen.tscn",
     "category": "ash",
-    "height_m": 0.94,
-    "radius_m": 3.22,
+    "height_m": 1.22,
+    "radius_m": 3.62,
     "density_hint": 0.004,
     "slope_max_deg": 18,
     "notes": "Fallen charred log with a snapped end. Flat ash ground. Scale 0.8-1.2."
@@ -352,7 +358,8 @@
     "radius_m": 1.74,
     "density_hint": 0.007,
     "slope_max_deg": 30,
-    "notes": "Split ash-crusted boulder with crystals inside. Crystal fields. Scale 0.8-1.3."
+    "notes": "Split ash-crusted boulder with crystals inside. Crystal fields. Scale 0.8-1.3.",
+    "far_scene": "res://assets/models/ash/ash_crystal_geode_far.tscn"
   },
   {
     "id": "ash_crystal_toppled",
@@ -377,9 +384,10 @@
   {
     "id": "rock_sea_stack",
     "scene": "res://assets/models/rocks/rock_sea_stack.tscn",
+    "far_scene": "res://assets/models/rocks/rock_sea_stack_far.tscn",
     "category": "rock",
-    "height_m": 10.94,
-    "radius_m": 2.52,
+    "height_m": 10.39,
+    "radius_m": 4.91,
     "density_hint": 0.004,
     "slope_max_deg": 70,
     "notes": "Sea stack with a wave-cut notch. Stands in the shallows off steep coasts. Scale 0.7-1.4."
@@ -387,9 +395,10 @@
   {
     "id": "rock_ledge",
     "scene": "res://assets/models/rocks/rock_ledge.tscn",
+    "far_scene": "res://assets/models/rocks/rock_ledge_far.tscn",
     "category": "rock",
-    "height_m": 1.82,
-    "radius_m": 3.88,
+    "height_m": 1.91,
+    "radius_m": 4.23,
     "density_hint": 0.0025,
     "slope_max_deg": 65,
     "notes": "Layered rock shelf. Steep coasts and cliff faces. Scale 0.7-1.5."
@@ -397,29 +406,53 @@
   {
     "id": "rock_sea_boulder",
     "scene": "res://assets/models/rocks/rock_sea_boulder.tscn",
+    "far_scene": "res://assets/models/rocks/rock_sea_boulder_far.tscn",
     "category": "rock",
-    "height_m": 1.3,
-    "radius_m": 1.42,
+    "height_m": 1.13,
+    "radius_m": 1.3,
     "density_hint": 0.007,
     "slope_max_deg": 35,
-    "notes": "Smooth sea-worn boulder with honeycomb pits. Shores and beaches. Scale 0.6-1.5."
+    "notes": "A dome the sea has rounded, honeycombed on its weather side. Shores and beaches. Scale 0.6-1.5."
   },
   {
     "id": "rock_outcrop",
     "scene": "res://assets/models/rocks/rock_outcrop.tscn",
+    "far_scene": "res://assets/models/rocks/rock_outcrop_far.tscn",
     "category": "rock",
-    "height_m": 2.38,
-    "radius_m": 5.28,
-    "density_hint": 0.008,
+    "height_m": 2.45,
+    "radius_m": 4.94,
+    "density_hint": 0.017,
     "slope_max_deg": 32,
-    "notes": "One long low dipping sheet of bedrock rising out of hills and ridges, its dip slope on the front (+Z), its low end and back buried. Lies along the slope (Scatter's downhill, lies). Scale 0.7-1.5."
+    "notes": "One long low dipping sheet of bedrock rising out of hills and ridges, its dip slope on the front (+Z), its low end and back buried. Lies along the slope (Scatter's downhill, lies). Scale 0.85-1.5."
+  },
+  {
+    "id": "rock_outcrop_rubble",
+    "scene": "res://assets/models/rocks/rock_scree.tscn",
+    "category": "rock",
+    "height_m": 0.41,
+    "radius_m": 2.2,
+    "density_hint": 0.017,
+    "slope_max_deg": 40,
+    "notes": "The outcrop's rubble skirt: the scree patch, placed by Scatter downhill of each rock_outcrop's foot (a twin: it takes the outcrop's candidates, density and scale). Scale 0.7-1.5."
+  },
+  {
+    "id": "rock_outcrop_strike",
+    "scene": "res://assets/models/rocks/rock_outcrop.tscn",
+    "far_scene": "res://assets/models/rocks/rock_outcrop_far.tscn",
+    "category": "rock",
+    "height_m": 2.45,
+    "radius_m": 4.94,
+    "density_hint": 0.017,
+    "slope_max_deg": 32,
+    "notes": "A second, smaller outcrop about 10 m along the strike from 60% of the outcrops, where the ridge rule holds there too (a twin of rock_outcrop), so the hills read as having bedrock. Scale 0.7-1.5."
   },
   {
     "id": "rock_boulder_moss",
     "scene": "res://assets/models/rocks/rock_boulder_moss.tscn",
+    "far_scene": "res://assets/models/rocks/rock_boulder_moss_far.tscn",
     "category": "rock",
-    "height_m": 1.33,
-    "radius_m": 1.51,
+    "height_m": 1.22,
+    "radius_m": 1.4,
     "density_hint": 0.012,
     "slope_max_deg": 35,
     "notes": "Mossy forest boulder. Under trees on living ground. Scale 0.6-1.4."
@@ -428,8 +461,8 @@
     "id": "rock_scree",
     "scene": "res://assets/models/rocks/rock_scree.tscn",
     "category": "rock",
-    "height_m": 0.22,
-    "radius_m": 2.22,
+    "height_m": 0.41,
+    "radius_m": 2.2,
     "density_hint": 0.02,
     "slope_max_deg": 38,
     "notes": "Patch of angular scree. Gathers at the feet of steep slopes and cliffs. Scale 0.7-1.4."
@@ -458,8 +491,8 @@
     "id": "rock_scree_slope",
     "scene": "res://assets/models/rocks/rock_scree.tscn",
     "category": "rock",
-    "height_m": 0.22,
-    "radius_m": 2.22,
+    "height_m": 0.41,
+    "radius_m": 2.2,
     "density_hint": 0.012,
     "slope_max_deg": 48,
     "notes": "Scree on steep slopes (the rock_scree patch, laid along 24-48 degree hillsides). Scale 0.8-1.5."
@@ -468,8 +501,8 @@
     "id": "rock_shards_slope",
     "scene": "res://assets/models/rocks/rock_medium_b.tscn",
     "category": "rock",
-    "height_m": 0.95,
-    "radius_m": 0.5,
+    "height_m": 0.73,
+    "radius_m": 0.45,
     "density_hint": 0.006,
     "slope_max_deg": 55,
     "notes": "Broken rock jutting from steep slopes (rock_medium_b). Scale 0.5-1.3."

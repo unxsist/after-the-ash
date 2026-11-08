@@ -29,6 +29,12 @@ uniform sampler2D ash_tex : source_color, filter_linear_mipmap_anisotropic, repe
 uniform vec4 ash_color : source_color = vec4(1.0);  // multiplies the ash texture
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
 uniform float ash_scale = 0.35;
+// vegetation rollout: how much ash the bark's dark texels (its crevices) catch. Charred bark is dark everywhere and carries its own ash in the cracks.
+uniform float ash_crevice = 0.8;
+// The ash land's dead trees: ash lying on what faces the sky like a light snow (ash_top) and drifted against the foot (ash_foot, over ash_foot_h metres). 0 = off.
+uniform float ash_top = 0.0;
+uniform float ash_foot = 0.0;
+uniform float ash_foot_h = 0.6;
 // Petrified trees: crystal veins in the bark (blue-white parts of the texture) glow at night.
 uniform vec4 vein_color : source_color = vec4(0.62, 0.82, 1.0, 1.0);
 uniform float vein_glow = 0.0;
@@ -155,8 +161,13 @@ void fragment() {
 	vec3 ash_t = texture(ash_tex, v_obj_pos.xz * ash_scale + v_obj_pos.y * 0.1).rgb;
 	float lum = dot(tex.rgb, vec3(0.3, 0.59, 0.11));
 	float facing = clamp(dot(wn, up) * 0.6 + 0.5, 0.0, 1.0);
-	float ash = clamp(v_ash * (facing * 1.3 + (0.55 - lum) * 0.8), 0.0, 1.0);
+	float ash = clamp(v_ash * (facing * 1.3 + (0.55 - lum) * ash_crevice), 0.0, 1.0);
 	ash = smoothstep(0.1, 0.7, ash) * v_ash + ash * (1.0 - v_ash) * 0.3;
+	if (ash_top + ash_foot > 0.0) {
+		float lies = smoothstep(0.3, 0.75, dot(wn, up) + (lum - 0.3) * 0.5) * ash_top;
+		float drift = ash_foot * (1.0 - smoothstep(0.0, ash_foot_h, v_obj_pos.y + (lum - 0.3) * 0.3));
+		ash = max(ash, clamp(lies + drift, 0.0, 1.0) * (1.0 - v_growth.y));
+	}
 	col = mix(col, ash_t * ash_color.rgb, ash);
 	// Withering: the wood dries out to a pale, dead grey.
 	float dry = smoothstep(0.0, 0.6, v_growth.y);

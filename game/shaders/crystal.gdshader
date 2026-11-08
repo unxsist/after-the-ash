@@ -28,6 +28,21 @@ uniform float glow_day = 0.04;
 uniform float glow_pulse = 0.15;
 uniform vec4 ash_color : source_color = vec4(0.6, 0.6, 0.59, 1.0);
 uniform float ash_base : hint_range(0.0, 1.0) = 0.0;
+// Stone wave 2: milky toward the root (selenite clears toward its tip; an even glassy blade read as clip-art). 0 = off (the site's crystals).
+uniform float root_milk : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 milk_color : source_color = vec4(0.8, 0.78, 0.74, 1.0);
+// Stone wave 2b (all off by default; only meshes with the across-face coordinate in COLOR.r get bevels, facets, crust and sparkle):
+uniform float clarity : hint_range(0.0, 1.0) = 0.0;          // the tips clear: the deep layer and the veins show, glossier
+uniform vec4 vein_color : source_color = vec4(0.62, 0.5, 0.36, 1.0);
+uniform vec4 clear_color : source_color = vec4(0.8, 0.85, 0.88, 1.0);  // the clear part's colour (it shows the light through it)
+uniform float vein_amount : hint_range(0.0, 1.0) = 0.0;      // veins seen inside, through the clear part
+uniform float facet_value : hint_range(0.0, 0.6) = 0.0;      // each facet's own value
+uniform float bevel_width : hint_range(0.0, 0.4) = 0.0;      // the bevelled edges, as a share of the facet's width
+uniform float bevel_bend : hint_range(0.0, 3.0) = 1.2;
+uniform float crust_height : hint_range(0.0, 0.5) = 0.0;     // the ash crust at the root, as a share of the blade
+uniform float crust_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float sparkle : hint_range(0.0, 4.0) = 0.0;
+uniform float sparkle_density : hint_range(0.0, 0.2) = 0.04;
 
 // --- Growth and withering (identical in foliage, bark, crystal and rock.gdshader) ---------------------
 // INSTANCE_CUSTOM.x = growth seconds (integer part) + variation seed (fraction); .z = birth time and
@@ -73,6 +88,8 @@ vec3 growth_vertex(vec3 v, vec4 g, float seed) {
 // --- end growth ---
 
 varying vec3 v_world_normal;
+varying vec3 v_obj_normal;
+varying vec3 v_obj_pos;
 varying vec3 v_up;
 varying float v_seed;
 varying float v_ash;
@@ -85,6 +102,8 @@ void vertex() {
 	VERTEX = growth_vertex(VERTEX, v_growth, v_seed);
 	v_up = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_obj_normal = NORMAL;
+	v_obj_pos = VERTEX;
 }
 
 void fragment() {
@@ -94,30 +113,77 @@ void fragment() {
 	vec3 view_w = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float tip = COLOR.a;
 	float phase = COLOR.g;
+	// Stone wave 2b: COLOR.r is the across-face coordinate (0.1 .. 0.9; 0 = none, older meshes).
+	float has_edge = step(0.05, COLOR.r);
+	float across = clamp((COLOR.r - 0.1) / 0.8, 0.0, 1.0);
+	// Each flat facet its own value: a hash of its (flat) normal in object space, so it turns with the instance.
+	vec3 fn = normalize(v_obj_normal);
+	float facet = fract(sin(dot(floor(fn * 7.0 + 0.5), vec3(12.9898, 78.233, 37.719)) + v_seed * 17.0) * 43758.5453);
 
 	// Surface fibres plus a deeper, blurrier layer offset along the view (fake refraction depth).
 	vec3 surf = texture(fibre_tex, UV).rgb;
 	vec2 par = vec2(dot(VIEW, TANGENT), dot(VIEW, BINORMAL));
 	vec3 deep = textureLod(fibre_tex, UV * 0.7 - par * depth_scale + phase, 3.0).rgb;
+	// A second, sharper inner layer deeper still: the veins seen through the clear part, shifted by the view (cheap refraction).
+	vec3 veins = textureLod(fibre_tex, UV * 1.3 + par * depth_scale * 2.2 + phase * 3.1, 1.0).rgb;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	vec3 col = mix(deep * deep_color.rgb * 1.15, surf * surface_color.rgb, 0.5 + 0.45 * fres);
+	// Clear toward the tip: the deep layer (darker, cooler, the veins inside) shows more; milky toward the root.
+	float clear = smoothstep(0.25, 0.95, tip) * clarity * has_edge;
+	vec3 inner_col = deep * deep_color.rgb * 1.15;
+	// The clear part: cool and light, with milky clouds drifting inside (the deep layer, brightened where it is light).
+	float cloud = smoothstep(0.45, 0.8, dot(deep, vec3(0.333)));
+	inner_col = mix(inner_col, mix(clear_color.rgb, milk_color.rgb * 1.1, cloud * 0.7), clear);
+	// (the swatch's veins are its ochre lines: found by their warmth, red minus blue)
+	inner_col = mix(inner_col, vein_color.rgb, smoothstep(0.13, 0.24, veins.r - veins.b) * vein_amount);
+	vec3 col = mix(inner_col, surf * surface_color.rgb, mix(0.5, 0.12, clear) + 0.45 * fres);
 	col *= 0.9 + 0.2 * v_seed;
-	// Ash settles on upward facets and around the root.
-	float ash = clamp(v_ash * (smoothstep(0.2, 0.8, dot(wn, up)) + (1.0 - tip) * 0.6), 0.0, 1.0);
+	// (the clear part's facets differ more: some show the light through, some the dark ground below)
+	float fv = facet_value * (1.0 + clear * 0.6);
+	col *= mix(1.0, mix(1.0 - fv, 1.0 + fv * 0.6, facet * facet * (3.0 - 2.0 * facet)), has_edge);
+	col = mix(col, milk_color.rgb * (0.85 + 0.3 * dot(surf, vec3(0.333))), pow(1.0 - tip, 1.5) * root_milk);
+	// Bevelled, chipped edges: a narrow band along each facet's long edges (its width broken by noise along the blade) is brighter
+	// and its normal bends over the edge, so the edges catch the light like the concept's ground crystal.
+	float chip = texture(fibre_tex, vec2(across * 0.13 + phase, UV.y * 3.1)).g;
+	float bw = bevel_width * (0.55 + 0.9 * chip);
+	float e0 = 1.0 - smoothstep(0.0, bw, across);
+	float e1 = smoothstep(1.0 - bw, 1.0, across);
+	float edge = max(e0, e1) * has_edge * (1.0 - smoothstep(0.92, 1.0, tip) * 0.5);
+	// Just inside the bright bevel a thin darker line (the edge refracting the ground), as glass edges read.
+	float line_in = (smoothstep(bw * 0.9, bw * 1.3, across) - smoothstep(bw * 1.5, bw * 2.4, across)
+			+ smoothstep(1.0 - bw * 2.4, 1.0 - bw * 1.5, across) - smoothstep(1.0 - bw * 1.3, 1.0 - bw * 0.9, across)) * has_edge * clear;
+	col *= 1.0 - line_in * 0.35;
+	col = mix(col, vec3(1.0, 0.99, 0.97), edge * 0.7);
+	// Ash settles on upward facets and around the root. At the root it is a crust with a ragged line, not a fade.
+	float crust_n = dot(texture(fibre_tex, UV * vec2(2.0, 0.6) + phase * 1.7).rgb, vec3(0.333));
+	float crust_line = crust_height * (0.6 + 0.8 * crust_n);
+	float crust = (1.0 - smoothstep(crust_line - 0.03, crust_line + 0.01, tip)) * has_edge;
+	// (Wave 2b meshes: a dusting on the facets that face up, not a coat: at the sleeping site, ash_base 0.5 painted every blade grey.)
+	float ash = clamp(v_ash * mix(smoothstep(0.2, 0.8, dot(wn, up)) + (1.0 - tip) * 0.6,
+			smoothstep(0.45, 0.9, dot(wn, up)) * 0.6 + (1.0 - tip) * 0.12, has_edge), 0.0, 1.0);
+	ash = max(ash, crust * crust_amount);
 	ash = max(ash, smoothstep(0.0, 0.7, v_growth.y));
-	col = mix(col, ash_color.rgb, ash * 0.85);
+	col = mix(col, ash_color.rgb * mix(1.0, 0.82 + 0.3 * crust_n, crust), ash * 0.85);
 	ALBEDO = col;
-	ROUGHNESS = mix(roughness, 0.9, ash);
-	NORMAL_MAP = texture(fibre_normal, UV).rgb;
-	NORMAL_MAP_DEPTH = 0.35;
+	ROUGHNESS = mix(mix(roughness, roughness * 0.5, clear), 0.9, ash);
+	vec3 nm = texture(fibre_normal, UV).rgb * 2.0 - 1.0;
+	nm.x += (e1 - e0) * bevel_bend * has_edge * (1.0 - ash);
+	NORMAL_MAP = normalize(nm) * 0.5 + 0.5;
+	NORMAL_MAP_DEPTH = 0.35 + 0.65 * edge;
 	float ao = COLOR.b;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.3;
 	vec3 sky = sky_ambient(world_pos, wn);
 	EMISSION += ALBEDO * sky * ao;
-	// Sky reflection on the facets.
+	// Sky reflection on the facets (stronger where the blade is clear, and on the bevels).
 	vec3 r = reflect(-view_w, wn);
-	EMISSION += sky_ambient(world_pos, r) * fres * reflection * (1.0 - ash) * ao;
+	float refl = reflection * (1.0 + clear * 1.2 + edge * 2.0) * mix(1.0, 0.6 + 0.8 * facet, has_edge);
+	EMISSION += sky_ambient(world_pos, r) * (fres + edge * 0.35) * refl * (1.0 - ash) * ao;
+	// Sparkle: a few cleavage flakes inside catch the light as the view moves (tiny, cheap: one hash per 3D cell, in object space).
+	vec3 sp = v_obj_pos * 14.0;
+	vec3 cell = floor(sp);
+	float h = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7)) + floor(dot(view_w, vec3(3.1, 5.7, 4.3)) * 2.0) * 7.3 + phase * 91.0) * 43758.5453);
+	float spark = step(1.0 - sparkle_density, h) * (1.0 - smoothstep(0.04, 0.16, length(fract(sp) - 0.5))) * (1.0 - ash) * has_edge;
+	EMISSION += spark * sparkle * mix(vec3(1.0), sky_ambient(world_pos, wn) * 3.0, 0.3) * (0.4 + 0.6 * daylight(world_pos));
 
 	// Inner glow: strongest at night, brighter toward the root, gently pulsing per crystal.
 	float night = 1.0 - daylight(world_pos);

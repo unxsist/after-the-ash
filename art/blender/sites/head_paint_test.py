@@ -37,6 +37,8 @@ REFS = os.path.join(ROOT, "art", "imagegen", "refs")
 RES = 1024
 # (name, azimuth around Z from -Y (the face's side), elevation): the face looks up at about 40 degrees, so the front camera sits 35 degrees up.
 VIEWS = {"front": (0.0, 35.0), "three": (42.0, 28.0)}
+# Rollout wave 2: the sides and the back (two views left 45.8% of the texels unseen). --views=three_l,side_l,side_r,back renders only those and merges cameras.json.
+MORE_VIEWS = {"three_l": (-42.0, 28.0), "side_l": (-90.0, 18.0), "side_r": (90.0, 18.0), "back": (180.0, 25.0)}
 
 
 def load_head():
@@ -132,7 +134,15 @@ def stage_clay():
     clay_material(ob)
     setup_clay_scene()
     cams = {}
-    for name, (az, el) in VIEWS.items():
+    views = VIEWS
+    if "views" in ARGS:
+        allv = dict(VIEWS, **MORE_VIEWS)
+        views = {n: allv[n] for n in ARGS["views"].split(",")}
+        cp = os.path.join(WORK, "cameras.json")
+        if os.path.exists(cp):
+            with open(cp) as f:
+                cams = json.load(f)
+    for name, (az, el) in views.items():
         cam, R, c, span = camera_for(ob, az, el)
         raw = os.path.join(WORK, f"clay_{name}_rgba.png")
         render_png(raw)
@@ -310,8 +320,8 @@ def stage_project():
         cams = json.load(f)
     results = {}
     painted = {}
-    for name in VIEWS:
-        job = ARGS.get(f"job_{name}") or {"front": "stone_04_head_paint_front", "three": "stone_05_head_paint_three"}[name]
+    for name in dict(VIEWS, **MORE_VIEWS):
+        job = ARGS.get(f"job_{name}") or {"front": "stone_04_head_paint_front", "three": "stone_05_head_paint_three"}.get(name, f"stone_r2_head_paint_{name}")
         path = os.path.join(ROOT, "art", "inbox", job, f"head_paint_{name}.png")
         if not os.path.exists(path):
             print("missing", path)
@@ -342,10 +352,27 @@ def stage_project():
         return
     # the projection: a head render with the paint against the clay, whatever the IoU said (the point is to look at it)
     ob = load_head()
-    size = 1536
+    size = int(ARGS.get("size", "1024"))
     uv_tex = project(ob, painted, cams, size)
     img.save(os.path.join(WORK, "head_paint_albedo.png"), uv_tex)
+    detail_map(uv_tex)
     render_compare(ob, uv_tex, results)
+
+
+def detail_map(uv_tex):
+    """Rollout wave 2, the port: the paint as a delighted value map (its luminance over a wide blur of itself, 0.5 = no change), so the game keeps the head's own keyed colour and gets the painted stains, rain tracks and cavity dirt. Writes site_head_paint.png (R) next to the head when --ship."""
+    lum = uv_tex @ np.array((0.3, 0.59, 0.11), np.float32)
+    k = 41
+    pad = np.pad(lum, k, mode="edge")
+    cs = np.cumsum(np.cumsum(pad, 0), 1)
+    box = (cs[2 * k:, 2 * k:] - cs[:-2 * k, 2 * k:] - cs[2 * k:, :-2 * k] + cs[:-2 * k, :-2 * k]) / float((2 * k) ** 2)
+    box = box[:lum.shape[0], :lum.shape[1]]
+    d = np.clip(0.5 + 0.5 * (lum / np.maximum(box, 1e-3) - 1.0) * 1.6, 0.0, 1.0)
+    out = np.repeat(d[..., None], 3, 2).astype(np.float32)
+    img.save(os.path.join(WORK, "head_paint_detail.png"), out)
+    if "ship" in ARGS:
+        img.save(os.path.join(ROOT, "game", "assets", "models", "sites", "site_head_paint.png"), out)
+        print("shipped site_head_paint.png")
 
 
 def project(ob, painted, cams, size):
@@ -436,7 +463,8 @@ def project(ob, painted, cams, size):
     out = acc / np.maximum(wsum[..., None], 1e-4)
     fill = wsum < 1e-3
     print(f"unseen texels: {float(fill[cov].mean()):.3f}")
-    out[fill] = np.array((0.42, 0.4, 0.36), np.float32)
+    # the fill (wave 2): what no view saw takes the seen texels' mean, so it reads as no detail
+    out[fill] = out[cov & ~fill].mean(0) if (cov & ~fill).any() else np.array((0.42, 0.4, 0.36), np.float32)
     # our rows run with v up; img works top row first
     return np.clip(out[::-1], 0, 1)
 
@@ -464,13 +492,13 @@ def render_compare(ob, uv_tex, results):
     ob.data.materials.clear()
     ob.data.materials.append(m)
     rows = []
-    for az, el in ((0, 35), (42, 28), (-30, 30), (85, 25)):
+    for az, el in ((0, 35), (42, 28), (-90, 20), (180, 25)):
         camera_for(ob, az, el)
         p = os.path.join(WORK, f"painted_{az}.png")
         render_png(p)
         rows.append(img.load(p)[..., :3])
     sheet = np.concatenate(rows, 1)
-    img.save_jpg(os.path.join(ROOT, "docs", "progress", "2026-11-07-premium", "stone_head_paint_result.jpg"), sheet, 90)
+    img.save_jpg(os.path.join(WORK, "stone_head_paint_result.jpg"), sheet, 90)
     print("wrote the result sheet;", json.dumps(results))
 
 

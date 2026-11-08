@@ -30,6 +30,9 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.82;
 uniform float cavity_dark : hint_range(0.0, 1.0) = 0.55;
 uniform float seed = 0.0;
 uniform float use_mask2 = 0.0;
+// Stone wave 2: the head's projection paint as a delighted value map (0.5 = no change; art/blender/sites/head_paint_test.py detail_map): its stains, rain tracks and cavity dirt, in the head's own keyed colour.
+uniform sampler2D paint_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float paint_amount = 0.0;
 uniform float streaks = 0.55;            // how much old rain has darkened the steep faces
 uniform vec3 streak_axis = vec3(0.0, 1.0, 0.0);  // the way water ran (object space, downhill reversed)
 
@@ -61,11 +64,17 @@ uniform float edge_wear : hint_range(0.0, 1.0) = 0.0;
 uniform float top_bleach : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 rain_tint : source_color = vec4(0.62, 0.64, 0.66, 1.0);  // the rebuilt stones' rain runs ochre
 uniform float ash_floor = 0.25;                                       // how much ash clings to a steep face: the rebuilt stones stay limestone
+uniform float dead_moss = 0.0;   // stone wave 2: while the god sleeps, dry dead moss and dark stain in the hollows, the ledges and the foot (fades as the live moss comes)
 uniform float ledge_moss = 0.0;                                       // moss prefers the ledges (mask2 R)
 uniform float sat_dormant : hint_range(0.0, 1.0) = 1.0;               // the ring's stone keys to the ash while the god sleeps
 uniform float sat_awake : hint_range(0.0, 1.0) = 1.0;                 // and warms as he wakes
 uniform float ash_foot = 0.0;                                         // ash drifted up the foot of an upright stone
+uniform float mask2_tone : hint_range(0.0, 1.0) = 0.0;                 // the dais: each flagstone its own value (mask2 A)
 uniform float glyph_soften : hint_range(0.0, 1.0) = 0.0;              // the carving reads as a cut line, not paint: less cavity and AO inside the glyphs
+uniform float foot_dark : hint_range(0.0, 1.0) = 0.0;                 // stone send-back: a darker, damp foot where an upright stone meets the ground (object y 0.25-0.9)
+uniform float lichen_value : hint_range(0.0, 1.5) = 1.0;              // stone send-back: the crusts' value against the stone (below 1: dark crusts, value breakup)
+uniform float top_streak : hint_range(0.0, 1.0) = 0.0;                // stone send-back: old rain stain running down from a standing stone's broken top
+uniform float top_y = 6.0;                                            // the top of the stone, object y
 
 varying vec3 v_obj;
 varying vec3 v_obj_n;
@@ -136,6 +145,7 @@ void fragment() {
 	col *= mix(vec3(0.94, 0.97, 1.04), vec3(1.05, 1.0, 0.92), smoothstep(0.42, 0.62, big_l));
 	col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, mix(sat_awake, sat_dormant, ash));
 	col *= 1.0 - cavity_dark * smoothstep(0.05, 0.6, cav) * (1.0 - glyph_soften * mk.a);
+	col *= 1.0 + (texture(paint_tex, UV).r - 0.5) * 2.0 * paint_amount;
 	ao = mix(ao, 1.0, glyph_soften * mk.a);
 	// the hair of the head is worn darker between its locks
 	col *= 1.0 - hair * 0.14;
@@ -148,6 +158,7 @@ void fragment() {
 	// premium stone: pale worn edges, sun-bleached tops: the value groups that read from the game camera
 	col = mix(col, col * vec3(1.3, 1.27, 1.2) + vec3(0.025), smoothstep(0.35, 0.85, facing) * top_bleach);
 	col = mix(col, col * 1.32 + vec3(0.04), mk2.b * edge_wear);
+	col *= 1.0 + (mk2.a - 0.5) * mask2_tone;
 
 	// rain: long streaks down steep faces, dark and a little cool, starting under whatever juts out
 	float along = dot(v_obj, streak_axis);
@@ -156,6 +167,12 @@ void fragment() {
 	rain = smoothstep(0.50, 0.66, rain + (0.5 - big_l) * 0.3);
 	rain = max(rain * (1.0 - smoothstep(0.1, 0.85, abs(facing))), mk2.g * 0.55 * (1.0 - hair));
 	col *= mix(vec3(1.0), rain_tint.rgb, rain * streaks);
+	// under the broken top: long dark stains of different lengths, strongest high up, on the steep faces only
+	float tstreak = texture(stone_tex, vec2(streak_uv.x * 1.7 + 0.31, 0.2 + seed)).r;
+	float reach_down = 0.6 + 2.6 * tstreak;
+	float under_top = smoothstep(top_y - reach_down, top_y - 0.15, v_obj.y) * (1.0 - smoothstep(0.35, 0.8, facing));
+	float tst = smoothstep(0.45, 0.62, tstreak + (big_l - 0.5) * 0.25) * under_top * top_streak * upright;
+	col *= mix(vec3(1.0), rain_tint.rgb * vec3(0.8, 0.78, 0.76), tst);
 
 	vec3 n_obj = tri_normal(stone_normal, p, n0, w, detail_normal);
 
@@ -163,7 +180,7 @@ void fragment() {
 	vec4 lc = tri_sample4(lichen_tex, v_obj * lichen_scale + seed * 3.0, w);
 	float lichen_big = smoothstep(0.42, 0.60, dot(tri_sample(stone_tex, p * 0.055 + 5.1, w), vec3(0.333)));
 	float lichen_m = smoothstep(0.35, 0.8, lc.a) * lichen_big * (0.4 + 0.6 * smoothstep(-0.2, 0.3, facing)) * (1.0 - hair * 0.5);
-	vec3 lc_col = mix(vec3(dot(lc.rgb, vec3(0.333))) * vec3(0.92, 0.9, 0.86), lc.rgb, lichen);
+	vec3 lc_col = mix(vec3(dot(lc.rgb, vec3(0.333))) * vec3(0.92, 0.9, 0.86), lc.rgb, lichen) * lichen_value;
 	col = mix(col, lc_col, lichen_m * (0.35 + 0.65 * lichen));
 
 	// moss: hollows, upward faces, the foot of the stones and the hair, spreading in patches with a broken edge
@@ -183,7 +200,13 @@ void fragment() {
 	float crumble = smoothstep(an * 0.7 + 0.15, an * 0.7 + 0.3, ash * 1.1);
 	float ash_m = clamp(lies * crumble, 0.0, 1.0);
 	col = mix(col, moss_c * (0.82 + 0.3 * smoothstep(0.1, 0.6, ao)), moss_m * (1.0 - ash_m));
+	float dead_m = smoothstep(1.18 - dead_moss * 0.62, 1.34 - dead_moss * 0.62, moss_site) * dead_moss * (1.0 - moss) * (1.0 - moss_m);
 	col = mix(col, ash_t, ash_m);
+	// (the dormant stones lie under ash almost everywhere: the stain shows through it as damp, darker grit)
+	col = mix(col, col * vec3(0.66, 0.62, 0.55) * (0.75 + 0.5 * moss_l), dead_m * (1.0 - ash_m * 0.45));
+	// the foot: damp and in the ground's shadow, so the ring doesn't melt into the pale ash around it
+	float foot = foot_dark * upright * (1.0 - smoothstep(0.25, 0.9, v_obj.y + (an - 0.5) * 0.3));
+	col *= 1.0 - foot;
 	vec3 n_ash = tri_normal(ash_normal, ap * 3.0, n0, w, 0.5);
 	vec3 n_moss = tri_normal(moss_normal, mp, n0, w, 0.9);
 	n_obj = normalize(mix(n_obj, n_moss, moss_m));
@@ -193,7 +216,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	ALBEDO = col;
 	ROUGHNESS = mix(roughness, 0.95, max(moss_m, ash_m));
-	float ao_c = ao * mix(1.0, 0.6, ground);
+	float ao_c = ao * mix(1.0, 0.6, ground) * (1.0 - foot * 0.6);
 	AO = ao_c;
 	AO_LIGHT_AFFECT = 0.4;
 	EMISSION = ALBEDO * sky_ambient(world_pos, wn) * ao_c;

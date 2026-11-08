@@ -545,7 +545,10 @@ func _stone_material(model: String, seed_v: float) -> ShaderMaterial:
 	m.set_shader_parameter("glow_color", GOLD)
 	m.set_shader_parameter("seed", seed_v)
 	# premium stone: the ring is one set: pale limestone keyed to the ash, whether the stone is rebuilt or not
-	if model.begins_with("site_stone"):
+	# stone rollout: the dais and the head are of the same stone, or the site reads as two values
+	if model.begins_with("site_stone") or model == "site_dais" or model == "site_head" or model == "site_crag":
+		m.set_shader_parameter("lichen_tex", load(VEG + "rock_lichen_crust.png"))
+		m.set_shader_parameter("lichen_scale", 0.55)
 		m.set_shader_parameter("stone_tex", load(TEX + "stone_limestone.png"))
 		m.set_shader_parameter("stone_normal", load(TEX + "stone_limestone_n.png"))
 		m.set_shader_parameter("tex_scale", 0.42)
@@ -560,14 +563,21 @@ func _stone_material(model: String, seed_v: float) -> ShaderMaterial:
 		m.set_shader_parameter("sat_dormant", 0.42)
 		m.set_shader_parameter("sat_awake", 0.8)
 		m.set_shader_parameter("streaks", 0.5)   # the old stones' rain comes from the swatch alone; it blotches at the rebuilt stones' strength
+		m.set_shader_parameter("lichen_value", 0.78)   # stone send-back: the crusts break the value up (darker), not only the colour
+		m.set_shader_parameter("dead_moss", 0.6)   # stone wave 2: dry dead moss and stain in the hollows while the god sleeps
 		# the rebuilt stones (art/blender/sites/site_stone_chisel.py) have rain and edge wear in a second mask
-		if ResourceLoader.exists(MODELS + model + "_mask2.png"):
+		if model == "site_head":
+			m.set_shader_parameter("cavity_dark", 0.42)   # its relief is deep and broad: it keeps more of its shadow than the ring's fine carving
+			m.set_shader_parameter("glyph_soften", 0.3)
+		elif ResourceLoader.exists(MODELS + model + "_mask2.png"):
 			m.set_shader_parameter("mask2_tex", load(MODELS + model + "_mask2.png"))
 			m.set_shader_parameter("use_mask2", 1.0)
 			m.set_shader_parameter("streaks", 0.72)
 			m.set_shader_parameter("edge_wear", 0.5)
 			m.set_shader_parameter("top_bleach", 0.3)
 			m.set_shader_parameter("ledge_moss", 0.85)
+			if model == "site_dais":
+				m.set_shader_parameter("mask2_tone", 0.34)
 	return m
 
 
@@ -629,6 +639,10 @@ func _build_head() -> void:
 	_head_mat.set_shader_parameter("tex_scale", 0.3)
 	_head_mat.set_shader_parameter("mask2_tex", load(MODELS + "site_head_mask2.png"))
 	_head_mat.set_shader_parameter("use_mask2", 1.0)
+	if ResourceLoader.exists(MODELS + "site_head_paint.png"):
+		# stone wave 2: the projection paint (six views), as value only
+		_head_mat.set_shader_parameter("paint_tex", load(MODELS + "site_head_paint.png"))
+		_head_mat.set_shader_parameter("paint_amount", 0.8)
 	var jewel: Array = info.get("jewel", [0, 12, 0])
 	_head_mat.set_shader_parameter("ignite_origin", Vector3(jewel[0], jewel[1], jewel[2]))
 	_head = _mesh_node("site_head", _head_mat, "Head")
@@ -640,10 +654,15 @@ func _build_head() -> void:
 	_crag_mat.set_shader_parameter("ignite_mode", 1)
 	_crag_mat.set_shader_parameter("upright", 0.0)
 	_crag_mat.set_shader_parameter("tex_scale", 0.17)
-	_crag_mat.set_shader_parameter("tint", Color(0.72, 0.69, 0.64))
-	_crag_mat.set_shader_parameter("detail_normal", 0.8)
+	_crag_mat.set_shader_parameter("tint", Color(1.08, 1.06, 1.02))  # stone rollout: it bridges from the land's ash to the head
+	_crag_mat.set_shader_parameter("detail_normal", 0.6)
 	_crag_mat.set_shader_parameter("glow_energy", 0.0)
-	_crag_mat.set_shader_parameter("streaks", 0.75)
+	_crag_mat.set_shader_parameter("streaks", 1.0)
+	_crag_mat.set_shader_parameter("mask2_tone", 0.6)  # (stone wave 2: 0.3 left the slabs one cream; each slab its own tone now)
+	# (at the ring's strength, awake, its broad ledges wore flat lime mats with hard edges)
+	_crag_mat.set_shader_parameter("ledge_moss", 0.12)
+	_crag_mat.set_shader_parameter("moss_tint", Color(0.62, 0.66, 0.5))
+	_crag_mat.set_shader_parameter("edge_wear", 0.35)
 	var crag := _mesh_node("site_crag", _crag_mat, "Crag")
 	crag.position = _head.position
 	# Roots gripping the head: dead and pale until it wakes.
@@ -684,6 +703,11 @@ func _build_stones() -> void:
 		mat.set_shader_parameter("ignite_extent", 7.6 if model == "site_stone_c" else 6.6)
 		mat.set_shader_parameter("upright", 0.0 if pose == "fallen" else 1.0)
 		var node := _mesh_node(model, mat, "Stone%d" % i)
+		# stone send-back: a darker damp foot, so the ring doesn't melt into the ash, and old stain under the broken tops
+		mat.set_shader_parameter("foot_dark", 0.34)
+		mat.set_shader_parameter("top_streak", 1.0)
+		if node.mesh:
+			mat.set_shader_parameter("top_y", node.mesh.get_aabb().end.y)
 		node.transform = Transform3D(b.scaled(Vector3.ONE * STONE_SCALE), pos + Vector3(0.0, _ground_y(pos) - sink, 0.0))
 		var st := {node = node, mat = mat, t0 = T_STONES + i * STONE_STEP, fallen = pose == "fallen", model = model}
 		_stones.append(st)
@@ -873,7 +897,7 @@ func _multimesh(node_name: String, mesh: Mesh, xfs: Array, mat: Material, custom
 
 
 func _build_rubble() -> void:
-	var kinds := ["rock_medium_a", "rock_medium_b", "rock_boulder_round"]
+	var kinds := ["rock_medium_a", "rock_medium_b", "rock_medium_a"]  # (the boulder scaled to rubble read as a clam shell)
 	var xfs: Array = [[], [], []]
 	var custom: Array = [[], [], []]
 	for st in _stones:
@@ -891,7 +915,7 @@ func _build_rubble() -> void:
 		var p := Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(9.6, 13.0)
 		p.y = _ground_y(p) - 0.15
 		var k := _rng.randi() % 3
-		var s := _rng.randf_range(0.25, 0.6) if k == 2 else _rng.randf_range(0.4, 1.0)
+		var s := _rng.randf_range(0.8, 1.7) if k == 2 else _rng.randf_range(0.4, 1.0)
 		xfs[k].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), p))
 		custom[k].append(Color(_rng.randf(), 0.6, 0.0, 0.0))
 	for i in kinds.size():

@@ -40,10 +40,13 @@ uniform float streak_dark : hint_range(0.0, 1.0) = 0.3;   // the ochre stain's s
 uniform vec4 streak_tint : source_color = vec4(0.62, 0.6, 0.6, 1.0);
 uniform float tone_amount : hint_range(0.0, 1.0) = 0.3;   // each block or bed a little different
 uniform float foot_dark : hint_range(0.0, 1.0) = 0.45;    // the foot goes dark and earthy where it meets the ground
+uniform vec2 foot_y = vec2(0.0, 0.8);   // stone wave 2: object heights where the foot band fades out (the outcrop is sunk about 1 m, so its ground line is higher up)
 uniform vec4 foot_tint : source_color = vec4(0.62, 0.55, 0.46, 1.0);
 uniform sampler2D lichen_tex : source_color, hint_default_transparent, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float lichen_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float lichen_scale = 0.33;
+uniform float lichen_sat = 1.0;                           // quiet colonies: never lime against the ash
+uniform float lichen_value = 1.0;
 uniform float top_bleach : hint_range(0.0, 1.0) = 0.3;    // sun-bleached top planes: the value group that reads from far away
 uniform float moss_patch = 0.5;                           // higher: fewer, smaller patches
 uniform float sat_ash : hint_range(0.0, 1.0) = 1.0;       // saturation of the bare stone on dead land: it keys to the ash and its light, not the concept's warm sand
@@ -52,7 +55,15 @@ uniform vec4 life_tint : source_color = vec4(1.0);        // the pale stone that
 uniform float ash_top_lo = 0.3;                           // how up-facing a surface must be to start holding ash, and to hold it fully (a dip slope is steep enough to shed it)
 uniform float ash_top_hi = 0.72;
 uniform float moss_face_lo = 0.52;                        // how up-facing a surface must be for moss patches (a dip slope's per-block mask would give rectangles)
+uniform float moss_soft = 0.055;                          // how wide the edge of a moss patch is, and how much the moss's own texture breaks it (a clean edge reads as icing)
+uniform float moss_break = 0.3;
 uniform float moss_joint = 0.0;                           // moss in the joints and hollows, in broken runs
+uniform float wet_band = 0.0;                             // stone rollout: on the coast: metres above the sea the stone stays dark and wet, with a pale salt line over it (0: skipped)
+uniform float salt_amount = 0.5;
+uniform float grain_amount = 0.0;                         // stone rollout: the swatch again at a finer scale: the crystal grain up close (0: skipped)
+uniform float grain_scale = 3.3;
+uniform float tex_contrast = 1.0;                         // the swatch's big strokes can be calmed (the outcrop's plates): towards tex_mean, its mean in linear light
+uniform float tex_mean = 0.17;
 
 // --- Growth and withering (identical in foliage, bark, crystal and rock.gdshader) ---------------------
 // INSTANCE_CUSTOM.x = growth seconds (integer part) + variation seed (fraction); .z = birth time and
@@ -159,11 +170,17 @@ void fragment() {
 	vec3 nb_view = normalize(TANGENT * nb.x + BINORMAL * nb.y + NORMAL * nb.z);
 	vec3 n0 = normalize(transpose(m) * (INV_VIEW_MATRIX * vec4(nb_view, 0.0)).xyz);
 	vec3 p = v_obj_pos * tex_scale + v_seed * 17.0;
-	vec3 col = tri_sample(rock_tex, p, w) * tint.rgb;
+	vec3 col = mix(vec3(tex_mean), tri_sample(rock_tex, p, w), tex_contrast) * tint.rgb;
 	// Large-scale tonal variation so big faces aren't one flat colour.
 	vec3 big = tri_sample(rock_tex, p * 0.13 + 3.1, w);
 	col *= 0.75 + 0.5 * dot(big, vec3(0.333));
 	col *= 1.0 + (v_seed - 0.5) * hue_variation * vec3(1.0, 0.8, 0.6);
+	if (grain_amount > 0.0) {
+		// (one projection, the dominant one: grain has no direction a seam would show, and these rocks are many)
+		vec3 pg = p * grain_scale + 1.7;
+		vec2 guv = w.x > w.y && w.x > w.z ? pg.zy : (w.y > w.z ? pg.xz : pg.xy);
+		col *= 1.0 + (dot(texture(rock_tex, guv).rgb, vec3(0.333)) - 0.42) * grain_amount;
+	}
 	float lum = dot(col, vec3(0.3, 0.59, 0.11));
 	col = mix(vec3(lum), col, mix(1.0, mix(sat_life, sat_ash, smoothstep(0.1, 0.6, v_ash)), has_mask));
 	col *= mix(vec3(1.0), life_tint.rgb, has_mask * (1.0 - smoothstep(0.1, 0.6, v_ash)));
@@ -176,7 +193,7 @@ void fragment() {
 
 	// premium stone: the baked mask, or the vertex colours standing in for it.
 	vec4 mk = has_mask > 0.5 ? texture(baked_mask, UV) : vec4(COLOR.b, 0.5, 0.0, 0.5);
-	float foot = has_mask > 0.5 ? 1.0 - smoothstep(0.0, 0.8, v_obj_pos.y) : 0.0;
+	float foot = has_mask > 0.5 ? 1.0 - smoothstep(foot_y.x, foot_y.y, v_obj_pos.y) : 0.0;
 	float cav = has_mask > 0.5 ? 1.0 - smoothstep(0.26, 0.47, mk.g) : 0.0;
 	col *= 1.0 + (mk.a - 0.5) * tone_amount * 2.0 * has_mask;
 	col *= mix(vec3(1.0), mix(vec3(0.93, 0.97, 1.05), vec3(1.05, 1.0, 0.92), mk.a), has_mask);
@@ -184,11 +201,19 @@ void fragment() {
 	col *= 1.0 - cav * cavity_dark;
 	col = mix(col, col * vec3(1.3, 1.27, 1.2) + vec3(0.025), smoothstep(0.35, 0.85, facing) * top_bleach * has_mask);
 	col = mix(col, col * foot_tint.rgb, foot * foot_dark);
+	float wet_m = 0.0;
+	if (wet_band > 0.0) {
+		float hs = length(world_pos) - planet_radius + (dot(big, vec3(0.333)) - 0.45) * wet_band * 0.9;
+		wet_m = 1.0 - smoothstep(wet_band * 0.55, wet_band, hs);
+		float salt = smoothstep(wet_band * 0.8, wet_band * 1.05, hs) * (1.0 - smoothstep(wet_band * 1.1, wet_band * 2.2, hs));
+		col = mix(col, col * 1.28 + vec3(0.05), salt * salt_amount);
+		col *= mix(vec3(1.0), vec3(0.4, 0.45, 0.48), wet_m);
+	}
 	// lichen: crusts on the open faces, out of the rain's way (site_lichen.png carries its coverage in alpha)
 	if (lichen_amount > 0.0) {
 		vec4 lc = tri_sample4(lichen_tex, v_obj_pos * lichen_scale + v_seed * 3.0, w);
 		float lm = smoothstep(0.35, 0.8, lc.a) * smoothstep(0.42, 0.58, dot(big, vec3(0.333)) + (lichen_amount - 0.5) * 0.3) * (1.0 - clamp(mk.b * 2.0, 0.0, 1.0)) * (1.0 - foot);
-		col = mix(col, lc.rgb, lm * lichen_amount);
+		col = mix(col, mix(vec3(dot(lc.rgb, vec3(0.3, 0.59, 0.11))), lc.rgb, lichen_sat) * lichen_value, lm * lichen_amount);
 	}
 
 	// Edge wear: lighter, smoother convex edges.
@@ -205,7 +230,7 @@ void fragment() {
 		// premium stone: moss only where it can sit: faces that look up, away from edges, in the sheltered parts of a ledge; none on the steep faces
 		moss_m *= smoothstep(moss_face_lo, moss_face_lo + 0.28, facing) * (1.0 - edge) * smoothstep(0.25, 0.6, mk.r) * (1.0 - foot);
 		// and in patches, where the water sits (the rain map's sources are patchy on purpose)
-		moss_m *= smoothstep(moss_patch - 0.06, moss_patch + 0.05, mk.a + (mn - 0.35) * 0.3);
+		moss_m *= smoothstep(moss_patch - moss_soft, moss_patch + moss_soft, mk.a + (mn - 0.35) * moss_break);
 		moss_m = max(moss_m, moss_joint * smoothstep(0.25, 0.8, cav) * smoothstep(0.3, 0.46, mn) * (1.0 - foot));
 	}
 	// Ash: settles on top first, then everywhere.
@@ -229,7 +254,7 @@ void fragment() {
 	vec3 wn = normalize(m * n_obj);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	ALBEDO = col;
-	ROUGHNESS = mix(roughness - edge * 0.15, 0.95, max(moss_m, ash));
+	ROUGHNESS = mix(mix(roughness - edge * 0.15, 0.42, wet_m), 0.95, max(moss_m, ash));
 	float ao = mk.r * (0.75 + 0.25 * smoothstep(0.1, 0.5, lum));
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;

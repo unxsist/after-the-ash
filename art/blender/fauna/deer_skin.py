@@ -49,16 +49,22 @@ def weights(V):
             d, _ = _seg_dist(P, R.HEADS[i].astype(np.float32), R.TAILS[i].astype(np.float32))
             s = (1.0 / (d + 0.012)) ** POWER * fall
             scores[:, i] = np.maximum(scores[:, i], s)
+    # The croup above the hip joint is the pelvis's: a thigh swung far forward in the gallop's gather dragged it into a bulge (most on the stag). Fades in over 10 cm above the joint.
+    for side in (("R", "L") if S.VARIANT == "stag" else ()):  # (the stag only so far: the doe and fawn weren't seen to bulge)
+        i = R.IDX["fem." + side]
+        hz = float(R.HEADS[i][2])
+        k = 0.3 + 0.7 * np.clip((hz + 0.02 - P[:, 2]) / 0.1, 0.0, 1.0)
+        scores[:, i] *= k
     # The jaw takes only what's below the mouth line, the skull the rest
     jaw_i, head_i = R.IDX["jaw"], R.IDX["head"]
-    a = np.array((R.Y(1150), R.Z(178)))
-    b = np.array((R.Y(1304), R.Z(167)))
+    a = np.array((R.Yd(1150), R.Zd(178)))
+    b = np.array((R.Yd(1304), R.Zd(167)))
     e = b - a
     Pd = S.head_space(P)  # (the jaw line is on the doe's head)
     rel = Pd[:, 1:3] - a
     below = (rel[:, 0] * e[1] - rel[:, 1] * e[0]) / np.linalg.norm(e)  # positive below the line
     k = np.clip(below / 0.012 + 0.5, 0.0, 1.0)
-    in_front = np.clip((Pd[:, 1] - R.Y(1140)) / 0.04, 0.0, 1.0)
+    in_front = np.clip((Pd[:, 1] - R.Yd(1140)) / 0.04, 0.0, 1.0)
     head_like = scores[:, jaw_i] + scores[:, head_i]
     scores[:, jaw_i] = head_like * k * in_front
     scores[:, head_i] = head_like * (1.0 - k * in_front)

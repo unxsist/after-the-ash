@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/models/ash/ash_stilled_tall_far.glb" id="1"]
-[ext_resource type="Material" path="res://assets/models/ash/materials/bark_petrified.tres" id="2"]
+[ext_resource type="Material" path="res://assets/models/ash/materials/bark_charred.tres" id="2"]
 
 [node name="ash_stilled_tall_far" instance=ExtResource("1")]
 

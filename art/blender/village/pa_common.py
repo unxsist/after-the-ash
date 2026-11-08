@@ -36,15 +36,22 @@ def cards():
         # (the top half: flowers sit up there, the leaves below are alike on all of them)
         top = px[: max(1, (y1 - y0) // 2)]
         top = top[top[..., 3] > 0.5][..., :3]
-        r, g, b = (top if len(top) else seen).mean(0)
-        if g > r * 1.02:
-            kind = "green"
-        elif b < g * 0.62:
-            kind = "gold"
-        elif r > g * 1.12:
+        # (props wave 2: the muted sheet props_r2_basket_flowers has more leaf than bloom in every sprig, so a mean colour called
+        # nearly all of them gold. Count the bloom's own pixels instead.)
+        sr = np.clip(seen, 0.0, 1.0) ** (1.0 / 2.2)  # (judged in display values: in linear a warm tan stem looks pink)
+        r_, g_, b_ = sr[:, 0], sr[:, 1], sr[:, 2]
+        pink_f = float(np.mean((r_ > g_ * 1.15) & (b_ > g_ * 0.85) & (r_ > 0.5)))
+        gold_f = float(np.mean((r_ > g_ * 1.0) & (b_ < g_ * 0.6) & (r_ > 0.6)))
+        white_f = float(np.mean((np.minimum(np.minimum(r_, g_), b_) > 0.72) & (np.max(sr, 1) - np.min(sr, 1) < 0.2)))
+        if pink_f > 0.15:
             kind = "pink"
-        else:
+        elif gold_f > 0.2:
+            kind = "gold"
+        elif white_f > 0.08:
             kind = "white"
+        else:
+            kind = "green"
+        print("pa_common: card", c["rect_px"], "pink %.3f gold %.3f white %.3f ->" % (pink_f, gold_f, white_f), kind)
         _CARDS.setdefault(kind, []).append(c)
     print("pa_common: sprigs", {k: len(v) for k, v in _CARDS.items()})
     return _CARDS
@@ -135,6 +142,51 @@ def heap(center, radius, top_z, n_green=9, n_flower=17, seed=5, name="heap", hei
         lean = d * math.cos(elev) + Vector((0, 0, math.sin(elev)))
         add_sprig(g, p, lean, rng.uniform(*height) * (1.0 if green else 0.92), "green" if green or f < 0.3 else rng.choice(weights), rng, cross=f > 0.6)
     # a bed of leaves over the floor of the heap, short enough to stay inside
+    for i in range(n_green // 2 + 2):
+        a = i * 2.39996 + 0.7
+        d = Vector((math.cos(a), math.sin(a), 0.0))
+        add_sprig(g, c + d * radius * 0.25 + Vector((0, 0, top_z - 0.015)), d + Vector((0, 0, 0.18)), radius * 0.72, "green", rng, ao0=0.4)
+    ob = vc.to_object(g, name)
+    ob["part"] = name
+    return ob
+
+
+def armful(center, radius, top_z, n_green=12, n_flower=20, seed=5, name="armful", height=(0.2, 0.3), kinds=("pink",), clusters=3, trail=4, bloom_elev=(52.0, 80.0), green_p=0.12):
+    """Props wave 2: flowers as gathered, not heaped. heap()'s rosette is a symmetric dome of the same blossom at one height: from the
+    camera a sticker on the pot. Here the blooms stand in a few clumps of their own colour and height, off centre; leaves fan out over
+    the rim and some trail down outside it, so the rim is broken; the clumps lean apart, so there are gaps of shade between them."""
+    rng = random.Random(seed)
+    g = vc.Geo([SLOT])
+    c = Vector(center)
+    # the clumps: (offset, height factor, kind)
+    cl = []
+    a0 = rng.uniform(0, 2 * math.pi)
+    for k in range(clusters):
+        a = a0 + k * 2 * math.pi / clusters + rng.uniform(-0.5, 0.5)
+        off = Vector((math.cos(a), math.sin(a), 0.0)) * radius * rng.uniform(0.12, 0.3)  # (closer in: the litter showed between the clumps)
+        kind = kinds[k % len(kinds)] if k < len(kinds) else rng.choice(kinds)
+        cl.append((off, (1.22, 0.95, 0.8, 1.05)[k % 4] * rng.uniform(0.94, 1.06), kind))
+    # leaves round the rim, fanning out and over it; a few trail down outside
+    for i in range(n_green):
+        a = i * 2.39996 + rng.uniform(-0.25, 0.25)
+        d = Vector((math.cos(a), math.sin(a), 0.0))
+        trailing = i < trail
+        r = radius * (0.82 if trailing else rng.uniform(0.45, 0.7))
+        elev = math.radians(rng.uniform(-24.0, -8.0) if trailing else rng.uniform(16.0, 40.0))  # (trailing: they reached the ground and stood out as cards)
+        lean = d * math.cos(elev) + Vector((0, 0, math.sin(elev)))
+        add_sprig(g, c + d * r + Vector((0, 0, top_z + (0.0 if trailing else 0.01))), lean, rng.uniform(*height) * (0.62 if trailing else 1.0), "green", rng, droop=0.3 if trailing else 0.12, ao0=0.45)
+    # the blooms, clump by clump: upright in the middle of a clump, leaning out at its edge
+    for i in range(n_flower):
+        off, hf, kind = cl[i % clusters]
+        j = rng.uniform(0, 2 * math.pi)
+        rr = rng.uniform(0.0, radius * 0.24)
+        p = c + off + Vector((math.cos(j), math.sin(j), 0.0)) * rr
+        out = (off.normalized() if off.length > 1e-4 else Vector((1, 0, 0))) * 0.6 + Vector((math.cos(j), math.sin(j), 0.0)) * (rr / (radius * 0.24 + 1e-6))
+        e_ = math.radians(rng.uniform(*bloom_elev))  # (wave 2b: the basket leans its blooms out to face the camera above; upright cards were edges from the plaza)
+        lean = out.normalized() * math.cos(e_) + Vector((0, 0, math.sin(e_)))
+        kk = kind if rng.random() > green_p else "green"
+        add_sprig(g, p + Vector((0, 0, top_z + rng.uniform(-0.02, 0.03))), lean, rng.uniform(*height) * hf, kk, rng, cross=e_ > math.radians(66.0), droop=0.06)
+    # a bed of leaves over the floor, short enough to stay inside
     for i in range(n_green // 2 + 2):
         a = i * 2.39996 + 0.7
         d = Vector((math.cos(a), math.sin(a), 0.0))

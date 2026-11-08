@@ -152,8 +152,9 @@ def _smin(a, b, k):
 class LobeField:
     """The crown's smooth proxy."""
 
-    def __init__(self, lobes, k_union=0.25, k_bump=0.55, underside=0.5, under_k=0.4, wobble=(0.0, 1.0, 0.0), crown_grad=0.0, seed=0):
+    def __init__(self, lobes, k_union=0.25, k_bump=0.55, underside=0.5, under_k=0.4, wobble=(0.0, 1.0, 0.0), crown_grad=0.0, seed=0, hollow=None):
         self.lobes = lobes
+        self.hollow = hollow  # (centre, radii, k): an ellipsoid carved out of the crown's underside, so the rim hangs below the limbs and the crown is a canopy, not a solid
         self.k_union = k_union
         self.k_bump = k_bump
         self.underside = underside
@@ -163,6 +164,7 @@ class LobeField:
         self.ph = np.random.default_rng(seed).uniform(0.0, 6.28, 6).astype(np.float32)
         self.zlo = float(min(L.c[2] - L.r[2] for L in lobes))
         self.zhi = float(max(L.c[2] + L.r[2] for L in lobes))
+        self.notches = []  # (centre, radius, k): spheres bitten out of the outline (add_notches): bays and sky gaps, so the edge isn't one smooth balloon
 
     def _wob(self, P):
         a, f, _ = self.wobble
@@ -186,6 +188,15 @@ class LobeField:
         # the flat, shaded underside of a cloud
         floor = (L.c[2] - L.r[2] * self.underside) - P[:, 2]
         d = -_smin(-d, -floor, self.under_k)
+        if self.hollow is not None:
+            hc, hr, hk = self.hollow
+            q = P - np.array(hc, np.float32)
+            hr = np.array(hr, np.float32)
+            h0 = np.linalg.norm(q / hr, axis=1)
+            h1 = np.linalg.norm(q / (hr * hr), axis=1)
+            d = -_smin(-d, h0 * (h0 - 1.0) / np.maximum(h1, 1e-5), hk)
+        for nc, nr, nk in self.notches:
+            d = -_smin(-d, np.linalg.norm(P - nc, axis=1) - nr, nk)
         return d + self._wob(P)
 
     def d(self, P):
@@ -244,6 +255,14 @@ class LobeField:
         crown = 1.0 - self.crown_grad * (1.0 - np.clip((P[:, 2] - self.zlo) / max(self.zhi - self.zlo, 0.1), 0.0, 1.0))
         return (1.0 - strength * (1.0 - t * t * (3.0 - 2.0 * t))) * crown
 
+    def crease(self, P, width, strength):
+        """A painter's fold between masses: 1 on a mass, 1 - strength where two masses meet (a shallow valley reads as a dark line only if something draws it)."""
+        if strength <= 0.0:
+            return np.ones(len(P), np.float32)
+        ds = np.sort(np.stack([self.lobe_d(P, i) for i in range(len(self.lobes))], 1), axis=1)
+        t = np.clip((ds[:, 1] - ds[:, 0]) / width, 0.0, 1.0)
+        return 1.0 - strength * (1.0 - t * t * (3.0 - 2.0 * t))
+
     def surface_points(self, n_try, lo, hi, rng, level=0.0, iters=5):
         """Points on the level set: random points in the box pulled onto it along the gradient."""
         P = rng.uniform(lo, hi, (n_try, 3)).astype(np.float32)
@@ -260,6 +279,29 @@ class LobeField:
                 lo = np.minimum(lo, np.array(bc) - br - margin)
                 hi = np.maximum(hi, np.array(bc) + br + margin)
         return lo, hi
+
+
+def add_notches(field, rng, count, radius=(1.0, 1.9), deep=0.3, sep=2.6, z_min=0.35, k=0.45):
+    """Bites out of a crown's outline (rollout wave 1b: the merged canopy read as a smooth balloon). Centres sit on the surface where it faces sideways or up, at least
+    `sep` apart, above `z_min` of the crown's height (the underside is hollow already); a share `deep` of them sits inside and cuts through to the sky between masses."""
+    lo, hi = field.bbox(0.3)
+    P = field.surface_points(20000, lo, hi, rng)
+    N = field.normal(P)
+    zr = (P[:, 2] - field.zlo) / max(field.zhi - field.zlo, 0.1)
+    ok = (zr > z_min) & (N[:, 2] < 0.75)
+    P, N = P[ok], N[ok]
+    out = []
+    for i in rng.permutation(len(P)):
+        if len(out) >= count:
+            break
+        if any(np.linalg.norm(P[i] - q[0]) < sep for q in out):
+            continue
+        r = float(rng.uniform(*radius))
+        dp = len(out) < round(count * deep)
+        c = P[i] + N[i] * (r * (-0.15 if dp else 0.35))
+        out.append((c.astype(np.float32), r * (1.15 if dp else 1.0), k))
+    field.notches = out
+    return out
 
 
 def add_bumps(lobe, rng, count, frac=(0.32, 0.5), top_bias=0.25):
@@ -289,7 +331,7 @@ def bend_weight(P, height, reach):
     return np.minimum(1.0, 0.75 * h ** 1.6 + 0.45 * side ** 1.3)
 
 
-def add_blob(geo, field, mat, inset, tris, voxel, height, reach, ao_floor=0.12, up_bias=0.1, name="blob", lobe_grad=0.5):
+def add_blob(geo, field, mat, inset, tris, voxel, height, reach, ao_floor=0.12, up_bias=0.1, name="blob", lobe_grad=0.5, crease=(1.0, 0.0)):
     """The opaque inner body: the field's level set `inset` metres inside, decimated. Normals from the field, the lobe's centre in CUSTOM0."""
     lo, hi = field.bbox(0.6)
     ob = libsdf.mesh(lambda P: field.d(P.astype(np.float32)) + inset, lo.tolist(), hi.tolist(), voxel, name=name)
@@ -305,7 +347,7 @@ def add_blob(geo, field, mat, inset, tris, voxel, height, reach, ao_floor=0.12, 
     N = field.normal(co)
     N = N + UP * up_bias
     N /= np.linalg.norm(N, axis=1, keepdims=True)
-    ao = np.maximum(field.ao(co, N) * field.lobe_grad(co, lobe_grad), ao_floor)
+    ao = np.maximum(field.ao(co, N) * field.lobe_grad(co, lobe_grad) * field.crease(co, *crease), ao_floor)
     w = bend_weight(co, height, reach)
     near = field.nearest(co)
     base = len(geo.co)
@@ -319,7 +361,7 @@ def add_blob(geo, field, mat, inset, tris, voxel, height, reach, ao_floor=0.12, 
     return len(faces)
 
 
-def poisson_cards(field, rng, spacing, level, under_keep=0.45, n_try=40000, fill=0.76, rim_only=False):
+def poisson_cards(field, rng, spacing, level, under_keep=0.45, n_try=40000, fill=0.76, rim_only=False, where=None):
     """Evenly spaced spots on the proxy: (position, lobe index). Fewer on the undersides (the god camera looks down). Dart throwing leaves holes a card wide, which show as
     dark pits in a crown, so a second pass at `fill` x spacing takes what's left."""
     lo, hi = field.bbox(0.3)
@@ -330,6 +372,8 @@ def poisson_cards(field, rng, spacing, level, under_keep=0.45, n_try=40000, fill
     if rim_only:
         # (sprigs past the outline: only where a card's outline shows against the sky or the ground, not on the tops)
         P = P[np.abs(field.normal(P)[:, 2]) < 0.6]
+    if where is not None:
+        P = P[where(P)]  # (a part of the crown only: a blossom tree's young leaves, low on the rim)
     rng.shuffle(P)
     out = np.empty((0, 3), np.float32)
     for sp in (spacing, spacing * fill):
@@ -342,11 +386,11 @@ def poisson_cards(field, rng, spacing, level, under_keep=0.45, n_try=40000, fill
 
 
 def add_cards(geo, field, mat, spacing, size, level, height, reach, seed, quads=4, aspect=1.0, roll=0.45, jitter=0.2, lobe_mix=0.9,
-              ao_floor=0.16, up_bias=0.1, edge_ao=0.92, under_keep_far=False, lobe_grad=0.45, tuft=0.26, rim_only=False, n_jit=0.0, under_keep=0.45):
-    """Cluster cards on the proxy: each a 5-vertex quad (4 triangles) with the proxy's normals. Painted top up, a little rolled. `tuft`: each card is one tuft, darker
+              ao_floor=0.16, up_bias=0.1, edge_ao=0.92, under_keep_far=False, lobe_grad=0.45, tuft=0.26, rim_only=False, n_jit=0.0, under_keep=0.45, crease=(1.0, 0.0), project=0.0, phase_jit=0.15, where=None, size_pow=1.0):
+    """(size_pow > 1: most cards small and a few big, so same-size cards don't tile into fish scales.) Cluster cards on the proxy: each a 5-vertex quad (4 triangles) with the proxy's normals. Painted top up, a little rolled. `tuft`: each card is one tuft, darker
     along its lower edge, so overlapping cards stack into scallops like the concept's crown (the atlas itself is painted flat)."""
     rng = np.random.default_rng(seed)
-    P, lab = poisson_cards(field, rng, spacing, level, under_keep=0.2 if under_keep_far else under_keep, rim_only=rim_only)
+    P, lab = poisson_cards(field, rng, spacing, level, under_keep=0.2 if under_keep_far else under_keep, rim_only=rim_only, where=where)
     up = Vector((0, 0, 1))
     count = 0
     atlas_n = int(round(math.sqrt(quads)))
@@ -363,7 +407,7 @@ def add_cards(geo, field, mat, spacing, size, level, height, reach, seed, quads=
         u.normalize()
         u = vc.rot_about(u, n, float(rng.uniform(-roll, roll)))
         t = u.cross(n).normalized()
-        s = float(rng.uniform(*size))
+        s = float(size[0] + (size[1] - size[0]) * rng.uniform() ** size_pow)
         if p[2] < L.c[2] - 0.3 * L.r[2]:
             s *= 0.85  # undersides: a little smaller
         hw, hh = s * 0.5, s * 0.5 * aspect
@@ -373,14 +417,23 @@ def add_cards(geo, field, mat, spacing, size, level, height, reach, seed, quads=
         corners = [(-1, -1), (1, -1), (1, 1), (-1, 1), (0, 0)]
         co = np.array([tuple(pv + t * (cx * hw) + u * (cy * hh)) for cx, cy in corners], np.float32)
         # normals: the card's own lobe, blended with the whole crown (valleys stay soft), a little upward
-        nl = field.lobe_normal(co, int(li))
-        nu = field.normal(co)
+        # (project, metres: the normal's blur. Light and AO come from the proxy's surface under each corner, not from out in the air where a big card's corner reaches: overlapping
+        # cards then agree on their value, so a crown shades as one soft form, and only the atlas's outlines draw on it. Without it every card shows as a scale with its own value.)
+        qo = co
+        if project > 0.0:
+            for _ in range(3):
+                qo = qo - field.normal(qo, 0.25) * field.d(qo)[:, None]
+            nl = field.lobe_normal(qo, int(li), project)
+            nu = field.normal(qo, project)
+        else:
+            nl = field.lobe_normal(co, int(li))
+            nu = field.normal(co)
         # (n_jit: each card tips a little its own way, so a mound isn't lit like one smooth ball)
         nn = nl * lobe_mix + nu * (1.0 - lobe_mix) + UP * up_bias + np.array(rng.normal(size=3), np.float32) * n_jit
         nn /= np.linalg.norm(nn, axis=1, keepdims=True)
-        ao = np.maximum(field.ao(co, nn) * field.lobe_grad(co, lobe_grad), ao_floor)
+        ao = np.maximum(field.ao(qo, nn) * field.lobe_grad(qo, lobe_grad) * field.crease(qo, *crease), ao_floor)
         w0 = float(bend_weight(p[None], height, reach)[0])
-        g = float(np.clip(0.5 + (L.phase - 0.5) * 0.7 + float(rng.uniform(-0.15, 0.15)), 0.0, 1.0))
+        g = float(np.clip(0.5 + (L.phase - 0.5) * 0.7 + float(rng.uniform(-phase_jit, phase_jit)), 0.0, 1.0))
         ng = to_godot(tuple(n))
         hand_over = float(rng.uniform(0.0, 1.0))  # when this card leaves or arrives in the LOD hand-over (CUSTOM1.w)
         ids = []
@@ -718,7 +771,7 @@ def add_skin(geo, skin, mat, tris, height, reach, crown, tile=0.6, ao_floor=0.42
         for (uv_, wrap), v in zip(got, f):
             key = (v, ci, wrap)
             if key not in remap:
-                ao = max(ao_floor, crown_ao(crown, co[v], ao_floor) * (0.5 + 0.5 * float(open_up[v])))
+                ao = max(ao_floor, crown_ao(crown, co[v], ao_floor) * (0.5 + 0.5 * float(open_up[v])) * crown.sky(co[v]))
                 if co[v][2] < 0.25:
                     ao *= 0.7 + 0.3 * max(float(co[v][2]), 0.0) / 0.25
                 ao *= 1.0 - crotch_ao * float(crotch[v]) ** 2
@@ -736,9 +789,10 @@ def crown_ao(crown, p, floor):
 class WoodCrown:
     """What veg_tree.build_bark needs of a crown: depth (0 deep inside .. 1 at the surface) for the wood's AO."""
 
-    def __init__(self, field, deep=3.0):
+    def __init__(self, field, deep=3.0, under=1.0):
         self.field = field
         self.deep = deep
+        self.under = under
 
     def depth(self, p):
         d = float(self.field.d(np.array([tuple(p)], np.float32))[0])
@@ -746,3 +800,10 @@ class WoodCrown:
 
     def normal(self, p):
         return Vector(tuple(self.field.normal(np.array([tuple(p)], np.float32))[0]))
+
+    def sky(self, p):
+        """How much sky a piece of wood sees past the crown above it: 1 = open, `under` = right under a canopy. Default 1: older assets keep their look."""
+        if self.under >= 1.0:
+            return 1.0
+        P = np.array([(p[0], p[1], p[2] + s) for s in (1.0, 2.5, 4.0, 6.0, 8.0)], np.float32)
+        return vc.lerp(1.0, self.under, float(np.mean(self.field.d(P) < 0.2)) ** 0.6)

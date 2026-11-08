@@ -39,8 +39,8 @@ const SEPARATION := 0.62  # m between walkers (children less)
 const TURN_RATE := 4.0  # rad/s
 const HEIGHT_EVERY := 6  # frames between ground samples per agent
 const PATH_MIN := 9.0  # m: shorter trips walk straight
-const FIRE_DANCE_R := 3.0
-const FIRE_SIT_R := [4.6, 5.7, 6.8]
+const FIRE_DANCE_R := 2.55  # (props wave 2: from 3.0, now round the fire itself, between the ring's stones and the benches)
+const FIRE_SIT_R := [4.3, 5.2, 6.0]  # (props wave 2: from 4.6, 5.7, 6.8, now round the fire itself: behind the benches, on the plaza)
 const DANCE_OMEGA := 0.11  # rad/s the dancing ring turns
 ## Who lives in the village at the start (variant, share). Variants the crowd lacks are skipped.
 const VARIANT_MIX := [[&"woman", 0.17], [&"man", 0.18], [&"elder_woman", 0.07], [&"elder_man", 0.07],
@@ -1509,7 +1509,7 @@ func _go_fire(a: Agent, warm: bool, sit_only := false) -> void:
 		dancing = false  # too small (or too tired) for the ring: they sit with the others
 	a.dancer = dancing
 	a.goal_poi = _fire
-	var fc := _poi_xy(_fire)
+	var fc := _fire_centre()
 	if dancing:
 		a.ring_r = FIRE_DANCE_R + _rng.randf_range(-0.25, 0.35) + (0.0 if a.child else 0.2)
 		a.ring_angle = _free_angle(a.ring_r, 0.75)
@@ -1699,7 +1699,7 @@ func _arrive(a: Agent) -> void:
 			a.fade_t = 0.65
 		&"fire":
 			a.state = State.ACT
-			var fc := _poi_xy(_fire)
+			var fc := _fire_centre()
 			a.want_heading = (fc - a.xy).angle()
 			crowd.play(a.h, a.clip, _dance_rate(a) if a.dancer else _rng.randf_range(0.92, 1.08))
 		&"play":
@@ -1735,7 +1735,7 @@ func _act(a: Agent, dt: float) -> void:
 	if a.on_arrive == &"fire" and a.dancer:
 		# the ring of dancers turns slowly around the fire
 		a.ring_angle += DANCE_OMEGA * dt
-		var fc := _poi_xy(_fire)
+		var fc := _fire_centre()
 		a.xy = fc + Vector2.from_angle(a.ring_angle) * a.ring_r
 		a.want_heading = (fc - a.xy).angle()
 	if a.clip == &"idle" and a.state == State.ACT and a.on_arrive in [&"act", &"play"]:
@@ -2271,6 +2271,19 @@ func _site_by_id(id: int) -> Dictionary:
 		if int(st.get("id", -1)) == id:
 			return st
 	return {}
+
+
+## Props wave 2: the middle of the fire. `_fire` is the first FIRE place, which is a bench seat 3 m out (Village._layout), so the
+## gatherings used to ring that seat, and the sitters' first row ran through the flames. The FIRE places stand symmetric
+## round the fire, so their mean is its middle.
+func _fire_centre() -> Vector2:
+	var l: Array = _by_type.get(Poi.FIRE, [])
+	if l.is_empty():
+		return Vector2.ZERO
+	var c := Vector2.ZERO
+	for i: int in l:
+		c += _poi_xy(i)
+	return c / float(l.size())
 
 
 func _first(type: int) -> int:

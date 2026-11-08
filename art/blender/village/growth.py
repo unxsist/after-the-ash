@@ -460,10 +460,18 @@ BUILDERS = {
     "crop_sprout": crop_sprout, "hearth_small": hearth_small,
 }
 
+# premium buildings: these now come from kit_work.py (the functions above are the old models)
+import kit_work  # noqa: E402
+BUILDERS["site_poles"] = kit_work.site_poles
+BUILDERS["site_thatch"] = kit_work.site_thatch
+BUILDERS["site_scaffold"] = kit_work.site_scaffold
+BUILDERS["site_fire"] = kit_work.site_fire
+BUILDERS["site_stake"] = kit_work.site_stake
+
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    # premium props: these now come from pa_pottery.py and pa_carved.py; a full rebuild must not overwrite them (name one explicitly to get the old model)
-    ids = argv or [k for k in BUILDERS if k not in {"totem_prayer"}]
+    # premium props: these now come from pa_pottery.py, pa_carved.py, pa_totem.py, pa_wood.py and pa_gate_totems.py; a full rebuild must not overwrite them (name one explicitly to get the old model)
+    ids = argv or [k for k in BUILDERS if k not in {"totem_prayer", "totem_build"}]
     vk.vc.reset()
     meta = {}
     for i in ids:

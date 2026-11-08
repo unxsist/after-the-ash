@@ -27,7 +27,7 @@ func _ready() -> void:
 		push_error("fauna_test: timed out")
 		OS.kill(OS.get_process_id()))
 	for kv in [["view", "low"]]:
-		if not Shot.args.has(kv[0]):
+		if not Shot.args.has(kv[0]) and not Shot.args.has("deer-arrival"):
 			Shot.args[kv[0]] = kv[1]
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(main)
@@ -43,6 +43,9 @@ func _run() -> void:
 	await _frames(int(Shot.arg("settle", "150")))  # the deer take a moment to find their pastures
 	data = main.data
 	fauna = main.get_node("Fauna")
+	if Shot.args.has("deer-arrival"):
+		await _arrival_report()
+		OS.kill(OS.get_process_id())
 	if Shot.args.has("deer-clip"):
 		fauna.dev_clip = StringName(Shot.arg("deer-clip", "idle"))
 		fauna.dev_phase = float(Shot.arg("deer-phase", "-1"))
@@ -90,6 +93,18 @@ func _run() -> void:
 	if Shot.args.has("deer-fright"):
 		await _fright_report(meadow, base)
 		OS.kill(OS.get_process_id())
+	if Shot.args.has("deer-motion"):
+		await _motion_report(meadow, base)
+		OS.kill(OS.get_process_id())
+	if Shot.args.has("bird-motion"):
+		await _bird_motion(meadow, base)
+		OS.kill(OS.get_process_id())
+	if Shot.args.has("deer-pictures"):
+		await _picture_report()
+		OS.kill(OS.get_process_id())
+	if Shot.args.has("bfly-motion"):
+		await _bfly_motion(meadow, base)
+		OS.kill(OS.get_process_id())
 	for entry in String(Shot.arg("plan", "meadow@7.5,shore@9,sky@10,dusk@19.2")).split(",", false):
 		var parts := entry.split("@")
 		# premium fauna: view[:clip[:phase[:face]]]@hour plays a clip on every deer and turns the framed one (face: degrees from side-on)
@@ -111,6 +126,23 @@ func _run() -> void:
 		if view in ["birds", "deer", "dusk", "flutter", "d20", "d50", "d100", "game-plaza", "game-village", "game-low", "game-far"]:
 			_frame(view, spot)  # things have moved on since: frame again, right before the picture
 			await _frames(2)
+		if Shot.args.has("plan-sheet"):
+			# wave 2 (decision 7): 12 consecutive rendered frames of this view, the middle --sheet-crop of the picture (default 0.5)
+			var cell := Vector2i(480, 270)
+			var sheet := Image.create(cell.x * 4, cell.y * 3, false, Image.FORMAT_RGB8)
+			var k := float(Shot.arg("sheet-crop", "0.5"))
+			for n in 12:
+				await RenderingServer.frame_post_draw
+				var im: Image = Shot._vp.get_texture().get_image()
+				im.convert(Image.FORMAT_RGB8)
+				var sz := im.get_size()
+				var crop := im.get_region(Rect2i(int(sz.x * (1.0 - k) * 0.5), int(sz.y * (1.0 - k) * 0.5), int(sz.x * k), int(sz.y * k)))
+				crop.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
+				sheet.blit_rect(crop, Rect2i(Vector2i.ZERO, cell), Vector2i(n % 4 * cell.x, n / 4 * cell.y))
+			var sp := ProjectSettings.globalize_path("res://").path_join("..").path_join("%s_%s_%04.1f_sheet.jpg" % [base, tag, hour]).simplify_path()
+			DirAccess.make_dir_recursive_absolute(sp.get_base_dir())
+			sheet.save_jpg(sp, 0.88)
+			print("fauna_test: saved ", sp, " (%d fps)" % Engine.get_frames_per_second())
 		await RenderingServer.frame_post_draw
 		var img: Image = Shot._vp.get_texture().get_image()
 		var path := "%s_%s_%04.1f.jpg" % [base, tag, hour]
@@ -118,6 +150,10 @@ func _run() -> void:
 		DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
 		img.save_jpg(abs_path, 0.92)
 		print("fauna_test: saved ", abs_path)
+		var framed: Variant = _framed_deer()
+		if framed != null:
+			var sf: Color = data.surface_at(framed.dir)
+			print("fauna_test: framed deer on ash %.2f life %.2f, %s, herd %d, %.0f m from its home" % [sf.r, sf.g, str(framed.state), framed.herd, (framed.dir as Vector3).angle_to(fauna._herds[framed.herd].home) * data.radius if framed.herd >= 0 else -1.0])
 	OS.kill(OS.get_process_id())
 
 
@@ -259,9 +295,55 @@ func _frame(view: String, spot: Vector3) -> void:
 			var d2 := _a_deer(spot)
 			main.camera.look_from(d2, 6.0, heading, 0.0)
 			main.camera.snap()
-			_close_cam(d2 * (data.radius + data.height_at(d2) + float(Shot.arg("deer-look", "0.8"))), float(Shot.arg("deer-dist", "4.2")), float(Shot.arg("deer-rise", "1.0")))
+			var at2 := d2 * (data.radius + data.height_at(d2) + float(Shot.arg("deer-look", "0.8")))
+			_close_cam(at2, float(Shot.arg("deer-dist", "4.2")), float(Shot.arg("deer-rise", "1.0")))
 			if _deer_face != INF:
 				_turn_framed_deer(d2)
+				# wave 2: --deer-fwd=M aims at a point M metres ahead along the deer (0.85: the head), from the same distance
+				var fd: Variant = _framed_deer()
+				if Shot.args.has("deer-fwd") and fd != null:
+					var up2 := at2.normalized()
+					var tgt: Vector3 = at2 + ((fd as Dictionary).heading as Vector3) * float(Shot.arg("deer-fwd", "0.85"))
+					cam.global_position += tgt - at2
+					cam.look_at(tgt, up2)
+			return
+		"bfly", "fishc":  # wave 2: a close look at one butterfly's or fish's home (the shader flies it round there), from --small-dist metres
+			var kind := "butterfly" if view == "bfly" else "fish"
+			var s: Dictionary = fauna._small.get(kind, {})
+			if s.is_empty():
+				return
+			var mm: MultiMesh = s.mm
+			var home := Vector3.ZERO
+			var best := -INF
+			for i in mm.instance_count:
+				var xf := mm.get_instance_transform(i)
+				if xf.basis.get_scale().x > 0.01:
+					# the most alive place (a meadow for a butterfly, a living shore for a fish), on level ground
+					var hd := xf.origin.normalized()
+					var sc: float = data.surface_at(hd).g if kind == "butterfly" else fauna._shore_life(hd)
+					if kind == "butterfly":
+						var tg := hd.cross(Vector3.UP if absf(hd.y) < 0.95 else Vector3.RIGHT).normalized()
+						sc -= absf(data.height_at((hd + tg * 2.0 / data.radius).normalized()) - data.height_at(hd)) * 0.3
+					if sc > best:
+						best = sc
+						home = xf.origin
+			if home == Vector3.ZERO:
+				return
+			main.camera.look_from(home.normalized(), 6.0, heading, 0.0)
+			main.camera.snap()
+			var upc := home.normalized()
+			var side := upc.cross(Vector3.UP if absf(upc.y) < 0.95 else Vector3.RIGHT).normalized()
+			var dist := float(Shot.arg("small-dist", "3.5"))
+			if cam == null:
+				cam = Camera3D.new()
+				cam.fov = 50.0
+				cam.near = 0.05
+				cam.far = 12000.0
+				main.add_child(cam)
+			var look_at := home + upc * (0.4 if kind == "butterfly" else 0.0)
+			cam.global_position = look_at + side * dist * 0.8 + upc * dist * (0.6 if kind == "butterfly" else 1.2)
+			cam.look_at(look_at, upc)
+			cam.current = true
 			return
 		"flutter":
 			main.camera.look_from(spot, 3.0, heading, 0.0)
@@ -388,6 +470,445 @@ func _fright_report(spot: Vector3, base: String) -> void:
 	moved.sort()
 	print("fauna_test: fright: moved ", moved)
 	print("fauna_test: fright: 6.5 s later, %d deer moved %.1f to %.1f m (median %.1f); %d stayed within 3 m. %s" % [moved.size(), moved[0], moved[moved.size() - 1], moved[moved.size() / 2], stuck, _deer_states()])
+
+
+## premium fauna: motion judged in motion. Real time (no --fixed-fps): a real deer walks, lowers its head and grazes, rises, then bolts from a real startle, its own state machine driving the clips, with a game-lens camera following it at --motion-dist.
+## Contact sheets of 12 consecutive frames: <base>_walk.jpg, _graze.jpg, _flee.jpg (--deer-kind picks the deer; --motion-angle the side the camera stands).
+func _motion_report(spot: Vector3, base: String) -> void:
+	fauna.dev_clip = &""
+	var deer: Dictionary = _framed_deer()
+	var dist := float(Shot.arg("motion-dist", "9"))
+	var d0: Vector3 = deer.dir
+	main.camera.look_from(d0, 30.0, deg_to_rad(float(Shot.arg("heading", "30"))), 0.0)
+	main.camera.snap()
+	var tt := d0.cross(Vector3.UP).normalized()
+	# keep the others out of its way
+	for other: Dictionary in fauna._deer:
+		if other != deer:
+			other.timer = 60.0
+	var ahead := func() -> Vector3:
+		var h: Vector3 = deer.heading
+		return ((deer.dir as Vector3) + h.normalized() * 14.0 / data.radius).normalized()
+	# calm first
+	fauna._deer_to_idle(deer)
+	deer.timer = 2.0
+	await _follow(deer, dist, 1.0)
+	fauna._deer_start_walk(deer, ahead.call())
+	deer.timer = 30.0
+	await _follow(deer, dist, 0.9)
+	await _sheet(deer, dist, base + "_walk.jpg", 12, 0.107)
+	print("fauna_test: motion: walk state %s clip %s pace %.2f" % [deer.state, deer.clip_name, deer.pace])
+	# head down, graze: the state machine's own transition
+	fauna._deer_play(deer, &"head_down", 0.3)
+	deer.state = &"lower"
+	deer.timer = float(fauna._deer_clips[&"head_down"].duration) * 0.97
+	await _sheet(deer, dist, base + "_graze.jpg", 12, 0.3)
+	print("fauna_test: motion: graze state %s clip %s" % [deer.state, deer.clip_name])
+	deer.timer = 30.0
+	await _follow(deer, dist, 0.5)
+	fauna.startle(((deer.dir as Vector3) - (deer.heading as Vector3).normalized() * 6.0 / data.radius).normalized(), 30.0)
+	var lead := float(Shot.arg("flee-lead", "0.6"))  # wave 2b: how long after the fright the sheet starts (minus 0.2 s)
+	await _follow(deer, dist * 1.3, lead)
+	print("fauna_test: motion: %.1f s after the fright: state %s clip %s" % [lead, deer.state, deer.clip_name])
+	deer.erase("cam_side")  # (it has turned: the camera picks its side again, and holds it)
+	await _follow(deer, dist * 1.3, 0.2)
+	await _sheet(deer, dist * 1.3, base + "_flee.jpg", 12, 0.055)
+	print("fauna_test: motion: flee state %s clip %s pace %.2f, %d frames per real second" % [deer.state, deer.clip_name, deer.pace, Engine.get_frames_per_second()])
+
+
+## Wave 2 (decision 7): birds in motion. Per species (or --bird=N): 12 consecutive rendered frames from a chase camera beside the
+## flock's first bird (--bird-dist, metres), then 12 from the player's village camera (--god-alt, 42 m) cropped round that bird (a quarter of the
+## picture each way), and the full god-camera frame. Run with --max-fps 60 before --.
+func _bird_motion(spot: Vector3, base: String) -> void:
+	main.sky.set_local_hour(spot, float(Shot.arg("hour", "10")))
+	fauna.dev_species_by_flock = true
+	fauna.dev_show_all = true
+	main.camera.look_from(spot, 42.0, deg_to_rad(float(Shot.arg("heading", "30"))), -22.0)
+	main.camera.snap()
+	for i in fauna._flocks.size():
+		fauna._respawn(fauna._flocks[i], i)
+	await _frames(240)
+	var dist := float(Shot.arg("bird-dist", "6"))
+	for fl: Dictionary in fauna._flocks:
+		if fl.birds.is_empty() or (Shot.args.has("bird") and int(fl.species) != int(Shot.arg("bird"))):
+			continue
+		var b: Dictionary = fl.birds[0]
+		var cell := Vector2i(480, 320)
+		var sheet := Image.create(cell.x * 4, cell.y * 3, false, Image.FORMAT_RGB8)
+		for n in 12:
+			var xf: Transform3D = b.xform
+			var up := xf.origin.normalized()
+			if cam == null:
+				cam = Camera3D.new()
+				cam.fov = 40.0
+				cam.near = 0.1
+				cam.far = 12000.0
+				main.add_child(cam)
+			var fwd := -xf.basis.z.normalized()
+			cam.global_position = xf.origin - fwd * dist * 0.6 + up * dist * 0.45 + xf.basis.x.normalized() * dist * 0.65
+			cam.look_at(xf.origin, up)
+			cam.current = true
+			await RenderingServer.frame_post_draw
+			var im: Image = Shot._vp.get_texture().get_image()
+			im.convert(Image.FORMAT_RGB8)
+			var sz := im.get_size()
+			var crop := im.get_region(Rect2i(sz.x / 4, sz.y / 4, sz.x / 2, sz.y / 2))
+			crop.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
+			sheet.blit_rect(crop, Rect2i(Vector2i.ZERO, cell), Vector2i(n % 4 * cell.x, n / 4 * cell.y))
+		var path := "%s_bird%d_chase.jpg" % [base, int(fl.species)]
+		var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+		DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+		sheet.save_jpg(abs_path, 0.88)
+		print("fauna_test: saved ", abs_path, " (species %d, %d birds, %.1f beats/s, %d fps)" % [int(fl.species), fl.birds.size(), float(b.flap), Engine.get_frames_per_second()])
+		# one still at full size, for the single-frame look
+		await RenderingServer.frame_post_draw
+		var still: Image = Shot._vp.get_texture().get_image()
+		still.save_jpg(ProjectSettings.globalize_path("res://").path_join("..").path_join("%s_bird%d_still.jpg" % [base, int(fl.species)]).simplify_path(), 0.9)
+		# the god camera: the player's village camera (42 m, 22 degrees) over the flock, 12 consecutive frames round the bird's place on screen
+		if cam:
+			cam.queue_free()
+			cam = null
+		main.camera.current = true
+		main.camera.look_from((fl.center as Vector3).normalized(), float(Shot.arg("god-alt", "42")), deg_to_rad(float(Shot.arg("heading", "30"))), -22.0)
+		main.camera.snap()
+		await _frames(3)
+		var god := Image.create(cell.x * 4, cell.y * 3, false, Image.FORMAT_RGB8)
+		for n in 12:
+			await RenderingServer.frame_post_draw
+			var im2: Image = Shot._vp.get_texture().get_image()
+			im2.convert(Image.FORMAT_RGB8)
+			var sz2 := im2.get_size()
+			var at := (b.xform as Transform3D).origin
+			var c2 := Vector2(sz2) * 0.5
+			if not main.camera.is_position_behind(at):
+				c2 = main.camera.unproject_position(at) * Vector2(sz2) / Vector2(Shot._vp.size)
+			var w2 := sz2.x / 4
+			var h2 := sz2.y / 4
+			var r2 := Rect2i(clampi(int(c2.x) - w2 / 2, 0, sz2.x - w2), clampi(int(c2.y) - h2 / 2, 0, sz2.y - h2), w2, h2)
+			var crop2 := im2.get_region(r2)
+			crop2.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
+			god.blit_rect(crop2, Rect2i(Vector2i.ZERO, cell), Vector2i(n % 4 * cell.x, n / 4 * cell.y))
+		god.save_jpg(ProjectSettings.globalize_path("res://").path_join("..").path_join("%s_bird%d_god.jpg" % [base, int(fl.species)]).simplify_path(), 0.88)
+		await RenderingServer.frame_post_draw
+		Shot._vp.get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("..").path_join("%s_bird%d_godfull.jpg" % [base, int(fl.species)]).simplify_path(), 0.9)
+
+
+## Wave 2b (decision 7): butterflies in motion. The harness flies them on its own clock (the shader's dev_clock) so it
+## knows where one is (bfly_path mirrors butterfly.gdshader), and per species writes 12 consecutive frames from a camera
+## standing --bfly-dist metres off (chase), and 12 from a low game camera (--bfly-alt m) at native pixels round it (game).
+## --bfly-atlas=FILE flies another atlas (the wave 1 one, for before and after).
+func _bfly_motion(spot: Vector3, base: String) -> void:
+	main.sky.set_local_hour(spot, float(Shot.arg("hour", "10.5")))
+	fauna.dev_show_all = true
+	var s: Dictionary = fauna._small.get("butterfly", {})
+	var mm: MultiMesh = s.mm
+	var mat: ShaderMaterial = (s.node as MultiMeshInstance3D).material_override
+	if Shot.args.has("bfly-atlas"):
+		var im0 := Image.load_from_file(String(Shot.arg("bfly-atlas")))
+		im0.generate_mipmaps()
+		mat.set_shader_parameter("atlas", ImageTexture.create_from_image(im0))
+	var heading := deg_to_rad(float(Shot.arg("heading", "30")))
+	main.camera.look_from(spot, 8.0, heading, 0.0)
+	main.camera.snap()
+	await _frames(int(Shot.arg("bfly-warm", "200")))
+	var clock := 0.0
+	var dist := float(Shot.arg("bfly-dist", "1.3"))
+	for cell_kind in 4:
+		# the instance of this species nearest the meadow
+		var pick := -1
+		var best := INF
+		for i in mm.instance_count:
+			var xf := mm.get_instance_transform(i)
+			if xf.basis.get_scale().x < 0.01 or int(mm.get_instance_custom_data(i).g + 0.5) != cell_kind:
+				continue
+			var dd := xf.origin.normalized().angle_to(spot)
+			if dd < best:
+				best = dd
+				pick = i
+		if pick < 0:
+			continue
+		var xf0 := mm.get_instance_transform(pick)
+		var cd := mm.get_instance_custom_data(pick)
+		var up := xf0.origin.normalized()
+		var cell := Vector2i(480, 320)
+		# chase: a still camera beside where it starts, turning to keep it in the middle
+		if cam:
+			cam.queue_free()
+		cam = Camera3D.new()
+		cam.fov = 40.0
+		cam.near = 0.03
+		cam.far = 12000.0
+		main.add_child(cam)
+		var p0 := _bfly_world(xf0, cd, clock)
+		var side := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+		cam.global_position = p0 + side * dist + up * dist * 0.3
+		cam.current = true
+		var sheet := Image.create(cell.x * 4, cell.y * 3, false, Image.FORMAT_RGB8)
+		var still: Image = null
+		for n in 13:
+			mat.set_shader_parameter("dev_clock", clock)
+			cam.look_at(_bfly_world(xf0, cd, clock), up)
+			await RenderingServer.frame_post_draw
+			clock += get_process_delta_time()
+			var im: Image = Shot._vp.get_texture().get_image()
+			im.convert(Image.FORMAT_RGB8)
+			if n == 0:
+				continue  # (the first frame was drawn before the camera turned)
+			if n == 1:
+				still = im.duplicate()
+			var sz := im.get_size()
+			var crop := im.get_region(Rect2i(sz.x * 3 / 10, sz.y * 3 / 10, sz.x * 2 / 5, sz.y * 2 / 5))
+			crop.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
+			sheet.blit_rect(crop, Rect2i(Vector2i.ZERO, cell), Vector2i((n - 1) % 4 * cell.x, (n - 1) / 4 * cell.y))
+		_save_jpg(sheet, "%s_bfly%d_chase.jpg" % [base, cell_kind])
+		_save_jpg(still, "%s_bfly%d_still.jpg" % [base, cell_kind])
+		# game: the player's camera low over the meadow, native pixels round the butterfly
+		cam.queue_free()
+		cam = null
+		main.camera.current = true
+		main.camera.look_from(up, float(Shot.arg("bfly-alt", "8")), heading, 0.0)
+		main.camera.snap()
+		for k in 3:
+			mat.set_shader_parameter("dev_clock", clock)
+			await RenderingServer.frame_post_draw
+			clock += get_process_delta_time()
+		var god := Image.create(cell.x * 4, cell.y * 3, false, Image.FORMAT_RGB8)
+		for n in 12:
+			mat.set_shader_parameter("dev_clock", clock)
+			await RenderingServer.frame_post_draw
+			var at := _bfly_world(xf0, cd, clock)
+			clock += get_process_delta_time()
+			var im2: Image = Shot._vp.get_texture().get_image()
+			im2.convert(Image.FORMAT_RGB8)
+			var sz2 := im2.get_size()
+			var c2 := Vector2(sz2) * 0.5
+			if not main.camera.is_position_behind(at):
+				c2 = main.camera.unproject_position(at) * Vector2(sz2) / Vector2(Shot._vp.size)
+			var r2 := Rect2i(clampi(int(c2.x) - cell.x / 2, 0, sz2.x - cell.x), clampi(int(c2.y) - cell.y / 2, 0, sz2.y - cell.y), cell.x, cell.y)
+			god.blit_rect(im2.get_region(r2), Rect2i(Vector2i.ZERO, cell), Vector2i(n % 4 * cell.x, n / 4 * cell.y))
+		_save_jpg(god, "%s_bfly%d_game.jpg" % [base, cell_kind])
+		print("fauna_test: butterfly %d (instance %d, %.0f m from the meadow, %d fps)" % [cell_kind, pick, best * data.radius, Engine.get_frames_per_second()])
+
+
+## Where butterfly.gdshader flies instance xf at the clock (keep the two in step).
+func _bfly_world(xf: Transform3D, cd: Color, clock: float) -> Vector3:
+	var t := clock * cd.b + cd.r * 100.0
+	return xf * bfly_path(t, cd.a)
+
+
+static func bfly_path(t: float, roam: float) -> Vector3:
+	return Vector3(sin(t * 0.71) + 0.5 * sin(t * 1.93 + 1.3), 0.0, cos(t * 0.57 + 0.4) + 0.5 * cos(t * 1.61)) * roam \
+		+ Vector3(0.0, 0.32 * sin(t * 1.37 + 2.1) + 0.11 * sin(t * 5.1), 0.0)
+
+
+func _save_jpg(im: Image, path: String) -> void:
+	var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+	im.save_jpg(abs_path, 0.88)
+	print("fauna_test: saved ", abs_path)
+
+
+func _place_follow(deer: Dictionary, dist: float) -> void:
+	var at: Vector3 = (deer.dir as Vector3)
+	if cam:
+		cam.queue_free()
+		cam = null
+	var up := at.normalized()
+	var h: Vector3 = deer.heading
+	h = (h - up * up.dot(h)).normalized()
+	var pitch := deg_to_rad(float(Shot.arg("deer-pitch", "36")))
+	var target := at * (data.radius + data.height_at(at) + 0.7)
+	# the side the camera stands: the one with the land out of the way, kept for a sheet
+	if not deer.has("cam_side"):
+		var best_h := INF
+		for angle: float in [90.0, -90.0, 180.0, 0.0]:
+			var s2 := h.rotated(up, deg_to_rad(angle))
+			var top := -INF
+			for u: float in [0.25, 0.5, 0.75, 1.0]:
+				var p := target + (s2 * cos(pitch) + up * sin(pitch)) * dist * u
+				top = maxf(top, data.height_at(p.normalized()) + data.radius - p.length())
+			if top < best_h:
+				best_h = top
+				deer.cam_side = s2
+	var side: Vector3 = deer.cam_side
+	if Shot.args.has("motion-side"):
+		# wave 2b: always side-on to where it runs now (the held side caught a fleeing stag from behind), on the side the held one was nearer
+		var s90 := h.cross(up).normalized()
+		side = s90 if s90.dot(side) >= 0.0 else -s90
+		deer.cam_side = side
+	side = (side - up * up.dot(side)).normalized()
+	cam = Camera3D.new()
+	cam.fov = 50.0
+	cam.near = 0.1
+	cam.far = 12000.0
+	main.add_child(cam)
+	var cp := target + side * dist * cos(pitch) + up * dist * sin(pitch)
+	var rise := data.radius + data.height_at(cp.normalized()) + 1.6 - cp.length()
+	if rise > 0.0:
+		cp += cp.normalized() * rise
+	cam.global_position = cp
+	cam.look_at(target, up)
+	cam.current = true
+
+
+func _follow(deer: Dictionary, dist: float, seconds: float) -> void:
+	var t := 0.0
+	while t < seconds:
+		_place_follow(deer, dist)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+
+
+func _sheet(deer: Dictionary, dist: float, path: String, count: int, interval: float) -> void:
+	var cell := Vector2i(640, 360)
+	if Shot.args.has("motion-consecutive"):
+		interval = 0.0  # every rendered frame, back to back (decision 7)
+	var sheet: Image = null
+	var last := -INF
+	var clock := 0.0
+	var n := 0
+	while n < count:
+		_place_follow(deer, dist)
+		await RenderingServer.frame_post_draw
+		clock += get_process_delta_time()
+		if clock - last < interval:
+			continue
+		last = clock
+		var im: Image = Shot._vp.get_texture().get_image()
+		im.convert(Image.FORMAT_RGB8)
+		if sheet == null:
+			sheet = Image.create(cell.x * 4, cell.y * 3, false, Image.FORMAT_RGB8)
+		var sz := im.get_size()
+		var w := sz.x / 3
+		var h := sz.y / 3
+		var crop := im.get_region(Rect2i(sz.x / 3, sz.y / 3, w, h))
+		crop.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
+		sheet.blit_rect(crop, Rect2i(Vector2i.ZERO, cell), Vector2i(n % 4 * cell.x, n / 4 * cell.y))
+		n += 1
+	var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(path).simplify_path()
+	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+	sheet.save_jpg(abs_path, 0.88)
+	print("fauna_test: saved ", abs_path)
+
+
+## premium fauna: the real way in: from the title screen, Begin (the plain descent, --no-intro), then the player's own first picture: which deer it holds, and a shot.
+func _arrival_report() -> void:
+	print("fauna_test: arrival: title mode %s" % str(main.get("title_mode")))
+	main.begin_descent()
+	var t := 0.0
+	var shots := 0
+	while t < 40.0:
+		await get_tree().process_frame
+		var was := t
+		t += get_process_delta_time()
+		if int(was / 5.0) != int(t / 5.0):
+			var c := get_viewport().get_camera_3d()
+			var sz := get_viewport().get_visible_rect().size
+			var inside := 0
+			for deer: Dictionary in fauna._deer:
+				if deer.alive and c.is_position_in_frustum((deer.xform as Transform3D).origin):
+					var uv := c.unproject_position((deer.xform as Transform3D).origin) / sz
+					if uv.x > 0.05 and uv.x < 0.95 and uv.y > 0.05 and uv.y < 0.9:
+						inside += 1
+			print("fauna_test: arrival t=%.0f s: altitude %.0f, camera %.0f m from the village, %d deer in the picture, herds %s" % [t, main.camera.altitude, (main.camera.focus as Vector3).angle_to((main.get("village").get("center") as Vector3).normalized()) * data.radius, inside, str(fauna._herds.map(func(h: Dictionary) -> bool: return h.active))])
+			if t > 12.0 and shots < 2:
+				shots += 1
+				await RenderingServer.frame_post_draw
+				var img: Image = Shot._vp.get_texture().get_image()
+				var abs_path := ProjectSettings.globalize_path("res://").path_join("..").path_join(String(Shot.arg("shot")).get_basename() + "_%d.jpg" % shots).simplify_path()
+				DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+				img.save_jpg(abs_path, 0.9)
+				print("fauna_test: saved ", abs_path)
+
+
+## premium fauna: how many deer each of the player's pictures holds, over a minute of their little lives (--deer-pictures, no dev clip; the real herds where the game put them). In the picture: in the frustum, off the rim and the spell bar.
+func _picture_report() -> void:
+	fauna.dev_clip = &""
+	var village: Node3D = main.get("village")
+	var vc: Vector3 = (village.get("center") as Vector3).normalized()
+	var views := [["village", vc, 42.0, -22.0], ["village-far", vc, 95.0, -14.0], ["plaza", vc, 16.0, -42.0], ["hero", (main.get("heroine") as Node3D).global_position.normalized(), 45.0, -20.0], ["low", main.oasis_dir, 55.0, 6.0], ["site", main.site_dir, 30.0, -14.0]]
+	main.camera.look_from(vc, 42.0, deg_to_rad(25.0), -22.0)
+	main.camera.snap()
+	await _frames(120)
+	if Shot.args.has("deer-map2"):
+		# what the village picture's ground is, as a coarse map: . off the picture, O grazes, x built on or the village's heart, s too steep, d dead, ~ low
+		var c0 := get_viewport().get_camera_3d()
+		var size0 := get_viewport().get_visible_rect().size
+		var grid := []
+		for gy in 24:
+			var row := []
+			row.resize(48)
+			row.fill(".")
+			grid.append(row)
+		var tt := vc.cross(Vector3.UP).normalized()
+		var bb := vc.cross(tt)
+		for ix in range(-130, 131, 2):
+			for iy in range(-130, 131, 2):
+				var d := (vc + (tt * ix + bb * iy) / data.radius).normalized()
+				var wp := d * (data.radius + data.height_at(d))
+				if not c0.is_position_in_frustum(wp):
+					continue
+				var uv := c0.unproject_position(wp) / size0
+				var gx := int(uv.x * 48.0)
+				var gy := int(uv.y * 24.0)
+				if gx < 0 or gx >= 48 or gy < 0 or gy >= 24:
+					continue
+				var ch := "O"
+				if data.height_at(d) < 1.0:
+					ch = "~"
+				elif data.surface_at(d).g < 0.5:
+					ch = "d"
+				elif fauna._in_village(d):
+					ch = "x"
+				elif not fauna._can_graze(d):
+					ch = "s"
+				grid[gy][gx] = ch
+		for row: Array in grid:
+			print("fauna_test: map |", "".join(row), "|")
+	for hi in fauna._herds.size():
+		print("fauna_test: herd %d active %s home %s" % [hi, str(fauna._herds[hi].active), str(fauna._herds[hi].home)])
+	await _frames(300)
+	for deer: Dictionary in fauna._deer:
+		if deer.alive:
+			var sf: Color = data.surface_at(deer.dir)
+			print("fauna_test: deer %s herd %d: ash %.2f life %.2f moist %.2f, %.0f m from its home, state %s" % [fauna._deer_looks[int(deer.look)].name, deer.herd, sf.r, sf.g, sf.b, (deer.dir as Vector3).angle_to(fauna._herds[deer.herd].home) * data.radius, deer.state])
+	for round_i in 4:
+		for v: Array in views:
+			var f: Vector3 = v[1]
+			if v[0] == "low":
+				f = (f + f.cross(Vector3.UP).normalized() * 0.05).normalized()
+			main.camera.look_from(f, v[2], deg_to_rad(25.0), v[3])
+			main.camera.snap()
+			await _frames(3)
+			var c := get_viewport().get_camera_3d()
+			var sz := get_viewport().get_visible_rect().size
+			if round_i == 0:
+				for hi in fauna._herds.size():
+					if fauna._herds[hi].active:
+						var hw: Vector3 = (fauna._herds[hi].home as Vector3) * (data.radius + data.height_at(fauna._herds[hi].home))
+						print("fauna_test: %s: home %d at %s of the picture, %.0f m from the camera" % [v[0], hi, str((c.unproject_position(hw) / sz).snapped(Vector2(0.01, 0.01))), c.global_position.distance_to(hw)])
+			var inside := 0
+			var framed := 0
+			var kinds := {}
+			for deer: Dictionary in fauna._deer:
+				if not deer.alive:
+					continue
+				var w: Vector3 = (deer.xform as Transform3D).origin
+				if c.is_position_in_frustum(w):
+					framed += 1
+					var uv := c.unproject_position(w) / sz
+					if uv.x > 0.08 and uv.x < 0.92 and uv.y > 0.06 and uv.y < 0.86:
+						inside += 1
+						var nm: StringName = fauna._deer_looks[int(deer.look)].name
+						kinds[nm] = int(kinds.get(nm, 0)) + 1
+			print("fauna_test: picture t=%02d %s: %d in the frame, %d well inside %s" % [round_i * 20, v[0], framed, inside, str(kinds)])
+		var states := []
+		for deer: Dictionary in fauna._deer:
+			if deer.alive and deer.herd == 0:
+				states.append("%s %.0f m" % [deer.state, (deer.dir as Vector3).angle_to(fauna._herds[0].home) * data.radius])
+		print("fauna_test: herd 0 at t=%02d: %s" % [round_i * 20, str(states)])
+		print("fauna_test: clock: paused %s, time scale %.2f, seen %s, data ready %s, process %s, altitude %.0f, first deer timer %.2f, hero %.0f m from herd 0, hero moving %s" % [str(get_tree().paused), Engine.time_scale, str(fauna._deer_seen), str(data.is_ready()), str(fauna.is_processing()), main.camera.altitude, fauna._deer[0].timer, (main.get("heroine") as Node3D).global_position.normalized().angle_to(fauna._herds[0].home) * data.radius, str(main.get("heroine").call("is_moving"))])
+		await _frames(600)
 
 
 func _deer_states() -> Dictionary:

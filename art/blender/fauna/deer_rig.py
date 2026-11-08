@@ -15,16 +15,28 @@ import numpy as np
 
 # ---------------------------------------------------------------- joints, read off the concept's side view (art/inbox/fauna_doe_side/doe_side.png)
 # Pixels of that image to metres: 971 px from the ear tips to the hooves is 1.69 m; y = 0 halfway between the fore and hind toes (at rest, square).
-K = 1.69 / 971.0
-PX0, PY0 = 680.0, 991.0
+# A "frame" is one concept's pixels to the model. Each variant reads its own sheet through its own frame (set_frame), and the tables in deer_sculpt.py are in the frame's pixels. Yd and Zd are always the doe's.
+DOE_FRAME = dict(K=1.69 / 971.0, PX0=680.0, PY0=991.0, LEG_A=610.0, LEG_B=905.0, LEG_KEEP=0.74, LEN=1.0)
+K = DOE_FRAME["K"]
+LEN = 1.0  # (the body's length against the sheet's)
+PX0, PY0 = DOE_FRAME["PX0"], DOE_FRAME["PY0"]
+# premium fauna: legs shortened from the concept's (the game-camera concept is more compact than the side sheet): everything between these concept rows is squeezed. Z maps a concept row to the model; PY back; Zu is the height on the unsqueezed concept.
+LEG_A, LEG_B, LEG_KEEP = DOE_FRAME["LEG_A"], DOE_FRAME["LEG_B"], DOE_FRAME["LEG_KEEP"]
+
+
+def set_frame(fr):
+    """Switches Y, Z, PY and Zu to another concept's pixels. (The joints are the caller's: load_joints.)"""
+    global K, PX0, PY0, LEG_A, LEG_B, LEG_KEEP, LEN
+    K, PX0, PY0, LEG_A, LEG_B, LEG_KEEP = fr["K"], fr["PX0"], fr["PY0"], fr["LEG_A"], fr["LEG_B"], fr["LEG_KEEP"]
+    LEN = fr.get("LEN", 1.0)
+
+
+def frame():
+    return dict(K=K, PX0=PX0, PY0=PY0, LEG_A=LEG_A, LEG_B=LEG_B, LEG_KEEP=LEG_KEEP, LEN=LEN)
 
 
 def Y(px):
-    return (px - PX0) * K
-
-
-# premium fauna: legs shortened from the concept's (the game-camera concept is more compact than the side sheet): everything between these concept rows is squeezed. Z maps a concept row to the model; PY back; Zu is the height on the unsqueezed concept.
-LEG_A, LEG_B, LEG_KEEP = 610.0, 905.0, 0.74
+    return (px - PX0) * K * LEN
 
 
 def Z(py):
@@ -40,39 +52,50 @@ def Zu(z):
     return (PY0 - PY(z)) * K
 
 
+def Yd(px):
+    """The doe's frame, whatever the current one: the head is always evaluated on the doe's."""
+    return (px - DOE_FRAME["PX0"]) * DOE_FRAME["K"]
+
+
+def Zd(py):
+    f = DOE_FRAME
+    return (f["PY0"] - np.maximum(py, f["LEG_B"])) * f["K"] + (f["LEG_B"] - np.clip(py, f["LEG_A"], f["LEG_B"])) * f["K"] * f["LEG_KEEP"] + np.maximum(f["LEG_A"] - py, 0.0) * f["K"]
+
+
 def _j(px, py):
     return (Y(px), Z(py))
 
 
-J = dict(
-    root=_j(680, 440),
-    loin=_j(500, 400),
-    mid=_j(720, 430),
-    chest=_j(900, 440),
-    neck0=_j(985, 395),
-    neck1=_j(1040, 305),
-    neck2=_j(1085, 215),
-    poll=_j(1118, 130),
-    nose=_j(1305, 158),
-    jaw=_j(1150, 170),
-    chin=_j(1255, 180),
-    ear=_j(1118, 105),
-    ear_tip=_j(1100, 34),
-    tail0=_j(372, 345),
-    tail1=_j(335, 385),
-    tail2=_j(320, 440),
-    scap=_j(855, 320),
-    shoulder=_j(975, 470),
-    elbow=_j(880, 530),
-    carpus=_j(885, 715),
-    ffet=_j(878, 930),
-    ftoe=_j(932, 991),
-    hip=_j(470, 420),
-    stifle=_j(450, 580),
-    hock=_j(360, 690),
-    hfet=_j(372, 930),
-    htoe=_j(428, 991),
+DOE_JOINTS_PX = dict(
+    root=(680, 440),
+    loin=(500, 400),
+    mid=(720, 430),
+    chest=(900, 440),
+    neck0=(985, 395),
+    neck1=(1040, 305),
+    neck2=(1085, 215),
+    poll=(1118, 130),
+    nose=(1305, 158),
+    jaw=(1150, 170),
+    chin=(1255, 180),
+    ear=(1118, 105),
+    ear_tip=(1100, 34),
+    tail0=(372, 345),
+    tail1=(335, 385),
+    tail2=(320, 440),
+    scap=(855, 320),
+    shoulder=(975, 470),
+    elbow=(880, 530),
+    carpus=(885, 715),
+    ffet=(878, 930),
+    ftoe=(932, 991),
+    hip=(470, 420),
+    stifle=(450, 580),
+    hock=(360, 690),
+    hfet=(372, 930),
+    htoe=(428, 991),
 )
+J = {k: _j(*v) for k, v in DOE_JOINTS_PX.items()}
 # (lateral positions from the rear view and the turnaround's front view)
 X_SCAP, X_SHOULDER, X_ELBOW, X_FORE = 0.075, 0.1, 0.08, 0.055
 X_HIP, X_STIFLE, X_HOCK, X_HIND = 0.105, 0.125, 0.1, 0.112
@@ -636,13 +659,16 @@ def pose_flee(t):
     return p
 
 
+CONCEPT_TOES = (992.0, 873.0, 515.0, 342.0)  # (near fore, far fore, near hind, far hind) toe columns of the sheet the current variant reads
+
+
 def pose_concept():
     """The stance the concept was painted in: the near (right) legs forward, the far (left) legs back, one ear back, one forward. Only for fitting and for the projection."""
     p = base_pose()
-    p["toe_FR"][1] = Y(992.0)
-    p["toe_FL"][1] = Y(873.0)
-    p["toe_HR"][1] = Y(515.0)
-    p["toe_HL"][1] = Y(342.0)
+    p["toe_FR"][1] = Y(CONCEPT_TOES[0])
+    p["toe_FL"][1] = Y(CONCEPT_TOES[1])
+    p["toe_HR"][1] = Y(CONCEPT_TOES[2])
+    p["toe_HL"][1] = Y(CONCEPT_TOES[3])
     p["hock_L"] = np.array((0.16,))
     p["ear_R"] = np.array((0.36, 0.0, 0.0))
     p["ear_L"] = np.array((-0.36, 0.0, 0.0))

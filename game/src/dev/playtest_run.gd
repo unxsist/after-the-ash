@@ -15,6 +15,8 @@ extends Node
 ##   aim      each spell's aim area on the real planet, in and out of reach (the marker placed by hand)
 ##   savecheck  with --save: a volcano, then a save; run again with --continue: is it all still there?
 ##   pops     a slow climb and flights across the cube-face seams, looking for frames that jump (LOD pops, seams)
+##   propclimb  the village camera climbing 52-90 m over the plaza (props' far-mesh switch): pop spikes frame by frame,
+##            then the same climb in real time (--pc-seconds, default 4) with every frame saved as pc_NNNN.jpg
 ##   save     saves the world (use --save too); a later run with --continue carries on from it
 ##
 ## --pt-only=name,name limits spells to those ids. It quits by itself; --pt-timeout seconds is the watchdog.
@@ -89,10 +91,14 @@ func _run() -> void:
 				await _save()
 			"pops":
 				await _pops()
+			"propclimb":
+				await _prop_climb()
 			"savecheck":
 				await _savecheck()
 			"aim":
 				await _aim()
+			"stonefar":
+				await _stone_far()
 	print("playtest: done")
 	OS.kill(OS.get_process_id())
 
@@ -498,6 +504,61 @@ func _process(_d: float) -> void:
 		(main.atmosphere as AtmosphereEffect).contact_steps = 0
 
 
+# --- Stone far meshes: the hand-over in motion (stone send-back) -------------------------------------
+
+## A smooth climb away from the Nth instance of --pt-kind (default rock_outcrop) nearest the village, every
+## frame rendered; frames whose camera is --pt-near..--pt-far metres from the rock are saved (stonefar_NNN.jpg,
+## with the distance in the log), so the near-to-far switch can be looked at as consecutive frames.
+func _stone_far() -> void:
+	sky.paused = true
+	GameUI.set_hud_visible(false)
+	var kind := String(Shot.arg("pt-kind", "rock_outcrop"))
+	var nth := int(Shot.arg("pt-nth", "0"))
+	var from := _focus_of("village")
+	var pts: Array = []
+	var sc: Node = main.get("_scatter")
+	var tiles: Dictionary = sc.get("_tiles")
+	for key in tiles:
+		for slot in tiles[key].slots:
+			if slot == null or slot.kind.id != kind:
+				continue
+			for ch in slot.chunks:
+				if ch == null or ch.mmi == null:
+					continue
+				var mm: MultiMesh = ch.mmi.multimesh
+				for i in mm.instance_count:
+					pts.append((ch.mmi.global_transform * mm.get_instance_transform(i)).origin)
+	if pts.is_empty():
+		push_error("stonefar: no %s" % kind)
+		return
+	pts.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.normalized().dot(from) > b.normalized().dot(from))
+	var rock: Vector3 = pts[mini(nth, pts.size() - 1)]
+	var focus := rock.normalized()
+	sky.set_local_hour(focus, float(Shot.arg("hour", "11")))
+	var heading := deg_to_rad(float(Shot.arg("heading", "25")))
+	var near_m := float(Shot.arg("pt-near", "85"))
+	var far_m := float(Shot.arg("pt-far", "150"))
+	var frames := int(Shot.arg("pt-frames", "360"))
+	camera.look_from(focus, 20.0, heading, 0.0)
+	camera.snap()
+	await _frames(60)
+	var saved := 0
+	for f in frames:
+		var k := float(f) / (frames - 1)
+		camera.look_from(focus, lerpf(20.0, 140.0, k), heading, 0.0)
+		camera.snap()
+		await RenderingServer.frame_post_draw
+		var d := camera.global_position.distance_to(rock)
+		if d >= near_m and d <= far_m:
+			var img := _vp.get_texture().get_image()
+			img.convert(Image.FORMAT_RGB8)
+			img.save_jpg(_out.path_join("stonefar_%03d.jpg" % f), 0.9)
+			print("stonefar: frame %d at %.1f m" % [f, d])
+			saved += 1
+	print("stonefar: %d frames saved, rock at %s" % [saved, str(rock)])
+	sky.paused = false
+
+
 # --- Pops: frames that jump ---------------------------------------------------------------------------
 
 ## Moves slowly and compares each frame with the last: a pop shows as a spike against the frames around it.
@@ -579,6 +640,47 @@ func _pop_path(label: String, frames: int, move: Callable) -> void:
 		prev_full = img
 	print("playtest: pops %s: %d spikes in %d frames" % [label, spikes, frames])
 
+
+# --- The props' far-mesh switch (props send-back, decision 7) ----------------------------------------------
+
+## The village camera's tilt and heading, climbing from 52 to 90 m over the plaza: first frame-stepped with the
+## pop detector, then in real time with every frame saved (contact sheets are made from those).
+func _prop_climb() -> void:
+	sky.paused = true
+	GameUI.set_hud_visible(false)
+	await _frames(60)
+	var start := _focus_of("village")
+	sky.set_local_hour(start, float(Shot.arg("pc-hour", "10")))
+	var heading := deg_to_rad(25.0)
+	var a0 := float(Shot.arg("pc-from", "52"))
+	var a1 := float(Shot.arg("pc-to", "90"))
+	await _pop_path("propclimb", int(Shot.arg("pc-frames", "300")), func(k: float) -> void:
+		camera.look_from(start, lerpf(a0, a1, k), heading, -22.0)
+		camera.snap())
+	var secs := float(Shot.arg("pc-seconds", "4"))
+	camera.look_from(start, a0, heading, -22.0)
+	camera.snap()
+	await _frames(30)
+	var t0 := Time.get_ticks_msec()
+	var n := 0
+	while true:
+		var k := (Time.get_ticks_msec() - t0) / 1000.0 / secs
+		if k > 1.0:
+			break
+		camera.look_from(start, lerpf(a0, a1, k), heading, -22.0)
+		camera.snap()
+		await RenderingServer.frame_post_draw
+		var img := _vp.get_texture().get_image()
+		img.convert(Image.FORMAT_RGB8)
+		# (the middle 40% at full resolution: the plaza's props are a few pixels each from up here)
+		var cw := int(img.get_width() * 0.4)
+		var ch := int(img.get_height() * 0.4)
+		img = img.get_region(Rect2i((img.get_width() - cw) / 2, int(img.get_height() * 0.47) - ch / 2, cw, ch))
+		img.save_jpg(_out.path_join("pc_%04d.jpg" % n), 0.85)
+		print("playtest: pc frame %d alt %.1f" % [n, lerpf(a0, a1, k)])
+		n += 1
+	print("playtest: propclimb real time: %d frames in %.1f s" % [n, secs])
+	sky.paused = false
 
 # --- The aim ---------------------------------------------------------------------------------------
 

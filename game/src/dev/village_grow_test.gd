@@ -166,6 +166,9 @@ func _logic() -> void:
 			begin_ms, done_ms])
 	_report()
 	_surfaces()
+	if Shot.args.has("prop-check"):
+		# (props wave 2b: the grown village's yards and clutter, checked as village_test checks the start village's)
+		load("res://src/dev/village_test.gd").prop_check(village, String(Shot.arg("prop-check", "mats")).split(",", false))
 	var t3 := Time.get_ticks_usec()
 	var acc := 0.0
 	for i in 20000:
@@ -445,7 +448,8 @@ func _planet() -> void:
 	var g := village.growth
 	print("village_grow_test: start: %d homes, capacity %d, yield %.1f" % [g.home_count(), village.capacity(),
 		village.field_yield()])
-	await _main_views(base + "_start", h)
+	if not Shot.args.has("focus-ids"):  # (premium buildings: --focus-ids skips the wide views)
+		await _main_views(base + "_start", h)
 	# The player has healed the land round the village (rain, springs, seeds) and set two totems.
 	g.dev_heal(float(Shot.arg("heal", "230")))
 	# Let the live ecology settle (a few readbacks of the sim): life stays where the land can hold it
@@ -483,7 +487,12 @@ func _planet() -> void:
 			await get_tree().process_frame
 		print("village_grow_test: +%d: %d homes, capacity %d, %d fields (yield %.1f), %d hamlets" % [target,
 			g.home_count(), village.capacity(), village._fields.size(), village.field_yield(), g._hamlets.size()])
-		await _main_views("%s_grown%d" % [base, target], h)
+		if not Shot.args.has("focus-ids"):
+			await _main_views("%s_grown%d" % [base, target], h)
+	if Shot.args.has("focus-ids"):
+		await _focus_views(base, h)
+		_census()
+		return
 	_main_view("village-far", 18.3)
 	await _capture("%s_grown25_dusk_village-far.jpg" % base)
 	_main_view("village-high", h)
@@ -494,6 +503,38 @@ func _planet() -> void:
 		await _capture("%s_grown25_hamlet.jpg" % base)
 		break
 	_census()
+
+
+## Premium buildings: `--focus-ids=hall,hut_large,...` frames the first placed piece of each id with Main's own camera
+## (game light, terrain, scatter), `--focus-alt` (default 26 m) up at `--focus-tilt`, by day (`--hour`) and at dusk
+## (17.6): <shot>_focus_<id>_{day,dusk}.jpg. Ids not placed are printed and skipped.
+func _focus_views(base: String, h: float) -> void:
+	var alt := float(Shot.arg("focus-alt", "26"))
+	var tilt := float(Shot.arg("focus-tilt", "-22"))
+	for id in String(Shot.arg("focus-ids", "")).split(",", false):
+		var m := village.kit.mesh(id)
+		var at := Vector3.ZERO
+		for n in village.find_children("*", "GeometryInstance3D", true, false):
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh == m:
+				at = (n as Node3D).global_position
+				break
+			if n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh and (n as MultiMeshInstance3D).multimesh.mesh == m \
+					and (n as MultiMeshInstance3D).multimesh.instance_count > 0:  # (batched yard pieces)
+				var mm := (n as MultiMeshInstance3D).multimesh
+				at = (n as Node3D).global_transform * mm.get_instance_transform(0).origin
+				break
+		if at == Vector3.ZERO:
+			print("village_grow_test: focus: %s not placed" % id)
+			continue
+		var d := at.normalized()
+		for hh: float in [h, 17.6]:
+			main.sky.set_local_hour(d, hh)
+			village.set_hour(hh)
+			village.life.snap()
+			main.camera.look_from(d, alt, deg_to_rad(float(Shot.arg("heading", "25"))), tilt)
+			main.camera.snap()
+			main.camera.make_current()
+			await _capture("%s_focus_%s_%s.jpg" % [base, id, "day" if hh == h else "dusk"])
 
 
 func _main_views(base: String, h: float) -> void:

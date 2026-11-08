@@ -462,7 +462,7 @@ def cmd_atlas(args):
     opt, pos = _opts(args)
     tol = tuple(float(x) for x in opt.get("tol", "0.12,0.32").split(","))
     keyed = chroma_key(img.load(_p(pos[0]))[..., :3], _key_arg(opt.get("key", "00FF00")), tol)
-    atlas, data = pack_atlas(keyed, int(opt.get("size", "1024")), int(opt.get("pad", "12")), int(opt.get("min-area", "400")))
+    atlas, data = pack_atlas(keyed, int(opt.get("size", "1024")), int(opt.get("pad", "12")), int(opt.get("min-area", "400")), upright="no-upright" not in opt)  # (--no-upright: the sheet already has its stalks down)
     out = _p(pos[1])
     img.save(out + ".png", atlas)
     with open(out + ".json", "w", newline="\n") as f:

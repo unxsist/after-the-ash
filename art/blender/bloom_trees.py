@@ -127,7 +127,7 @@ def tree(asset_id, seed, stems, lobes, n_attr, n_cards, card_size, leaf_mats, he
          mat_weights=None, step=0.32, influence=2.6, kill=0.55, tropism=0.18, min_radius=0.04,
          twig_tips=3, wiggle_amp=0.18, ao_floor=0.25, clumps=14, crown_normal_mix=0.38, clump_r=None,
          flare=0.6, root_reach=(2.2, 3.4), bark_tile=0.6, ridges=0.0, far_cards=None, far_size=2.1,
-         far_min_radius=None, hang=None, bark_sides=None, lobes_n=5, bulge=0.12, sprays=None):
+         far_min_radius=None, hang=None, bark_sides=None, lobes_n=5, bulge=0.12, sprays=None, far_normal_add=0.2, far_droop=0.5):
     """sprays (M7 nature): dict(atlases=[atlas per leaf material], ...build_sprays options) builds the
     crown from spray cards (veg_tree.build_sprays) instead of the older disc cards."""
     rng = random.Random(seed)
@@ -197,8 +197,8 @@ def tree(asset_id, seed, stems, lobes, n_attr, n_cards, card_size, leaf_mats, he
                 fs = (card_size[0] * far_size, card_size[1] * far_size)
                 vt.build_sprays(g, all_order, crown, mats, fc, fs, height, reach, r, atl,
                                 twig_tips=twig_tips + 3, mat_weights=mat_weights, ao_floor=ao_floor,
-                                crown_normal_mix=min(0.8, crown_normal_mix + 0.2), clump_crown=clump_crown,
-                                **{**sp, "droop": sp.get("droop", 0.18) * 0.5})
+                                crown_normal_mix=min(0.8, crown_normal_mix + far_normal_add), clump_crown=clump_crown,
+                                **{**sp, "droop": sp.get("droop", 0.18) * far_droop})
             else:
                 vt.build_sprays(g, all_order, crown, mats, n_cards, card_size, height, reach, r, atl,
                                 twig_tips=twig_tips, mat_weights=mat_weights, ao_floor=ao_floor,
@@ -278,6 +278,8 @@ def bloom_blossom():
         leaf_mats=["blossom", "leaves"], mat_weights=[0.66, 0.34], step=0.24, influence=2.0,
         kill=0.42, tropism=0.08, flare=0.5, min_radius=0.04, wiggle_amp=0.3, ao_floor=0.45,
         clumps=16, crown_normal_mix=0.3, clump_r=(0.9, 1.5), root_reach=(1.8, 2.6),
+        far_size=1.55,  # (wave 2b: at 1.7 the far crown stood about a fifth wider than the near one at 180 m, where the near's small sprays thin out at the low mips: the pinker, fuller pop at 170-190 m. Matching the near's normals and droop changed nothing visible; 1.45 went sparse)
+        # (vegetation rollout, wave 2: at 2.1 the far crown covered 25% more than the near one from the game camera and was 8% lighter: a pop at the hand-over)
         sprays=sprays_if("leaf_blossom7", "leaf_birch7", up_bias=0.3, facing_up=0.6, droop=0.12))
 
 
@@ -492,7 +494,7 @@ def bloom_cypress():
             card_size=(0.8, 1.1), base_radius=0.22, branch_every=0.16, branch_len_scale=0.9,
             branch_up=0.9, droop=0.1, atlas=at, sweep=1.1, droop_card=0.05)
     conifer("bloom_cypress", seed=3, height=11.0, profile=cypress_profile, n_cards=110,
-            card_size=(1.6, 2.1), base_radius=0.22, branch_every=0.5, branch_len_scale=0.8,
+            card_size=(1.25, 1.7), base_radius=0.22, branch_every=0.5, branch_len_scale=0.8,  # (wave 2: was 1.6 x 2.1: 14% more cover than the near column from the game camera, now level)
             branch_up=0.9, droop=0.1, far=True, atlas=at, sweep=1.1, droop_card=0.03)
 
 
@@ -503,7 +505,7 @@ def bloom_thuja():
             card_size=(0.9, 1.25), base_radius=0.2, branch_every=0.2, branch_len_scale=1.0,
             branch_up=0.4, droop=0.35, atlas=at, sweep=0.15, droop_card=0.2)
     conifer("bloom_thuja", seed=9, height=8.2, profile=thuja_profile, n_cards=100,
-            card_size=(1.8, 2.4), base_radius=0.2, branch_every=0.55, branch_len_scale=0.85,
+            card_size=(1.5, 2.0), base_radius=0.2, branch_every=0.55, branch_len_scale=0.85,  # (wave 2: was 1.8 x 2.4: 11% more cover than the near cone from the game camera, now level)
             branch_up=0.4, droop=0.35, far=True, atlas=at, sweep=0.15, droop_card=0.1)
 
 

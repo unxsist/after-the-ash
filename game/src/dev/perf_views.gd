@@ -37,6 +37,7 @@ var _rain: Array = []
 var _no_aura := false
 var _still_wind := false
 var _flutter_saved := {}
+var _aim_r := 0.0
 
 
 func _process(_d: float) -> void:
@@ -96,7 +97,9 @@ func _run() -> void:
 			GameSettings.apply()
 		var preset: Array = VIEWS.get(view, [42.0, -22.0])
 		var focus: Vector3 = main.get("oasis_dir")
+		_aim_r = 0.0
 		var village: Node3D = main.get("village")
+		var prop_rec := {}
 		if view.begins_with("b-") and village:
 			# M8: a close-up of a village building or prop by kit id (b-ID, or b-ID-N for its Nth copy), 10 m away.
 			var want := view.substr(2)
@@ -111,6 +114,21 @@ func _run() -> void:
 						break
 					nth -= 1
 			preset = [10.0, -16.0]
+		elif view.begins_with("p-") and village:
+			# premium props: p-ID or p-ID-N, the Nth copy of a kit piece nearest the plaza (batched props too), held in the middle of the picture.
+			# Tags: altNN, tiltNN, headNN (heading, degrees: turn the camera round the prop), near.
+			var want := view.substr(2)
+			var nth := 0
+			if want.get_slice("-", want.get_slice_count("-") - 1).is_valid_int():
+				nth = int(want.get_slice("-", want.get_slice_count("-") - 1))
+				want = want.substr(0, want.rfind("-"))
+			var copies: Array = village.get("buildings").filter(func(r: Dictionary) -> bool: return r.id == want)
+			copies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.local as Vector2).length() < (b.local as Vector2).length())
+			print("perf-views: %d copies of %s" % [copies.size(), want])
+			if not copies.is_empty():
+				prop_rec = copies[mini(nth, copies.size() - 1)]
+				focus = prop_rec.dir
+			preset = [9.0, -12.0]
 		elif view.begins_with("k-"):
 			# premium stone and vegetation: k-ID or k-ID-N. Rocks: a close-up of the Nth scattered instance nearest to the oasis.
 			# Plants: the Nth instance nearest to the village, planted or scattered, at the height the altNN and tiltNN tags give.
@@ -122,6 +140,7 @@ func _run() -> void:
 			if want.begins_with("rock_"):
 				focus = _kind_instance(want, nth, focus)
 				preset = [13.0, -20.0]
+				_aim_r = main.data.height_at(focus) + main.data.radius  # stone rollout: aim at the rock's own height (the centring below assumed 6 m above the sea)
 			else:
 				focus = _kind_dir(want, nth, focus)
 		elif view.begins_with("stone-") and main.get("site"):
@@ -155,8 +174,32 @@ func _run() -> void:
 			elif s_t.begins_with("tilt"):
 				preset = [preset[0], float(s_t.substr(4))]
 		var heading := float(Shot.arg("heading", "25")) + (180.0 if "wide" in tags else 0.0)
+		for s_h: String in tags:
+			if s_h.begins_with("head"):  # stone rollout: walk round a rock (headNN, degrees)
+				heading = float(s_h.substr(4))
 		camera.look_from(focus, preset[0], deg_to_rad(heading), preset[1])
 		camera.snap()
+		if not prop_rec.is_empty():
+			# premium props: move the camera until the prop's middle is in the middle of the picture.
+			var want_p: Vector3 = prop_rec.pos
+			want_p += want_p.normalized() * float(village.get("kit").info(prop_rec.id).get("height", 1.0)) * 0.45
+			# frontNN: look at the prop's own front (the kit's -Z), NN degrees round it, whatever way it was placed.
+			var d_f: Vector3 = prop_rec.dir
+			var ahead: Vector3 = (prop_rec.basis as Basis) * Vector3(0, 0, 1)
+			var aim_front := false
+			for s_h: String in tags:
+				if s_h.begins_with("front"):
+					aim_front = true
+					ahead = ahead.rotated(d_f, deg_to_rad(float(s_h.substr(5)) if s_h.length() > 5 else 0.0))
+			for _it in 8:
+				await get_tree().process_frame
+				var hit_p := _screen_centre_at(camera, want_p.length())
+				focus = (focus + want_p.normalized() - hit_p).normalized()
+				if aim_front:
+					var fwd := -camera.global_transform.basis.z
+					heading -= rad_to_deg((fwd - d_f * fwd.dot(d_f)).signed_angle_to(ahead - d_f * ahead.dot(d_f), d_f))
+				camera.look_from(focus, preset[0], deg_to_rad(heading), preset[1])
+				camera.snap()
 		if view.begins_with("k-"):
 			# premium vegetation: move the camera until the plant is in the middle of the picture.
 			var want_dir := focus
@@ -205,6 +248,29 @@ func _run() -> void:
 		if "lodcheck" in tags:
 			_check_lod_buffers("after %d frames" % frames)  # (a clear reaches the buffers over the next frames)
 		var tag :=("_" + "+".join(tags)) if not tags.is_empty() else ""
+		for s_r: String in tags:
+			# premium vegetation (decision 7, motion is judged in motion): recN = N consecutive frames in real time, as the game shows them, each with its time in ms; recNxK = every Kth frame (the slow sway). Pass --realtime.
+			if s_r.begins_with("rec"):
+				var seq: Array[Image] = []
+				var stamps := PackedInt64Array()
+				var rec_k := int(s_r.get_slice("x", 1)) if "x" in s_r else 1
+				var rec_n := int(s_r.substr(3).get_slice("x", 0))
+				var dolly := Vector2.ZERO  # dollyA_B: the camera's altitude goes from A to B over the sequence (the LOD hand-over, as a player zooms)
+				for s_d: String in tags:
+					if s_d.begins_with("dolly"):
+						dolly = Vector2(float(s_d.substr(5).get_slice("_", 0)), float(s_d.substr(5).get_slice("_", 1)))
+				for _f in rec_n:
+					for _k in rec_k:
+						if dolly != Vector2.ZERO:
+							camera.look_from(focus, lerpf(dolly.x, dolly.y, float(_f) / maxf(rec_n - 1.0, 1.0)), deg_to_rad(heading), preset[1])
+							camera.snap()
+						await RenderingServer.frame_post_draw
+					seq.append(vp.get_texture().get_image())
+					stamps.append(Time.get_ticks_msec())
+				for i_f in seq.size():
+					seq[i_f].convert(Image.FORMAT_RGB8)
+					seq[i_f].save_jpg(out.path_join("%s_%s_%s%s_f%02d.jpg" % [prefix, view, String.num(hour, 1), tag, i_f]), 0.92)
+				print("perf-views: rec frames at ms ", stamps)
 		var path := out.path_join("%s_%s_%s_q%d%s.%s" % [prefix, view, String.num(hour, 1), q, tag, "jpg" if clean else "png"])
 		var img := vp.get_texture().get_image()
 		if clean:
@@ -213,6 +279,21 @@ func _run() -> void:
 		else:
 			img.save_png(path)
 		print("perf-views: saved %s (%d frames, %.1f s) storms %s" % [path, frames, (Time.get_ticks_msec() - t0) / 1000.0, str(atmo.natural_storms)])
+		# premium buildings: seqN saves N more frames in a row (motion: wind, a far mesh's switch); flyM moves the camera M metres of height per frame while it does.
+		for s_q: String in tags:
+			if s_q.begins_with("seq"):
+				var fly := 0.0
+				for s_f: String in tags:
+					if s_f.begins_with("fly"):
+						fly = float(s_f.substr(3))
+				for f_i in int(s_q.substr(3)):
+					if fly != 0.0:
+						camera.look_from(focus, preset[0] + fly * (f_i + 1), deg_to_rad(heading), preset[1])
+						camera.snap()
+					await RenderingServer.frame_post_draw
+					var img_q := vp.get_texture().get_image()
+					img_q.convert(Image.FORMAT_RGB8)
+					img_q.save_jpg(path.get_basename() + "_f%02d.jpg" % f_i, 0.9)
 		# premium vegetation: what a frame draws (all passes, shadows included).
 		print("perf-views: %s: %d draw calls, %d primitives, %d objects in the frame" % [view, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
 	# Exit hard, like Shot: a clean quit of the planet on lavapipe can hold the heavy-job lock for minutes.
@@ -252,7 +333,7 @@ func _check_lod_buffers(label := "") -> Dictionary:
 		var n := String(mmi.name)
 		var stem := n.trim_suffix("_far").trim_suffix("_shadow")
 		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
-		if mm and (n.begins_with("bloom_oak_") or n.begins_with("bloom_bush_round_")) and not n.begins_with("bloom_oak_giant"):
+		if mm and ["bloom_oak_", "bloom_bush_round_", "bloom_bush_wide_", "bloom_beech_"].any(func(k: String) -> bool: return n.begins_with(k)) and not n.begins_with("bloom_oak_giant"):
 			if not chunks.has(stem):
 				chunks[stem] = []
 			chunks[stem].append(mm)
@@ -352,10 +433,21 @@ func _life_cycle(kind: String, tag: String) -> void:
 
 
 ## premium vegetation: the direction of the ground point in the middle of the picture.
+## premium props: where the picture's centre ray meets the sphere of radius r.
+func _screen_centre_at(cam: Camera3D, r: float) -> Vector3:
+	var o := cam.global_position
+	var d := -cam.global_transform.basis.z
+	var b := o.dot(d)
+	var disc := b * b - (o.dot(o) - r * r)
+	if disc <= 0.0:
+		return o.normalized()
+	return (o + d * (-b - sqrt(disc))).normalized()
+
+
 func _screen_centre_dir(cam: Camera3D, data: PlanetData) -> Vector3:
 	var o := cam.global_position
 	var d := -cam.global_transform.basis.z
-	var r := data.radius + 6.0
+	var r := _aim_r if _aim_r > 0.0 else data.radius + 6.0
 	var b := o.dot(d)
 	var c := o.dot(o) - r * r
 	var disc := b * b - c

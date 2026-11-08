@@ -776,12 +776,14 @@ def compose(asset_id, parts):
     Walls, floors, posts and the clutter at their feet inside another part's wall ellipse are dropped
     (the buildings open into each other), as are eave hangings under another part's roof; the living
     roofs simply run into each other like two merging hillocks."""
-    out = vk.Kit(asset_id)
+    # premium buildings: the out kit keeps its parts (it bakes its AO on export, over the joined house), the roofs get a real junction (kit_hut.Junction)
+    out = kit_hut.HutKit(asset_id, parts[0][0].ao_samples)
     g = out.geo
     xf = []
     for kit, off, ang in parts:
         R = vk.Matrix.Rotation(ang, 3, "Z")
         xf.append((R, off, kit.shape))
+    junction = kit_hut.Junction([(kit.shape.get("roof"), R, off) for (kit, off, ang), (R, _, _) in zip(parts, xf)])
 
     def inside(c, k, grow=0.0, use_roof=False):
         R, off, sh = xf[k]
@@ -794,21 +796,34 @@ def compose(asset_id, parts):
         R = xf[pi][0]
         src = kit.geo
         base = len(g.co)
-        for co, no, uv, col in zip(src.co, src.no, src.uv, src.col):
-            g.vert(R @ co + off, R @ no, uv, col)
-        for f, m in zip(src.faces, src.fmat):
-            c = sum((g.co[base + i] for i in f), Vector((0, 0, 0))) / len(f)
-            drop = False
-            for qk in range(len(parts)):
-                if qk == pi:
-                    continue
-                z_e = xf[qk][2]["z_e"]
-                if c.z < z_e + 0.25 and inside(c, qk):
-                    drop = True
-                elif src.materials[m] in HANGING and c.z < z_e + 0.6 and inside(c, qk, use_roof=True):
-                    drop = True
-            if not drop:
-                g.face(tuple(base + i for i in f), m)
+        ends = [q[1] for q in kit.parts[1:]] + [len(src.faces)]
+        on_roof = set()
+        for (name, f0), f1 in zip(kit.parts, ends):
+            if name in kit_hut.ROOF_PARTS:
+                for f in src.faces[f0:f1]:
+                    on_roof.update(f)
+        for vi, (co, no, uv, col) in enumerate(zip(src.co, src.no, src.uv, src.col)):
+            q = R @ co + off
+            g.vert(q + Vector((0, 0, junction.lift(pi, q))) if vi in on_roof else q, R @ no, uv, col)
+        for (name, f0), f1 in zip(kit.parts, ends):
+            out.part(name)
+            for f, m in zip(src.faces[f0:f1], src.fmat[f0:f1]):
+                c = sum((g.co[base + i] for i in f), Vector((0, 0, 0))) / len(f)
+                drop = False
+                for qk in range(len(parts)):
+                    if qk == pi:
+                        continue
+                    z_e = xf[qk][2]["z_e"]
+                    if c.z < z_e + 0.25 and inside(c, qk):
+                        drop = True
+                    elif vk.SURFACES[m] in HANGING and c.z < z_e + 0.6 and inside(c, qk, use_roof=True):
+                        drop = True
+                    elif name in kit_hut.ROOF_PARTS and junction.under(qk, c):
+                        drop = True
+                    elif name == "turf_cards" and c.z < z_e + 0.9 and inside(c, qk, 0.7, use_roof=True):
+                        drop = True
+                if not drop:
+                    g.face(tuple(base + i for i in f), m)
 
         def moved(v):
             return vk.to_godot(R @ from_godot(v) + off)
@@ -855,6 +870,9 @@ def compose(asset_id, parts):
     meta["footprint"] = round(max(off.length + max(sh["a"], sh["b"]) for _, off, sh in xf) + 0.35, 3)
     out.meta = meta
     out.shape = parts[0][0].shape
+    if parts[0][0].meta.get("stage", "") in ("", "roof") and all(k.shape.get("roof") for k, _, _ in parts) and not parts[0][0].meta.get("far"):
+        out.part("valley")
+        junction.valleys(out, parts)
     return out
 
 
@@ -862,15 +880,19 @@ def _sid(asset_id, stage):
     return asset_id if stage is None else "%s_s%d" % (asset_id, stage)
 
 
-def hut_small(stage=None):
-    return roundhouse(_sid("hut_small", stage), 2.35, 2.35, 2.05, 1.85, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
-                      banner_cells=(0,), windows=(-0.25, -math.pi / 2 - 0.4), trim_row=0, herbs=2, stage=stage)
+def _house(far):
+    """premium buildings: the round house's builder, near or far (the working notes)."""
+    return kit_hut.build_far if far else kit_hut.build
 
 
-def hut_medium(stage=None, seed=7):
-    # premium buildings: the pilot. The other homes follow in the rollout (the working notes).
-    return kit_hut.build(_sid("hut_medium", stage), 2.95, 2.95, 2.15, 2.5, 0.54, [(math.pi / 2, DOOR_W)], seed=seed,
-                         banner_cells=(1,), windows=(-0.2, math.pi + 0.2, -math.pi / 2), trim_row=1, stage=stage)
+def hut_small(stage=None, far=False):
+    return _house(far)(_sid("hut_small", stage) + ("_far" if far else ""), 2.35, 2.35, 2.05, 2.1, 0.55, [(math.pi / 2, DOOR_W)], seed=3,
+                       banner_cells=(0,), windows=(-0.25, -math.pi / 2 - 0.4), trim_row=0, herbs=2, stage=stage)
+
+
+def hut_medium(stage=None, seed=7, far=False):
+    return _house(far)(_sid("hut_medium", stage) + ("_far" if far else ""), 2.95, 2.95, 2.15, 2.5, 0.54, [(math.pi / 2, DOOR_W)], seed=seed,
+                       banner_cells=(1,), windows=(-0.2, math.pi + 0.2, -math.pi / 2), trim_row=1, stage=stage)
 
 
 def medium_variant(seed):
@@ -878,56 +900,60 @@ def medium_variant(seed):
     return hut_medium(None, seed)
 
 
-def hut_large(stage=None):
-    return roundhouse(_sid("hut_large", stage), 3.6, 3.6, 2.25, 2.55, 0.7, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
-                      banner_cells=(2,), windows=(-0.15, math.pi + 0.15, -math.pi / 2), trim_row=3, painted=False,
-                      stage=stage)
+def hut_large(stage=None, far=False):
+    return _house(far)(_sid("hut_large", stage) + ("_far" if far else ""), 3.6, 3.6, 2.25, 2.95, 0.7, [(math.pi / 2, DOOR_W + 0.1)], seed=13,
+                       banner_cells=(2,), windows=(-0.15, math.pi + 0.15, -math.pi / 2), trim_row=3, painted=False,
+                       stage=stage)
 
 
-def hall(stage=None):
+def hall(stage=None, far=False):
     a, b = 6.4, 3.6
     doors = []
     for x in (-2.5, 2.5):
         th = math.acos(x / a)
         doors.append((th, DOOR_W + 0.2))
-    return roundhouse(_sid("hall", stage), a, b, 2.4, 2.7, 0.8, doors, seed=21, banner_cells=(0, 3),
-                      ribs=(-3.6, -1.2, 1.2, 3.6), windows=(0.0, math.pi, math.pi / 2, -0.6, -math.pi + 0.6),
-                      trim_row=0, herbs=2, stage=stage)
+    return _house(far)(_sid("hall", stage) + ("_far" if far else ""), a, b, 2.4, 2.9, 0.8, doors, seed=21, banner_cells=(0, 3),
+                       ribs=(-3.6, -1.2, 1.2, 3.6), windows=(0.0, math.pi, math.pi / 2, -0.6, -math.pi + 0.6),
+                       trim_row=0, herbs=2, stage=stage)
 
 
-def hut_double(stage=None):
+def hut_double(stage=None, far=False):
     """Two living domes grown together, a door in each."""
-    a = roundhouse("hut_double", 2.95, 2.95, 2.15, 2.2, 0.62, [(math.pi / 2, DOOR_W)], seed=17,
-                   banner_cells=(1,), windows=(math.pi + 0.35, -math.pi / 2 - 0.3), trim_row=1, stage=stage)
-    b = roundhouse("hut_double_b", 2.2, 2.2, 2.0, 1.75, 0.52, [(math.pi / 2, DOOR_W)], seed=19,
-                   banner_cells=(3,), windows=(-0.3, -math.pi / 2 + 0.2), trim_row=2, lanterns_per_door=1,
-                   herbs=2, painted=False, stage=stage)
-    return compose(_sid("hut_double", stage), [(a, Vector((0, 0, 0)), 0.0), (b, Vector((4.0, -0.7, 0)), 0.12)])
+    a = _house(far)("hut_double", 2.95, 2.95, 2.15, 2.45, 0.62, [(math.pi / 2, DOOR_W)], seed=17,
+                    banner_cells=(1,), windows=(math.pi + 0.35, -math.pi / 2 - 0.3), trim_row=1, stage=stage)
+    b = _house(far)("hut_double_b", 2.2, 2.2, 2.0, 1.95, 0.52, [(math.pi / 2, DOOR_W)], seed=19,
+                    banner_cells=(3,), windows=(-0.3, -math.pi / 2 + 0.2), trim_row=2, lanterns_per_door=1,
+                    herbs=2, painted=False, stage=stage)
+    return compose(_sid("hut_double", stage) + ("_far" if far else ""), [(a, Vector((0, 0, 0)), 0.0), (b, Vector((4.0, -0.7, 0)), 0.12)])
 
 
-def hut_annex(stage=None):
+def hut_annex(stage=None, far=False):
     """A large hut with a small windowed annex dome behind one shoulder (a store room)."""
-    a = roundhouse("hut_annex", 3.4, 3.4, 2.2, 2.45, 0.66, [(math.pi / 2, DOOR_W + 0.05)], seed=23,
-                   banner_cells=(2,), windows=(-0.1, math.pi + 0.5), trim_row=3, stage=stage)
-    b = roundhouse("hut_annex_b", 1.8, 1.8, 1.85, 1.35, 0.45, [], seed=29, windows=(math.pi + 0.2,),
-                   painted=False, herbs=0, stage=stage)
-    return compose(_sid("hut_annex", stage), [(a, Vector((0, 0, 0)), 0.0), (b, Vector((-3.25, -2.4, 0)), 0.0)])
+    a = _house(far)("hut_annex", 3.4, 3.4, 2.2, 2.75, 0.66, [(math.pi / 2, DOOR_W + 0.05)], seed=23,
+                    banner_cells=(2,), windows=(-0.1, math.pi + 0.5), trim_row=3, stage=stage)
+    b = _house(far)("hut_annex_b", 1.8, 1.8, 1.85, 1.6, 0.45, [], seed=29, windows=(math.pi + 0.2,),
+                    painted=False, herbs=0, stage=stage)
+    return compose(_sid("hut_annex", stage) + ("_far" if far else ""), [(a, Vector((0, 0, 0)), 0.0), (b, Vector((-3.25, -2.4, 0)), 0.0)])
 
 
-def hut_porch(stage=None):
+def hut_porch(stage=None, far=False):
     """A round hut with a cloth canopy on carved posts over the doorstep."""
-    kit = roundhouse(_sid("hut_porch", stage), 3.15, 3.15, 2.2, 2.3, 0.64, [(math.pi / 2, DOOR_W)], seed=37,
-                     banner_cells=(0,), windows=(-0.25, math.pi + 0.25, -math.pi / 2), trim_row=2, porch=True,
-                     herbs=2, stage=stage)
+    kit = _house(far)(_sid("hut_porch", stage) + ("_far" if far else ""), 3.15, 3.15, 2.2, 2.6, 0.64, [(math.pi / 2, DOOR_W)], seed=37,
+                      banner_cells=(0,), windows=(-0.25, math.pi + 0.25, -math.pi / 2), trim_row=2, porch=True,
+                      herbs=2, stage=stage)
     # the platform reaches out under the porch (Godot local: -z is the front)
     kit.meta["plat"] = {"x": 0.0, "z": -0.95, "a": 4.15, "b": 5.1}
     return kit
 
 
-def storehouse():
+def storehouse(far=False):
     """A long, low woven store under a golden straw roof, sacks and baskets by its wide door."""
-    kit = roundhouse("storehouse", 2.85, 1.9, 1.7, 1.45, 0.5, [(math.pi / 2, 1.4)], seed=41, banner_cells=(2,),
-                     roof="thatch", wall="wattle", herbs=0, lanterns_per_door=1, ribs=(-1.2, 0.0, 1.2))
+    kit = _house(far)("storehouse" + ("_far" if far else ""), 2.85, 1.9, 1.7, 1.45, 0.5, [(math.pi / 2, 1.4)], seed=41, banner_cells=(2,),
+                      roof="thatch", wall="wattle", herbs=0, lanterns_per_door=1, ribs=(-1.2, 0.0, 1.2))
+    if far:
+        kit.meta["plat"] = {"x": 0.0, "z": -0.45, "a": 3.85, "b": 3.15}
+        return kit
+    kit.part("sacks")
     g = kit.geo
     rng = random.Random(43)
     for k, (x, y) in enumerate([(-1.45, 2.45), (-1.1, 2.75), (-1.75, 2.85), (1.35, 2.5), (1.65, 2.8)]):

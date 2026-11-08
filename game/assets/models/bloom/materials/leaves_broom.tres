@@ -7,7 +7,7 @@
 shader = ExtResource("1")
 shader_parameter/albedo_tex = ExtResource("2")
 shader_parameter/wind_bend = 0.14
-shader_parameter/flutter = 0.05
+shader_parameter/flutter = 0.025
 shader_parameter/translucency_color = Color(0.95, 0.8, 0.2, 1.0)
 shader_parameter/translucency = 1.2
 shader_parameter/ambient_strength = 1.2
